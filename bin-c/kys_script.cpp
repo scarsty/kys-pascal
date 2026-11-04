@@ -207,13 +207,6 @@ bool YieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
 
 void PushScriptFrame(GameRuntime& game, int num)
 {
-#ifdef __EMSCRIPTEN__
-    if (game.content.KIdx.empty())
-    {
-        LoadIdxGrp(game, game.content.AppPath + "resource/kdef.idx", game.content.AppPath + "resource/kdef.grp", game.content.KIdx, game.content.KDef);
-        LoadIdxGrp(game, game.content.AppPath + "resource/talk.idx", game.content.AppPath + "resource/talk.grp", game.content.TIdx, game.content.TDef);
-    }
-#endif
     if (num < 0 || num >= static_cast<int>(game.content.KIdx.size()))
         throw std::runtime_error("Invalid event script: " + std::to_string(num));
     const int offset = num == 0 ? 0 : game.content.KIdx[num - 1];

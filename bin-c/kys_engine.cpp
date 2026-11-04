@@ -1,4 +1,4 @@
-#include "kys_runtime.h"
+#include "kys_gui_context.h"
 #include "kys_frontend.h"
 // kys_engine.cpp - 基础引擎实现
 // 对应 kys_engine.pas
@@ -85,7 +85,7 @@ static uint32_t BlendRGBAByPercent(uint32_t src, uint32_t dst, int percent)
 // ---- 音频 ----
 
 #ifdef __EMSCRIPTEN__
-static MIX_Audio* LoadMusicAudio(GameRuntime& game, int number)
+static MIX_Audio* LoadMusicAudio(GuiContext& game, int number)
 {
     auto path = game.content.AppPath + "music/" + std::to_string(number) + ".mp3";
     if (filefunc::fileExist(path))
@@ -118,7 +118,7 @@ static MIX_Audio* LoadMusicAudio(GameRuntime& game, int number)
 }
 #endif
 
-void InitialMusic(GameRuntime& game)
+void InitialMusic(GuiContext& game)
 {
 
     if (!MIX_Init())
@@ -244,7 +244,7 @@ void InitialMusic(GameRuntime& game)
 #endif
 }
 
-void ApplyAudioVolume(GameRuntime& game)
+void ApplyAudioVolume(GuiContext& game)
 {
 
     if (MusicTrack)
@@ -260,7 +260,7 @@ void ApplyAudioVolume(GameRuntime& game)
     }
 }
 
-void PlayMP3(GameRuntime& game, int MusicNum, int times, int frombeginning)
+void PlayMP3(GuiContext& game, int MusicNum, int times, int frombeginning)
 {
 
     if (!gMixer)
@@ -312,7 +312,7 @@ void PlayMP3(GameRuntime& game, int MusicNum, int times, int frombeginning)
     NowMusic = MusicNum;
 }
 
-void PlayMP3(GameRuntime& game, const char* filename, int times)
+void PlayMP3(GuiContext& game, const char* filename, int times)
 {
 
     if (!gMixer)
@@ -344,7 +344,7 @@ void PlayMP3(GameRuntime& game, const char* filename, int times)
     SDL_DestroyProperties(id);
 }
 
-void StopMP3(GameRuntime& game, int frombeginning)
+void StopMP3(GuiContext& game, int frombeginning)
 {
 #ifdef __EMSCRIPTEN__
     WebCancelMusic();
@@ -360,7 +360,7 @@ void StopMP3(GameRuntime& game, int frombeginning)
     }
 }
 
-void PlaySound(GameRuntime& game, int SoundNum, int times)
+void PlaySound(GuiContext& game, int SoundNum, int times)
 {
 
     if (SoundNum < 0 || SoundNum >= (int)ESound.size())
@@ -386,19 +386,19 @@ void PlaySound(GameRuntime& game, int SoundNum, int times)
     }
 }
 
-void PlaySound(GameRuntime& game, int SoundNum)
+void PlaySound(GuiContext& game, int SoundNum)
 {
 
     PlaySound(game, SoundNum, 0);
 }
 
-void PlaySound(GameRuntime& game, int SoundNum, int times, int x, int y, int z)
+void PlaySound(GuiContext& game, int SoundNum, int times, int x, int y, int z)
 {
 
     PlaySound(game, SoundNum, times);
 }
 
-void PlaySoundA(GameRuntime& game, int SoundNum, int times)
+void PlaySoundA(GuiContext& game, int SoundNum, int times)
 {
 
     if (SoundNum < 0 || SoundNum >= (int)ASound.size())
@@ -521,39 +521,37 @@ void FreeAllSurface()
     ItemSurface.clear();
 }
 
-void ReadTiles(GameRuntime& game)
+void ReadTiles(GuiContext& game)
 {
 
     std::string path = game.content.AppPath;
 #ifdef __EMSCRIPTEN__
-    ReadBinaryVector(game, path + "resource/mmap.idx", MIdx);
-    ReadBinaryVector(game, path + "resource/sdx", SIdx);
-    ReadBinaryVector(game, path + "resource/wdx", WIdx);
+    ReadBinaryVector(path + "resource/mmap.idx", MIdx);
+    ReadBinaryVector(path + "resource/sdx", SIdx);
+    ReadBinaryVector(path + "resource/wdx", WIdx);
     MPicAmount = (int)MIdx.size();
     SPicAmount = (int)SIdx.size();
     BPicAmount = (int)WIdx.size();
 #else
-    LoadIdxGrp(game, path + "resource/mmap.idx", path + "resource/mmap.grp", MIdx, MPic);
+    LoadIdxGrp(path + "resource/mmap.idx", path + "resource/mmap.grp", MIdx, MPic);
     MPicAmount = (int)MIdx.size();
-    LoadIdxGrp(game, path + "resource/sdx", path + "resource/smp", SIdx, SPic);
+    LoadIdxGrp(path + "resource/sdx", path + "resource/smp", SIdx, SPic);
     SPicAmount = (int)SIdx.size();
-    LoadIdxGrp(game, path + "resource/wdx", path + "resource/wmp", WIdx, WPic);
+    LoadIdxGrp(path + "resource/wdx", path + "resource/wmp", WIdx, WPic);
     BPicAmount = (int)WIdx.size();
 #endif
 #ifndef __EMSCRIPTEN__
-    LoadIdxGrp(game, path + "resource/eft.idx", path + "resource/eft.grp", EIdx, EPic);
+    LoadIdxGrp(path + "resource/eft.idx", path + "resource/eft.grp", EIdx, EPic);
     EPicAmount = (int)EIdx.size();
-    LoadIdxGrp(game, path + "resource/cloud.idx", path + "resource/cloud.grp", CIdx, CPic);
+    LoadIdxGrp(path + "resource/cloud.idx", path + "resource/cloud.grp", CIdx, CPic);
     CPicAmount = (int)CIdx.size();
-    LoadIdxGrp(game, path + "resource/hdgrp.idx", path + "resource/hdgrp.grp", HIdx, HPic);
+    LoadIdxGrp(path + "resource/hdgrp.idx", path + "resource/hdgrp.grp", HIdx, HPic);
     HPicAmount = (int)HIdx.size();
-    LoadIdxGrp(game, path + "resource/talk.idx", path + "resource/talk.grp", game.content.TIdx, game.content.TDef);
-    LoadIdxGrp(game, path + "resource/kdef.idx", path + "resource/kdef.grp", game.content.KIdx, game.content.KDef);
 #else
-    ReadBinaryVector(game, path + "resource/cloud.idx", CIdx);
+    ReadBinaryVector(path + "resource/cloud.idx", CIdx);
     CPicAmount = static_cast<int>(CIdx.size());
 #endif
-    LoadIdxGrp(game, path + "resource/title.idx", path + "resource/title.grp", TitleIdx, TitlePic);
+    LoadIdxGrp(path + "resource/title.idx", path + "resource/title.grp", TitleIdx, TitlePic);
 
     // Browser builds load each fighter when the battle needs it.
 #ifndef __EMSCRIPTEN__
@@ -564,13 +562,13 @@ void ReadTiles(GameRuntime& game)
         std::string fgrp = path + std::format("fight/fight{:03d}.grp", i);
         if (filefunc::fileExist(fidx))
         {
-            LoadIdxGrp(game, fidx, fgrp, FIdx[i], FPic[i]);
+            LoadIdxGrp(fidx, fgrp, FIdx[i], FPic[i]);
         }
     }
 #endif
 }
 
-void EnsureMapTiles(GameRuntime& game, MapTiles tiles)
+void EnsureMapTiles(GuiContext& game, MapTiles tiles)
 {
 #ifdef __EMSCRIPTEN__
     switch (tiles)
@@ -579,49 +577,49 @@ void EnsureMapTiles(GameRuntime& game, MapTiles tiles)
         if (MPic.empty())
         {
             WebLoading("正在准备大地图…");
-            ReadBinaryVector(game, game.content.AppPath + "resource/mmap.grp", MPic);
-            LoadIdxGrp(game, game.content.AppPath + "resource/cloud.idx", game.content.AppPath + "resource/cloud.grp", CIdx, CPic);
+            ReadBinaryVector(game.content.AppPath + "resource/mmap.grp", MPic);
+            LoadIdxGrp(game.content.AppPath + "resource/cloud.idx", game.content.AppPath + "resource/cloud.grp", CIdx, CPic);
         }
         break;
     case MapTiles::Scene:
         if (SPic.empty())
         {
             WebLoading("正在准备场景…");
-            ReadBinaryVector(game, game.content.AppPath + "resource/smp", SPic);
+            ReadBinaryVector(game.content.AppPath + "resource/smp", SPic);
         }
         break;
     case MapTiles::Battle:
         if (WPic.empty())
         {
             WebLoading("正在准备战斗…");
-            ReadBinaryVector(game, game.content.AppPath + "resource/wmp", WPic);
+            ReadBinaryVector(game.content.AppPath + "resource/wmp", WPic);
         }
         break;
     }
 #endif
 }
 
-void EnsurePortraits(GameRuntime& game)
+void EnsurePortraits(GuiContext& game)
 {
 #ifdef __EMSCRIPTEN__
     if (HPic.empty())
     {
-        HPicAmount = LoadIdxGrp(game, game.content.AppPath + "resource/hdgrp.idx", game.content.AppPath + "resource/hdgrp.grp", HIdx, HPic);
+        HPicAmount = LoadIdxGrp(game.content.AppPath + "resource/hdgrp.idx", game.content.AppPath + "resource/hdgrp.grp", HIdx, HPic);
     }
 #endif
 }
 
-void EnsureEffects(GameRuntime& game)
+void EnsureEffects(GuiContext& game)
 {
 #ifdef __EMSCRIPTEN__
     if (EPic.empty())
     {
-        EPicAmount = LoadIdxGrp(game, game.content.AppPath + "resource/eft.idx", game.content.AppPath + "resource/eft.grp", EIdx, EPic);
+        EPicAmount = LoadIdxGrp(game.content.AppPath + "resource/eft.idx", game.content.AppPath + "resource/eft.grp", EIdx, EPic);
     }
 #endif
 }
 
-void InitialFonts(GameRuntime& game)
+void InitialFonts(GuiContext& game)
 {
     if (ChineseFont)
     {
@@ -654,7 +652,7 @@ uint32_t GetPixel(SDL_Surface* surface, int x, int y)
     return pixels[y * (surface->pitch / 4) + x];
 }
 
-void PutPixel(GameRuntime& game, SDL_Surface* surface, int x, int y, uint32_t pixel)
+void PutPixel(GuiContext& game, SDL_Surface* surface, int x, int y, uint32_t pixel)
 {
 
     if (!surface)
@@ -670,7 +668,7 @@ void PutPixel(GameRuntime& game, SDL_Surface* surface, int x, int y, uint32_t pi
     pixels[y * (surface->pitch / 4) + x] = pixel;
 }
 
-void display_img(GameRuntime& game, const char* file_name, int x, int y)
+void display_img(GuiContext& game, const char* file_name, int x, int y)
 {
 
     std::string name(file_name);
@@ -706,7 +704,7 @@ void display_img(GameRuntime& game, const char* file_name, int x, int y)
     Presentation::blit(img, nullptr, screen, &dst);
 }
 
-uint32_t ColColor(GameRuntime& game, uint8_t num)
+uint32_t ColColor(GuiContext& game, uint8_t num)
 {
 
     if (num * 3 + 2 >= 768)
@@ -718,7 +716,7 @@ uint32_t ColColor(GameRuntime& game, uint8_t num)
         ACol[num * 3] * 4, ACol[num * 3 + 1] * 4, ACol[num * 3 + 2] * 4);
 }
 
-void DrawRectangle(GameRuntime& game, SDL_Surface* sur, int x, int y, int w, int h,
+void DrawRectangle(GuiContext& game, SDL_Surface* sur, int x, int y, int w, int h,
     int colorin, uint32_t colorframe, int alpha)
 {
 
@@ -771,7 +769,7 @@ void DrawRectangle(GameRuntime& game, SDL_Surface* sur, int x, int y, int w, int
     Presentation::destroy(tempscr);
 }
 
-void DrawRectangleWithoutFrame(GameRuntime& game, SDL_Surface* sur, int x, int y, int w, int h,
+void DrawRectangleWithoutFrame(GuiContext& game, SDL_Surface* sur, int x, int y, int w, int h,
     uint32_t colorin, int alpha)
 {
 
@@ -806,7 +804,7 @@ bool JudgeInScreen(int px, int py, int w, int h, int xs, int ys,
 }
 
 // 基础RLE8解码绘制 (shadow only)
-void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int py,
+void DrawRLE8Pic(GuiContext& game, const char* colorPanel, int num, int px, int py,
     const int* Pidx, const uint8_t* Ppic,
     const char* RectArea, SDL_Surface* Image,
     int widthI, int heightI, int sizeI, int shadow)
@@ -817,7 +815,7 @@ void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int
 }
 
 // RLE8解码绘制 with alpha
-void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int py,
+void DrawRLE8Pic(GuiContext& game, const char* colorPanel, int num, int px, int py,
     const int* Pidx, const uint8_t* Ppic,
     const char* RectArea, SDL_Surface* Image,
     int widthI, int heightI, int sizeI,
@@ -844,7 +842,7 @@ void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int
 // depth: 绘图优先级/深度
 // mixColor, mixAlpha: 混合颜色和混合度
 // totalpix: 最大绘制像素数, 0表示不限制
-void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int py,
+void DrawRLE8Pic(GuiContext& game, const char* colorPanel, int num, int px, int py,
     const int* Pidx, const uint8_t* Ppic,
     const char* RectArea, SDL_Surface* Image,
     int widthI, int heightI, int sizeI,
@@ -1091,7 +1089,7 @@ TPosition GetPositionOnScreen(int x, int y, int CenterX, int CenterY)
 
 // ---- 文字绘制 ----
 
-static TTF_Font* ChineseGlyphFont(GameRuntime& game, uint32_t codepoint)
+static TTF_Font* ChineseGlyphFont(GuiContext& game, uint32_t codepoint)
 {
 #ifdef __EMSCRIPTEN__
     // A BOM in the opening text has no visible glyph in either font.
@@ -1109,7 +1107,7 @@ static TTF_Font* ChineseGlyphFont(GameRuntime& game, uint32_t codepoint)
 
 
 
-void DrawText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color)
+void DrawText(GuiContext& game, const std::string& word, int x_pos, int y_pos, uint32_t color)
 {
 
     SDL_Surface* sur = screen;
@@ -1125,7 +1123,7 @@ void DrawText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, 
     std::string text = word;
     if (SIMPLE == 1)
     {
-        text = Traditional2Simplified(game, text);
+        text = game.conversion.toSimplified(game, text);
     }
 
     uint8_t r, g, b;
@@ -1246,33 +1244,33 @@ void DrawText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, 
     }
 }
 
-void DrawEngText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color)
+void DrawEngText(GuiContext& game, const std::string& word, int x_pos, int y_pos, uint32_t color)
 {
 
     DrawText(game, word, x_pos, y_pos + 2, color);
 }
 
-void DrawShadowText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
+void DrawShadowText(GuiContext& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
 {
 
     DrawText(game, word, x_pos + 1, y_pos, color2);
     DrawText(game, word, x_pos, y_pos, color1);
 }
 
-void DrawEngShadowText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
+void DrawEngShadowText(GuiContext& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
 {
 
     DrawShadowText(game, word, x_pos, y_pos, color1, color2);
 }
 
-void DrawBig5Text(GameRuntime& game, const char* str, int x_pos, int y_pos, uint32_t color)
+void DrawBig5Text(GuiContext& game, const char* str, int x_pos, int y_pos, uint32_t color)
 {
 
     std::string utf8 = cp950toutf8(str);
     DrawText(game, utf8, x_pos, y_pos, color);
 }
 
-void DrawBig5ShadowText(GameRuntime& game, const char* word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
+void DrawBig5ShadowText(GuiContext& game, const char* word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
 {
 
     std::string utf8 = cp950toutf8(word);
@@ -1280,7 +1278,7 @@ void DrawBig5ShadowText(GameRuntime& game, const char* word, int x_pos, int y_po
     DrawText(game, utf8, x_pos, y_pos, color1);
 }
 
-void DrawTextWithRect(GameRuntime& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
+void DrawTextWithRect(GuiContext& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
 {
 
     if (w < 0)
@@ -1292,7 +1290,7 @@ void DrawTextWithRect(GameRuntime& game, const std::string& word, int x, int y, 
     UpdateScreen(game, screen, x, y, w + 1, 29);
 }
 
-void DrawTextWithRectNoUpdate(GameRuntime& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
+void DrawTextWithRectNoUpdate(GuiContext& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
 {
 
     if (w < 0)
@@ -1313,7 +1311,7 @@ void ApplyRenderScale()
     }
 }
 
-void UpdateScreen(GameRuntime& game, SDL_Surface* scr1, int x, int y, int w, int h)
+void UpdateScreen(GuiContext& game, SDL_Surface* scr1, int x, int y, int w, int h)
 {
 
     if (!render || !scr1)
@@ -1349,7 +1347,7 @@ void UpdateScreen(GameRuntime& game, SDL_Surface* scr1, int x, int y, int w, int
     }
 }
 
-void UpdateAllScreen(GameRuntime& game)
+void UpdateAllScreen(GuiContext& game)
 {
 
     if (screen)
@@ -1358,7 +1356,7 @@ void UpdateAllScreen(GameRuntime& game)
     }
 }
 
-void TransBlackScreen(GameRuntime& game)
+void TransBlackScreen(GuiContext& game)
 {
 
     DrawRectangleWithoutFrame(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 50);
@@ -1370,7 +1368,7 @@ void ResizeWindow(int w, int h)
     RESOLUTIONY = h;
 }
 
-void SwitchFullscreen(GameRuntime& game)
+void SwitchFullscreen(GuiContext& game)
 {
     if (!window)
     {
@@ -1484,7 +1482,7 @@ uint32_t inVirtualKey(int x, int y, uint32_t& key)
 
 bool EventFilter(void* p, SDL_Event* e)
 {
-    auto& game = *static_cast<GameRuntime*>(p);
+    auto& game = *static_cast<GuiContext*>(p);
     switch (e->type)
     {
     case SDL_EVENT_FINGER_UP:
@@ -1509,7 +1507,7 @@ bool EventFilter(void* p, SDL_Event* e)
     return true;
 }
 
-uint32_t CheckBasicEvent(GameRuntime& game)
+uint32_t CheckBasicEvent(GuiContext& game)
 {
 
     // 刷掉无用事件
@@ -1699,7 +1697,7 @@ uint32_t CheckBasicEvent(GameRuntime& game)
     return result;
 }
 
-void QuitConfirm(GameRuntime& game)
+void QuitConfirm(GuiContext& game)
 {
     if (EXIT_GAME == 0 || AskingQuit)
     {
@@ -1854,7 +1852,7 @@ void QuickSortB(TBuildInfo* a, int l, int r)
     }
 }
 
-void ChangeCol(GameRuntime& game)
+void ChangeCol(GuiContext& game)
 {
 
     uint32_t now = SDL_GetTicks();

@@ -171,6 +171,29 @@ WorldStepEvaluation EvaluateWorldStep(const GameView& game, int x, int y)
 }
 
 
+bool WorldPathTilePassable(const GameView& game, int x, int y)
+{
+    if (x < 0 || x >= 480 || y < 0 || y >= 480) return false;
+    const auto& c = game.content;
+    if (c.Entrance[x][y] >= 0) return false;
+    int terrain = 0;
+    if (c.BuildX[x][y] > 0 || (c.Surface[x][y] >= 1692 && c.Surface[x][y] <= 1700) ||
+        c.Earth[x][y] == 838 || (c.Earth[x][y] >= 612 && c.Earth[x][y] <= 670)) terrain = 1;
+    else if ((c.Earth[x][y] >= 358 && c.Earth[x][y] <= 362) || (c.Earth[x][y] >= 506 && c.Earth[x][y] <= 670) ||
+        (c.Earth[x][y] >= 1016 && c.Earth[x][y] <= 1022))
+    {
+        // Preserve native path planning's ship-coordinate convention.
+        if (x == game.state.ShipY && y == game.state.ShipX) terrain = 4;
+        else
+        {
+            const int surface = c.Surface[x][y] / 2;
+            terrain = (surface >= 863 && surface <= 872) || (surface >= 852 && surface <= 854) ||
+                (surface >= 858 && surface <= 860) ? 0 : 5;
+        }
+    }
+    return mods::Active(game).worldPathTilePassable(terrain, game.state.InShip == 1);
+}
+
 bool CheckCanEnter(const GameView& game, int snum)
 {
     if (snum < 0 || snum >= 201)

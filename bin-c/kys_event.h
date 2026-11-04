@@ -11,7 +11,6 @@ struct GameView;
 // 事件指令
 void instruct_0(GameRuntime& game);
 std::string ReadTalk(const GameView& game, int talknum);
-void talk_1(GameRuntime& game, const std::string& talkstr, int headnum, int dismode);
 void instruct_1(GameRuntime& game, int talknum, int headnum, int dismode);
 void instruct_2(GameRuntime& game, int inum, int amount);
 void ReArrangeItem(GameRuntime& game, int sort = 0);
@@ -82,5 +81,4 @@ void StudyMagic(GameRuntime& game, int rnum, int magicnum, int newmagicnum, int 
 void DivideName(const std::string& fullname, std::string& surname, std::string& givenname);
 std::string ReplaceStr(const std::string& S, const std::string& Srch, const std::string& Replace);
 void NewTalk(GameRuntime& game, int headnum, int talknum, int namenum, int place, int showhead, int color, int frame, const std::string& content = "", const std::string& disname = "");
-int EnterNumber(GameRuntime& game, int MinValue, int MaxValue, int x, int y, int Default = 0);
 void SetAttribute(int rnum, int selecttype, int modlevel, int minlevel, int maxlevel);

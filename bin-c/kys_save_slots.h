@@ -1,6 +1,7 @@
 #pragma once
 
 struct GameView;
+class Game;
 
 #include "kys_game.h"
 
@@ -8,5 +9,5 @@ struct GameView;
 // own capture permission, validation and restore.
 std::filesystem::path GuiGameSlotPath(const GameView& game, int slot);
 std::filesystem::path GuiGameSlotDisplayPath(const GameView& game, int slot);
-ActionResult SaveGuiGameSlot(GameRuntime& game, int slot);
-ActionResult LoadGuiGameSlot(GameRuntime& game, int slot);
+ActionResult SaveGuiGameSlot(Game& game, int slot);
+ActionResult LoadGuiGameSlot(Game& game, int slot);

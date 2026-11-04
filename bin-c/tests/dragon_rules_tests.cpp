@@ -1,3 +1,4 @@
+#include "kys_backend.h"
 #include "kys_failure_reporting.h"
 #include "kys_runtime.h"
 #include "kys_queries.h"
@@ -35,6 +36,12 @@
 #include <stdexcept>
 #include <utility>
 #include <tuple>
+
+// Tests construct synthetic campaigns directly; frontends have no mutable access.
+struct GameFixtureAccess
+{
+    static GameRuntime& runtime(Game& game) { return *game.runtime_; }
+};
 
 namespace dos = rules::dragon_dos12;
 
@@ -277,8 +284,12 @@ void scriptMutationBounds(GameRuntime& game)
 }
 
 // Exercise the shared execution boundary, using native menu events for translation.
-void sharedCommands(GameRuntime& game)
+void sharedCommands(GameRuntime& source)
 {
+    Game owned;
+    auto& game = GameFixtureAccess::runtime(owned);
+    game.content = source.content;
+    game.state = source.state;
     auto original = CaptureGameSnapshot(game);
     struct Restore
     {
@@ -345,6 +356,7 @@ void sharedCommands(GameRuntime& game)
 #ifdef KYS_GUI_TESTS
     {
     GuiTestSurface surface;
+    GuiContext gui(owned);
     setup(); game.state.SEMIREAL = 0;
     check(SDL_Init(SDL_INIT_EVENTS), "Native input event queue must initialize");
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
@@ -358,7 +370,7 @@ void sharedCommands(GameRuntime& game)
         &game.state.BField[0][0][0] + sizeof(game.state.BField) / sizeof(int16_t));
     const int aimX = game.state.Ax, aimY = game.state.Ay, aimFlag = game.state.x50[28927];
     const auto cursorRng = game.state.GameRandomState;
-    auto command = SelectGuiBattleCommand(game, 0);
+    auto command = SelectGuiBattleCommand(gui, 0);
     check(!std::memcmp(cursorField.data(), game.state.BField, sizeof(game.state.BField)) &&
             game.state.Ax == aimX && game.state.Ay == aimY && game.state.x50[28927] == aimFlag && game.state.GameRandomState == cursorRng,
         "GUI target browsing must preserve gameplay selection, coordinates, legacy flags and RNG");
@@ -652,12 +664,12 @@ void saveRoundTrip(GameRuntime& game)
             game.state.GameRandomState == 12345 && game.state.x50[123] == 456 && game.state.CurItem == 99,
         "Native import must preserve growth metadata, start omitted runtime/RNG deterministically and leave the live owner unchanged");
     Game nativeHost;
-    auto& nativeRuntime = GameAccess::runtime(nativeHost);
+    auto& nativeRuntime = GameFixtureAccess::runtime(nativeHost);
     nativeRuntime.content = game.content;
     nativeRuntime.state.RItemList.resize(game.content.MAX_ITEM_AMOUNT);
     nativeRuntime.state.ruleConfig = game.state.ruleConfig;
-    check(LoadGuiGameSlot(nativeRuntime, 2).accepted && nativeHost.observe().legacy_checkpoint_lineage &&
-            nativeHost.state().GameRandomState == 1 && SaveGuiGameSlot(nativeRuntime, 3).accepted &&
+    check(LoadGuiGameSlot(nativeHost, 2).accepted && nativeHost.observe().legacy_checkpoint_lineage &&
+            nativeHost.state().GameRandomState == 1 && SaveGuiGameSlot(nativeHost, 3).accepted &&
             ReadGameSave(GuiGameSlotPath(nativeRuntime, 3)).legacyLineage,
         "GUI legacy fallback must restore through the backend and retain import provenance in new JSON saves");
     fs::resize_file(dir / "save/s2.grp", 0);
@@ -808,7 +820,7 @@ void nonDragonIsolation(GameRuntime& game)
         rules::Configuration config = game.state.ruleConfig;
         int version = game.content.MODVersion;
         TRole hero = game.state.Rrole[0];
-        decltype(game.content.MAX_ADD_PRO) maxAdd = game.content.MAX_ADD_PRO;
+        decltype(game.state.MAX_ADD_PRO) maxAdd = game.state.MAX_ADD_PRO;
         int threshold = game.content.LevelUpList[0];
         std::array<int, 16> caps;
         Restore(GameRuntime& context) : game(context) { std::copy(std::begin(game.content.MaxProList), std::end(game.content.MaxProList), caps.begin()); }
@@ -817,7 +829,7 @@ void nonDragonIsolation(GameRuntime& game)
             game.state.ruleConfig = config;
             selectMod(game, version);
             game.state.Rrole[0] = hero;
-            game.content.MAX_ADD_PRO = maxAdd;
+            game.state.MAX_ADD_PRO = maxAdd;
             game.content.LevelUpList[0] = threshold;
             std::copy(caps.begin(), caps.end(), std::begin(game.content.MaxProList));
         }
@@ -859,7 +871,7 @@ void nonDragonIsolation(GameRuntime& game)
         }
         for (int fixed : { 0, 1 })
         {
-            game.content.MAX_ADD_PRO = fixed;
+            game.state.MAX_ADD_PRO = fixed;
             TRole expected{ };
             int expectedRandom = 0;
             for (auto mode : { GrowthMode::Original, GrowthMode::FixedRandom, GrowthMode::Average, GrowthMode::Maximum })
@@ -1131,7 +1143,7 @@ void returnedCompoundScripts(GameRuntime&)
 {
     {
         Game owned;
-        auto& game = GameAccess::runtime(owned);
+        auto& game = GameFixtureAccess::runtime(owned);
         game.content.MONEY_ID = 0;
         game.content.MAX_ITEM_AMOUNT = 3;
         game.state.ItemCount = 3;
@@ -1171,7 +1183,7 @@ void returnedCompoundScripts(GameRuntime&)
     for (bool victory : {false, true})
     {
         Game owned;
-        auto& game = GameAccess::runtime(owned);
+        auto& game = GameFixtureAccess::runtime(owned);
         TemporaryIni ini;
         ini.load(game, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
         game.state.Where = 1;
@@ -1231,7 +1243,7 @@ void returnedScriptBattle(GameRuntime&)
     for (int scheduler : {0, 1}) for (bool victory : {false, true})
     {
         Game owned;
-        auto& game = GameAccess::runtime(owned);
+        auto& game = GameFixtureAccess::runtime(owned);
         TemporaryIni ini;
         ini.load(game, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
         game.state.Where = 1; game.state.SEMIREAL = scheduler;
@@ -1328,7 +1340,7 @@ void returnedScriptBattle(GameRuntime&)
 void returnedScriptedAttack(GameRuntime&)
 {
     Game owned;
-    auto& game = GameAccess::runtime(owned);
+    auto& game = GameFixtureAccess::runtime(owned);
     TemporaryIni ini;
     ini.load(game, "[system]\nMODVersion=12\n");
     game.state.Where = 2;
@@ -1402,7 +1414,7 @@ void returnedBattleControl(GameRuntime&)
     for (int scheduler : {0, 1})
     {
         Game owned;
-        auto& runtime = GameAccess::runtime(owned);
+        auto& runtime = GameFixtureAccess::runtime(owned);
         selectMod(runtime, 12);
         runtime.state.RoleCount = 2;
         runtime.content.MaxProList[1] = 200;
@@ -1479,7 +1491,7 @@ void returnedBattleControl(GameRuntime&)
 void ownedExploration(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     auto& state = runtime.state;
     state.Where = 1; state.CurScene = 0; state.SceneAmount = 2; state.campaignStarted = true;
     state.Sx = state.Sy = 10; state.SFace = 3;
@@ -1547,7 +1559,7 @@ void ownedExploration(GameRuntime&)
 void completeItemPartyCommands(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     selectMod(runtime, 12);
     auto& state = runtime.state;
     state.Where = 1; state.CurScene = 0; state.SceneAmount = 1; state.campaignStarted = true;
@@ -1602,6 +1614,7 @@ void completeItemPartyCommands(GameRuntime&)
 #ifdef KYS_GUI_TESTS
     {
     GuiTestSurface surface;
+    GuiContext gui(owned);
     check(SDL_Init(SDL_INIT_EVENTS), "Inventory input queue must initialize");
     const auto inventory = state.RItemList;
     auto queueKey = [&](uint32_t type, SDL_Keycode key) {
@@ -1613,7 +1626,7 @@ void completeItemPartyCommands(GameRuntime&)
     queueKey(SDL_EVENT_KEY_DOWN, SDLK_PAGEDOWN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
-    check(SelectGuiItem(runtime) == -1 && state.CurItem == -1 && state.GameRandomState == 42 &&
+    check(SelectGuiItem(gui) == -1 && state.CurItem == -1 && state.GameRandomState == 42 &&
             std::memcmp(state.RItemList.data(), inventory.data(), inventory.size() * sizeof(TItemList)) == 0,
         "Inventory paging and cancellation must preserve current item, inventory and RNG");
     for (int index = 0; index < 6; ++index) queueKey(SDL_EVENT_KEY_DOWN, SDLK_DOWN);
@@ -1622,22 +1635,22 @@ void completeItemPartyCommands(GameRuntime&)
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     for (int index = 0; index < 3; ++index) queueKey(SDL_EVENT_KEY_DOWN, SDLK_RIGHT);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
-    check(SelectGuiItem(runtime) == 3 && state.CurItem == -1 && state.GameRandomState == 42 &&
+    check(SelectGuiItem(gui) == 3 && state.CurItem == -1 && state.GameRandomState == 42 &&
             std::memcmp(state.RItemList.data(), inventory.data(), inventory.size() * sizeof(TItemList)) == 0,
         "Inventory sorting and selection must return the displayed item without changing gameplay records");
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
-    check(UseGuiItem(runtime, 0).status == ActionStatus::Canceled && state.CurItem == -1 &&
+    check(UseGuiItem(gui, 0).status == ActionStatus::Canceled && state.CurItem == -1 &&
             OwnedItemQuantity(runtime, 0) == 3 && owned.saveAvailability().accepted && !NeedsGameInput(state),
         "Canceling a GUI recipient menu must send no backend command and retain the idle save boundary");
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
-    check(UseGuiPartySkill(runtime, PartySkill::Medicine).status == ActionStatus::Canceled && state.GameRandomState == 42 &&
+    check(UseGuiPartySkill(gui, PartySkill::Medicine).status == ActionStatus::Canceled && state.GameRandomState == 42 &&
             state.Rrole[2].CurrentHP == 30 && !NeedsGameInput(state),
         "Canceling the second party menu must leave actor, recipient and RNG unchanged");
     queueKey(SDL_EVENT_KEY_DOWN, SDLK_DOWN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
-    check(UseGuiItem(runtime, 0).accepted && std::memcmp(&state.Rrole[2], &expectedRole, sizeof(TRole)) == 0 &&
+    check(UseGuiItem(gui, 0).accepted && std::memcmp(&state.Rrole[2], &expectedRole, sizeof(TRole)) == 0 &&
             OwnedItemQuantity(runtime, 0) == 2,
         "GUI recipient translation across a party-slot gap must execute the same complete item command");
 
@@ -1669,10 +1682,64 @@ void completeItemPartyCommands(GameRuntime&)
         "Finishing the item script must restore its event context and idle save boundary");
 }
 
+void ownedFrontendCommands(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameFixtureAccess::runtime(owned);
+    auto& state = runtime.state;
+    state.campaignStarted = true; state.Where = 0; state.SceneAmount = 1;
+    state.Mx = state.My = 5; state.GameRandomState = 42;
+    std::memset(&state.Rscene[0], -1, sizeof(TScene));
+    state.Rscene[0].EnCondition = 1;
+    state.Rscene[0].MainEntranceX1 = 10; state.Rscene[0].MainEntranceY1 = 20;
+    state.Rscene[0].EntranceX = 3; state.Rscene[0].EntranceY = 4;
+    std::fill(&state.SData[0][3][0][0], &state.SData[0][3][0][0] + 4096, -1);
+    check(!owned.beginAction(TeleportAction{-1, -1, 0}).accepted && state.Mx == 5 && state.My == 5 &&
+            state.Where == 0 && state.GameRandomState == 42,
+        "A locked teleport must reject before changing world coordinates or RNG");
+    check(!owned.beginAction(TeleportAction{480, 0}).accepted &&
+            owned.beginAction(TeleportAction{12, 13}).accepted && state.Mx == 12 && state.My == 13 && state.Where == 0,
+        "World teleport must validate its complete destination before applying it");
+    check(owned.beginAction(ChangeGameSettingAction{GameSetting::ExperienceRate, 5}).accepted && state.EXP_RATE == 5 &&
+            owned.beginAction(ChangeGameSettingAction{GameSetting::MaximumGrowth, 1}).accepted && state.MAX_ADD_PRO == 1 &&
+            !owned.beginAction(ChangeGameSettingAction{GameSetting::ProgressBattle, 2}).accepted && state.SEMIREAL == 0,
+        "Gameplay settings must use validated owner commands");
+    state.Rscene[0].EnCondition = 0;
+    check(owned.beginAction(TeleportAction{-1, -1, 0}).accepted && state.sceneEntry && state.Where == 1 &&
+            state.Mx == 10 && state.My == 20 && state.Sx == 3 && state.Sy == 4 && !owned.saveAvailability().accepted,
+        "Teleport must enter the owned scene stages and block saving until entry finishes");
+    check(!owned.beginAction(ChangeGameSettingAction{GameSetting::ExperienceRate, 10}).accepted &&
+            !owned.beginAction(ReturnToTitleAction{}).accepted && state.EXP_RATE == 5 && state.campaignStarted,
+        "Pending entry must not allow settings changes or a title reset to abandon gameplay");
+    owned.advanceAutomatic();
+    check(!HasAutomaticWork(state) && owned.saveAvailability().accepted && state.GameRandomState == 42,
+        "Ordinary teleport entry must finish at the same idle save boundary without an RNG draw");
+    const auto saved = owned.captureSave();
+    state.MAX_ADD_PRO = 0;
+    check(saved.save && owned.restoreSave(*saved.save).accepted && state.MAX_ADD_PRO == 1,
+        "Fixed growth must be owned state restored by the shared save contract");
+#ifdef KYS_GUI_TESTS
+    GuiContext gui(owned);
+    state.SStep = 4;
+    state.DData[0][0][5] = 10; state.DData[0][0][6] = 14; state.DData[0][0][7] = 10;
+    gui.ambientFrame = 1; gui.sceneIdle = true;
+    const auto rendered = gui.sceneImage();
+    check(rendered.objects[0][5] == 12 && rendered.step == 0 && state.DData[0][0][5] == 10 && state.SStep == 4 &&
+            state.GameRandomState == 42,
+        "Ambient and idle display frames must leave script-visible pictures, steps and RNG unchanged");
+    gui.navigation->nowstep = 9;
+    gui.resetPresentation();
+    check(gui.navigation->nowstep == 0 && gui.ambientFrame == 0 && !gui.sceneIdle,
+        "Loading must invalidate GUI path and animation caches independently of the backend");
+#endif
+    check(owned.beginAction(ReturnToTitleAction{}).accepted && state.Where == 3 && !state.campaignStarted && owned.legalActions().newGame,
+        "Returning to the title must reopen character creation through the owner");
+}
+
 void backendSaveAvailability(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     auto& state = runtime.state;
     GameSaveStore store({}, false);
     check(!owned.saveAvailability().accepted && !owned.captureSave().save,
@@ -1684,7 +1751,7 @@ void backendSaveAvailability(GameRuntime&)
     std::memcpy(runtime.content.KDef.data(), script.data(), sizeof(script));
     auto captured = owned.captureSave();
     check(owned.saveAvailability().accepted && captured.outcome.accepted && captured.save &&
-            store.checkpoint(runtime, "ordinary", false).outcome.accepted,
+            store.checkpoint(owned, "ordinary", false).outcome.accepted,
         "An idle scene must expose the same backend save permission to capture and storage");
     check(owned.beginAction(InvokeScriptAction{0}).accepted && !owned.saveAvailability().accepted,
         "An event must block saving before its first automatic instruction");
@@ -1694,13 +1761,13 @@ void backendSaveAvailability(GameRuntime&)
     auto blocked = owned.captureSave();
     check(!owned.saveAvailability().accepted && !blocked.outcome.accepted && !blocked.save &&
             !ObserveGame(runtime, true, false, false).save_availability.accepted &&
-            !store.checkpoint(runtime, "ordinary", false).outcome.accepted &&
-            !store.checkpoint(runtime, "middle", false).outcome.accepted && state.scriptContinuation.decision->id == decision,
+            !store.checkpoint(owned, "ordinary", false).outcome.accepted &&
+            !store.checkpoint(owned, "middle", false).outcome.accepted && state.scriptContinuation.decision->id == decision,
         "A pending event answer must not grant a save boundary, create a slot or overwrite an existing slot");
     check(owned.submitAndDrain(AnswerScriptChoice{decision, 0}).accepted && owned.saveAvailability().accepted,
         "Saving must become available only after the event finishes");
-    check(store.checkpoint(runtime, "ordinary", true).outcome.accepted && state.Rrole[0].CurrentHP == 100 &&
-            !store.checkpoint(runtime, "middle", true).outcome.accepted,
+    check(store.checkpoint(owned, "ordinary", true).outcome.accepted && state.Rrole[0].CurrentHP == 100 &&
+            !store.checkpoint(owned, "middle", true).outcome.accepted,
         "A refused mid-event save must retain the previous complete save and leave no new label");
     state.CurEvent = 0;
     check(!owned.saveAvailability().accepted, "An event still held by a procedural operation must block player saves");
@@ -1714,7 +1781,7 @@ void backendSaveAvailability(GameRuntime&)
 void capturedScriptPresentation(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     auto& state = runtime.state;
     state.SceneAmount = 1; state.CurScene = 0; state.CurEvent = 0; state.Where = 1;
     state.Sx = 10; state.Sy = 11; state.Cx = 10; state.Cy = 11;
@@ -1751,7 +1818,7 @@ void capturedScriptPresentation(GameRuntime&)
 void capturedBattleMap(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     auto& state = runtime.state;
     state.BRoleAmount = 1; state.Brole[0].rnum = 0; state.Rrole[0] = role();
     state.SEMIREAL = 1; state.Bx = 10; state.By = 11;
@@ -1776,7 +1843,7 @@ void sharedGuiPersistence(GameRuntime&)
     fs::create_directories(directory);
     struct Cleanup { fs::path directory; ~Cleanup() { fs::remove_all(directory); } } cleanup{directory};
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     auto& state = runtime.state;
     runtime.content.AppPath = directory.generic_string() + "/";
     state.Where = 1; state.CurScene = 0; state.campaignStarted = true;
@@ -1786,17 +1853,17 @@ void sharedGuiPersistence(GameRuntime&)
     state.Rrole[0] = role();
     SeedGameRandom(runtime, 42);
     state.x50[123] = 456;
-    check(SaveGuiGameSlot(runtime, 1).accepted && fs::is_regular_file(GuiGameSlotPath(runtime, 1)) &&
+    check(SaveGuiGameSlot(owned, 1).accepted && fs::is_regular_file(GuiGameSlotPath(runtime, 1)) &&
             !fs::exists(directory / "save/r1.grp") && GuiGameSlotDisplayPath(runtime, 1) == GuiGameSlotPath(runtime, 1),
         "GUI saves must use the shared owned-state JSON file and display its timestamp");
     GameSaveStore protocolStore(directory / "save", false);
     state.x50[123] = 0; state.GameRandomState = 99;
-    check(protocolStore.checkpoint(runtime, "r1", true).outcome.accepted && state.x50[123] == 456 && state.GameRandomState == 42,
+    check(protocolStore.checkpoint(owned, "r1", true).outcome.accepted && state.x50[123] == 456 && state.GameRandomState == 42,
         "The MCP save store must restore a GUI slot through the same backend contract");
     state.x50[123] = 789; state.GameRandomState = 1234;
-    check(protocolStore.checkpoint(runtime, "r2", false).outcome.accepted, "The shared store must write an alternate slot");
+    check(protocolStore.checkpoint(owned, "r2", false).outcome.accepted, "The shared store must write an alternate slot");
     state.x50[123] = 0; state.GameRandomState = 99;
-    check(LoadGuiGameSlot(runtime, 2).accepted && state.x50[123] == 789 && state.GameRandomState == 1234,
+    check(LoadGuiGameSlot(owned, 2).accepted && state.x50[123] == 789 && state.GameRandomState == 1234,
         "The GUI must restore a protocol-store slot with the same full state and RNG");
     const std::vector<int16_t> words{11, 0, 0, 7};
     runtime.content.KIdx = {static_cast<int>(words.size() * 2)};
@@ -1804,27 +1871,27 @@ void sharedGuiPersistence(GameRuntime&)
     std::memcpy(runtime.content.KDef.data(), words.data(), words.size() * 2);
     const auto previousFileSize = fs::file_size(GuiGameSlotPath(runtime, 1));
     check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && NeedsGameInput(state), "The save fixture must yield a real event choice");
-    check(!SaveGuiGameSlot(runtime, 1).accepted && !SaveGuiGameSlot(runtime, 11).accepted &&
+    check(!SaveGuiGameSlot(owned, 1).accepted && !SaveGuiGameSlot(owned, 11).accepted &&
             fs::file_size(GuiGameSlotPath(runtime, 1)) == previousFileSize && !fs::exists(GuiGameSlotPath(runtime, 11)),
         "Manual GUI saves and autosaves must reject pending events without touching storage");
-    check(LoadGuiGameSlot(runtime, 1).accepted && state.GameRandomState == 42 && state.x50[123] == 456 && !NeedsGameInput(state),
+    check(LoadGuiGameSlot(owned, 1).accepted && state.GameRandomState == 42 && state.x50[123] == 456 && !NeedsGameInput(state),
         "A rejected event save must leave the previous complete slot available");
     auto imported = CaptureGameSnapshot(runtime, true);
     check(owned.restoreSave(imported).accepted && owned.observe().legacy_checkpoint_lineage &&
-            SaveGuiGameSlot(runtime, 3).accepted && ReadGameSave(GuiGameSlotPath(runtime, 3)).legacyLineage,
+            SaveGuiGameSlot(owned, 3).accepted && ReadGameSave(GuiGameSlotPath(runtime, 3)).legacyLineage,
         "Legacy-import provenance must belong to the game and survive subsequent GUI captures");
     {
         std::ofstream malformed(GuiGameSlotPath(runtime, 2), std::ios::binary | std::ios::trunc);
         malformed << "{}";
     }
-    check(!LoadGuiGameSlot(runtime, 2).accepted && state.GameRandomState == 42 && state.x50[123] == 456,
+    check(!LoadGuiGameSlot(owned, 2).accepted && state.GameRandomState == 42 && state.x50[123] == 456,
         "A malformed current save must reject without changing the live owner or falling back to legacy files");
 }
 
 void returnedScriptAim(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     auto& state = runtime.state;
     const std::vector<int16_t> words{50, 29, 0, 0, 2, 90, 0, 0, 50, 29, 0, 0, 2, 91, 0, 0, 7};
     runtime.content.KIdx = {static_cast<int>(words.size() * 2)};
@@ -1864,7 +1931,7 @@ void returnedScriptAim(GameRuntime&)
 void returnedExtendedScriptInputs(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     const std::vector<int16_t> words{
         50, 35, 4, 0, 0, 0, 0, 0,
         50, 51, 5, 0, 0, 0, 0, 0,
@@ -1913,7 +1980,7 @@ void returnedExtendedScriptInputs(GameRuntime&)
 void returnedCharacterCreation(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     TemporaryIni ini;
     ini.load(runtime, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
     struct TemporaryContent
@@ -1976,7 +2043,7 @@ void returnedCharacterCreation(GameRuntime&)
 void returnedScriptContinuation(GameRuntime&)
 {
     Game owned;
-    auto& runtime = GameAccess::runtime(owned);
+    auto& runtime = GameFixtureAccess::runtime(owned);
     const std::vector<int16_t> parent{
         50, 0, 0, 7, 0, 0, 0, 0,
         50, 43, 0, 1, 11, 22, 33, 44,
@@ -2045,8 +2112,8 @@ void returnedScriptContinuation(GameRuntime&)
 void ownedGameIsolation(GameRuntime&)
 {
     Game first, second;
-    auto& left = GameAccess::runtime(first);
-    auto& right = GameAccess::runtime(second);
+    auto& left = GameFixtureAccess::runtime(first);
+    auto& right = GameFixtureAccess::runtime(second);
     TemporaryIni ini;
     ini.load(left, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
     ini.load(right, "[system]\nMODVersion=0\n");
@@ -2108,12 +2175,12 @@ int main(int argc, char** argv)
     ConfigureNativeFailureReporting();
     std::cout << std::unitbuf;
     Game ownedGame;
-    auto& game = GameAccess::runtime(ownedGame);
+    auto& game = GameFixtureAccess::runtime(ownedGame);
     try
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

@@ -1,11 +1,17 @@
 #pragma once
 
 #include <string>
-struct GameRuntime;
+struct GameView;
+#include "SimpleCC.h"
+struct ChineseConversion
+{
+    SimpleCC sccS2T, sccT2S;
+    bool sccS2TLoaded = false, sccT2SLoaded = false;
+    std::string toTraditional(const GameView& game, const std::string& str);
+    std::string toSimplified(const GameView& game, const std::string& str);
+};
 std::string cp950toutf8(const char* str, int len = -1);
 std::string utf8tocp950(const std::string& str);
-std::string Simplified2Traditional(GameRuntime& game, const std::string& str);
-std::string Traditional2Simplified(GameRuntime& game, const std::string& str);
-std::string checkFileName(GameRuntime& game, const std::string& file);
+std::string checkFileName(const GameView& game, const std::string& file);
 
 int utf8follow(char c);

@@ -28,7 +28,7 @@ public:
         role.CurrentHP = role.MaxHP;
 
         int add = role.Aptitude / 15 + 1;
-        if (game.content.MAX_ADD_PRO == 0)
+        if (game.state.MAX_ADD_PRO == 0)
         {
             add = GameRandom(game) % add + 1;
         }

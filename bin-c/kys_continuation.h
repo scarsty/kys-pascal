@@ -211,7 +211,7 @@ struct BeginBattleAction { int battle = 0, getexp = 0; };
 struct AnswerBattleRoster { uint64_t decision; int mask; };
 using GameAction = std::variant<InvokeScriptAction, AnswerScriptChoice, AnswerScriptNumber, AnswerScriptKey, AnswerScriptText,
     BeginNewGameAction, AnswerCharacterName, AnswerStartingStats, SubmitBattleAction, InterruptBattleAutoAction,
-    BeginBattleAction, AnswerBattleRoster, AnswerScriptAim, UseItemAction, UsePartySkillAction, StepAction, FaceAction, InteractAction>;
+    BeginBattleAction, AnswerBattleRoster, AnswerScriptAim, UseItemAction, UsePartySkillAction, StepAction, FaceAction, InteractAction, TeleportAction, ChangeGameSettingAction, ReturnToTitleAction>;
 struct WorkBudget { unsigned instructions = 256; };
 enum class WorkState { Idle, Automatic, NeedsInput };
 struct AdvanceResult
@@ -231,3 +231,7 @@ struct LegalActions
     bool useItem = false, partySkill = false;
     bool step = false, face = false, interact = false;
 };
+
+struct GameState;
+bool HasAutomaticWork(const GameState& state);
+bool NeedsGameInput(const GameState& state);

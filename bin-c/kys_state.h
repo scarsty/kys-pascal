@@ -37,7 +37,7 @@ struct GameState
     int Bx = 0, By = 0, Ax = 0, Ay = 0;
     int BattleResult = 0;
     int BattleRound = 0;
-    int MainMapStep = 0, MainMapStill = 0, MainMapStillcount = 0;
+    int MAX_ADD_PRO = 0;
     uint32_t GameRandomState = 1;
     int SceneJumpGuardX = -1, SceneJumpGuardY = -1;
     double EXP_RATE = 1.0;

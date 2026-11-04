@@ -14,6 +14,4 @@ ActionResult SubmitStartingStats(GameRuntime& game, const AnswerStartingStats& a
 bool AdvanceCharacterCreation(GameRuntime& game);
 void BeginSceneEntry(GameRuntime& game, bool opening = false);
 bool AdvanceSceneEntry(GameRuntime& game);
-bool HasAutomaticWork(const GameState& state);
-bool NeedsGameInput(const GameState& state);
 bool AdvanceGameOperation(GameRuntime& game);

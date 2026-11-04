@@ -1,4 +1,5 @@
-#include "kys_runtime.h"
+#include "kys_backend.h"
+#include "kys_content.h"
 #include "kys_save.h"
 #include "kys_save_payload.h"
 #include "kys_native_save.h"
@@ -23,18 +24,14 @@ GameSaveStore::GameSaveStore(const fs::path& directory, bool allowLegacy) : impl
     impl->allowLegacyCheckpoints = allowLegacy;
 }
 GameSaveStore::~GameSaveStore() = default;
-CheckpointReport GameSaveStore::checkpoint(Game& game, const std::string& label, bool load)
+CheckpointReport GameSaveStore::checkpoint(Game& owner, const std::string &label, bool load)
 {
-    return checkpoint(*game.runtime_, label, load);
-}
-
-CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string &label, bool load)
-{
+    const auto game = owner.view();
     auto &runtime = *impl;
     CheckpointReport rejected{label, load ? "load" : "save", 0, game.legacySaveLineage, {}, {}};
     if (!load)
     {
-        rejected.outcome = EvaluateGameSave(game.state);
+        rejected.outcome = owner.saveAvailability();
         if (!rejected.outcome.accepted) return rejected;
     }
     if (label.empty() || label.size() > 64 ||
@@ -50,7 +47,7 @@ CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string 
             rejected.outcome = RejectAction("At most 12 memory-only checkpoints; use --save-dir for campaign branches");
             return rejected;
         }
-        auto captured = CaptureGameSave(game);
+        auto captured = owner.captureSave();
         if (!captured.outcome.accepted) { rejected.outcome = captured.outcome; return rejected; }
         auto snapshot = std::make_unique<GameSavePayload>(std::move(*captured.save));
         if (!runtime.saveDirectory.empty())
@@ -93,7 +90,7 @@ CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string 
             rejected.outcome = RejectAction("Unknown checkpoint");
             return rejected;
         }
-        auto restored = RestoreGameSave(game, *runtime.checkpoints.at(label));
+        auto restored = owner.restoreSave(*runtime.checkpoints.at(label));
         if (!restored.accepted) { rejected.outcome = restored; return rejected; }
     }
     return {label,

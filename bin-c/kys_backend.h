@@ -12,7 +12,7 @@ class Game
 {
 public:
     Game();
-    explicit Game(const std::filesystem::path& contentDirectory);
+    explicit Game(const std::filesystem::path& contentDirectory, const std::filesystem::path& commonDirectory = {});
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -38,6 +38,5 @@ public:
     DebugResult debug(const DebugCommand& command);
 private:
     std::unique_ptr<GameRuntime> runtime_;
-    friend struct GameAccess;
-    friend class GameSaveStore;
+    friend struct GameFixtureAccess;
 };

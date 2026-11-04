@@ -1,4 +1,5 @@
 #include "kys_runtime.h"
+#include "kys_character.h"
 #include "kys_rules.h"
 #include "INIReader.h"
 #include "mods/mod.h"
@@ -158,3 +159,40 @@ void RestoreRuleState(GameRuntime& game, RuleRuntimeState state)
 }
 
 int RulesRandomDraw(GameRuntime& game, int bound) { return bound <= 1 || bound > 30000 ? 0 : GameRandom(game) % bound; }
+
+ActionResult EvaluateGameSetting(const GameView& game, const ChangeGameSettingAction& action)
+{
+    // Scheduler and growth choices are campaign settings, changed only between
+    // operations. A pending battle/script cannot change rules underneath itself.
+    if (game.state.Where == 2 || HasAutomaticWork(game.state) || NeedsGameInput(game.state))
+        return RejectAction("Finish the active game operation before changing gameplay settings");
+    int maximum = 1, minimum = 0;
+    switch (action.setting)
+    {
+    case GameSetting::ExperienceRate: minimum = 1; maximum = 100; break;
+    case GameSetting::ProgressBattle:
+    case GameSetting::MaximumGrowth: break;
+    case GameSetting::GrowthMode:
+    case GameSetting::GrowthPriority:
+        if (!HasConfigurableGrowth(game)) return RejectAction("This mod does not offer configurable growth");
+        maximum = action.setting == GameSetting::GrowthMode ? 3 : 1;
+        break;
+    default: return RejectAction("Unknown gameplay setting");
+    }
+    if (action.value < minimum || action.value > maximum) return RejectAction("Gameplay setting value is out of range");
+    return {};
+}
+ActionResult ApplyGameSetting(GameRuntime& game, const ChangeGameSettingAction& action)
+{
+    const auto validation = EvaluateGameSetting(game, action);
+    if (!validation.accepted) return validation;
+    switch (action.setting)
+    {
+    case GameSetting::ExperienceRate: game.state.EXP_RATE = action.value; break;
+    case GameSetting::ProgressBattle: game.state.SEMIREAL = action.value; break;
+    case GameSetting::MaximumGrowth: game.state.MAX_ADD_PRO = action.value; break;
+    case GameSetting::GrowthMode: SetGrowthMode(game, static_cast<GrowthMode>(action.value)); break;
+    case GameSetting::GrowthPriority: SetGrowthMaxPriority(game, static_cast<GrowthMaxPriority>(action.value)); break;
+    }
+    return {};
+}

@@ -48,7 +48,7 @@ ActionResult SubmitCharacterName(GameRuntime& game, const AnswerCharacterName& a
     }
     auto& creation = *game.state.characterCreation;
     if (!answer.text.empty()) creation.name = answer.text;
-    creation.name = Simplified2Traditional(game, creation.name);
+    creation.name = game.conversion.toTraditional(game, creation.name);
     const auto name = utf8tocp950(creation.name);
     const auto home = utf8tocp950(name.size() >= 1 && name.size() <= 7 && creation.name != " " ? creation.name + "居" : "主角的家");
     std::memset(game.state.Rrole[0].Name, 0, sizeof(game.state.Rrole[0].Name));

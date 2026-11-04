@@ -1,8 +1,6 @@
 #include "kys_battle_gui.h"
 #include "kys_queries.h"
-#include "kys_runtime.h"
-#include "kys_character.h"
-#include "kys_script.h"
+#include "kys_gui_context.h"
 #include "kys_content_io.h"
 #include "kys_frontend.h"
 #include "kys_presenter.h"
@@ -11,10 +9,8 @@
 
 #include "INIReader.h"
 #include "filefunc.h"
-#include "kys_battle.h"
 #include "kys_draw.h"
 #include "kys_engine.h"
-#include "kys_event.h"
 #include "kys_main.h"
 #include "kys_rules.h"
 #include "mods/mod.h"
@@ -56,7 +52,7 @@ static int signof(int x)
                                    0;
 }
 
-static std::string SettingsIniPath(GameRuntime& game)
+static std::string SettingsIniPath(GuiContext& game)
 {
 #ifdef __EMSCRIPTEN__
     // INIReader saves by replacing the destination, so write to the IDBFS
@@ -67,7 +63,7 @@ static std::string SettingsIniPath(GameRuntime& game)
 #endif
 }
 
-static void SaveToggleOptionToIni(GameRuntime& game, const char* section, const char* key, int value)
+static void SaveToggleOptionToIni(GuiContext& game, const char* section, const char* key, int value)
 {
     std::string filename = SettingsIniPath(game);
     INIReaderNormal ini;
@@ -79,7 +75,7 @@ static void SaveToggleOptionToIni(GameRuntime& game, const char* section, const 
     ini.saveFile(filename);
 }
 
-static void SaveOptionToIni(GameRuntime& game, const char* section, const char* key, const std::string& value)
+static void SaveOptionToIni(GuiContext& game, const char* section, const char* key, const std::string& value)
 {
     std::string filename = SettingsIniPath(game);
     INIReaderNormal ini;
@@ -91,20 +87,20 @@ static void SaveOptionToIni(GameRuntime& game, const char* section, const char* 
     ini.saveFile(filename);
 }
 
-static void SaveSystemToggleSettings(GameRuntime& game)
+static void SaveSystemToggleSettings(GuiContext& game)
 {
     SaveToggleOptionToIni(game, "system", "SIMPLE", SIMPLE);
     SaveToggleOptionToIni(game, "system", "FULLSCREEN", FULLSCREEN);
     SaveToggleOptionToIni(game, "system", "SEMIREAL", game.state.SEMIREAL);
     SaveToggleOptionToIni(game, "system", "TOUCH_WALK", TouchWalk);
-    SaveToggleOptionToIni(game, "constant", "MAX_ADD_PRO", game.content.MAX_ADD_PRO);
+    SaveToggleOptionToIni(game, "constant", "MAX_ADD_PRO", game.state.MAX_ADD_PRO);
     SaveToggleOptionToIni(game, "system", "SHOW_SUBSCENE_NAME", SHOW_SUBSCENE_NAME);
     SaveToggleOptionToIni(game, "system", "SHOW_BATTLE_HP", SHOW_BATTLE_HP);
     SaveToggleOptionToIni(game, "system", "WMP_4_PIC", WMP_4_PIC);
     SaveToggleOptionToIni(game, "system", "EXPAND_GROUND", EXPAND_GROUND);
 }
 
-static std::string GrowthSettingLabel(GameRuntime& game)
+static std::string GrowthSettingLabel(GuiContext& game)
 {
     switch (GetGrowthMode(game))
     {
@@ -116,7 +112,7 @@ static std::string GrowthSettingLabel(GameRuntime& game)
     return "";
 }
 
-static void MenuGrowthSettings(GameRuntime& game, const SDL_Rect& parent, const std::function<void()>& onChange)
+static void MenuGrowthSettings(GuiContext& game, const SDL_Rect& parent, const std::function<void()>& onChange)
 {
     const int x = parent.x + parent.w + 7, y = parent.y;
     const int width = std::min(390, ScreenWidth() - x - 10);
@@ -249,8 +245,8 @@ static void MenuGrowthSettings(GameRuntime& game, const SDL_Rect& parent, const 
         if (close || (activate && selected == 6)) break;
         if (activate)
         {
-            if (selected < 4) SetGrowthMode(game, static_cast<GrowthMode>(selected));
-            else SetGrowthMaxPriority(game, static_cast<GrowthMaxPriority>(selected - 4));
+            if (selected < 4) game.owner.beginAction(ChangeGameSettingAction{GameSetting::GrowthMode, selected});
+            else game.owner.beginAction(ChangeGameSettingAction{GameSetting::GrowthPriority, selected - 4});
             SaveOptionToIni(game, "rules", "growth_mode", GrowthModeName(GetGrowthMode(game)));
             SaveOptionToIni(game, "rules", "growth_max_priority", GrowthMaxPriorityName(GetGrowthMaxPriority(game)));
             onChange();
@@ -263,7 +259,7 @@ static void MenuGrowthSettings(GameRuntime& game, const SDL_Rect& parent, const 
     UpdateScreen(game, screen, x, y, width, height);
 }
 
-static void MenuSettings(GameRuntime& game)
+static void MenuSettings(GuiContext& game)
 {
     constexpr int settingsMenuX = 133;
     constexpr int settingsMenuY = 30;
@@ -326,7 +322,7 @@ static void MenuSettings(GameRuntime& game)
             ApplyAudioVolume(game);
             return true;
         case 5:
-            game.state.EXP_RATE = ClampSetting((int)std::lround(game.state.EXP_RATE) + delta, 1, 100);
+            game.owner.beginAction(ChangeGameSettingAction{GameSetting::ExperienceRate, ClampSetting((int)std::lround(game.state.EXP_RATE) + delta, 1, 100)});
             SaveOptionToIni(game, "system", "EXP_RATE", std::to_string((int)std::lround(game.state.EXP_RATE)));
             return true;
         default:
@@ -379,7 +375,7 @@ static void MenuSettings(GameRuntime& game)
             game.state.SEMIREAL ? "打開" : "關閉",
             TouchWalk ? "打開" : "關閉",
             SHOW_BATTLE_HP ? "打開" : "關閉",
-            HasConfigurableGrowth(game) ? GrowthSettingLabel(game) : game.content.MAX_ADD_PRO ? "打開" : "關閉",
+            HasConfigurableGrowth(game) ? GrowthSettingLabel(game) : game.state.MAX_ADD_PRO ? "打開" : "關閉",
             SHOW_SUBSCENE_NAME ? "打開" : "關閉",
             WMP_4_PIC ? "打開" : "關閉",
             EXPAND_GROUND ? "打開" : "關閉",
@@ -572,7 +568,7 @@ static void MenuSettings(GameRuntime& game)
             SaveSystemToggleSettings(game);
             break;
         case 8:
-            game.state.SEMIREAL = 1 - game.state.SEMIREAL;
+            game.owner.beginAction(ChangeGameSettingAction{GameSetting::ProgressBattle, 1 - game.state.SEMIREAL});
             SaveSystemToggleSettings(game);
             break;
         case 9:
@@ -591,7 +587,7 @@ static void MenuSettings(GameRuntime& game)
             }
             else
             {
-                game.content.MAX_ADD_PRO = 1 - game.content.MAX_ADD_PRO;
+                game.owner.beginAction(ChangeGameSettingAction{GameSetting::MaximumGrowth, 1 - game.state.MAX_ADD_PRO});
                 SaveSystemToggleSettings(game);
             }
             break;
@@ -652,45 +648,47 @@ static void MenuSettings(GameRuntime& game)
 
 void Run()
 {
-    Game ownedGame;
-    auto& game = GameAccess::runtime(ownedGame);
+    std::string appPath;
 #ifdef _WIN32
     SetConsoleOutputCP(65001);
-    game.content.AppPath = "";
+    appPath = "";
 #elif defined(__ANDROID__)
-    game.content.AppPath = "/sdcard/kys-pascal/";
-    if (!filefunc::fileExist(game.content.AppPath + "kysmod.ini") && !filefunc::fileExist(game.content.AppPath + "games.ini"))
+    appPath = "/sdcard/kys-pascal/";
+    if (!filefunc::fileExist(appPath + "kysmod.ini") && !filefunc::fileExist(appPath + "games.ini"))
     {
         const char* extPath = SDL_GetAndroidExternalStoragePath();
         if (extPath && extPath[0] != '\0')
         {
-            game.content.AppPath = std::string(extPath) + "/";
+            appPath = std::string(extPath) + "/";
         }
     }
-    game.content.AppPathCommon = game.content.AppPath;
-    SDL_Log("[kys] AppPath=%s", game.content.AppPath.c_str());
+
+    SDL_Log("[kys] AppPath=%s", appPath.c_str());
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     CellPhone = 1;
 #else
-    game.content.AppPath = "";
+    appPath = "";
 #endif
 
     //CellPhone = 1;    //仅调试使用
 
-    if (filefunc::fileExist(game.content.AppPath + "games.ini"))
+    if (filefunc::fileExist(appPath + "games.ini"))
     {
         INIReaderNormal ini;
-        ini.loadFile(game.content.AppPath + "games.ini");
+        ini.loadFile(appPath + "games.ini");
         int current = ini.getInt("games", "current", 0);
         std::string str = ini.getString("games", std::to_string(current), "yuan:kys-pascal");
         current = str.find("kys");
         str = str.substr(current, 20);
-        game.content.AppPath = game.content.AppPath + str + '/';
+        appPath = appPath + str + '/';
     }
 
-    game.content.AppPathCommon = game.content.AppPath + "../kys-pascal/";
 
-    SDL_Log("[kys] New AppPath=%s", game.content.AppPath.c_str());
+
+    SDL_Log("[kys] New AppPath=%s", appPath.c_str());
+
+    Game ownedGame(appPath.empty() ? "." : appPath, appPath + "../kys-pascal/");
+    GuiContext game(ownedGame);
 
     ReadFiles(game);
     SetMODVersion(game);
@@ -704,7 +702,6 @@ void Run()
     MIX_Init();
 
     // 初始化视频
-    SeedGameRandom(game, static_cast<uint32_t>(time(nullptr)));
     srand((unsigned)time(nullptr));
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
@@ -784,9 +781,6 @@ void Run()
 
     SDL_AddEventWatch((SDL_EventFilter)EventFilter, &game);
     mutex = SDL_CreateMutex();
-#ifndef __EMSCRIPTEN__
-    SDL_AddTimer(200, UpdateSceneAmi, &game);
-#endif
 
     Start(game);
     Quit();
@@ -818,7 +812,7 @@ void Quit()
     exit(0);
 }
 
-void SetMODVersion(GameRuntime& game)
+void SetMODVersion(GuiContext& game)
 {
     Music.resize(200, nullptr);
     ESound.resize(300, nullptr);
@@ -837,9 +831,8 @@ void SetMODVersion(GameRuntime& game)
     Music.resize(defaults.musicCount, nullptr);
 }
 
-void ReadFiles(GameRuntime& game)
+void ReadFiles(GuiContext& game)
 {
-    ReadGameplayContent(game);
     INIReaderNormal ini;
     ini.loadFile(game.content.AppPath + "kysmod.ini");
     BATTLE_SPEED = ini.getInt("system", "BATTLE_SPEED", 10);
@@ -898,24 +891,16 @@ void ReadFiles(GameRuntime& game)
 
 // ---- 游戏开始画面 ----
 
-void Start(GameRuntime& game)
+void Start(GuiContext& game)
 {
     PlayMP3(game, StartMusic, -1);
-    game.state.Where = 3;
+    game.owner.beginAction(ReturnToTitleAction{});
     Redraw(game);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 
     BeginTime = VisualRandom() % 1440;
     NowTime = BeginTime;
-    for (int i = 0; i < 480; i++)
-    {
-        for (int j = 0; j < 480; j++)
-        {
-            game.content.Entrance[i][j] = -1;
-        }
-    }
-
-    game.state.MainMapStep = 0;
+    game.MainMapStep = 0;
     FULLSCREEN = 0;
     for (int i = 0; i < CLOUD_AMOUNT; i++)
     {
@@ -1007,7 +992,6 @@ void Start(GameRuntime& game)
             case 1:            // 读档
                 if (MenuLoadAtBeginning(game) >= 0)
                 {
-                    game.state.CurEvent = -1;
                     if (game.state.Where == 1)
                     {
                         WalkInScene(game);
@@ -1023,6 +1007,7 @@ void Start(GameRuntime& game)
                 }
                 break;
             }
+            game.owner.beginAction(ReturnToTitleAction{});
             Redraw(game);
             DrawTitlePic(game, 0, x, y);
             DrawTitlePic(game, menu + 1, x, y + menu * 20);
@@ -1033,7 +1018,7 @@ void Start(GameRuntime& game)
 }
 
 // Show explicit actions so both keyboard and touch users can finish character creation.
-static bool AcceptStartingStats(GameRuntime& game, bool fixed)
+static bool AcceptStartingStats(GuiContext& game, bool fixed)
 {
     const int width = 170, height = 30, gap = 16;
     const int y = ScreenHeight() - height - 10;
@@ -1073,9 +1058,9 @@ static bool AcceptStartingStats(GameRuntime& game, bool fixed)
     return true;
 }
 
-// Local input and playback driver during the remaining frontend cutover.
+// The GUI collects local input, submits complete commands and plays returned output.
 // Character generation and scene entry progress only through owned stages.
-static void DriveGuiGameOperation(GameRuntime& game)
+static void DriveGuiGameOperation(GuiContext& game)
 {
     while (HasAutomaticWork(game.state) || NeedsGameInput(game.state))
     {
@@ -1086,48 +1071,47 @@ static void DriveGuiGameOperation(GameRuntime& game)
             DrawTextWithRect(game, "請輸入主角之姓名", CENTER_X - 83, CENTER_Y - 30, 166, ColColor(game, 0x21), ColColor(game, 0x23));
             std::string name = creation->name;
             bool named = EnterString(game, name, CENTER_X - 43, CENTER_Y + 10, 86, 100);
-            SubmitCharacterName(game, {creation->decision, name, !named});
+            game.owner.beginAction(AnswerCharacterName{creation->decision, name, !named});
         }
         else if (creation && creation->stage == CharacterCreationStage::Stats)
         {
             Redraw(game); ShowStatus(game, 0);
             UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
             bool accept = AcceptStartingStats(game, creation->fixedStats);
-            SubmitStartingStats(game, {creation->decision, accept});
+            game.owner.beginAction(AnswerStartingStats{creation->decision, accept});
         }
         else { DriveGuiGameStep(game); continue; }
         PlayGuiGameEvents(game);
     }
 }
 
-static StepResult StepGuiGame(GameRuntime& game, int direction, StepMode mode = StepMode::Keyboard)
+static StepResult StepGuiGame(GuiContext& game, int direction, StepMode mode = StepMode::Keyboard)
 {
-    auto result = ExecuteStep(game, direction, mode);
+    const int x = game.state.Where == 0 ? game.state.Mx : game.state.Sx;
+    const int y = game.state.Where == 0 ? game.state.My : game.state.Sy;
+    const int scene = game.state.CurScene, where = game.state.Where;
+    const auto outcome = game.owner.beginAction(StepAction{direction, mode});
+    StepResult result{game.state.Where == 0 ? (x != game.state.Mx || y != game.state.My) : (x != game.state.Sx || y != game.state.Sy),
+        HasAutomaticWork(game.state) || NeedsGameInput(game.state), where != game.state.Where || scene != game.state.CurScene, outcome};
+    game.sceneIdle = false;
+    if (result.outcome.accepted) DriveGuiGameOperation(game);
+    result.transition = result.transition || where != game.state.Where || scene != game.state.CurScene;
+    PlayGuiGameEvents(game);
+    return result;
+}
+static InteractionReport InteractGuiGame(GuiContext& game)
+{
+    auto result = game.owner.interact();
     if (result.outcome.accepted) DriveGuiGameOperation(game);
     PlayGuiGameEvents(game);
     return result;
 }
-static InteractionReport InteractGuiGame(GameRuntime& game)
-{
-    auto result = ExecuteInteraction(game);
-    if (result.outcome.accepted) DriveGuiGameOperation(game);
-    PlayGuiGameEvents(game);
-    return result;
-}
-static bool ResolveGuiSceneTransition(GameRuntime& game)
-{
-    const bool transitioned = ResolveSceneTransition(game);
-    if (transitioned) DriveGuiGameOperation(game);
-    PlayGuiGameEvents(game);
-    return transitioned;
-}
-
 // ---- 存读档 ----
 // 严格按照Pascal版: 使用save/ranger.idx获取偏移, save/r<num>.grp单文件格式
 
 // ---- 等待按键 ----
 
-int WaitAnyKey(GameRuntime& game)
+int WaitAnyKey(GuiContext& game)
 {
 
     event.key.key = 0;
@@ -1172,7 +1156,7 @@ int WaitAnyKey(GameRuntime& game)
 
 // ---- 行走（严格按Pascal版: 连续按键+速度加速+动画+鼠标寻路） ----
 
-void Walk(GameRuntime& game)
+void Walk(GuiContext& game)
 {
     if (game.state.Where >= 3)
     {
@@ -1183,14 +1167,13 @@ void Walk(GameRuntime& game)
     uint32_t next_time2 = SDL_GetTicks();
     uint32_t next_time3 = SDL_GetTicks();
 
-    game.state.Where = 0;
     int walking = 0;
     int Speed = 0;
     int gotoEntrance = -1;
     DrawMMap(game);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    game.state.MainMapStill = 0;
-    game.state.MainMapStillcount = 0;
+    game.MainMapStill = 0;
+    game.MainMapStillcount = 0;
 
     while (true)
     {
@@ -1226,19 +1209,19 @@ void Walk(GameRuntime& game)
         {
             if (walking == 0)
             {
-                game.state.MainMapStillcount++;
+                game.MainMapStillcount++;
             }
             else
             {
-                game.state.MainMapStillcount = 0;
+                game.MainMapStillcount = 0;
             }
-            if (game.state.MainMapStillcount >= 10)
+            if (game.MainMapStillcount >= 10)
             {
-                game.state.MainMapStill = 1;
-                game.state.MainMapStep++;
-                if (game.state.MainMapStep > 6)
+                game.MainMapStill = 1;
+                game.MainMapStep++;
+                if (game.MainMapStep > 6)
                 {
-                    game.state.MainMapStep = 1;
+                    game.MainMapStep = 1;
                 }
             }
             next_time = now + 320;
@@ -1254,25 +1237,25 @@ void Walk(GameRuntime& game)
             case SDL_EVENT_KEY_DOWN:
                 if (event.key.key == SDLK_LEFT)
                 {
-                    game.state.MFace = 2;
+                    game.owner.beginAction(FaceAction{2});
                     walking = 1;
                     releaseAfterStep = false;
                 }
                 if (event.key.key == SDLK_RIGHT)
                 {
-                    game.state.MFace = 1;
+                    game.owner.beginAction(FaceAction{1});
                     walking = 1;
                     releaseAfterStep = false;
                 }
                 if (event.key.key == SDLK_UP)
                 {
-                    game.state.MFace = 0;
+                    game.owner.beginAction(FaceAction{0});
                     walking = 1;
                     releaseAfterStep = false;
                 }
                 if (event.key.key == SDLK_DOWN)
                 {
-                    game.state.MFace = 3;
+                    game.owner.beginAction(FaceAction{3});
                     walking = 1;
                     releaseAfterStep = false;
                 }
@@ -1295,7 +1278,7 @@ void Walk(GameRuntime& game)
                 if (event.key.key == SDLK_ESCAPE)
                 {
                     MenuEsc(game);
-                    game.nowstep = -1;
+                    game.navigation->nowstep = -1;
                     walking = 0;
                     Speed = 0;
                 }
@@ -1308,19 +1291,19 @@ void Walk(GameRuntime& game)
                     SDL_GetMouseState2(mx2, my2);
                     if (mx2 < CENTER_X && my2 < CENTER_Y)
                     {
-                        game.state.MFace = 2;
+                        game.owner.beginAction(FaceAction{2});
                     }
                     if (mx2 > CENTER_X && my2 < CENTER_Y)
                     {
-                        game.state.MFace = 0;
+                        game.owner.beginAction(FaceAction{0});
                     }
                     if (mx2 < CENTER_X && my2 > CENTER_Y)
                     {
-                        game.state.MFace = 3;
+                        game.owner.beginAction(FaceAction{3});
                     }
                     if (mx2 > CENTER_X && my2 > CENTER_Y)
                     {
-                        game.state.MFace = 1;
+                        game.owner.beginAction(FaceAction{1});
                     }
                 }
                 break;
@@ -1329,7 +1312,7 @@ void Walk(GameRuntime& game)
                 {
                     event.button.button = 0;
                     MenuEsc(game);
-                    game.nowstep = -1;
+                    game.navigation->nowstep = -1;
                     walking = 0;
                 }
                 if (event.button.button == SDL_BUTTON_LEFT && TouchWalk)
@@ -1339,7 +1322,7 @@ void Walk(GameRuntime& game)
                     GetMapPositionFromScreen(axp, ayp, event.button.x, event.button.y, game.state.Mx, game.state.My);
                     if (ayp >= 0 && ayp <= 479 && axp >= 0 && axp <= 479)
                     {
-                        memset(game.PathCost, 0xFF, sizeof(game.PathCost));
+                        memset(game.navigation->PathCost, 0xFF, sizeof(game.navigation->PathCost));
                         FindWay(game, game.state.Mx, game.state.My);
                         gotoEntrance = -1;
                         if (game.content.BuildY[axp][ayp] > 0 && game.content.Entrance[axp][ayp] < 0)
@@ -1380,7 +1363,7 @@ void Walk(GameRuntime& game)
                                 }
                                 if (axp1 >= 0 && axp1 < 480 && ayp1 >= 0 && ayp1 < 480)
                                 {
-                                    int step = game.PathCost[axp1][ayp1];
+                                    int step = game.navigation->PathCost[axp1][ayp1];
                                     if (step >= 0 && minstep > step)
                                     {
                                         gotoEntrance = i;
@@ -1401,7 +1384,7 @@ void Walk(GameRuntime& game)
                             }
                         }
                         Moveman(game, game.state.Mx, game.state.My, axp, ayp);
-                        game.nowstep = game.PathCost[axp][ayp] - 1;
+                        game.navigation->nowstep = game.navigation->PathCost[axp][ayp] - 1;
                     }
                     else
                     {
@@ -1415,8 +1398,8 @@ void Walk(GameRuntime& game)
         // 行走处理
         if (walking > 0)
         {
-            game.state.MainMapStill = 0;
-            game.state.MainMapStillcount = 0;
+            game.MainMapStill = 0;
+            game.MainMapStillcount = 0;
             switch (walking)
             {
             case 1:
@@ -1424,10 +1407,10 @@ void Walk(GameRuntime& game)
                 Speed++;
                 if (Speed == 1 || Speed >= 5)
                 {
-                    game.state.MainMapStep++;
-                    if (game.state.MainMapStep >= 7)
+                    game.MainMapStep++;
+                    if (game.MainMapStep >= 7)
                     {
-                        game.state.MainMapStep = 1;
+                        game.MainMapStep = 1;
                     }
                     StepGuiGame(game, game.state.MFace);
                 }
@@ -1435,43 +1418,42 @@ void Walk(GameRuntime& game)
             }
             case 2:
             {
-                if (game.nowstep < 0)
+                if (game.navigation->nowstep < 0)
                 {
                     walking = 0;
                     if (gotoEntrance >= 0)
                     {
-                        ExecuteFacing(game, gotoEntrance);
-                        if (CheckEntrance(game)) DriveGuiGameOperation(game);
+                        StepGuiGame(game, gotoEntrance);
                         PlayGuiGameEvents(game);
                     }
                 }
                 else
                 {
-                    game.state.MainMapStill = 0;
-                    if (signof(game.linex[game.nowstep] - game.state.Mx) < 0)
+                    game.MainMapStill = 0;
+                    if (signof(game.navigation->linex[game.navigation->nowstep] - game.state.Mx) < 0)
                     {
-                        game.state.MFace = 0;
+                        game.owner.beginAction(FaceAction{0});
                     }
-                    else if (signof(game.linex[game.nowstep] - game.state.Mx) > 0)
+                    else if (signof(game.navigation->linex[game.navigation->nowstep] - game.state.Mx) > 0)
                     {
-                        game.state.MFace = 3;
+                        game.owner.beginAction(FaceAction{3});
                     }
-                    else if (signof(game.liney[game.nowstep] - game.state.My) > 0)
+                    else if (signof(game.navigation->liney[game.navigation->nowstep] - game.state.My) > 0)
                     {
-                        game.state.MFace = 1;
+                        game.owner.beginAction(FaceAction{1});
                     }
                     else
                     {
-                        game.state.MFace = 2;
+                        game.owner.beginAction(FaceAction{2});
                     }
-                    game.state.MainMapStep++;
-                    if (game.state.MainMapStep >= 7)
+                    game.MainMapStep++;
+                    if (game.MainMapStep >= 7)
                     {
-                        game.state.MainMapStep = 1;
+                        game.MainMapStep = 1;
                     }
-                    if (abs(game.state.Mx - game.linex[game.nowstep]) + abs(game.state.My - game.liney[game.nowstep]) != 1 || !StepGuiGame(game, game.state.MFace, StepMode::Path).moved)
+                    if (abs(game.state.Mx - game.navigation->linex[game.navigation->nowstep]) + abs(game.state.My - game.navigation->liney[game.navigation->nowstep]) != 1 || !StepGuiGame(game, game.state.MFace, StepMode::Path).moved)
                         walking = 0;
-                    game.nowstep--;
+                    game.navigation->nowstep--;
                 }
                 break;
             }
@@ -1481,9 +1463,9 @@ void Walk(GameRuntime& game)
             if (game.state.Where == 1)
             {
                 walking = 0;
-                game.state.MainMapStep = 0;
-                game.state.MainMapStill = 0;
-                game.state.MainMapStillcount = 0;
+                game.MainMapStep = 0;
+                game.MainMapStill = 0;
+                game.MainMapStillcount = 0;
                 Speed = 0;
                 if (MMAPAMI == 0)
                 {
@@ -1528,37 +1510,20 @@ void Walk(GameRuntime& game)
     }
 }
 
-uint32_t UpdateSceneAmi(void* param, SDL_TimerID timerid, uint32_t interval)
-{
-    auto& game = *static_cast<GameRuntime*>(param);
-    if (game.state.Where == 1 && game.state.CurEvent < 0 && !LoadingScene && game.state.NeedRefreshScene != 0)
-    {
-        InitialScene(game, 2);
-    }
-    return interval;
-}
-
 // ---- 场景行走（严格按Pascal版: 连续按键+出口/跳转+NPC动画+鼠标寻路） ----
 
-bool StartNewGame(GameRuntime& game)
+bool StartNewGame(GuiContext& game)
 {
-    BeginCharacterCreation(game, game.state.GameRandomState);
+    game.owner.beginAction(BeginNewGameAction{static_cast<uint32_t>(time(nullptr))});
     DriveGuiGameOperation(game);
     return game.state.campaignStarted;
 }
 
-void BeginScene(GameRuntime& game, bool opening)
-{
-    BeginSceneEntry(game, opening);
-    DriveGuiGameOperation(game);
-}
-
-int WalkInScene(GameRuntime& game)
+int WalkInScene(GuiContext& game)
 {
     uint32_t next_time = SDL_GetTicks();
-    game.state.Where = 1;
+    game.resetPresentation();
     int walking = 0;
-    game.state.CurEvent = -1;
     int AmiCount = 0;
     int Speed = 0;
     int localStillcount = 0;
@@ -1574,44 +1539,12 @@ int WalkInScene(GameRuntime& game)
         {
             break;
         }
-        if (game.state.Sx > 63)
-        {
-            game.state.Sx = 63;
-        }
-        if (game.state.Sy > 63)
-        {
-            game.state.Sy = 63;
-        }
-        if (game.state.Sx < 0)
-        {
-            game.state.Sx = 0;
-        }
-        if (game.state.Sy < 0)
-        {
-            game.state.Sy = 0;
-        }
-
         uint32_t now = SDL_GetTicks();
         // 每200ms NPC动画+换色
         if ((int)(now - next_time) > 0)
         {
-            for (int i = 0; i < 200; i++)
-            {
-                if (game.state.DData[game.state.CurScene][i][7] < game.state.DData[game.state.CurScene][i][6])
-                {
-                    game.state.DData[game.state.CurScene][i][5] += 2;
-                    if (game.state.DData[game.state.CurScene][i][5] > game.state.DData[game.state.CurScene][i][6])
-                    {
-                        game.state.DData[game.state.CurScene][i][5] = game.state.DData[game.state.CurScene][i][7];
-                    }
-                }
-            }
-#ifdef __EMSCRIPTEN__
-            // Browser timer callbacks must not render or suspend a second Asyncify stack.
+            ++game.ambientFrame;
             if (SCENEAMI != 0)
-#else
-            if (SCENEAMI == 1)
-#endif
             {
                 InitialScene(game, 1);
             }
@@ -1625,18 +1558,12 @@ int WalkInScene(GameRuntime& game)
             }
             if (localStillcount >= 20)
             {
-                game.state.SStep = 0;
+                game.sceneIdle = true;
                 localStillcount = 0;
             }
             next_time = now + 200;
             AmiCount++;
             ChangeCol(game);
-        }
-
-        if (ResolveGuiSceneTransition(game))
-        {
-            walking = Speed = 0;
-            if (game.state.Where != 1) break;
         }
 
         // Drain input before rendering; a quick press/release still takes one step.
@@ -1676,57 +1603,34 @@ int WalkInScene(GameRuntime& game)
             case SDL_EVENT_KEY_DOWN:
                 if (event.key.key == SDLK_LEFT)
                 {
-                    game.state.SFace = 2;
+                    game.owner.beginAction(FaceAction{2});
                     walking = 1;
                     releaseAfterStep = false;
                 }
                 if (event.key.key == SDLK_RIGHT)
                 {
-                    game.state.SFace = 1;
+                    game.owner.beginAction(FaceAction{1});
                     walking = 1;
                     releaseAfterStep = false;
                 }
                 if (event.key.key == SDLK_UP)
                 {
-                    game.state.SFace = 0;
+                    game.owner.beginAction(FaceAction{0});
                     walking = 1;
                     releaseAfterStep = false;
                 }
                 if (event.key.key == SDLK_DOWN)
                 {
-                    game.state.SFace = 3;
+                    game.owner.beginAction(FaceAction{3});
                     walking = 1;
                     releaseAfterStep = false;
-                }
-                break;
-            case SDL_EVENT_MOUSE_MOTION:
-                if (ShowVirtualKey == 0)
-                {
-                    int mx2, my2;
-                    SDL_GetMouseState2(mx2, my2);
-                    if (mx2 < CENTER_X && my2 < CENTER_Y)
-                    {
-                        game.state.MFace = 2;
-                    }
-                    if (mx2 > CENTER_X && my2 < CENTER_Y)
-                    {
-                        game.state.MFace = 0;
-                    }
-                    if (mx2 < CENTER_X && my2 > CENTER_Y)
-                    {
-                        game.state.MFace = 3;
-                    }
-                    if (mx2 > CENTER_X && my2 > CENTER_Y)
-                    {
-                        game.state.MFace = 1;
-                    }
                 }
                 break;
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 if (event.button.button == SDL_BUTTON_RIGHT)
                 {
                     MenuEsc(game);
-                    game.nowstep = 0;
+                    game.navigation->nowstep = 0;
                     walking = 0;
                     Speed = 0;
                     if (game.state.Where == 0)
@@ -1754,7 +1658,7 @@ int WalkInScene(GameRuntime& game)
                         GetMapPositionFromScreen(axp, ayp, event.button.x, event.button.y, game.state.Sx, game.state.Sy, game.state.SData[game.state.CurScene][4][game.state.Sx][game.state.Sy]);
                         if (ayp >= 0 && ayp <= 63 && axp >= 0 && axp <= 63)
                         {
-                            memset(game.PathCost, 0xFF, sizeof(game.PathCost));
+                            memset(game.navigation->PathCost, 0xFF, sizeof(game.navigation->PathCost));
                             FindWay(game, game.state.Sx, game.state.Sy);
                             gotoevent_local = -1;
                             if (game.state.SData[game.state.CurScene][3][axp][ayp] >= 0)
@@ -1763,19 +1667,19 @@ int WalkInScene(GameRuntime& game)
                                 {
                                     if (axp < game.state.Sx)
                                     {
-                                        game.state.SFace = 0;
+                                        game.owner.beginAction(FaceAction{0});
                                     }
                                     if (axp > game.state.Sx)
                                     {
-                                        game.state.SFace = 3;
+                                        game.owner.beginAction(FaceAction{3});
                                     }
                                     if (ayp < game.state.Sy)
                                     {
-                                        game.state.SFace = 2;
+                                        game.owner.beginAction(FaceAction{2});
                                     }
                                     if (ayp > game.state.Sy)
                                     {
-                                        game.state.SFace = 1;
+                                        game.owner.beginAction(FaceAction{1});
                                     }
                                     if (InteractGuiGame(game).interacted)
                                     {
@@ -1799,7 +1703,7 @@ int WalkInScene(GameRuntime& game)
                                             }
                                             if (axp1 >= 0 && axp1 < 64 && ayp1 >= 0 && ayp1 < 64)
                                             {
-                                                int step = game.PathCost[axp1][ayp1];
+                                                int step = game.navigation->PathCost[axp1][ayp1];
                                                 if (step >= 0 && minstep > step)
                                                 {
                                                     gotoevent_local = i;
@@ -1822,7 +1726,7 @@ int WalkInScene(GameRuntime& game)
                                 }
                             }
                             Moveman(game, game.state.Sx, game.state.Sy, axp, ayp);
-                            game.nowstep = game.PathCost[axp][ayp] - 1;
+                            game.navigation->nowstep = game.navigation->PathCost[axp][ayp] - 1;
                         }
                         else
                         {
@@ -1857,39 +1761,39 @@ int WalkInScene(GameRuntime& game)
             }
             case 2:
             {
-                if (game.nowstep >= 0)
+                if (game.navigation->nowstep >= 0)
                 {
-                    if (signof(game.liney[game.nowstep] - game.state.Sy) < 0)
+                    if (signof(game.navigation->liney[game.navigation->nowstep] - game.state.Sy) < 0)
                     {
-                        game.state.SFace = 2;
+                        game.owner.beginAction(FaceAction{2});
                     }
-                    else if (signof(game.liney[game.nowstep] - game.state.Sy) > 0)
+                    else if (signof(game.navigation->liney[game.navigation->nowstep] - game.state.Sy) > 0)
                     {
-                        game.state.SFace = 1;
+                        game.owner.beginAction(FaceAction{1});
                     }
-                    else if (signof(game.linex[game.nowstep] - game.state.Sx) > 0)
+                    else if (signof(game.navigation->linex[game.navigation->nowstep] - game.state.Sx) > 0)
                     {
-                        game.state.SFace = 3;
+                        game.owner.beginAction(FaceAction{3});
                     }
                     else
                     {
-                        game.state.SFace = 0;
+                        game.owner.beginAction(FaceAction{0});
                     }
-                    if (abs(game.state.Sx - game.linex[game.nowstep]) + abs(game.state.Sy - game.liney[game.nowstep]) != 1)
+                    if (abs(game.state.Sx - game.navigation->linex[game.navigation->nowstep]) + abs(game.state.Sy - game.navigation->liney[game.navigation->nowstep]) != 1)
                         walking = 0;
                     else
                     {
                         auto step = StepGuiGame(game, game.state.SFace, StepMode::Path);
                         if (!step.moved || step.event || step.transition) walking = Speed = 0;
                     }
-                    game.nowstep--;
+                    game.navigation->nowstep--;
                 }
                 else
                 {
                     walking = 0;
                     if (gotoevent_local >= 0)
                     {
-                        game.state.SFace = gotoevent_local;
+                        game.owner.beginAction(FaceAction{gotoevent_local});
                         Redraw(game);
                         InteractGuiGame(game);
                     }
@@ -1946,7 +1850,7 @@ int WalkInScene(GameRuntime& game)
 
 
 // 严格按Pascal版: BFS寻路
-void FindWay(GameRuntime& game, int x1, int y1)
+void FindWay(GuiContext& game, int x1, int y1)
 {
     int16_t Xlist[4097], Ylist[4097];
     int16_t steplist[4097];
@@ -1956,101 +1860,26 @@ void FindWay(GameRuntime& game, int x1, int y1)
     Xlist[0] = x1;
     Ylist[0] = y1;
     steplist[0] = 0;
-    game.PathCost[x1][y1] = 0;
+    game.navigation->PathCost[x1][y1] = 0;
 
     while (curgrid < totalgrid)
     {
         int curX = Xlist[curgrid];
         int curY = Ylist[curgrid];
         int curstep = steplist[curgrid];
-        int Bgrid[4] = { };
-
-        if (game.state.Where == 1)
-        {
-            for (int i = 0; i < 4; i++)
-            {
-                int nextX = curX + Xinc[i];
-                int nextY = curY + Yinc[i];
-                if (nextX < 0 || nextX > 63 || nextY < 0 || nextY > 63)
-                {
-                    Bgrid[i] = 3;
-                }
-                else if (game.PathCost[nextX][nextY] >= 0)
-                {
-                    Bgrid[i] = 2;
-                }
-                else if (!CanWalkInScene(game, curX, curY, nextX, nextY))
-                {
-                    Bgrid[i] = 1;
-                }
-                else
-                {
-                    Bgrid[i] = 0;
-                }
-            }
-        }
-        else
-        {
-            for (int i = 0; i < 4; i++)
-            {
-                int nextX = curX + Xinc[i];
-                int nextY = curY + Yinc[i];
-                if (nextX < 0 || nextX > 479 || nextY < 0 || nextY > 479)
-                {
-                    Bgrid[i] = 3;
-                }
-                else if (game.content.Entrance[nextX][nextY] >= 0)
-                {
-                    Bgrid[i] = 6;
-                }
-                else if (game.PathCost[nextX][nextY] >= 0)
-                {
-                    Bgrid[i] = 2;
-                }
-                else if (game.content.BuildX[nextX][nextY] > 0)
-                {
-                    Bgrid[i] = 1;
-                }
-                else if (game.content.Surface[nextX][nextY] >= 1692 && game.content.Surface[nextX][nextY] <= 1700)
-                {
-                    Bgrid[i] = 1;
-                }
-                else if (game.content.Earth[nextX][nextY] == 838 || (game.content.Earth[nextX][nextY] >= 612 && game.content.Earth[nextX][nextY] <= 670))
-                {
-                    Bgrid[i] = 1;
-                }
-                else if ((game.content.Earth[nextX][nextY] >= 358 && game.content.Earth[nextX][nextY] <= 362) || (game.content.Earth[nextX][nextY] >= 506 && game.content.Earth[nextX][nextY] <= 670) || (game.content.Earth[nextX][nextY] >= 1016 && game.content.Earth[nextX][nextY] <= 1022))
-                {
-                    if (nextX == game.state.ShipY && nextY == game.state.ShipX)
-                    {
-                        Bgrid[i] = 4;
-                    }
-                    else if ((game.content.Surface[nextX][nextY] / 2 >= 863 && game.content.Surface[nextX][nextY] / 2 <= 872) || (game.content.Surface[nextX][nextY] / 2 >= 852 && game.content.Surface[nextX][nextY] / 2 <= 854) || (game.content.Surface[nextX][nextY] / 2 >= 858 && game.content.Surface[nextX][nextY] / 2 <= 860))
-                    {
-                        Bgrid[i] = 0;
-                    }
-                    else
-                    {
-                        Bgrid[i] = 5;
-                    }
-                }
-                else
-                {
-                    Bgrid[i] = 0;
-                }
-            }
-        }
-
         for (int i = 0; i < 4; i++)
         {
-            bool canwalk = mods::Active(game).worldPathTilePassable(Bgrid[i], game.state.InShip == 1);
+            const int nx = curX + Xinc[i], ny = curY + Yinc[i];
+            const int size = game.state.Where == 1 ? 64 : 480;
+            const bool canwalk = nx >= 0 && nx < size && ny >= 0 && ny < size && game.navigation->PathCost[nx][ny] < 0 &&
+                (game.state.Where == 1 ? CanWalkInScene(game, curX, curY, nx, ny) : WorldPathTilePassable(game, nx, ny));
             if (canwalk)
             {
                 int nx = curX + Xinc[i], ny = curY + Yinc[i];
                 Xlist[totalgrid] = nx;
                 Ylist[totalgrid] = ny;
                 steplist[totalgrid] = curstep + 1;
-                game.PathCost[nx][ny] = steplist[totalgrid];
+                game.navigation->PathCost[nx][ny] = steplist[totalgrid];
                 totalgrid++;
                 if (totalgrid > 4096)
                 {
@@ -2067,24 +1896,24 @@ void FindWay(GameRuntime& game, int x1, int y1)
 }
 
 // 严格按Pascal版: 从目标回溯路径
-void Moveman(GameRuntime& game, int x1, int y1, int x2, int y2)
+void Moveman(GuiContext& game, int x1, int y1, int x2, int y2)
 {
-    if (game.PathCost[x2][y2] > 0)
+    if (game.navigation->PathCost[x2][y2] > 0)
     {
         int Xinc[4] = { 0, 1, -1, 0 };
         int Yinc[4] = { -1, 0, 0, 1 };
-        game.linex[0] = x2;
-        game.liney[0] = y2;
-        for (int a = 1; a <= game.PathCost[x2][y2]; a++)
+        game.navigation->linex[0] = x2;
+        game.navigation->liney[0] = y2;
+        for (int a = 1; a <= game.navigation->PathCost[x2][y2]; a++)
         {
             for (int i = 0; i < 4; i++)
             {
-                int tempx = game.linex[a - 1] + Xinc[i];
-                int tempy = game.liney[a - 1] + Yinc[i];
-                if (tempx >= 0 && tempy >= 0 && game.PathCost[tempx][tempy] == game.PathCost[game.linex[a - 1]][game.liney[a - 1]] - 1)
+                int tempx = game.navigation->linex[a - 1] + Xinc[i];
+                int tempy = game.navigation->liney[a - 1] + Yinc[i];
+                if (tempx >= 0 && tempx < 480 && tempy >= 0 && tempy < 480 && game.navigation->PathCost[tempx][tempy] == game.navigation->PathCost[game.navigation->linex[a - 1]][game.navigation->liney[a - 1]] - 1)
                 {
-                    game.linex[a] = tempx;
-                    game.liney[a] = tempy;
+                    game.navigation->linex[a] = tempx;
+                    game.navigation->liney[a] = tempy;
                     break;
                 }
             }
@@ -2092,7 +1921,7 @@ void Moveman(GameRuntime& game, int x1, int y1, int x2, int y2)
     }
 }
 
-void ShowSceneName(GameRuntime& game, int snum)
+void ShowSceneName(GuiContext& game, int snum)
 {
     if (snum < 0 || snum >= 201)
     {
@@ -2116,17 +1945,17 @@ void ShowSceneName(GameRuntime& game, int snum)
 
 // 严格按Pascal版: SDL_WaitEvent + 鼠标motion hover + 左右键
 
-int CommonMenu(GameRuntime& game, int x, int y, int w, int max, const std::string menuString[], int count)
+int CommonMenu(GuiContext& game, int x, int y, int w, int max, const std::string menuString[], int count)
 {
     return CommonMenu(game, x, y, w, max, 0, menuString);
 }
 
-int CommonMenu(GameRuntime& game, int x, int y, int w, int max, int default_, const std::string menuString[], int count)
+int CommonMenu(GuiContext& game, int x, int y, int w, int max, int default_, const std::string menuString[], int count)
 {
     return CommonMenu(game, x, y, w, max, default_, menuString, nullptr);
 }
 
-int CommonMenu(GameRuntime& game, int x, int y, int w, int max, int default_, const std::string menuString[], TPInt1 fn, int count)
+int CommonMenu(GuiContext& game, int x, int y, int w, int max, int default_, const std::string menuString[], TPInt1 fn, int count)
 {
 
     int menu = default_;
@@ -2259,7 +2088,7 @@ int CommonMenu(GameRuntime& game, int x, int y, int w, int max, int default_, co
 }
 
 // 仅有两个选项的横排选单 - 严格按Pascal版
-int CommonMenu2(GameRuntime& game, int x, int y, int w, const std::string menuString[])
+int CommonMenu2(GuiContext& game, int x, int y, int w, const std::string menuString[])
 {
 
     int menu = 0;
@@ -2359,7 +2188,7 @@ int CommonMenu2(GameRuntime& game, int x, int y, int w, const std::string menuSt
 }
 
 // 卷动选单 - 严格按Pascal版
-int CommonScrollMenu(GameRuntime& game, int x, int y, int w, int max, int maxshow, const std::string menuString[])
+int CommonScrollMenu(GuiContext& game, int x, int y, int w, int max, int maxshow, const std::string menuString[])
 {
 
     int menu = 0, menutop = 0;
@@ -2560,7 +2389,7 @@ int CommonScrollMenu(GameRuntime& game, int x, int y, int w, int max, int maxsho
     return FinishCommonScrollMenu(-1);
 }
 
-int CommonGridMenu(GameRuntime& game, int x, int y, int cols, int cellW, int maxShowRows, int maxItem, const std::string menuString[], const bool* disabled)
+int CommonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxShowRows, int maxItem, const std::string menuString[], const bool* disabled)
 {
 
     if (maxItem < 0)
@@ -2758,7 +2587,7 @@ int CommonGridMenu(GameRuntime& game, int x, int y, int cols, int cellW, int max
 }
 
 // 严格按Pascal版: 返回team INDEX (0-5), 不是role编号
-int SelectOneTeamMember(GameRuntime& game, int x, int y, const std::string& str, int list1, int list2, int list3)
+int SelectOneTeamMember(GuiContext& game, int x, int y, const std::string& str, int list1, int list2, int list3)
 {
     std::string menuString[6];
     int Amount = 0;
@@ -2799,9 +2628,9 @@ int SelectOneTeamMember(GameRuntime& game, int x, int y, const std::string& str,
 }
 
 // 严格按Pascal版: 7项菜单(含传送), 循环选择
-void MenuEsc(GameRuntime& game)
+void MenuEsc(GuiContext& game)
 {
-    game.state.NeedRefreshScene = 0;
+    game.refreshScene = false;
     std::string menuStr[7];
     menuStr[0] = "醫療";
     menuStr[1] = "解毒";
@@ -2869,7 +2698,7 @@ void MenuEsc(GameRuntime& game)
         {
             if (int statusEvent = mods::Active(game).statusMenuEvent(); statusEvent >= 0)
             {
-                PushScriptFrame(game, statusEvent);
+                game.owner.beginAction(InvokeScriptAction{statusEvent});
                 while (HasAutomaticWork(game.state) || NeedsGameInput(game.state)) DriveGuiGameStep(game);
                 Redraw(game);
                 UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
@@ -2890,10 +2719,10 @@ void MenuEsc(GameRuntime& game)
     }
     Redraw(game);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    game.state.NeedRefreshScene = 1;
+    game.refreshScene = true;
 }
 
-void ShowMenu(GameRuntime& game, int menu)
+void ShowMenu(GuiContext& game, int menu)
 {
     std::string word[7];
     word[0] = "醫療";
@@ -2920,7 +2749,7 @@ void ShowMenu(GameRuntime& game, int menu)
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
 
-int SelectGuiItem(GameRuntime& game)
+int SelectGuiItem(GuiContext& game)
 {
     static bool sortById = false;
     int col = 14, row = 5;
@@ -3466,7 +3295,7 @@ int SelectGuiItem(GameRuntime& game)
     return -1;
 }
 
-void DrawItemFrame(GameRuntime& game, int x, int y)
+void DrawItemFrame(GuiContext& game, int x, int y)
 {
     int xp = 110, yp = 60, d = 42;
     for (int i = 0; i < 40; i++)
@@ -3480,14 +3309,14 @@ void DrawItemFrame(GameRuntime& game, int x, int y)
     }
 }
 
-void MenuLeave(GameRuntime& game)
+void MenuLeave(GuiContext& game)
 {
     std::string str = mods::Active(game).partySelectionPrompt();
     DrawTextWithRect(game, str, 80, 30, 132, ColColor(game, 0x21), ColColor(game, 0x23));
     int menu = SelectOneTeamMember(game, 80, 65, "%3d", 15, 0);
     if (menu >= 0)
     {
-        const auto result = DismissPartyMember(game, game.state.TeamList[menu]);
+        const auto result = game.owner.dismiss(game.state.TeamList[menu]);
         if (result.outcome.accepted) DriveGuiGameOperation(game);
         PlayGuiGameEvents(game);
     }
@@ -3495,7 +3324,7 @@ void MenuLeave(GameRuntime& game)
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
 
-void MenuStatus(GameRuntime& game)
+void MenuStatus(GuiContext& game)
 {
     Redraw(game);
     RecordFreshScreen(game, 0, 0, ScreenWidth(), ScreenHeight());
@@ -3537,7 +3366,7 @@ void MenuStatus(GameRuntime& game)
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
 
-void ShowStatusByTeam(GameRuntime& game, int tnum)
+void ShowStatusByTeam(GuiContext& game, int tnum)
 {
     if (tnum < 0 || tnum >= 6)
     {
@@ -3549,17 +3378,17 @@ void ShowStatusByTeam(GameRuntime& game, int tnum)
     }
 }
 
-void ShowStatus(GameRuntime& game, int rnum)
+void ShowStatus(GuiContext& game, int rnum)
 {
     ShowStatus(game, rnum, 97, 65);
 }
 
-void ShowStatus(GameRuntime& game, int rnum, int x, int y)
+void ShowStatus(GuiContext& game, int rnum, int x, int y)
 {
     ShowStatus(game, rnum, game.state.Rrole[rnum], x, y);
 }
 
-void ShowStatus(GameRuntime& game, int rnum, const TRole& role, int x, int y)
+void ShowStatus(GuiContext& game, int rnum, const TRole& role, int x, int y)
 {
 
     std::string strs[22];
@@ -3840,12 +3669,12 @@ void ShowStatus(GameRuntime& game, int rnum, const TRole& role, int x, int y)
     UpdateScreen(game, screen, x, y, 695, 316);
 }
 
-void ShowSimpleStatus(GameRuntime& game, int rnum, int x, int y)
+void ShowSimpleStatus(GuiContext& game, int rnum, int x, int y)
 {
     ShowSimpleStatus(game, game.state.Rrole[rnum], x, y);
 }
 
-void ShowSimpleStatus(GameRuntime& game, const TRole& role, int x, int y)
+void ShowSimpleStatus(GuiContext& game, const TRole& role, int x, int y)
 {
 
     // 匹配Pascal版简易状态显示
@@ -3926,7 +3755,7 @@ void ShowSimpleStatus(GameRuntime& game, const TRole& role, int x, int y)
     DrawEngShadowText(game, buf, x + 50, y + 149, ColColor(game, 0x5), ColColor(game, 0x7));
 }
 
-int MenuSystem(GameRuntime& game)
+int MenuSystem(GuiContext& game)
 {
     std::string word[4];
     word[0] = "讀取";
@@ -3961,14 +3790,14 @@ static std::string GetFileDateStr(const std::string& filename)
     return t.empty() ? "-------------------" : t;
 }
 
-static void ShowSaveFailure(GameRuntime& game, const ActionResult& outcome)
+static void ShowSaveFailure(GuiContext& game, const ActionResult& outcome)
 {
     if (outcome.accepted) return;
     DrawTextWithRect(game, outcome.reason, 80, 230, 560, ColColor(game, 0x64), ColColor(game, 0x66));
     WaitAnyKey(game);
 }
 
-void MenuLoad(GameRuntime& game)
+void MenuLoad(GuiContext& game)
 {
     const char* names[] = { "進度一", "進度二", "進度三", "進度四", "進度五",
         "進度六", "進度七", "進度八", "進度九", "進度十", "自動檔" };
@@ -3981,8 +3810,9 @@ void MenuLoad(GameRuntime& game)
     int sel = CommonMenu(game, 133, 30, 267, 10, menuStr);
     if (sel >= 0)
     {
-        const auto outcome = LoadGuiGameSlot(game, sel + 1);
+        const auto outcome = LoadGuiGameSlot(game.owner, sel + 1);
         if (!outcome.accepted) { ShowSaveFailure(game, outcome); return; }
+        game.resetPresentation();
         PlayGuiGameEvents(game);
         Redraw(game);
         if (game.state.Where == 1)
@@ -3994,7 +3824,7 @@ void MenuLoad(GameRuntime& game)
     ShowMenu(game, 6);
 }
 
-int MenuLoadAtBeginning(GameRuntime& game)
+int MenuLoadAtBeginning(GuiContext& game)
 {
     const char* names[] = { "載入進度一", "載入進度二", "載入進度三", "載入進度四", "載入進度五",
         "載入進度六", "載入進度七", "載入進度八", "載入進度九", "載入進度十", "載入自動檔" };
@@ -4009,15 +3839,16 @@ int MenuLoadAtBeginning(GameRuntime& game)
     int sel = CommonMenu(game, CENTER_X - 150, CENTER_Y - 100, 307, 10, menuStr);
     if (sel >= 0)
     {
-        const auto outcome = LoadGuiGameSlot(game, sel + 1);
+        const auto outcome = LoadGuiGameSlot(game.owner, sel + 1);
         if (!outcome.accepted) { ShowSaveFailure(game, outcome); return -1; }
+        game.resetPresentation();
         PlayGuiGameEvents(game);
-        instruct_14(game);
+        PlayScreenFade(game, true);
     }
     return sel;
 }
 
-void MenuSave(GameRuntime& game)
+void MenuSave(GuiContext& game)
 {
     const auto availability = EvaluateGameSave(game.state);
     if (!availability.accepted)
@@ -4037,12 +3868,12 @@ void MenuSave(GameRuntime& game)
     int sel = CommonMenu(game, 133, 30, 267, 9, menuStr);
     if (sel >= 0)
     {
-        ShowSaveFailure(game, SaveGuiGameSlot(game, sel + 1));
+        ShowSaveFailure(game, SaveGuiGameSlot(game.owner, sel + 1));
     }
     ShowMenu(game, 6);
 }
 
-void MenuQuit(GameRuntime& game)
+void MenuQuit(GuiContext& game)
 {
     std::string menuStr[2];
     menuStr[0] = "取消";
@@ -4050,7 +3881,7 @@ void MenuQuit(GameRuntime& game)
     int menu = CommonMenu(game, 133, 30, 45, 1, menuStr);
     if (menu == 1)
     {
-        game.state.Where = 3;
+        game.owner.beginAction(ReturnToTitleAction{});
         return;
     }
 }
@@ -4098,7 +3929,7 @@ bool IsCave(int snum)
     return false;
 }
 
-int teleport(GameRuntime& game)
+int teleport(GuiContext& game)
 {
     Redraw(game);
     DrawRectangleWithoutFrame(game, screen, 0, 0, ScreenWidth(), ScreenHeight(), 0xFF000000, 50);
@@ -4198,17 +4029,12 @@ int teleport(GameRuntime& game)
                     }
                     if (InRegion(tile.x, tile.y, 0, 0, 480, 480))
                     {
-                        game.state.Mx = tile.x;
-                        game.state.My = tile.y;
-                        if (scene >= 0 && CheckCanEnter(game, scene))
+                        const auto result = game.owner.beginAction(TeleportAction{tile.x, tile.y, scene});
+                        if (!result.accepted) { ShowSaveFailure(game, result); continue; }
+                        DriveGuiGameOperation(game);
+                        if (game.state.Where == 1)
                         {
-                            instruct_14(game);
-                            game.state.CurScene = scene;
-                            game.state.SStep = 0;
-                            game.state.Sx = game.state.Rscene[game.state.CurScene].EntranceX;
-                            game.state.Sy = game.state.Rscene[game.state.CurScene].EntranceY;
-                            BeginScene(game);
-                            SaveGuiGameSlot(game, 11);
+                            SaveGuiGameSlot(game.owner, 11);
                             WalkInScene(game);
                         }
                         event.key.key = 0;
@@ -4229,7 +4055,7 @@ int teleport(GameRuntime& game)
     return 0;
 }
 
-int TeleportByList(GameRuntime& game)
+int TeleportByList(GuiContext& game)
 {
     if (game.state.SceneAmount <= 0)
     {
@@ -4246,7 +4072,7 @@ int TeleportByList(GameRuntime& game)
     // 仅显示当前可进入的场景，并提取排序键（末字符）
     for (int i = 0; i < game.state.SceneAmount; i++)
     {
-        if (!CheckCanEnter(game, i))
+        if (!game.owner.validateAction(TeleportAction{-1, -1, i}).accepted)
         {
             continue;
         }
@@ -4324,27 +4150,18 @@ int TeleportByList(GameRuntime& game)
     }
 
     int scene = sceneIdx[menu];
-    // 已由CommonGridMenu禁止选中未开放场景，此处直接进入
-    instruct_14(game);
-    game.state.CurScene = scene;
-    game.state.SStep = 0;
-    game.state.Sx = game.state.Rscene[game.state.CurScene].EntranceX;
-    game.state.Sy = game.state.Rscene[game.state.CurScene].EntranceY;
-    if (game.state.Rscene[scene].MainEntranceX1 > 0 && game.state.Rscene[scene].MainEntranceY1 > 0)
-    {
-        game.state.Mx = game.state.Rscene[scene].MainEntranceX1;
-        game.state.My = game.state.Rscene[scene].MainEntranceY1;
-    }
-    BeginScene(game);
-    SaveGuiGameSlot(game, 11);
+    const auto result = game.owner.beginAction(TeleportAction{-1, -1, scene});
+    if (!result.accepted) { ShowSaveFailure(game, result); return 0; }
+    DriveGuiGameOperation(game);
+    SaveGuiGameSlot(game.owner, 11);
     WalkInScene(game);
     return 1;
 }
 
 // StartAmi: 显示开场文字(list/start.txt)
-void ShowIntroduction(GameRuntime& game, const std::string& text)
+void ShowIntroduction(GuiContext& game, const std::string& text)
 {
-    instruct_14(game);
+    PlayScreenFade(game, true);
     Redraw(game);
     std::string str = text;
     if (str.empty())
@@ -4382,11 +4199,11 @@ void ShowIntroduction(GameRuntime& game, const std::string& text)
         }
     }
     WaitAnyKey(game);
-    instruct_14(game);
+    PlayScreenFade(game, true);
 }
 
 // EnterString (from event system, moved here for accessibility)
-bool EnterString(GameRuntime& game, std::string& str, int x, int y, int w, int h)
+bool EnterString(GuiContext& game, std::string& str, int x, int y, int w, int h)
 {
 #ifdef __EMSCRIPTEN__
     return WebEnterString(str);
@@ -4455,5 +4272,3 @@ bool EnterString(GameRuntime& game, std::string& str, int x, int y, int w, int h
         SDL_Delay(16);
     }
 }
-
-// instruct_32 定义在 kys_event.cpp 中

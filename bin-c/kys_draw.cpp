@@ -1,7 +1,6 @@
 #include "kys_battle_gui.h"
-#include "kys_runtime.h"
+#include "kys_gui_context.h"
 #include "kys_presentation.h"
-#include "kys_battle_control.h"
 #include "kys_frontend.h"
 #include "kys_presenter.h"
 // kys_draw.cpp - 高层绘图实现
@@ -26,14 +25,14 @@
 
 // ---- 贴图绘制包装 ----
 
-void DrawTitlePic(GameRuntime& game, int num, int px, int py)
+void DrawTitlePic(GuiContext& game, int num, int px, int py)
 {
 
 #ifdef __EMSCRIPTEN__
     if (const char* menuImage = mods::Active(game).titleMenuImage(); menuImage && num >= 0 && num <= 3)
     {
         static std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> labels(
-            LoadSurfaceFromFile(checkFileName(menuImage)), SDL_DestroySurface);
+            LoadSurfaceFromFile(checkFileName(game, menuImage)), SDL_DestroySurface);
         if (labels && labels->h % 3 == 0)
         {
             SDL_SetSurfaceBlendMode(labels.get(), SDL_BLENDMODE_BLEND);
@@ -57,19 +56,19 @@ void DrawTitlePic(GameRuntime& game, int num, int px, int py)
         nullptr, nullptr, 0, 0, 0, 0, 0);
 }
 
-void DrawMPic(GameRuntime& game, int num, int px, int py)
+void DrawMPic(GuiContext& game, int num, int px, int py)
 {
 
     DrawMPic(game, num, px, py, 0, 0, 0, 0);
 }
 
-void DrawMPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawMPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
     DrawMPic(game, num, px, py, shadow, alpha, mixColor, mixAlpha, 0);
 }
 
-void DrawMPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha, int totalpix)
+void DrawMPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha, int totalpix)
 {
 
     EnsureMapTiles(game, MapTiles::World);
@@ -82,19 +81,19 @@ void DrawMPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
         nullptr, nullptr, 0, 0, 0, 4096, mixColor, mixAlpha, totalpix);
 }
 
-void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh)
+void DrawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh)
 {
 
     DrawSPic(game, num, px, py, xx, yy, xw, yh, 0, 0, 0, 0);
 }
 
-void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha)
+void DrawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha)
 {
 
     DrawSPic(game, num, px, py, xx, yy, xw, yh, shadow, alpha, 0, 0);
 }
 
-void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
     EnsureMapTiles(game, MapTiles::Scene);
@@ -107,7 +106,7 @@ void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw
         shadow, alpha, nullptr, nullptr, 0, 0, 0, 0, mixColor, mixAlpha);
 }
 
-void DrawSPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawSPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     EnsureMapTiles(game, MapTiles::Scene);
@@ -126,7 +125,7 @@ void DrawSPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
         ImageWidth, ImageHeight, (int)sizeof(int16_t), depth, mixColor, mixAlpha);
 }
 
-void InitialSPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
+void InitialSPic(GuiContext& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
     char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
 {
 
@@ -141,7 +140,7 @@ void InitialSPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, i
 }
 
 // 带裁剪区域的InitialSPic - 匹配Pascal版 InitialSPic(num, px, py, x, y, w, h, needBlock, depth, temp)
-void InitialSPic(GameRuntime& game, int num, int px, int py, int areaX, int areaY, int areaW, int areaH,
+void InitialSPic(GuiContext& game, int num, int px, int py, int areaX, int areaY, int areaW, int areaH,
     int needBlock, int depth, int temp)
 {
 
@@ -184,13 +183,13 @@ void InitialSPic(GameRuntime& game, int num, int px, int py, int areaX, int area
     }
 }
 
-void DrawHeadPic(GameRuntime& game, int num, int px, int py)
+void DrawHeadPic(GuiContext& game, int num, int px, int py)
 {
 
     DrawHeadPic(game, num, px, py, 0, 0, 0, 0, 0);
 }
 
-void DrawHeadPic(GameRuntime& game, int num, int px, int py, SDL_Surface* scr)
+void DrawHeadPic(GuiContext& game, int num, int px, int py, SDL_Surface* scr)
 {
 
     if (num < 0 || !scr)
@@ -230,7 +229,7 @@ void DrawHeadPic(GameRuntime& game, int num, int px, int py, SDL_Surface* scr)
     }
 }
 
-void DrawHeadPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawHeadPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     if (num < 0)
@@ -267,13 +266,13 @@ void DrawHeadPic(GameRuntime& game, int num, int px, int py, int shadow, int alp
     }
 }
 
-void DrawIPic(GameRuntime& game, int num, int px, int py)
+void DrawIPic(GuiContext& game, int num, int px, int py)
 {
 
     DrawIPic(game, num, px, py, 0, 0, 0, 0);
 }
 
-void DrawIPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawIPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
     if (num < 0)
@@ -304,25 +303,25 @@ void DrawIPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
     }
 }
 
-void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow)
+void DrawBPic(GuiContext& game, int num, int px, int py, int shadow)
 {
 
     DrawBPic(game, num, px, py, shadow, 0, 0, 0, 0);
 }
 
-void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha)
+void DrawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha)
 {
 
     DrawBPic(game, num, px, py, shadow, alpha, 0, 0, 0);
 }
 
-void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
     DrawBPic(game, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
 }
 
-void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     EnsureMapTiles(game, MapTiles::Battle);
@@ -339,7 +338,7 @@ void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
         depth, mixColor, mixAlpha);
 }
 
-void InitialBPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
+void InitialBPic(GuiContext& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
     char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
 {
 
@@ -353,7 +352,7 @@ void InitialBPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, i
         0, 0, blockW, nullptr, widthW, heightW, 0, depth, mixColor, mixAlpha);
 }
 
-void DrawEPic(GameRuntime& game, int num, int px, int py)
+void DrawEPic(GuiContext& game, int num, int px, int py)
 {
 
     EnsureEffects(game);
@@ -365,7 +364,7 @@ void DrawEPic(GameRuntime& game, int num, int px, int py)
         nullptr, nullptr, 0, 0, 0, 0, 0);
 }
 
-void DrawEPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawEPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     EnsureEffects(game);
@@ -381,19 +380,19 @@ void DrawEPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
         depth, mixColor, mixAlpha);
 }
 
-void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha)
+void DrawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha)
 {
 
     DrawFPic(game, headnum, num, px, py, shadow, alpha, 0, 0, 0);
 }
 
-void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
     DrawFPic(game, headnum, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
 }
 
-void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     if (headnum < 0 || headnum >= 1000)
@@ -416,7 +415,7 @@ void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shado
         depth, mixColor, mixAlpha);
 }
 
-void DrawCPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha)
+void DrawCPic(GuiContext& game, int num, int px, int py, int shadow, int alpha)
 {
 
     if (num < 0 || num >= CPicAmount)
@@ -427,7 +426,7 @@ void DrawCPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha)
         nullptr, nullptr, 0, 0, 0, shadow, alpha);
 }
 
-void DrawCPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawCPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
     if (num < 0 || num >= CPicAmount)
@@ -459,7 +458,7 @@ void GetPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, i
 
 // ---- 主绘制调度 ----
 
-void Redraw(GameRuntime& game)
+void Redraw(GuiContext& game)
 {
 
     switch (game.state.Where)
@@ -479,7 +478,7 @@ void Redraw(GameRuntime& game)
     }
 }
 
-void RecordFreshScreen(GameRuntime& game, int x, int y, int w, int h)
+void RecordFreshScreen(GuiContext& game, int x, int y, int w, int h)
 {
 
     if (!screen || !freshscreen)
@@ -498,7 +497,7 @@ void RecordFreshScreen(GameRuntime& game, int x, int y, int w, int h)
     Presentation::blit(screen, &r, freshscreen, &r);
 }
 
-void LoadFreshScreen(GameRuntime& game, int x, int y, int w, int h)
+void LoadFreshScreen(GuiContext& game, int x, int y, int w, int h)
 {
 
     if (!screen || !freshscreen)
@@ -540,7 +539,7 @@ TPosition WorldMapOverview::mapPosition(float x, float y) const
         (int)std::lround((sum + difference) / 2) };
 }
 
-void WorldMapOverview::draw(GameRuntime& game) const
+void WorldMapOverview::draw(GuiContext& game) const
 {
     EnsureMapTiles(game, MapTiles::World);
     // The overview is a single raster layer. Decode each terrain color once,
@@ -599,7 +598,7 @@ void WorldMapOverview::draw(GameRuntime& game) const
     }
 }
 
-void DrawMMap(GameRuntime& game)
+void DrawMMap(GuiContext& game)
 {
 
     EnsureMapTiles(game, MapTiles::World);
@@ -644,18 +643,18 @@ void DrawMMap(GameRuntime& game)
                 {
                     if (game.state.InShip == 0)
                     {
-                        if (game.state.MainMapStill == 0)
+                        if (game.MainMapStill == 0)
                         {
-                            num = 2501 + game.state.MFace * 7 + game.state.MainMapStep;
+                            num = 2501 + game.state.MFace * 7 + game.MainMapStep;
                         }
                         else
                         {
-                            num = 2528 + game.state.MFace * 6 + game.state.MainMapStep;
+                            num = 2528 + game.state.MFace * 6 + game.MainMapStep;
                         }
                     }
                     else
                     {
-                        num = 3715 + game.state.MFace * 4 + (game.state.MainMapStep + 1) / 2;
+                        num = 3715 + game.state.MFace * 4 + (game.MainMapStep + 1) / 2;
                     }
                 }
 
@@ -744,9 +743,9 @@ TPosition CalLTPosOnImageByCenter(int cx, int cy)
     return p;
 }
 
-void DrawScene(GameRuntime& game) { DrawScene(game, *CaptureSceneImage(game.state)); }
+void DrawScene(GuiContext& game) { DrawScene(game, game.sceneImage()); }
 
-void DrawScene(GameRuntime& game, const SceneImage& image)
+void DrawScene(GuiContext& game, const SceneImage& image)
 {
 
     if (image.event < 0)
@@ -772,13 +771,13 @@ void DrawScene(GameRuntime& game, const SceneImage& image)
     DrawVirtualKey(game);
 }
 
-void DrawSceneWithoutRole(GameRuntime& game)
+void DrawSceneWithoutRole(GuiContext& game)
 {
 
     DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
 }
 
-void DrawSceneWithoutRole(GameRuntime& game, int cx, int cy)
+void DrawSceneWithoutRole(GuiContext& game, int cx, int cy)
 {
 
     if (!ImgScene)
@@ -789,15 +788,15 @@ void DrawSceneWithoutRole(GameRuntime& game, int cx, int cy)
     LoadScenePart(game, lt.x, lt.y);
 }
 
-void DrawRoleOnScene(GameRuntime& game)
+void DrawRoleOnScene(GuiContext& game)
 {
 
     DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
 }
 
-void DrawRoleOnScene(GameRuntime& game, int cx, int cy) { DrawRoleOnScene(game, *CaptureSceneImage(game.state), cx, cy); }
+void DrawRoleOnScene(GuiContext& game, int cx, int cy) { DrawRoleOnScene(game, game.sceneImage(), cx, cy); }
 
-void DrawRoleOnScene(GameRuntime& game, const SceneImage& image, int cx, int cy)
+void DrawRoleOnScene(GuiContext& game, const SceneImage& image, int cx, int cy)
 {
 
     TPosition pos = GetPositionOnScreen(image.x, image.y, cx, cy);
@@ -809,15 +808,15 @@ void DrawRoleOnScene(GameRuntime& game, const SceneImage& image, int cx, int cy)
     DrawSPic(game, pic, pos.x, pos.y - image.tiles[4][image.x][image.y], 0, 100, CalBlock(image.x, image.y), 0, 0);
 }
 
-void InitialScene(GameRuntime& game)
+void InitialScene(GuiContext& game)
 {
 
     InitialScene(game, 0);
 }
 
-void InitialScene(GameRuntime& game, int onlyvisible) { InitialScene(game, *CaptureSceneImage(game.state), onlyvisible); }
+void InitialScene(GuiContext& game, int onlyvisible) { InitialScene(game, game.sceneImage(), onlyvisible); }
 
-void InitialScene(GameRuntime& game, const SceneImage& image, int onlyvisible)
+void InitialScene(GuiContext& game, const SceneImage& image, int onlyvisible)
 {
 
     if (!ImgScene)
@@ -922,9 +921,9 @@ void InitialScene(GameRuntime& game, const SceneImage& image, int onlyvisible)
 }
 
 // 匹配Pascal版: InitialSceneOnePosition(i1, i2, x1, y1, w, h, depth, temp)
-void InitialSceneOnePosition(GameRuntime& game, int x, int y, int x1, int y1, int w, int h, int depth, int temp) { InitialSceneOnePosition(game, *CaptureSceneImage(game.state), x, y, x1, y1, w, h, depth, temp); }
+void InitialSceneOnePosition(GuiContext& game, int x, int y, int x1, int y1, int w, int h, int depth, int temp) { InitialSceneOnePosition(game, game.sceneImage(), x, y, x1, y1, w, h, depth, temp); }
 
-void InitialSceneOnePosition(GameRuntime& game, const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
+void InitialSceneOnePosition(GuiContext& game, const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
 {
 
     if (image.scene < 0)
@@ -974,7 +973,7 @@ int CalBlock(int x, int y)
     return 128 * (x + y) + y;
 }
 
-void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH)
+void ExpandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH)
 {
     if (game.state.Where == 1 && game.state.CurScene >= 0)
         ExpandGroundOnImg(game, img, imgW, imgH, game.state.SData[game.state.CurScene][0], true);
@@ -982,7 +981,7 @@ void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH)
         ExpandGroundOnImg(game, img, imgW, imgH, game.state.BField[0], false);
 }
 
-void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode)
+void ExpandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode)
 {
 
     if (EXPAND_GROUND == 0 || !img)
@@ -1063,77 +1062,7 @@ void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH, 
     }
 }
 
-void UpdateScene(GameRuntime& game)
-{
-
-    // 无参版 - 由定时器回调, 仿照Pascal调用 InitialScene(2)
-    if (game.state.CurEvent < 0 && !LoadingScene && game.state.NeedRefreshScene != 0)
-    {
-        InitialScene(game, 2);
-    }
-}
-
-// 匹配Pascal版: UpdateScene(xs, ys) - 增量更新场景映像中指定位置附近的帧
-void UpdateScene(GameRuntime& game, int xs, int ys)
-{
-
-    EnsureMapTiles(game, MapTiles::Scene);
-    int xp = -xs * 18 + ys * 18 + 1151;
-    int yp = xs * 9 + ys * 9 + 250;
-    int w, h;
-    int num = 0;
-    // 如在事件外，根据事件精灵尺寸确定更新区域
-    if (game.state.CurEvent < 0)
-    {
-        num = game.state.DData[game.state.CurScene][game.state.SData[game.state.CurScene][3][xs][ys]][5] / 2;
-        if (num > 0)
-        {
-            int offset = SIdx[num - 1];
-            xp = xp - (SPic[offset + 4] + 256 * SPic[offset + 5]) - 3;
-            yp = yp - (SPic[offset + 6] + 256 * SPic[offset + 7]) - 3 - game.state.SData[game.state.CurScene][4][xs][ys];
-            w = (SPic[offset] + 256 * SPic[offset + 1]) + 20;
-            h = (SPic[offset + 2] + 256 * SPic[offset + 3]) + 6;
-        }
-    }
-    if (game.state.CurEvent >= 0 || num <= 0)
-    {
-        xp = xp - 30;
-        yp = yp - 120;
-        w = 100;
-        h = 130;
-    }
-    int rangeOffset = std::max(h / 18, w / 36);
-    for (int i1 = xs - rangeOffset; i1 <= xs + 5; i1++)
-    {
-        for (int i2 = ys - rangeOffset; i2 <= ys + 5; i2++)
-        {
-            int x = -i1 * 18 + i2 * 18 + 1151;
-            int y = i1 * 9 + i2 * 9 + 9 + 250;
-            InitialSPic(game, game.state.SData[game.state.CurScene][0][i1][i2] / 2, x, y, xp, yp, w, h);
-            if (i1 < 0 || i2 < 0 || i1 > 63 || i2 > 63)
-            {
-                InitialSPic(game, 0, x, y, xp, yp, w, h);
-            }
-            else
-            {
-                if (game.state.SData[game.state.CurScene][1][i1][i2] > 0)
-                {
-                    InitialSPic(game, game.state.SData[game.state.CurScene][1][i1][i2] / 2, x, y - game.state.SData[game.state.CurScene][4][i1][i2], xp, yp, w, h);
-                }
-                if (game.state.SData[game.state.CurScene][2][i1][i2] > 0)
-                {
-                    InitialSPic(game, game.state.SData[game.state.CurScene][2][i1][i2] / 2, x, y - game.state.SData[game.state.CurScene][5][i1][i2], xp, yp, w, h);
-                }
-                if (game.state.SData[game.state.CurScene][3][i1][i2] >= 0 && game.state.DData[game.state.CurScene][game.state.SData[game.state.CurScene][3][i1][i2]][5] > 0)
-                {
-                    InitialSPic(game, game.state.DData[game.state.CurScene][game.state.SData[game.state.CurScene][3][i1][i2]][5] / 2, x, y - game.state.SData[game.state.CurScene][4][i1][i2], xp, yp, w, h);
-                }
-            }
-        }
-    }
-}
-
-void LoadScenePart(GameRuntime& game, int x1, int y1)
+void LoadScenePart(GuiContext& game, int x1, int y1)
 {
 
     if (!ImgScene || !screen)
@@ -1151,7 +1080,7 @@ void LoadScenePart(GameRuntime& game, int x1, int y1)
 // ---- 战场绘制 ----
 
 // 严格按Pascal版: 遍历64x64地图, 按坐标顺序绘制角色以保证遮挡正确
-void DrawBField(GameRuntime& game, int needProgress)
+void DrawBField(GuiContext& game, int needProgress)
 {
 
     DrawBfieldWithoutRole(game);
@@ -1172,7 +1101,7 @@ void DrawBField(GameRuntime& game, int needProgress)
     DrawVirtualKey(game);
 }
 
-void DrawBfieldWithoutRole(GameRuntime& game)
+void DrawBfieldWithoutRole(GuiContext& game)
 {
 
     if (!ImgBField)
@@ -1183,7 +1112,7 @@ void DrawBfieldWithoutRole(GameRuntime& game)
 }
 
 // 严格按Pascal版: 按地图坐标(x,y)绘制角色, 包含depth遮挡
-void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
+void DrawRoleOnBfield(GuiContext& game, int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
 {
     if (game.state.BField[2][x][y] < 0) return;
     const auto actor = game.state.Brole[game.state.BField[2][x][y]];
@@ -1191,7 +1120,7 @@ void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mi
         actor.Face, mixColor, mixAlpha, alpha_);
 }
 
-void DrawBattleActorImage(GameRuntime& game, const BattleActorImage& image, int x, int y, int cameraX, int cameraY,
+void DrawBattleActorImage(GuiContext& game, const BattleActorImage& image, int x, int y, int cameraX, int cameraY,
     int face, uint32_t mixColor, int mixAlpha, int alpha_)
 {
     TPosition pos = GetPositionOnScreen(x, y, cameraX, cameraY);
@@ -1246,9 +1175,14 @@ void DrawBattleActorImage(GameRuntime& game, const BattleActorImage& image, int 
     }
 }
 
-void InitialBFieldImage(GameRuntime& game) { InitialBFieldImage(game, *CaptureBattleScene(game).map); }
+void InitialBFieldImage(GuiContext& game)
+{
+    BattleMapImage map;
+    std::memcpy(map.tiles, game.state.BField, sizeof(map.tiles));
+    InitialBFieldImage(game, map);
+}
 
-void InitialBFieldImage(GameRuntime& game, const BattleMapImage& map)
+void InitialBFieldImage(GuiContext& game, const BattleMapImage& map)
 {
 
     if (!ImgBField)
@@ -1281,9 +1215,9 @@ void InitialBFieldImage(GameRuntime& game, const BattleMapImage& map)
     }
 }
 
-void InitialBFieldPosition(GameRuntime& game, int x, int y) { InitialBFieldPosition(game, *CaptureBattleScene(game).map, x, y); }
 
-void InitialBFieldPosition(GameRuntime& game, const BattleMapImage& map, int x, int y)
+
+void InitialBFieldPosition(GuiContext& game, const BattleMapImage& map, int x, int y)
 {
 
     TPosition pos = CalPosOnImage(x, y);
@@ -1304,7 +1238,7 @@ void InitialBFieldPosition(GameRuntime& game, const BattleMapImage& map, int x, 
     }
 }
 
-void LoadBfieldPart(GameRuntime& game, int cx, int cy, int noBuild)
+void LoadBfieldPart(GuiContext& game, int cx, int cy, int noBuild)
 {
 
     if (!ImgBField || !screen)
@@ -1324,7 +1258,7 @@ void LoadBfieldPart(GameRuntime& game, int cx, int cy, int noBuild)
     }
 }
 
-void LoadBFieldPart2(GameRuntime& game, int x, int y, int alpha)
+void LoadBFieldPart2(GuiContext& game, int x, int y, int alpha)
 {
 
     if (!ImgBBuild || !screen)
@@ -1337,7 +1271,7 @@ void LoadBFieldPart2(GameRuntime& game, int x, int y, int alpha)
     Presentation::blit(ImgBBuild, &src, screen, &dst);
 }
 
-void DrawBattleCursor(GameRuntime& game, const GuiBattleAim& request, int aimX, int aimY)
+void DrawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, int aimY)
 {
 
     const auto effect = BuildBattleEffectMask(game.state, request.originX, request.originY, aimX, aimY,
@@ -1450,7 +1384,7 @@ void DrawBattleCursor(GameRuntime& game, const GuiBattleAim& request, int aimX, 
 
 // ---- 云、进度条、虚拟按键 ----
 
-void DrawClouds(GameRuntime& game)
+void DrawClouds(GuiContext& game)
 {
 
     for (int i = 0; i < CLOUD_AMOUNT && i < (int)Cloud.size(); i++)
@@ -1465,14 +1399,14 @@ void DrawClouds(GameRuntime& game)
     }
 }
 
-void DrawProgress(GameRuntime& game)
+void DrawProgress(GuiContext& game)
 {
     DrawProgress(game, {game.state.Brole, static_cast<size_t>(game.state.BRoleAmount)});
 }
 
-void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors) { DrawProgress(game, actors, game.state.SEMIREAL == 1); }
+void DrawProgress(GuiContext& game, std::span<const TBattleRole> actors) { DrawProgress(game, actors, game.state.SEMIREAL == 1); }
 
-void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors, bool progressMode)
+void DrawProgress(GuiContext& game, std::span<const TBattleRole> actors, bool progressMode)
 {
 
     // 绘制半即时制进度条 - 匹配Pascal版
@@ -1518,7 +1452,7 @@ void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors, bool p
     }
 }
 
-void DrawVirtualKey(GameRuntime& game)
+void DrawVirtualKey(GuiContext& game)
 {
 
     return;

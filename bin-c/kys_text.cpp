@@ -1,4 +1,5 @@
-#include "kys_runtime.h"
+#include "kys_view.h"
+#include "kys_content.h"
 #include "kys_text.h"
 #include "PotConv.h"
 #include "filefunc.h"
@@ -35,27 +36,27 @@ std::string utf8tocp950(const std::string& str)
     return PotConv::conv(str, "utf-8", "cp950");
 }
 
-std::string Simplified2Traditional(GameRuntime& game, const std::string& str)
+std::string ChineseConversion::toTraditional(const GameView& game, const std::string& str)
 {
-    if (!game.sccS2TLoaded)
+    if (!sccS2TLoaded)
     {
-        game.sccS2T.init({ checkFileName(game, "cc/STCharacters.txt"), checkFileName(game, "cc/STPhrases.txt") });
-        game.sccS2TLoaded = true;
+        sccS2T.init({ checkFileName(game, "cc/STCharacters.txt"), checkFileName(game, "cc/STPhrases.txt") });
+        sccS2TLoaded = true;
     }
-    return game.sccS2T.conv(str);
+    return sccS2T.conv(str);
 }
 
-std::string Traditional2Simplified(GameRuntime& game, const std::string& str)
+std::string ChineseConversion::toSimplified(const GameView& game, const std::string& str)
 {
-    if (!game.sccT2SLoaded)
+    if (!sccT2SLoaded)
     {
-        game.sccT2S.init({ checkFileName(game, "cc/TSCharacters.txt"), checkFileName(game, "cc/TSPhrases.txt") });
-        game.sccT2SLoaded = true;
+        sccT2S.init({ checkFileName(game, "cc/TSCharacters.txt"), checkFileName(game, "cc/TSPhrases.txt") });
+        sccT2SLoaded = true;
     }
-    return game.sccT2S.conv(str);
+    return sccT2S.conv(str);
 }
 
-std::string checkFileName(GameRuntime& game, const std::string& f)
+std::string checkFileName(const GameView& game, const std::string& f)
 {
     std::string result = game.content.AppPath + f;
     if (!filefunc::fileExist(result))

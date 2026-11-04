@@ -1,4 +1,5 @@
-#include "kys_runtime.h"
+#include "kys_backend.h"
+#include "kys_content.h"
 #include "kys_save_slots.h"
 #include "kys_save.h"
 #include "kys_native_save.h"
@@ -18,18 +19,20 @@ std::filesystem::path GuiGameSlotDisplayPath(const GameView& game, int slot)
     const auto current = GuiGameSlotPath(game, slot);
     return std::filesystem::exists(current) ? current : std::filesystem::path(game.content.AppPath) / "save" / ("r" + std::to_string(slot) + ".grp");
 }
-ActionResult SaveGuiGameSlot(GameRuntime& game, int slot)
+ActionResult SaveGuiGameSlot(Game& owner, int slot)
 {
+    const auto game = owner.view();
     if (slot < 1 || slot > 11) return RejectAction("Invalid save slot");
     try
     {
         GameSaveStore store(GuiGameSlotPath(game, slot).parent_path(), false);
-        return store.checkpoint(game, "r" + std::to_string(slot), false).outcome;
+        return store.checkpoint(owner, "r" + std::to_string(slot), false).outcome;
     }
     catch (const std::runtime_error& error) { return RejectAction(error.what()); }
 }
-ActionResult LoadGuiGameSlot(GameRuntime& game, int slot)
+ActionResult LoadGuiGameSlot(Game& owner, int slot)
 {
+    const auto game = owner.view();
     if (slot < 1 || slot > 11) return RejectAction("Invalid save slot");
     try
     {
@@ -37,10 +40,10 @@ ActionResult LoadGuiGameSlot(GameRuntime& game, int slot)
         if (!std::filesystem::exists(path))
         {
             const auto imported = ReadNativeGameSave(game, slot);
-            return RestoreGameSave(game, imported);
+            return owner.restoreSave(imported);
         }
         GameSaveStore store(path.parent_path(), false);
-        return store.checkpoint(game, "r" + std::to_string(slot), true).outcome;
+        return store.checkpoint(owner, "r" + std::to_string(slot), true).outcome;
     }
     catch (const std::runtime_error& error) { return RejectAction(error.what()); }
 }

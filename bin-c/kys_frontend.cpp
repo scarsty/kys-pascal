@@ -1,18 +1,12 @@
 #include "kys_battle_gui.h"
-#include "kys_runtime.h"
+#include "kys_gui_context.h"
 #include "kys_frontend.h"
 #include "kys_script_gui.h"
 #include "kys_type.h"
 #include "kys_draw.h"
 #include "kys_main.h"
 #include "kys_engine.h"
-#include "kys_event.h"
-#include "kys_script.h"
-#include "kys_character.h"
-#include "kys_battle.h"
-#include "kys_battle_control.h"
 #include "kys_save.h"
-#include "kys_native_save.h"
 #include <algorithm>
 #include <cstdlib>
 #include <cstdio>
@@ -25,9 +19,20 @@ int ScreenWidth() { return screen ? screen->w : CENTER_X * 2; }
 int ScreenHeight() { return screen ? screen->h : CENTER_Y * 2; }
 
 
+void PlayScreenFade(GuiContext& game, bool out)
+{
+    if (!out) InitialScene(game, 0);
+    for (int step = 0; step <= 5; ++step)
+    {
+        if (!out) Redraw(game);
+        DrawRectangleWithoutFrame(game, screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, out ? step * 20 : 100 - step * 20);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    }
+}
+
 namespace
 {
-void SelectModeColor(GameRuntime& game, int mode, uint32_t& color1, uint32_t& color2, std::string& str)
+void SelectModeColor(GuiContext& game, int mode, uint32_t& color1, uint32_t& color2, std::string& str)
 {
     switch (mode)
     {
@@ -66,7 +71,7 @@ void SelectModeColor(GameRuntime& game, int mode, uint32_t& color1, uint32_t& co
 
 int previousBattleMusic = -1;
 std::shared_ptr<const BattleMapImage> displayedBattleMap;
-void PrepareBattleMap(GameRuntime& game, const BattleSceneImage& scene)
+void PrepareBattleMap(GuiContext& game, const BattleSceneImage& scene)
 {
     if (scene.map && displayedBattleMap != scene.map)
     {
@@ -74,17 +79,7 @@ void PrepareBattleMap(GameRuntime& game, const BattleSceneImage& scene)
         displayedBattleMap = scene.map;
     }
 }
-void PlayScreenFade(GameRuntime& game, bool out)
-{
-    if (!out) InitialScene(game, 0);
-    for (int step = 0; step <= 5; ++step)
-    {
-        if (!out) Redraw(game);
-        DrawRectangleWithoutFrame(game, screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, out ? step * 20 : 100 - step * 20);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    }
-}
-void PlayItemChange(GameRuntime& game, const ItemChangeEvent& change)
+void PlayItemChange(GuiContext& game, const ItemChangeEvent& change)
 {
 
     const int x = change.inBattle ? 190 : CENTER_X;
@@ -98,7 +93,7 @@ void PlayItemChange(GameRuntime& game, const ItemChangeEvent& change)
     Redraw(game);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
-void PlayBattleStarted(GameRuntime& game, const BattleStartedEvent& started)
+void PlayBattleStarted(GuiContext& game, const BattleStartedEvent& started)
 {
     PlayScreenFade(game, true);
     PrepareBattleMap(game, started.scene);
@@ -122,10 +117,10 @@ void PlayBattleStarted(GameRuntime& game, const BattleStartedEvent& started)
             }
         }
         const auto path = std::format("{}fight/fight{:03d}", game.content.AppPath, head);
-        FPicAmount = LoadIdxGrp(game, path + ".idx", path + ".grp", FIdx[head], FPic[head]);
+        FPicAmount = LoadIdxGrp(path + ".idx", path + ".grp", FIdx[head], FPic[head]);
     }
 }
-void PlayRoleProgress(GameRuntime& game, const RoleProgressEvent& progress)
+void PlayRoleProgress(GuiContext& game, const RoleProgressEvent& progress)
 {
 
     Redraw(game);
@@ -169,7 +164,7 @@ void PlayRoleProgress(GameRuntime& game, const RoleProgressEvent& progress)
     if (progress.acknowledge) WaitAnyKey(game);
     else SDL_Delay(500);
 }
-void DrawBattleSnapshot(GameRuntime& game, const BattleSceneImage& scene, int actionActor = -1, int actionFrame = -1,
+void DrawBattleSnapshot(GuiContext& game, const BattleSceneImage& scene, int actionActor = -1, int actionFrame = -1,
     const BattleEffectEvent* effect = nullptr, int effectFrame = 0, int minimumDelay = 0)
 {
     PrepareBattleMap(game, scene);
@@ -213,7 +208,7 @@ void DrawBattleSnapshot(GameRuntime& game, const BattleSceneImage& scene, int ac
     for (const auto& image : scene.actors) progress.push_back(image.actor);
     DrawProgress(game, progress, scene.progress);
 }
-void PlayBattleAction(GameRuntime& game, const BattleActionAnimationEvent& action)
+void PlayBattleAction(GuiContext& game, const BattleActionAnimationEvent& action)
 {
     for (int frame = action.begin; frame <= action.end; ++frame)
     {
@@ -224,7 +219,7 @@ void PlayBattleAction(GameRuntime& game, const BattleActionAnimationEvent& actio
         SDL_Delay(BATTLE_SPEED);
     }
 }
-void PlayBattleEffect(GameRuntime& game, const BattleEffectEvent& effect)
+void PlayBattleEffect(GuiContext& game, const BattleEffectEvent& effect)
 {
     int minimum = 1000, maximum = 0, begin = 0;
     for (const auto& cell : effect.cells) { minimum = std::min(minimum, cell.delay); maximum = std::max(maximum, cell.delay); }
@@ -243,7 +238,7 @@ void PlayBattleEffect(GameRuntime& game, const BattleEffectEvent& effect)
         SDL_Delay(BATTLE_SPEED);
     }
 }
-void PlayBattleNumbers(GameRuntime& game, const BattleNumbersEvent& numbers)
+void PlayBattleNumbers(GuiContext& game, const BattleNumbersEvent& numbers)
 {
     uint32_t color1, color2;
     std::string format;
@@ -264,7 +259,7 @@ void PlayBattleNumbers(GameRuntime& game, const BattleNumbersEvent& numbers)
         UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     }
 }
-void DrawBattleImages(GameRuntime& game, const BattleSceneImage& scene, int cameraX, int cameraY,
+void DrawBattleImages(GuiContext& game, const BattleSceneImage& scene, int cameraX, int cameraY,
     int movingActor = -1, int movingFace = 0, int fade = 0)
 {
     const auto& images = scene.actors;
@@ -292,7 +287,7 @@ void DrawBattleImages(GameRuntime& game, const BattleSceneImage& scene, int came
     DrawProgress(game, progress, scene.progress);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
-void PlayBattleMovement(GameRuntime& game, const BattleMovementEvent& movement)
+void PlayBattleMovement(GuiContext& game, const BattleMovementEvent& movement)
 {
     if (movement.path.empty()) return;
     TPosition previous = movement.path.front();
@@ -308,7 +303,7 @@ void PlayBattleMovement(GameRuntime& game, const BattleMovementEvent& movement)
 }
 }
 
-void DriveGuiGameStep(GameRuntime& game)
+void DriveGuiGameStep(GuiContext& game)
 {
     if (game.state.battleControl.has_value())
     {
@@ -316,29 +311,33 @@ void DriveGuiGameStep(GameRuntime& game)
         CheckBasicEvent(game);
         if (BattleAutoEscapePressed || event.key.key == SDLK_ESCAPE || event.button.button == SDL_BUTTON_RIGHT)
         {
-            InterruptBattleAuto(game);
+            game.owner.beginAction(InterruptBattleAutoAction{});
             BattleAutoEscapePressed = false;
             event.key.key = 0;
             event.button.button = 0;
         }
     }
     if (AnswerGuiScriptInput(game)) {}
-    else if (const auto roster = QueryBattleRoster(game))
+    else if (const auto roster = game.owner.battleRoster())
     {
-        const auto result = SubmitBattleRoster(game, {roster->id, SelectTeamMembers(game)});
+        const auto result = game.owner.beginAction(AnswerBattleRoster{roster->id, SelectTeamMembers(game)});
     }
     else if (game.state.battleControl && game.state.battleControl->stage == BattleControlStage::Command)
     {
         const auto turn = *game.state.battleControl;
         Redraw(game);
         const auto command = SelectGuiBattleCommand(game, turn.actor);
-        const auto result = SubmitBattleCommand(game, {turn.decision, command});
+        const auto result = game.owner.beginAction(SubmitBattleAction{turn.decision, command});
     }
-    else AdvanceGameOperation(game);
+    else
+    {
+        auto advanced = game.owner.advanceAutomatic({1});
+        PlayGuiGameEvents(game, advanced.events);
+    }
     PlayGuiGameEvents(game);
 }
 
-bool AnswerGuiScriptInput(GameRuntime& game)
+bool AnswerGuiScriptInput(GuiContext& game)
 {
     const auto& continuation = game.state.scriptContinuation;
     if (const auto& decision = continuation.decision)
@@ -354,23 +353,23 @@ bool AnswerGuiScriptInput(GameRuntime& game)
             case SDLK_DOWN: key = 152; break;
             default: key = static_cast<int16_t>(key); break;
             }
-            SubmitScriptAnswer(game, AnswerScriptKey{decision->id, key});
+            game.owner.beginAction(AnswerScriptKey{decision->id, key});
             return true;
         }
         int index = CommonMenu(game, CENTER_X - 120, CENTER_Y - 50, 240, static_cast<int>(decision->options.size()) - 1, decision->options.data());
-        SubmitScriptAnswer(game, AnswerScriptChoice{decision->id, index});
+        game.owner.beginAction(AnswerScriptChoice{decision->id, index});
     }
     else if (const auto& decision = continuation.number)
     {
         int number = EnterNumber(game, decision->minimum, decision->maximum, CENTER_X, CENTER_Y - 100, decision->initial);
-        SubmitScriptAnswer(game, AnswerScriptNumber{decision->id, number});
+        game.owner.beginAction(AnswerScriptNumber{decision->id, number});
     }
     else if (const auto& decision = continuation.text)
     {
         DrawTextWithRect(game, decision->title, CENTER_X - 133, CENTER_Y - 30, 266, ColColor(game, 0x21), ColColor(game, 0x23));
         std::string text = decision->initial;
         bool accepted = EnterString(game, text, CENTER_X - 43, CENTER_Y + 10, 86, 20);
-        SubmitScriptAnswer(game, AnswerScriptText{decision->id, text, !accepted});
+        game.owner.beginAction(AnswerScriptText{decision->id, text, !accepted});
     }
     else if (const auto& decision = continuation.aim)
     {
@@ -381,20 +380,24 @@ bool AnswerGuiScriptInput(GameRuntime& game)
             std::memcpy(aim.selection.distance, game.state.BField[3], sizeof(aim.selection.distance));
             result = SelectGuiBattleAim(game, aim);
         }
-        SubmitScriptAnswer(game, AnswerScriptAim{request.id, result.x, result.y, !result.accepted});
+        game.owner.beginAction(AnswerScriptAim{request.id, result.x, result.y, !result.accepted});
     }
     else return false;
     return true;
 }
 
-void PlayGuiGameEvents(GameRuntime& game)
+void PlayGuiGameEvents(GuiContext& game)
 {
-    auto events = std::move(game.presentationEvents);
-    game.presentationEvents.clear();
+    auto events = game.owner.advanceAutomatic({0}).events;
+    PlayGuiGameEvents(game, events);
+}
+
+void PlayGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& events)
+{
     for (const auto& value : events)
         std::visit([&](const auto& event) {
             using T = std::decay_t<decltype(event)>;
-            if constexpr (std::is_same_v<T, DialogueEvent>) talk_1(game, event.text, event.head, event.mode);
+            if constexpr (std::is_same_v<T, DialogueEvent>) PlayDialogue(game, event.text, event.head, event.mode);
             else if constexpr (std::is_same_v<T, PartySkillEffectEvent>)
             {
                 {
@@ -531,13 +534,13 @@ void PlayGuiGameEvents(GameRuntime& game)
 
 namespace
 {
-void ShowGuiCommandRejection(GameRuntime& game, const ActionResult& outcome)
+void ShowGuiCommandRejection(GuiContext& game, const ActionResult& outcome)
 {
     if (outcome.accepted) return;
     DrawTextWithRect(game, outcome.reason, 80, 230, 560, ColColor(game, 0x64), ColColor(game, 0x66));
     WaitAnyKey(game);
 }
-int ChooseGuiPartyMember(GameRuntime& game, const std::vector<PartyMemberChoice>& members, const std::string& title,
+int ChooseGuiPartyMember(GuiContext& game, const std::vector<PartyMemberChoice>& members, const std::string& title,
     int primary = -1, int secondary = -1, int tertiary = -1)
 {
     if (members.empty()) return -1;
@@ -554,7 +557,7 @@ int ChooseGuiPartyMember(GameRuntime& game, const std::vector<PartyMemberChoice>
     const int index = CommonMenu(game, 80, 65, 280, static_cast<int>(options.size()) - 1, options.data());
     return index >= 0 && index < static_cast<int>(members.size()) ? members[index].role : -1;
 }
-bool ConfirmGuiItem(GameRuntime& game, const std::string& title)
+bool ConfirmGuiItem(GuiContext& game, const std::string& title)
 {
     Redraw(game);
     DrawTextWithRect(game, title, 80, 30, 400, ColColor(game, 5), ColColor(game, 7));
@@ -562,7 +565,7 @@ bool ConfirmGuiItem(GameRuntime& game, const std::string& title)
     return CommonMenu(game, 80, 65, 45, 1, options) == 1;
 }
 }
-ActionResult UseGuiItem(GameRuntime& game, int item)
+ActionResult UseGuiItem(GuiContext& game, int item)
 {
     const auto choices = QueryItemUse(game, item);
     if (!choices.availability.accepted) { ShowGuiCommandRejection(game, choices.availability); return choices.availability; }
@@ -589,13 +592,13 @@ ActionResult UseGuiItem(GameRuntime& game, int item)
             action.acceptTransformation = true;
         }
     }
-    const auto result = ExecuteItemUse(game, action);
+    const auto result = game.owner.beginAction(action);
     ShowGuiCommandRejection(game, result);
     while (HasAutomaticWork(game.state) || NeedsGameInput(game.state)) DriveGuiGameStep(game);
     PlayGuiGameEvents(game);
     return result;
 }
-ActionResult UseGuiPartySkill(GameRuntime& game, PartySkill skill)
+ActionResult UseGuiPartySkill(GuiContext& game, PartySkill skill)
 {
     const auto choices = QueryPartySkill(game, skill);
     if (!choices.availability.accepted) { ShowGuiCommandRejection(game, choices.availability); return choices.availability; }
@@ -605,7 +608,7 @@ ActionResult UseGuiPartySkill(GameRuntime& game, PartySkill skill)
     const int recipient = ChooseGuiPartyMember(game, choices.members, skill == PartySkill::Medicine ? "生命/受傷" : "隊員中毒程度",
         skill == PartySkill::Medicine ? 17 : 20, skill == PartySkill::Medicine ? 18 : -1, skill == PartySkill::Medicine ? 19 : -1);
     if (recipient < 0) return {true, ActionStatus::Canceled, {}};
-    const auto result = ExecutePartySkill(game, {skill, actor, recipient});
+    const auto result = game.owner.beginAction(UsePartySkillAction{skill, actor, recipient});
     ShowGuiCommandRejection(game, result);
     PlayGuiGameEvents(game);
     return result;

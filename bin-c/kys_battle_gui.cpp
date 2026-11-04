@@ -1,7 +1,5 @@
-#include "kys_runtime.h"
+#include "kys_gui_context.h"
 #include "kys_battle_gui.h"
-#include "kys_battle.h"
-#include "kys_battle_control.h"
 #include "kys_frontend.h"
 #include "kys_draw.h"
 #include "kys_engine.h"
@@ -11,9 +9,9 @@
 #include <format>
 #include <cstring>
 
-int SelectTeamMembers(GameRuntime& game)
+int SelectTeamMembers(GuiContext& game)
 {
-    const auto roster = QueryBattleRoster(game);
+    const auto roster = game.owner.battleRoster();
     if (!roster) return 0;
 
     int result = 0, max = static_cast<int>(roster->entries.size()) + 1, menu = 0;
@@ -147,7 +145,7 @@ int SelectTeamMembers(GameRuntime& game)
 }
 
 
-BattleCommand SelectGuiBattleCommand(GameRuntime& game, int actor)
+BattleCommand SelectGuiBattleCommand(GuiContext& game, int actor)
 {
     int menu = BattleMenu(game, actor);
     BattleCommand command;
@@ -202,7 +200,7 @@ BattleCommand SelectGuiBattleCommand(GameRuntime& game, int actor)
 }
 
 
-int BattleMenu(GameRuntime& game, int bnum)
+int BattleMenu(GuiContext& game, int bnum)
 {
     static const char* word[] = { "移動", "攻擊", "用毒", "解毒", "醫療", "物品", "等待", "狀態", "休息", "自動" };
     int MenuStat = 0, max = -1;
@@ -337,7 +335,7 @@ int BattleMenu(GameRuntime& game, int bnum)
 }
 
 
-GuiBattleAimResult SelectGuiBattleAim(GameRuntime& game, const GuiBattleAim& request)
+GuiBattleAimResult SelectGuiBattleAim(GuiContext& game, const GuiBattleAim& request)
 {
     int x = request.originX, y = request.originY;
     auto valid = [&](int tx, int ty) {
@@ -411,7 +409,7 @@ GuiBattleAimResult SelectGuiBattleAim(GameRuntime& game, const GuiBattleAim& req
     return {false, x, y};
 }
 
-int SelectMagic(GameRuntime& game, int rnum)
+int SelectMagic(GuiContext& game, int rnum)
 {
     // Pascal: custom menu at (100, 50), width 167, shows magic name + level number
     int menuStatus = 0;
@@ -555,7 +553,7 @@ int SelectMagic(GameRuntime& game, int rnum)
 }
 
 
-bool TeamModeMenu(GameRuntime& game, std::vector<BattleAutoMode>& choices)
+bool TeamModeMenu(GuiContext& game, std::vector<BattleAutoMode>& choices)
 {
     // Pascal: per-character auto mode selection
     int x = 160, y = 82, w = 160;
@@ -731,4 +729,3 @@ bool TeamModeMenu(GameRuntime& game, std::vector<BattleAutoMode>& choices)
         for (int actor : a) choices.push_back({actor, tempmode[actor]});
     return result;
 }
-

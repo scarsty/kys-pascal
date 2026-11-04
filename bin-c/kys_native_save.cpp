@@ -26,6 +26,7 @@ GameSavePayload ReadNativeGameSave(const GameView& game, int slot)
     imported->state.ruleConfig = game.state.ruleConfig;
     imported->state.SEMIREAL = game.state.SEMIREAL;
     imported->state.EXP_RATE = game.state.EXP_RATE;
+    imported->state.MAX_ADD_PRO = game.state.MAX_ADD_PRO;
     LoadR(*imported, slot);
     auto& state = imported->state;
     auto inBounds = [](int x, int y, int limit) { return x >= 0 && y >= 0 && x < limit && y < limit; };

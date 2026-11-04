@@ -2,7 +2,7 @@
 #include "kys_content_io.h"
 #include "kys_text.h"
 
-struct GameRuntime;
+struct GuiContext;
 // kys_engine.h - 基础引擎：音频、文件IO、绘图、文字、屏幕管理
 // 对应 kys_engine.pas
 
@@ -10,28 +10,28 @@ struct GameRuntime;
 #include <string>
 
 // 音频
-void InitialMusic(GameRuntime& game);
-void ApplyAudioVolume(GameRuntime& game);
-void PlayMP3(GameRuntime& game, int MusicNum, int times, int frombeginning = 1);
-void PlayMP3(GameRuntime& game, const char* filename, int times);
-void StopMP3(GameRuntime& game, int frombeginning = 1);
-void PlaySound(GameRuntime& game, int SoundNum, int times);
-void PlaySound(GameRuntime& game, int SoundNum);
-void PlaySound(GameRuntime& game, int SoundNum, int times, int x, int y, int z);
-void PlaySoundA(GameRuntime& game, int SoundNum, int times);
+void InitialMusic(GuiContext& game);
+void ApplyAudioVolume(GuiContext& game);
+void PlayMP3(GuiContext& game, int MusicNum, int times, int frombeginning = 1);
+void PlayMP3(GuiContext& game, const char* filename, int times);
+void StopMP3(GuiContext& game, int frombeginning = 1);
+void PlaySound(GuiContext& game, int SoundNum, int times);
+void PlaySound(GuiContext& game, int SoundNum);
+void PlaySound(GuiContext& game, int SoundNum, int times, int x, int y, int z);
+void PlaySoundA(GuiContext& game, int SoundNum, int times);
 
 // 文件读取
-void ReadTiles(GameRuntime& game);
+void ReadTiles(GuiContext& game);
 enum class MapTiles
 {
     World,
     Scene,
     Battle
 };
-void EnsureMapTiles(GameRuntime& game, MapTiles tiles);
-void EnsurePortraits(GameRuntime& game);
-void EnsureEffects(GameRuntime& game);
-void InitialFonts(GameRuntime& game);
+void EnsureMapTiles(GuiContext& game, MapTiles tiles);
+void EnsurePortraits(GuiContext& game);
+void EnsureEffects(GuiContext& game);
+void InitialFonts(GuiContext& game);
 void FreeFileBuffer(char*& p);
 
 SDL_Surface* LoadSurfaceFromFile(const std::string& filename);
@@ -40,28 +40,28 @@ void FreeAllSurface();
 
 // 基本绘图
 uint32_t GetPixel(SDL_Surface* surface, int x, int y);
-void PutPixel(GameRuntime& game, SDL_Surface* surface, int x, int y, uint32_t pixel);
-void display_img(GameRuntime& game, const char* file_name, int x, int y);
-uint32_t ColColor(GameRuntime& game, uint8_t num);
-void DrawRectangle(GameRuntime& game, SDL_Surface* sur, int x, int y, int w, int h,
+void PutPixel(GuiContext& game, SDL_Surface* surface, int x, int y, uint32_t pixel);
+void display_img(GuiContext& game, const char* file_name, int x, int y);
+uint32_t ColColor(GuiContext& game, uint8_t num);
+void DrawRectangle(GuiContext& game, SDL_Surface* sur, int x, int y, int w, int h,
     int colorin, uint32_t colorframe, int alpha);
-void DrawRectangleWithoutFrame(GameRuntime& game, SDL_Surface* sur, int x, int y, int w, int h,
+void DrawRectangleWithoutFrame(GuiContext& game, SDL_Surface* sur, int x, int y, int w, int h,
     uint32_t colorin, int alpha);
 
 // RLE8绘图
 bool JudgeInScreen(int px, int py, int w, int h, int xs, int ys);
 bool JudgeInScreen(int px, int py, int w, int h, int xs, int ys,
     int xx, int yy, int xw, int yh);
-void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int py,
+void DrawRLE8Pic(GuiContext& game, const char* colorPanel, int num, int px, int py,
     const int* Pidx, const uint8_t* Ppic,
     const char* RectArea, SDL_Surface* Image,
     int widthI, int heightI, int sizeI, int shadow);
-void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int py,
+void DrawRLE8Pic(GuiContext& game, const char* colorPanel, int num, int px, int py,
     const int* Pidx, const uint8_t* Ppic,
     const char* RectArea, SDL_Surface* Image,
     int widthI, int heightI, int sizeI,
     int shadow, int alpha);
-void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int py,
+void DrawRLE8Pic(GuiContext& game, const char* colorPanel, int num, int px, int py,
     const int* Pidx, const uint8_t* Ppic,
     const char* RectArea, SDL_Surface* Image,
     int widthI, int heightI, int sizeI,
@@ -73,27 +73,27 @@ void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int
 TPosition GetPositionOnScreen(int x, int y, int CenterX, int CenterY);
 
 // 文字
-void DrawText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color);
-void DrawEngText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color);
-void DrawShadowText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2);
-void DrawEngShadowText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2);
-void DrawBig5Text(GameRuntime& game, const char* str, int x_pos, int y_pos, uint32_t color);
-void DrawBig5ShadowText(GameRuntime& game, const char* word, int x_pos, int y_pos, uint32_t color1, uint32_t color2);
-void DrawTextWithRect(GameRuntime& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2);
-void DrawTextWithRectNoUpdate(GameRuntime& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2);
+void DrawText(GuiContext& game, const std::string& word, int x_pos, int y_pos, uint32_t color);
+void DrawEngText(GuiContext& game, const std::string& word, int x_pos, int y_pos, uint32_t color);
+void DrawShadowText(GuiContext& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2);
+void DrawEngShadowText(GuiContext& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2);
+void DrawBig5Text(GuiContext& game, const char* str, int x_pos, int y_pos, uint32_t color);
+void DrawBig5ShadowText(GuiContext& game, const char* word, int x_pos, int y_pos, uint32_t color1, uint32_t color2);
+void DrawTextWithRect(GuiContext& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2);
+void DrawTextWithRectNoUpdate(GuiContext& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2);
 
 // 系统
-void ChangeCol(GameRuntime& game);
-void UpdateScreen(GameRuntime& game, SDL_Surface* scr1, int x, int y, int w, int h);
+void ChangeCol(GuiContext& game);
+void UpdateScreen(GuiContext& game, SDL_Surface* scr1, int x, int y, int w, int h);
 void SDL_GetMouseState2(int& x, int& y);
 void ResizeWindow(int w, int h);
-void SwitchFullscreen(GameRuntime& game);
-void QuitConfirm(GameRuntime& game);
-uint32_t CheckBasicEvent(GameRuntime& game);
+void SwitchFullscreen(GuiContext& game);
+void QuitConfirm(GuiContext& game);
+uint32_t CheckBasicEvent(GuiContext& game);
 int AngleToDirection(double y, double x);
-void UpdateAllScreen(GameRuntime& game);
+void UpdateAllScreen(GuiContext& game);
 void ApplyRenderScale();
-void TransBlackScreen(GameRuntime& game);
+void TransBlackScreen(GuiContext& game);
 void CleanKeyValue();
 bool inReturn(int x, int y);
 bool inEscape(int x, int y);

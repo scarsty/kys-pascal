@@ -44,7 +44,7 @@ template <> struct glz::meta<GameState>
         "CurrentBattle", &T::CurrentBattle, "Where", &T::Where, "Brole", &T::Brole, "BRoleAmount", &T::BRoleAmount,
         "Bx", &T::Bx, "By", &T::By, "Ax", &T::Ax, "Ay", &T::Ay,
         "BattleResult", &T::BattleResult, "BattleRound", &T::BattleRound,
-        "MainMapStep", &T::MainMapStep, "MainMapStill", &T::MainMapStill, "MainMapStillcount", &T::MainMapStillcount,
+        "MAX_ADD_PRO", &T::MAX_ADD_PRO,
         "GameRandomState", &T::GameRandomState, "SceneJumpGuardX", &T::SceneJumpGuardX, "SceneJumpGuardY", &T::SceneJumpGuardY,
         "EXP_RATE", &T::EXP_RATE, "scriptContinuation", &T::scriptContinuation,
         "characterCreation", &T::characterCreation, "sceneEntry", &T::sceneEntry, "campaignStarted", &T::campaignStarted,
@@ -71,12 +71,12 @@ GameSaveCapture CaptureGameSave(const GameView& game, bool legacyLineage)
 
 GameSavePayload CaptureGameSnapshot(const GameView& game, bool legacyLineage)
 {
-    return {6, game.content.identity, legacyLineage || game.legacySaveLineage, std::make_unique<GameState>(game.state)};
+    return {GameSaveVersion, game.content.identity, legacyLineage || game.legacySaveLineage, std::make_unique<GameState>(game.state)};
 }
 
 ActionResult ValidateGameSave(const GameView& game, const GameSavePayload& save)
 {
-    if (save.version != 6 || !save.state) return RejectAction("Unsupported or incomplete game save");
+    if (save.version != GameSaveVersion || !save.state) return RejectAction("Unsupported or incomplete game save");
     if (save.contentIdentity != game.content.identity) return RejectAction("Save content fingerprint differs");
     const auto& s = *save.state;
     if (s.RoleCount < 0 || s.RoleCount > std::size(s.Rrole) ||
@@ -87,7 +87,7 @@ ActionResult ValidateGameSave(const GameView& game, const GameSavePayload& save)
         s.RItemList.size() != game.state.RItemList.size())
         return RejectAction("Save record counts differ");
     if (s.Where < 0 || s.Where > 4 || s.CurScene < -1 || s.CurScene >= static_cast<int>(std::size(s.Rscene)) ||
-        s.SStep < 0 || s.SStep > 6 || (s.SEMIREAL != 0 && s.SEMIREAL != 1) ||
+        s.SStep < 0 || s.SStep > 6 || (s.MAX_ADD_PRO != 0 && s.MAX_ADD_PRO != 1) || (s.SEMIREAL != 0 && s.SEMIREAL != 1) ||
         !std::isfinite(s.EXP_RATE) || s.EXP_RATE < 0)
         return RejectAction("Invalid saved game phase or configuration");
     const auto& continuation = s.scriptContinuation;
@@ -268,8 +268,6 @@ ActionResult RestoreGameSave(GameRuntime& game, const GameSavePayload& save)
     game.state = *save.state;
     game.legacySaveLineage = save.legacyLineage;
     RebuildWorldEntrances(game);
-    game.nowstep = 0;
-    game.movetable.clear();
     game.presentationEvents.clear();
     if (game.state.Where == 2 && (game.state.battleControl || game.state.battleOperation))
         game.presentationEvents.emplace_back(BattleStartedEvent{game.state.CurrentBattle, game.state.WarSta.MusicNum,

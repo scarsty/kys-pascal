@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "kys_runtime.h"
+#include "kys_gui_context.h"
 
 struct TPNGIndex
 {
@@ -19,7 +19,7 @@ struct TPNGIndex
 };
 
 // ---- 函数指针类型 ----
-using TPInt1 = void (*)(GameRuntime&, int);
+using TPInt1 = void (*)(GuiContext&, int);
 
 // ---- 全局变量 ----
 // 大数组使用extern（定义在kys_type.cpp），其余使用C++17 inline变量

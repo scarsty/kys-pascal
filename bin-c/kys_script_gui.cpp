@@ -1,6 +1,5 @@
-#include "kys_runtime.h"
+#include "kys_gui_context.h"
 #include "kys_script_gui.h"
-#include "kys_event.h"
 #include "kys_frontend.h"
 #include "kys_draw.h"
 #include "kys_engine.h"
@@ -9,7 +8,7 @@
 #include <format>
 #include <cstring>
 
-void PlaySceneAnimation(GameRuntime& game, const SceneAnimationEvent& animation)
+void PlaySceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
 {
     if (!animation.scene || !screen) return;
     auto image = *animation.scene;
@@ -62,7 +61,7 @@ void PlaySceneAnimation(GameRuntime& game, const SceneAnimationEvent& animation)
     }
 }
 
-void PlayScriptNotice(GameRuntime& game, const ScriptNoticeEvent& notice)
+void PlayScriptNotice(GuiContext& game, const ScriptNoticeEvent& notice)
 {
     const bool hasName = !notice.name.empty();
     const int width = hasName ? 145 : 220;
@@ -77,7 +76,7 @@ void PlayScriptNotice(GameRuntime& game, const ScriptNoticeEvent& notice)
     Redraw(game);
 }
 
-static int WaitDialogueAdvance(GameRuntime& game)
+static int WaitDialogueAdvance(GuiContext& game)
 {
     static uint64_t nextRepeat = 0;
     static bool repeated = false;
@@ -154,7 +153,7 @@ static int WaitDialogueAdvance(GameRuntime& game)
 }
 
 
-void talk_1(GameRuntime& game, const std::string& talkstr, int headnum, int dismode)
+void PlayDialogue(GuiContext& game, const std::string& talkstr, int headnum, int dismode)
 {
     int headx, heady, diagx, diagy;
     switch (dismode)
@@ -273,7 +272,7 @@ void talk_1(GameRuntime& game, const std::string& talkstr, int headnum, int dism
     Redraw(game);
 }
 
-int EnterNumber(GameRuntime& game, int MinValue, int MaxValue, int x, int y, int Default)
+int EnterNumber(GuiContext& game, int MinValue, int MaxValue, int x, int y, int Default)
 {
     CleanKeyValue();
     int Value = Default;
@@ -468,7 +467,7 @@ int EnterNumber(GameRuntime& game, int MinValue, int MaxValue, int x, int y, int
     return Result;
 }
 
-void PlayEnding(GameRuntime& game, const EndingEvent& ending)
+void PlayEnding(GuiContext& game, const EndingEvent& ending)
 {
     Redraw(game);
     std::string str = ending.text;
@@ -511,7 +510,7 @@ void PlayEnding(GameRuntime& game, const EndingEvent& ending)
     WaitAnyKey(game);
 }
 
-void PlayExtendedDialogue(GameRuntime& game, const ExtendedDialogueEvent& dialogue)
+void PlayExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogue)
 {
     const int headnum = dialogue.head, showhead = dialogue.showHead;
     int place = dialogue.place, color = dialogue.color;

@@ -92,6 +92,14 @@ struct StepResult
     ActionResult outcome;
 };
 struct StepAction { int direction; StepMode mode = StepMode::Keyboard; };
+enum class GameSetting { ExperienceRate, ProgressBattle, MaximumGrowth, GrowthMode, GrowthPriority };
+struct ChangeGameSettingAction { GameSetting setting; int value; };
+struct TeleportAction { int x = -1, y = -1, scene = -1; };
+struct ReturnToTitleAction {};
+ActionResult EvaluateTeleport(const GameView& game, const TeleportAction& action);
+ActionResult ExecuteTeleport(GameRuntime& game, const TeleportAction& action);
+ActionResult EvaluateGameSetting(const GameView& game, const ChangeGameSettingAction& action);
+ActionResult ApplyGameSetting(GameRuntime& game, const ChangeGameSettingAction& action);
 struct FaceAction { int direction; };
 struct InteractAction { int item = -1; };
 
@@ -106,10 +114,9 @@ StepResult ExecuteStep(GameRuntime& game, int direction, StepMode mode = StepMod
 ActionResult ExecuteFacing(GameRuntime& game, int direction);
 bool WorldTilePassable(const GameView& game, int x, int y);
 
-// Gameplay and presentation have independent random streams. Growth retains
-// its own campaign seed stored in the role records.
+// Gameplay randomness is owned by the campaign. Growth retains its own
+// campaign seed stored in the role records.
 int GameRandom(GameRuntime& game);
-int VisualRandom();
 void SeedGameRandom(GameRuntime& game, uint32_t seed);
 
 struct NavigationResult

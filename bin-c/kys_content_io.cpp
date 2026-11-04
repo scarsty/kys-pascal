@@ -39,32 +39,15 @@ void FreeFileBuffer(char*& p)
     p = nullptr;
 }
 
-template <class T>
-static void ReadBinaryVector(GameRuntime& game, const std::string& path, std::vector<T>& data)
-{
-    FILE* file = fopen(path.c_str(), "rb");
-    if (!file)
-    {
-        data.clear();
-        return;
-    }
-    fseek(file, 0, SEEK_END);
-    long bytes = ftell(file);
-    rewind(file);
-    data.resize(bytes > 0 ? static_cast<size_t>(bytes) / sizeof(T) : 0);
-    data.resize(fread(data.data(), sizeof(T), data.size(), file));
-    fclose(file);
-}
-
-int LoadIdxGrp(GameRuntime& game, const std::string& stridx, const std::string& strgrp,
+int LoadIdxGrp(const std::string& stridx, const std::string& strgrp,
     std::vector<int>& idxarray, std::vector<uint8_t>& grparray)
 {
-    ReadBinaryVector(game, stridx, idxarray);
+    ReadBinaryVector(stridx, idxarray);
     if (idxarray.empty())
     {
         return 0;
     }
-    ReadBinaryVector(game, strgrp, grparray);
+    ReadBinaryVector(strgrp, grparray);
     return (int)idxarray.size();
 }
 
@@ -129,7 +112,7 @@ void ReadGameplayContent(GameRuntime& game)
     game.content.POISON_HURT = ini.getInt("constant", "POISON_HURT", 10);
     game.content.MED_LIFE = ini.getInt("constant", "MED_LIFE", 4);
     game.content.NOVEL_BOOK = ini.getInt("constant", "NOVEL_BOOK", 144);
-    game.content.MAX_ADD_PRO = ini.getInt("constant", "MAX_ADD_PRO", 0);
+    game.state.MAX_ADD_PRO = ini.getInt("constant", "MAX_ADD_PRO", 0);
     game.content.MAX_ITEM_AMOUNT = ini.getInt("constant", "MAX_ITEM_AMOUNT", 200);
     if (game.content.MAX_ITEM_AMOUNT < 0) throw std::runtime_error("MAX_ITEM_AMOUNT must be nonnegative");
     // A beginning-screen load has no campaign records yet. Establish the
@@ -166,12 +149,12 @@ void ReadGameplayContent(GameRuntime& game)
     LoadGameRules(game, filename);
     ReadFileToBuffer((char*)game.content.MatchList, game.content.AppPath + "list/match.bin", game.content.MAX_WEAPON_MATCH * 3 * 2, 0);
 
-    if (LoadIdxGrp(game, game.content.AppPath + "resource/kdef.idx", game.content.AppPath + "resource/kdef.grp", game.content.KIdx, game.content.KDef) <= 0 ||
-        LoadIdxGrp(game, game.content.AppPath + "resource/talk.idx", game.content.AppPath + "resource/talk.grp", game.content.TIdx, game.content.TDef) <= 0)
+    if (LoadIdxGrp(game.content.AppPath + "resource/kdef.idx", game.content.AppPath + "resource/kdef.grp", game.content.KIdx, game.content.KDef) <= 0 ||
+        LoadIdxGrp(game.content.AppPath + "resource/talk.idx", game.content.AppPath + "resource/talk.grp", game.content.TIdx, game.content.TDef) <= 0)
         throw std::runtime_error("Missing script or dialogue data");
-    ReadBinaryVector(game, game.content.AppPath + "resource/war.sta", game.content.battles);
-    ReadBinaryVector(game, game.content.AppPath + "resource/warfld.idx", game.content.battleFieldOffsets);
-    ReadBinaryVector(game, game.content.AppPath + "resource/warfld.grp", game.content.battleFields);
+    ReadBinaryVector(game.content.AppPath + "resource/war.sta", game.content.battles);
+    ReadBinaryVector(game.content.AppPath + "resource/warfld.idx", game.content.battleFieldOffsets);
+    ReadBinaryVector(game.content.AppPath + "resource/warfld.grp", game.content.battleFields);
     if (game.content.battles.empty() || game.content.battleFields.empty())
         throw std::runtime_error("Missing battle data");
     game.content.identity = FingerprintGameContent(game).current;

@@ -33,7 +33,6 @@ struct GameContent
     int LIFE_HURT = 10;
     int POISON_HURT = 10;
     int MED_LIFE = 4;
-    int MAX_ADD_PRO = 0;
     int NOVEL_BOOK = 144;
     int MAX_HEAD_NUM = 189;
     int BEGIN_WALKPIC = 2501;

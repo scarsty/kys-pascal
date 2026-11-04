@@ -9,9 +9,10 @@ struct GameView;
 
 // New saves capture the live owner directly. Record-format compatibility is a
 // separate import/export concern, never a second list of authoritative fields.
+inline constexpr uint64_t GameSaveVersion = 7;
 struct GameSavePayload
 {
-    uint64_t version = 6;
+    uint64_t version = GameSaveVersion;
     uint64_t contentIdentity = 0;
     bool legacyLineage = false;
     std::unique_ptr<GameState> state;

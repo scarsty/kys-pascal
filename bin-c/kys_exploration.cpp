@@ -218,3 +218,42 @@ InteractionReport ExecuteInteraction(GameRuntime& game, int item)
         result.outcome.status = ActionStatus::Interrupted;
     return result;
 }
+
+ActionResult EvaluateTeleport(const GameView& game, const TeleportAction& action)
+{
+    auto validation = EvaluateExplorationAction(game);
+    if (!validation.accepted) return validation;
+    if (game.state.Where != 0) return RejectAction("Teleport starts on the world map");
+    if (action.scene < -1 || action.scene >= game.state.SceneAmount) return RejectAction("Invalid teleport scene");
+    if (action.scene >= 0)
+    {
+        const auto& scene = game.state.Rscene[action.scene];
+        if (!CheckCanEnter(game, action.scene)) return RejectAction("Entry denied by the scene gate");
+        if (scene.EntranceX < 0 || scene.EntranceX >= 64 || scene.EntranceY < 0 || scene.EntranceY >= 64)
+            return RejectAction("Invalid scene entrance");
+        if (scene.MainEntranceX1 <= 0 || scene.MainEntranceX1 >= 480 || scene.MainEntranceY1 <= 0 || scene.MainEntranceY1 >= 480)
+            return RejectAction("Scene has no world entrance");
+    }
+    else if (action.x < 0 || action.x >= 480 || action.y < 0 || action.y >= 480)
+        return RejectAction("Teleport coordinates must be 0..479");
+    return {};
+}
+ActionResult ExecuteTeleport(GameRuntime& game, const TeleportAction& action)
+{
+    const auto validation = EvaluateTeleport(game, action);
+    if (!validation.accepted) return validation;
+    if (action.scene < 0)
+    {
+        game.state.Mx = action.x; game.state.My = action.y;
+        return {};
+    }
+    const auto& scene = game.state.Rscene[action.scene];
+    game.state.Mx = scene.MainEntranceX1; game.state.My = scene.MainEntranceY1;
+    game.state.CurScene = action.scene;
+    game.state.SStep = 0;
+    game.state.Sx = scene.EntranceX; game.state.Sy = scene.EntranceY;
+    game.state.SceneJumpGuardX = game.state.SceneJumpGuardY = -1;
+    instruct_14(game);
+    BeginSceneEntry(game);
+    return {};
+}

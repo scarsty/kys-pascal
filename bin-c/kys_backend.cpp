@@ -1,3 +1,4 @@
+#include "kys_backend.h"
 #include "kys_runtime.h"
 #include "kys_script.h"
 #include "kys_save_payload.h"
@@ -6,7 +7,11 @@
 #include <type_traits>
 
 Game::Game() : runtime_(std::make_unique<GameRuntime>()) {}
-Game::Game(const std::filesystem::path& contentDirectory) : Game() { InitializeGameFiles(*runtime_, contentDirectory); }
+Game::Game(const std::filesystem::path& contentDirectory, const std::filesystem::path& commonDirectory) : Game()
+{
+    InitializeGameFiles(*runtime_, contentDirectory);
+    if (!commonDirectory.empty()) runtime_->content.AppPathCommon = std::filesystem::absolute(commonDirectory).generic_string() + "/";
+}
 Game::~Game() = default;
 const GameState& Game::state() const { return runtime_->state; }
 GameView Game::view() const { return *runtime_; }
@@ -44,6 +49,10 @@ ActionResult Game::validateAction(const GameAction& action) const
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
             return ValidateScriptAnswer(*runtime_, value);
+        else if constexpr (std::is_same_v<T, TeleportAction>) return EvaluateTeleport(*runtime_, value);
+        else if constexpr (std::is_same_v<T, ChangeGameSettingAction>) return EvaluateGameSetting(*runtime_, value);
+        else if constexpr (std::is_same_v<T, ReturnToTitleAction>)
+            return state().CurEvent >= 0 || HasAutomaticWork(state()) || NeedsGameInput(state()) ? RejectAction("Finish the active operation before returning to the title") : ActionResult{};
         else if constexpr (std::is_same_v<T, UseItemAction>) return EvaluateItemUse(*runtime_, value);
         else if constexpr (std::is_same_v<T, UsePartySkillAction>) return EvaluatePartySkill(*runtime_, value);
         else if constexpr (std::is_same_v<T, StepAction>) return EvaluateStep(*runtime_, value.direction, value.mode);
@@ -76,6 +85,9 @@ ActionResult Game::beginAction(const GameAction& action)
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
             return SubmitScriptAnswer(*runtime_, value);
+        else if constexpr (std::is_same_v<T, TeleportAction>) return ExecuteTeleport(*runtime_, value);
+        else if constexpr (std::is_same_v<T, ChangeGameSettingAction>) return ApplyGameSetting(*runtime_, value);
+        else if constexpr (std::is_same_v<T, ReturnToTitleAction>) { runtime_->state.Where = 3; runtime_->state.campaignStarted = false; return {}; }
         else if constexpr (std::is_same_v<T, UseItemAction>) return ExecuteItemUse(*runtime_, value);
         else if constexpr (std::is_same_v<T, UsePartySkillAction>) return ExecutePartySkill(*runtime_, value);
         else if constexpr (std::is_same_v<T, StepAction>) return ExecuteStep(*runtime_, value.direction, value.mode).outcome;
