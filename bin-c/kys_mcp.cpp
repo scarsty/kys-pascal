@@ -120,7 +120,7 @@ class Session final : public GameFrontend
 
     JsonValue state()
     {
-        auto value = toJson(ObserveGame(game, loaded, debug, saves.legacyLineage()));
+        auto value = toJson(ObserveGame(game, loaded, debug, game.legacySaveLineage));
         value["pending"] = toJson(pending);
         return value;
     }

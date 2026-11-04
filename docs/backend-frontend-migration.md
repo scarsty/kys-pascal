@@ -45,6 +45,14 @@ Canceling a menu leaves gameplay and RNG unchanged. Story items enter the existi
 owned script frames and retain the same backend save restriction.
 The real seeded MCP opening/movement/save smoke and complete item/party protocol
 smoke also pass, including rejected incomplete commands and exactly-once consumption.
+GUI manual slots, beginning-screen loads and autosaves now use the same versioned
+JSON store as MCP, including backend rechecks before capture. Slot timestamps
+prefer the JSON file, and browser slots write under the persistent IDBFS mount.
+Complete legacy native r/s/d files remain importable through an isolated payload:
+omitted transient state starts empty, gameplay RNG starts at seed 1, and growth
+metadata is preserved. Import provenance is retained by the game through subsequent
+saves. Loading a current save no longer replays scene-entry events. Native cross-adapter
+save/load, pending-event rejection, corrupt-file rejection and legacy-import regressions pass.
 These are intermediate results; they do not satisfy the final acceptance below.
 
 Baseline: `17d9a5b` — `Share gameplay execution and typed observations across GUI and MCP`.

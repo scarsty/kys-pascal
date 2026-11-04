@@ -1,5 +1,4 @@
 #pragma once
-#include "kys_native_save.h"
 
 struct GameRuntime;
 // kys_main.h - 游戏主流程：启动、行走、菜单、存读档、事件系统
@@ -66,8 +65,6 @@ void MenuLoad(GameRuntime& game);
 int MenuLoadAtBeginning(GameRuntime& game);
 void MenuSave(GameRuntime& game);
 void MenuQuit(GameRuntime& game);
-
-#include "kys_effects.h"
 
 // 事件
 void CallEvent(GameRuntime& game, int num);

@@ -1,10 +1,46 @@
 #include "kys_runtime.h"
 #include "kys_native_save.h"
 #include "kys_game.h"
+#include "kys_save_payload.h"
 #include "rules/growth_state.h"
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
+
+GameSavePayload ReadNativeGameSave(const GameRuntime& game, int slot)
+{
+    if (slot < 1 || slot > 20) throw std::runtime_error("Invalid native save slot");
+    const auto offsets = ReadNativeRecordLayout(game);
+    const int scenes = (offsets[3] - offsets[2]) / sizeof(TScene);
+    const auto directory = std::filesystem::path(game.content.AppPath) / "save";
+    for (const auto& [prefix, size] : std::initializer_list<std::pair<const char*, uintmax_t>>{
+             {"r", static_cast<uintmax_t>(offsets[5])}, {"s", static_cast<uintmax_t>(scenes) * 49152},
+             {"d", static_cast<uintmax_t>(scenes) * 4400}})
+    {
+        const auto path = directory / (prefix + std::to_string(slot) + ".grp");
+        if (!std::filesystem::is_regular_file(path) || std::filesystem::file_size(path) != size)
+            throw std::runtime_error("Missing or incomplete native save: " + path.filename().string());
+    }
+    auto imported = std::make_unique<GameRuntime>();
+    imported->content = game.content;
+    imported->state.ruleConfig = game.state.ruleConfig;
+    imported->state.SEMIREAL = game.state.SEMIREAL;
+    imported->state.EXP_RATE = game.state.EXP_RATE;
+    LoadR(*imported, slot);
+    auto& state = imported->state;
+    auto inBounds = [](int x, int y, int limit) { return x >= 0 && y >= 0 && x < limit && y < limit; };
+    if (state.SavedSceneIndex < 0 || state.SavedSceneIndex > scenes || !inBounds(state.Mx, state.My, 480) ||
+        (state.Where == 1 && !inBounds(state.Sx, state.Sy, 64)) || state.MFace < 0 || state.MFace > 3)
+        throw std::runtime_error("Invalid native save location");
+    for (int role : state.TeamList)
+        if (role < -1 || role >= state.RoleCount) throw std::runtime_error("Invalid native save party");
+    for (const auto& item : state.RItemList)
+        if (item.Number < -1 || item.Number >= state.ItemCount || item.Amount < 0)
+            throw std::runtime_error("Invalid native save inventory");
+    state.Cx = state.Sx; state.Cy = state.Sy;
+    state.SceneRolePic = game.content.BEGIN_WALKPIC;
+    return CaptureGameSnapshot(*imported, true);
+}
 
 std::array<int, 6> ReadNativeRecordLayout(const GameRuntime& game)
 {

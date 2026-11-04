@@ -3,7 +3,6 @@
 #include "kys_runtime.h"
 #include "kys_character.h"
 #include "kys_script.h"
-#include "kys_native_save.h"
 #include "kys_content_io.h"
 #include "kys_frontend.h"
 #include "kys_presenter.h"
@@ -1006,7 +1005,6 @@ void Start(GameRuntime& game)
                     game.state.CurEvent = -1;
                     if (game.state.Where == 1)
                     {
-                        BeginScene(game);
                         WalkInScene(game);
                     }
                     Walk(game);
@@ -4175,27 +4173,31 @@ static std::string GetFileDateStr(const std::string& filename)
     return t.empty() ? "-------------------" : t;
 }
 
+static void ShowSaveFailure(GameRuntime& game, const ActionResult& outcome)
+{
+    if (outcome.accepted) return;
+    DrawTextWithRect(game, outcome.reason, 80, 230, 560, ColColor(game, 0x64), ColColor(game, 0x66));
+    WaitAnyKey(game);
+}
+
 void MenuLoad(GameRuntime& game)
 {
     const char* names[] = { "進度一", "進度二", "進度三", "進度四", "進度五",
         "進度六", "進度七", "進度八", "進度九", "進度十", "自動檔" };
-    int nowwhere = game.state.Where;
     std::string menuStr[11];
     for (int i = 0; i < 11; i++)
     {
-        std::string filename = game.content.AppPath + "save/r" + std::to_string(i + 1) + ".grp";
+        const auto filename = GuiGameSlotDisplayPath(game, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + GetFileDateStr(filename);
     }
     int sel = CommonMenu(game, 133, 30, 267, 10, menuStr);
     if (sel >= 0)
     {
-        LoadR(game, sel + 1);
-        if (game.state.Where == 1)
-        {
-            InitialScene(game);
-        }
+        const auto outcome = LoadGuiGameSlot(game, sel + 1);
+        if (!outcome.accepted) { ShowSaveFailure(game, outcome); return; }
+        PlayLegacyGameEvents(game);
         Redraw(game);
-        if (nowwhere == 1)
+        if (game.state.Where == 1)
         {
             ShowSceneName(game, game.state.CurScene);
         }
@@ -4213,13 +4215,15 @@ int MenuLoadAtBeginning(GameRuntime& game)
     std::string menuStr[11];
     for (int i = 0; i < 11; i++)
     {
-        std::string filename = game.content.AppPath + "save/r" + std::to_string(i + 1) + ".grp";
+        const auto filename = GuiGameSlotDisplayPath(game, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + GetFileDateStr(filename);
     }
     int sel = CommonMenu(game, CENTER_X - 150, CENTER_Y - 100, 307, 10, menuStr);
     if (sel >= 0)
     {
-        LoadR(game, sel + 1);
+        const auto outcome = LoadGuiGameSlot(game, sel + 1);
+        if (!outcome.accepted) { ShowSaveFailure(game, outcome); return -1; }
+        PlayLegacyGameEvents(game);
         instruct_14(game);
     }
     return sel;
@@ -4239,13 +4243,13 @@ void MenuSave(GameRuntime& game)
     std::string menuStr[10];
     for (int i = 0; i < 10; i++)
     {
-        std::string filename = game.content.AppPath + "save/r" + std::to_string(i + 1) + ".grp";
+        const auto filename = GuiGameSlotDisplayPath(game, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + GetFileDateStr(filename);
     }
     int sel = CommonMenu(game, 133, 30, 267, 9, menuStr);
-    if (sel >= 0 && EvaluateGameSave(game.state).accepted)
+    if (sel >= 0)
     {
-        SaveR(game, sel + 1);
+        ShowSaveFailure(game, SaveGuiGameSlot(game, sel + 1));
     }
     ShowMenu(game, 6);
 }
@@ -4416,7 +4420,7 @@ int teleport(GameRuntime& game)
                             game.state.Sx = game.state.Rscene[game.state.CurScene].EntranceX;
                             game.state.Sy = game.state.Rscene[game.state.CurScene].EntranceY;
                             BeginScene(game);
-                            SaveR(game, 11);
+                            SaveGuiGameSlot(game, 11);
                             WalkInScene(game);
                         }
                         event.key.key = 0;
@@ -4544,7 +4548,7 @@ int TeleportByList(GameRuntime& game)
         game.state.My = game.state.Rscene[scene].MainEntranceY1;
     }
     BeginScene(game);
-    SaveR(game, 11);
+    SaveGuiGameSlot(game, 11);
     WalkInScene(game);
     return 1;
 }

@@ -41,3 +41,7 @@ void DriveLegacyGameStep(GameRuntime& game);
 
 ActionResult UseGuiItem(GameRuntime& game, int item);
 ActionResult UseGuiPartySkill(GameRuntime& game, PartySkill skill);
+std::filesystem::path GuiGameSlotPath(const GameRuntime& game, int slot);
+std::filesystem::path GuiGameSlotDisplayPath(const GameRuntime& game, int slot);
+ActionResult SaveGuiGameSlot(GameRuntime& game, int slot);
+ActionResult LoadGuiGameSlot(GameRuntime& game, int slot);

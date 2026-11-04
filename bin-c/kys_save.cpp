@@ -9,7 +9,7 @@
 namespace fs = std::filesystem;
 struct GameSaveStore::Impl
 {
-    bool allowLegacyCheckpoints = false, legacyCheckpointLineage = false;
+    bool allowLegacyCheckpoints = false;
     fs::path saveDirectory;
     uint64_t legacyContentIdentity = 0;
     std::map<std::string, std::unique_ptr<GameSavePayload>> checkpoints;
@@ -23,12 +23,11 @@ GameSaveStore::GameSaveStore(const fs::path& directory, bool allowLegacy) : impl
     impl->allowLegacyCheckpoints = allowLegacy;
 }
 GameSaveStore::~GameSaveStore() = default;
-bool GameSaveStore::legacyLineage() const { return impl->legacyCheckpointLineage; }
 
 CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string &label, bool load)
 {
     auto &runtime = *impl;
-    CheckpointReport rejected{label, load ? "load" : "save", 0, runtime.legacyCheckpointLineage, {}, {}};
+    CheckpointReport rejected{label, load ? "load" : "save", 0, game.legacySaveLineage, {}, {}};
     if (!load)
     {
         rejected.outcome = EvaluateGameSave(game.state);
@@ -47,7 +46,7 @@ CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string 
             rejected.outcome = RejectAction("At most 12 memory-only checkpoints; use --save-dir for campaign branches");
             return rejected;
         }
-        auto captured = CaptureGameSave(game, runtime.legacyCheckpointLineage);
+        auto captured = CaptureGameSave(game);
         if (!captured.outcome.accepted) { rejected.outcome = captured.outcome; return rejected; }
         auto snapshot = std::make_unique<GameSavePayload>(std::move(*captured.save));
         if (!runtime.saveDirectory.empty())
@@ -92,12 +91,11 @@ CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string 
         }
         auto restored = RestoreGameSave(game, *runtime.checkpoints.at(label));
         if (!restored.accepted) { rejected.outcome = restored; return rejected; }
-        runtime.legacyCheckpointLineage = runtime.checkpoints.at(label)->legacyLineage;
     }
     return {label,
             load ? "load" : "save",
             runtime.checkpoints.at(label)->version,
-            runtime.legacyCheckpointLineage,
-            ObserveGame(game, true, false, runtime.legacyCheckpointLineage),
+            game.legacySaveLineage,
+            ObserveGame(game, true, false, game.legacySaveLineage),
             runtime.saveDirectory.empty() ? "in memory; use --save-dir for durable checkpoints" : runtime.saveDirectory.generic_string()};
 }

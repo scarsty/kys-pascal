@@ -16,6 +16,8 @@
 #include "kys_character.h"
 #include "kys_save_payload.h"
 #include "kys_save.h"
+#include "kys_native_save.h"
+#include "kys_effects.h"
 #include "mods/mod.h"
 #include <array>
 #include <chrono>
@@ -623,7 +625,7 @@ void saveRoundTrip(GameRuntime& game)
         ~Cleanup()
         {
             game.content.AppPath = appPath;
-            for (const char* file : { "ranger.idx", "r1.grp", "r2.grp", "s2.grp", "d2.grp" }) fs::remove(dir / "save" / file);
+            for (const char* file : { "ranger.idx", "r1.grp", "r2.grp", "s2.grp", "d2.grp", "r3.kys-save" }) fs::remove(dir / "save" / file);
             fs::remove(dir / "save"); fs::remove(dir);
         }
     } cleanup{ game, dir };
@@ -655,6 +657,28 @@ void saveRoundTrip(GameRuntime& game)
     std::vector<char> actual{ std::istreambuf_iterator<char>(saved), std::istreambuf_iterator<char>() };
     check(actual == original, "Native LoadR/SaveR must preserve every R byte, file length and existing section offset");
     saved.close();
+    game.state.x50[123] = 456; game.state.CurItem = 99;
+    game.state.GameRandomState = 12345;
+    const auto imported = ReadNativeGameSave(game, 2);
+    check(imported.legacyLineage && imported.state->GameRandomState == 1 && imported.state->x50[123] == 0 &&
+            imported.state->CurItem == -1 && imported.state->CurEvent == -1 && imported.state->campaignStarted &&
+            imported.state->scriptContinuation.frames.empty() && !imported.state->battleControl &&
+            rules::growth::ReadSeed(imported.state->Rrole[0]) == 0xffffffffu && rules::growth::HasHalf(imported.state->Rrole[1]) &&
+            game.state.GameRandomState == 12345 && game.state.x50[123] == 456 && game.state.CurItem == 99,
+        "Native import must preserve growth metadata, start omitted runtime/RNG deterministically and leave the live owner unchanged");
+    Game nativeHost;
+    auto& nativeRuntime = GameAccess::runtime(nativeHost);
+    nativeRuntime.content = game.content;
+    nativeRuntime.state.RItemList.resize(game.content.MAX_ITEM_AMOUNT);
+    nativeRuntime.state.ruleConfig = game.state.ruleConfig;
+    check(LoadGuiGameSlot(nativeRuntime, 2).accepted && nativeHost.observe().legacy_checkpoint_lineage &&
+            nativeHost.state().GameRandomState == 1 && SaveGuiGameSlot(nativeRuntime, 3).accepted &&
+            ReadGameSave(GuiGameSlotPath(nativeRuntime, 3)).legacyLineage,
+        "GUI legacy fallback must restore through the backend and retain import provenance in new JSON saves");
+    fs::resize_file(dir / "save/s2.grp", 0);
+    rejects([&] { ReadNativeGameSave(game, 2); }, "An incomplete native slot must reject before replacing live state");
+    check(game.state.GameRandomState == 12345 && game.state.x50[123] == 456,
+        "A failed native import must preserve current state and RNG");
     auto halfRole = game.state.Rrole[1];
     SetGrowthMode(game, GrowthMode::Average);
     game.state.Rrole[1].Aptitude = 90; game.state.Rrole[1].Exp = 50;
@@ -1638,6 +1662,58 @@ void backendSaveAvailability(GameRuntime&)
     check(!owned.saveAvailability().accepted, "A battle must not become saveable merely because it returns for input");
 }
 
+void sharedGuiPersistence(GameRuntime&)
+{
+    namespace fs = std::filesystem;
+    const auto directory = fs::temp_directory_path() / ("kys-shared-save-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(directory);
+    struct Cleanup { fs::path directory; ~Cleanup() { fs::remove_all(directory); } } cleanup{directory};
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    auto& state = runtime.state;
+    runtime.content.AppPath = directory.generic_string() + "/";
+    state.Where = 1; state.CurScene = 0; state.campaignStarted = true;
+    state.RItemList = {{0, 2}};
+    runtime.content.MAX_ITEM_AMOUNT = 1;
+    state.RoleCount = 1; state.ItemCount = 1; state.SceneAmount = 1; state.MagicCount = 1;
+    state.Rrole[0] = role();
+    SeedGameRandom(runtime, 42);
+    state.x50[123] = 456;
+    check(SaveGuiGameSlot(runtime, 1).accepted && fs::is_regular_file(GuiGameSlotPath(runtime, 1)) &&
+            !fs::exists(directory / "save/r1.grp") && GuiGameSlotDisplayPath(runtime, 1) == GuiGameSlotPath(runtime, 1),
+        "GUI saves must use the shared owned-state JSON file and display its timestamp");
+    GameSaveStore protocolStore(directory / "save", false);
+    state.x50[123] = 0; state.GameRandomState = 99;
+    check(protocolStore.checkpoint(runtime, "r1", true).outcome.accepted && state.x50[123] == 456 && state.GameRandomState == 42,
+        "The MCP save store must restore a GUI slot through the same backend contract");
+    state.x50[123] = 789; state.GameRandomState = 1234;
+    check(protocolStore.checkpoint(runtime, "r2", false).outcome.accepted, "The shared store must write an alternate slot");
+    state.x50[123] = 0; state.GameRandomState = 99;
+    check(LoadGuiGameSlot(runtime, 2).accepted && state.x50[123] == 789 && state.GameRandomState == 1234,
+        "The GUI must restore a protocol-store slot with the same full state and RNG");
+    const std::vector<int16_t> words{11, 0, 0, 7};
+    runtime.content.KIdx = {static_cast<int>(words.size() * 2)};
+    runtime.content.KDef.resize(words.size() * 2);
+    std::memcpy(runtime.content.KDef.data(), words.data(), words.size() * 2);
+    const auto previousFileSize = fs::file_size(GuiGameSlotPath(runtime, 1));
+    check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && NeedsGameInput(state), "The save fixture must yield a real event choice");
+    check(!SaveGuiGameSlot(runtime, 1).accepted && !SaveGuiGameSlot(runtime, 11).accepted &&
+            fs::file_size(GuiGameSlotPath(runtime, 1)) == previousFileSize && !fs::exists(GuiGameSlotPath(runtime, 11)),
+        "Manual GUI saves and autosaves must reject pending events without touching storage");
+    check(LoadGuiGameSlot(runtime, 1).accepted && state.GameRandomState == 42 && state.x50[123] == 456 && !NeedsGameInput(state),
+        "A rejected event save must leave the previous complete slot available");
+    auto imported = CaptureGameSnapshot(runtime, true);
+    check(owned.restoreSave(imported).accepted && owned.observe().legacy_checkpoint_lineage &&
+            SaveGuiGameSlot(runtime, 3).accepted && ReadGameSave(GuiGameSlotPath(runtime, 3)).legacyLineage,
+        "Legacy-import provenance must belong to the game and survive subsequent GUI captures");
+    {
+        std::ofstream malformed(GuiGameSlotPath(runtime, 2), std::ios::binary | std::ios::trunc);
+        malformed << "{}";
+    }
+    check(!LoadGuiGameSlot(runtime, 2).accepted && state.GameRandomState == 42 && state.x50[123] == 456,
+        "A malformed current save must reject without changing the live owner or falling back to legacy files");
+}
+
 void returnedScriptAim(GameRuntime&)
 {
     Game owned;
@@ -1930,7 +2006,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

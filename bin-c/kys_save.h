@@ -23,6 +23,5 @@ class GameSaveStore
 public:
     GameSaveStore(const std::filesystem::path& directory, bool allowLegacy);
     ~GameSaveStore();
-    bool legacyLineage() const;
     CheckpointReport checkpoint(GameRuntime& game, const std::string& label, bool load);
 };

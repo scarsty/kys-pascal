@@ -71,7 +71,7 @@ GameSaveCapture CaptureGameSave(const GameRuntime& game, bool legacyLineage)
 
 GameSavePayload CaptureGameSnapshot(const GameRuntime& game, bool legacyLineage)
 {
-    return {6, game.content.identity, legacyLineage, std::make_unique<GameState>(game.state)};
+    return {6, game.content.identity, legacyLineage || game.legacySaveLineage, std::make_unique<GameState>(game.state)};
 }
 
 ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& save)
@@ -264,6 +264,7 @@ ActionResult RestoreGameSave(GameRuntime& game, const GameSavePayload& save)
     auto validation = ValidateGameSave(game, save);
     if (!validation.accepted) return validation;
     game.state = *save.state;
+    game.legacySaveLineage = save.legacyLineage;
     RebuildWorldEntrances(game);
     game.nowstep = 0;
     game.movetable.clear();

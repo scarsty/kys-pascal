@@ -18,6 +18,7 @@ struct GameRuntime
     int nowstep = 0;
     std::vector<TPosition> movetable;
     std::vector<PresentationEvent> presentationEvents;
+    bool legacySaveLineage = false;
     GameState state;
     GameContent content;
 };

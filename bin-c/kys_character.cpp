@@ -11,6 +11,7 @@
 
 void BeginCharacterCreation(GameRuntime& game, uint32_t seed)
 {
+    game.legacySaveLineage = false;
     SeedGameRandom(game, seed);
     LoadR(game, 0);
     game.state.Where = 3;
