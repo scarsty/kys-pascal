@@ -1,93 +1,60 @@
-# Plan: give GUI and MCP the same owned game backend
+# Shared owned game backend for GUI and MCP
 
-Status: implementation in progress. The live owner, explicit procedural context,
-read-only query scratch, returned script frames and several input forms, returned
-character creation, returned battle scheduling/partial-movement cancellation, and
-a versioned owned-state JSON save contract are implemented.
-The final GUI cutover, remaining GUI exploration writes, deletion of mutable
-adapter access and browser verification remain open.
+Status: implemented and verified on 2026-11-05.
 
-Native GUI/MCP builds and Dragon regressions currently pass, including ownership
-isolation, both schedulers, script-word mutation, invalid/stale answers, nested
-choice JSON save/load, character reroll/opening continuation, and extended script
-input continuation. Backend save-availability regressions reject automatic and
-pending event states without creating or overwriting storage slots. Battle turns in both schedulers now return without a blocking
-input callback, retain turn-start cancellation across JSON save/load, and accept
-an explicit auto-battle interruption. Movement/death playback consumes captured
-events. Battle initialization, roster selection, opcode-6 return branches and
-settlement now use owned stages; internal roster/combat snapshots resume their waiting
-script in both schedulers. Experience, level and book/crafting presentation is
-emitted as captured events. Tournament progression is retained on its script frame
-and shop decisions retain the sampled shop and stocked slots; cancel, insufficient
-funds and save/resume use the same submission path. The blocking battle controller
-and opcode-6/58/64 handlers have been deleted. Standard battle action/effect/name/
-number presentation is now emitted with frozen actors, roles, targets and cells;
-animation playback retains no gameplay writes. A normal attack runs and settles
-through the native backend without frontend callbacks. Scripted magic retains its
-strike/return/cost stages while child choices return to the caller; scripted items
-and special events also push owned frames. Internal continuation snapshot tests inside a double strike reproduce the same
-RNG draws and apply the final attack cost once. Player saves remain restricted
-to backend-approved idle world/scene boundaries; an active event, battle, creation
-or transition blocks saving even when it has returned for input. Command result
-events retain before/after participants for protocol output after simulation advances.
-Opcode-50 aim now returns a typed, validated and JSON-saveable decision, including
-legacy result/acceptance writes and cancellation. This continuation snapshot
-capability does not make the middle of an event a player-save boundary. Battle skill execution no longer
-opens a GUI target selector. Battle roster/menu/target/magic/auto-mode input now
-lives in a GUI source file. Target and status cursors use local selection/effect
-masks without changing Ax/Ay, script flags or BField layers; auto-mode browsing
-retains local choices until one validated command applies them.
-Ordinary item and party operations now accept complete commands with explicit
-recipient/actor and required consent. GUI menus collect these arguments locally;
-read-only queries supply eligibility and confirmations. Inventory browsing,
-selection and display sorting no longer write CurItem or reorder live inventory.
-Canceling a menu leaves gameplay and RNG unchanged. Story items enter the existing
-owned script frames and retain the same backend save restriction.
-The real seeded MCP opening/movement/save smoke and complete item/party protocol
-smoke also pass, including rejected incomplete commands and exactly-once consumption.
-GUI manual slots, beginning-screen loads and autosaves now use the same versioned
-JSON store as MCP, including backend rechecks before capture. Slot timestamps
-prefer the JSON file, and browser slots write under the persistent IDBFS mount.
-Complete legacy native r/s/d files remain importable through an isolated payload:
-omitted transient state starts empty, gameplay RNG starts at seed 1, and growth
-metadata is preserved. Import provenance is retained by the game through subsequent
-saves. Loading a current save no longer replays scene-entry events. Native cross-adapter
-save/load, pending-event rejection, corrupt-file rejection and legacy-import regressions pass.
-Step, facing and talk commands now enter owned backend operations. World entrances,
-scene exits and linked jumps no longer invoke a GUI driver inside their mechanics.
-Step/talk scripts retain event cleanup and post-script transition checks on their
-owned frame, so a same-tile event finishes before an exit or jump. Destination
-standing events return their decisions through scene-entry state. Busy/invalid
-exploration commands reject before mutation, and convenience navigation stops
-when an event or transition begins. Native regressions cover an event on an exit,
-internal continuation restore, talk cleanup and a linked destination event without
-frontend callbacks. MCP now submits synchronously and drains bounded backend work;
-its worker, prompt condition variable and adapter-owned pending choices have been
-removed. Protocol replies identify both the decision type and backend ID, and stale
-replies reject without mutation. A paused event or battle can be replaced immediately
-by loading an idle save. The GUI still has a temporary draining adapter, and both
-adapters still need the remaining legacy presentation calls removed. Fresh content
-initialization establishes inventory capacity before beginning-screen save validation.
-Script mechanics now emit camera/walking/sprite animations, stat notices, extended
-dialogue, drawing, palette, sound, delay and ending events. Script-visible final
-sprite fields and x50 separator writes remain in backend execution. Scene animation
-playback works on captured scene data and local frames; extended dialogue retains
-resolved text and speaker names. MCP no longer implements a legacy frontend sink.
-The `GameFrontend` interface, callback input branches and blocking `CallEvent`
-driver have been deleted. GUI translation regressions now use queued SDL input on
-offscreen surfaces, while backend fixtures submit and advance typed game state.
-Battle output captures terrain/buildings, camera and progress-display mode as well
-as participants. Unchanged captured maps share immutable storage.
-The build now separates `kys_backend` from `kys_gui`; MCP links only the backend.
-SDL discovery and vcpkg dependencies are conditional on `KYS_BUILD_GUI`. A fresh
-native configuration with GUI disabled and SDL package discovery explicitly
-disabled builds MCP and the regression executable; its regressions pass.
-Mod presentation defaults are returned values applied by the GUI.
-Read-only queries now borrow a `GameView` containing const state and content.
-MCP holds that view and submits all mutations through `Game`; it no longer imports
-the mutable procedural runtime or access bridge. Native GUI-enabled and SDL-free
-regressions and the real MCP save/item/battle probes pass this boundary.
-These are intermediate results; they do not satisfy the final acceptance below.
+GUI and MCP now use one `Game` owner for live campaign data, gameplay RNG,
+operations, decisions and save/load. The final GUI cutover is complete:
+`GuiContext` borrows const `GameView` state/content and owns only presentation
+and navigation caches. Both adapters submit changes through the public owner.
+
+| Boundary | Implemented behavior |
+|---|---|
+| Ordinary commands | Item and party menus collect complete arguments locally; cancellation sends no command. Shared queries supply eligible recipients, actors and confirmations. |
+| Pending work | Only gameplay already underway retains continuation: character creation, scripts, scene entry and battle. Typed decisions carry backend IDs; stale/invalid answers reject before mutation. |
+| Exploration | Steps, facing, interaction, scene entry/exit/jumps, teleport and gameplay settings enter owned commands. Navigation stops for events or transitions. |
+| Battle | Both schedulers, roster, partial movement cancellation, attack effects, script return and settlement use owned stages. |
+| Presentation | Returned events capture scenes, actors and effects. Playback and ambient animation use local frames without gameplay writes or RNG draws. Script-visible final animation words remain authoritative state. |
+| Persistence | GUI slots, autosaves and MCP checkpoints share capture, validation and restore. Player saves require an idle world/scene; an event or battle input prompt never grants save permission. |
+| Build | `kys_backend` has no SDL dependency. `kys_gui` links that library, and WebAssembly uses the same backend. GUI-disabled CMake skips SDL discovery. |
+| Deleted paths | No `GameAccess`, input callbacks, `GameFrontend`, headless gameplay branch, MCP worker/prompt condition variable, blocking controller/interpreter, or GUI imports of mutable runtime internals remain. |
+
+The current owned save schema is **7**. Intermediate migration schema 6 files are
+not supported. Complete legacy native r/s/d files remain importable; their omitted
+transient state starts empty and gameplay RNG starts at seed 1. Growth metadata
+and import provenance survive conversion. Derived GUI/query caches rebuild on load.
+Browser backups use a separate version-2 transport wrapper, preserve current
+`r1` through `r11.kys-save` bytes, and still accept complete version-1 legacy
+backups. Browser filename/size/container validation does not duplicate backend
+payload validation.
+
+Final verification:
+
+- Native GUI, MCP and regression targets build. GUI-enabled Dragon regressions
+  pass, including offscreen SDL command translation with queued input.
+- GUI-disabled native configuration builds with SDL package discovery explicitly
+  disabled; its regressions and the real synchronous MCP scenario pass.
+- Native fixtures cover both battle schedulers, nested/script-word continuation,
+  character creation, query purity, stale answers, scene transitions, complete
+  item/party commands, cancellation, settlement and internal snapshot restoration.
+- Real MCP dispatch covers creation, event replacement by idle load, roster,
+  movement/cancellation, rest/captured effects and item/party commands. Save requests
+  during event/battle decisions reject without replacing existing slots.
+- WebAssembly builds and packages successfully. A hidden localhost browser smoke
+  exercised name entry, stat reroll, opening dialogue, native-save import, movement,
+  recipient cancellation with unchanged quantity, idle GUI save/load, roster
+  selection and a manual rest command advancing combat to round 2.
+- Browser backup export retained imported native files byte for byte. A save
+  produced by the browser restored through native MCP with the moved coordinates,
+  unchanged canceled-item quantity, gameplay RNG and an idle save boundary.
+- `node web/save-backup.test.cjs` passes current/legacy roundtrips and rejection
+  of malformed filenames/base64, wrong legacy sizes and incomplete trios. Real
+  24 MB owned-save files also roundtrip through that implementation.
+- MCP/test process failures report to stderr without Windows/CRT dialogs. The
+  interactive game retains normal dialogs, and Windows-wide reporting settings
+  remain unchanged. GUI translation tests create no native window.
+
+No deployment is part of this migration. The sequence below records the design
+and completion criteria that guided the cutover.
 
 Baseline: `17d9a5b` — `Share gameplay execution and typed observations across GUI and MCP`.
 
@@ -106,13 +73,13 @@ Chess's `ChessManagementRules`, `ChessGameQueries`, `ChessGuiSessionAdapter`, `C
 
 The important change is ownership. Renaming the current MCP `Session`, or wrapping its worker, would leave the present architecture in place.
 
-## Why the committed cleanup is still incomplete
+## Starting point before this migration
 
-The cleanup created useful shared execution and observation code, but the live game remains global. The GUI still reads and mutates those globals. `GameState` currently copies globals into a checkpoint; it is not the live state owner. `GameFrontend` is a partial input callback interface, and `Frontend == nullptr` selects GUI behavior.
+The baseline cleanup had shared execution and observation code, but the live game remained global. The GUI read and mutated those globals. `GameState` copied globals into a checkpoint instead of owning live state. `GameFrontend` supplied input callbacks, and `Frontend == nullptr` selected GUI behavior.
 
-MCP's pending decisions live in its adapter. To wait for an answer, it blocks a worker inside a native menu or script call. The native call stack therefore holds part of the game's progress. Battle and script execution still interleave SDL input, drawing, animation, and mutation. `kys_core` also links SDL, fonts, and audio into the MCP executable.
+MCP's pending decisions lived in its adapter. Waiting for an answer blocked a worker inside a native menu or script call, leaving part of the game's progress on the native call stack. Battle and script execution interleaved SDL input, drawing, animation and mutation. `kys_core` also linked SDL, fonts and audio into MCP.
 
-The existing shared mechanics are worth keeping. The next migration must change who owns state, choices, and continuation.
+This migration retained those shared mechanics and changed who owns state, choices and continuation.
 
 ## Target ownership
 

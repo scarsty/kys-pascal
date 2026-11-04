@@ -19,7 +19,7 @@ struct GuiContext : GameView
     ChineseConversion conversion;
     std::unique_ptr<GuiNavigationCache> navigation = std::make_unique<GuiNavigationCache>();
     int MainMapStep = 0, MainMapStill = 0, MainMapStillcount = 0;
-    bool refreshScene = true, sceneIdle = false;
+    bool sceneIdle = false;
     unsigned ambientFrame = 0;
     void resetPresentation()
     {

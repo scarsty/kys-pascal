@@ -164,6 +164,8 @@ def package(source: Path, output: Path) -> None:
     # caching unversioned files. Player saves remain on the same origin.
     version = hashlib.sha256((output / "kys-dragon.js").read_bytes() + wasm.read_bytes()).hexdigest()[:16]
     html = Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    html = html.replace("<!-- SAVE_BACKUP_SCRIPT -->", "<script>\n" +
+                        Path(__file__).with_name("save-backup.js").read_text(encoding="utf-8") + "\n</script>")
     for name in ("kys-dragon.js", "kys-dragon.wasm.gz"):
         html = html.replace("'" + name + "'", "'" + name + "?v=" + version + "'")
     (output / "index.html").write_text(html, encoding="utf-8")

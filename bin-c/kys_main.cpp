@@ -1106,9 +1106,6 @@ static InteractionReport InteractGuiGame(GuiContext& game)
     PlayGuiGameEvents(game);
     return result;
 }
-// ---- 存读档 ----
-// 严格按照Pascal版: 使用save/ranger.idx获取偏移, save/r<num>.grp单文件格式
-
 // ---- 等待按键 ----
 
 int WaitAnyKey(GuiContext& game)
@@ -1841,13 +1838,6 @@ int WalkInScene(GuiContext& game)
 
     return 0;
 }
-
-// 严格按Pascal版: 只检查SData[1]==0, 加NPC阻挡和地面类型检查
-
-
-
-
-
 
 // 严格按Pascal版: BFS寻路
 void FindWay(GuiContext& game, int x1, int y1)
@@ -2630,7 +2620,6 @@ int SelectOneTeamMember(GuiContext& game, int x, int y, const std::string& str, 
 // 严格按Pascal版: 7项菜单(含传送), 循环选择
 void MenuEsc(GuiContext& game)
 {
-    game.refreshScene = false;
     std::string menuStr[7];
     menuStr[0] = "醫療";
     menuStr[1] = "解毒";
@@ -2719,7 +2708,6 @@ void MenuEsc(GuiContext& game)
     }
     Redraw(game);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    game.refreshScene = true;
 }
 
 void ShowMenu(GuiContext& game, int menu)

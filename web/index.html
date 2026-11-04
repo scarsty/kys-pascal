@@ -36,6 +36,7 @@
   <div id="busy" role="status" hidden></div>
   <dialog id="settings"><h2>存档管理</h2><p>方向键移动，回车确认，Esc 返回。触屏可点右下角取消／返回，左下角切换画面大小。</p><p>请在游戏的系统菜单中存档。这里可以导出备份，或导入其他浏览器的存档。</p><button id="export">导出存档</button><button id="import">导入存档</button><input id="save-file" type="file" accept=".json,application/json" hidden><div id="message" role="status"></div><button id="close">返回游戏</button></dialog>
   <dialog id="name-dialog"><form id="name-form"><h2>请输入主角姓名</h2><label for="name-input">姓名</label><input id="name-input" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button type="submit">确定</button><button type="button" id="name-cancel">取消</button></form></dialog>
+  <!-- SAVE_BACKUP_SCRIPT -->
   <script>
     const canvas = document.getElementById('canvas');
     const overlay = document.getElementById('overlay');
@@ -229,19 +230,15 @@
     canvas.addEventListener('pointerdown',()=>canvas.focus());
 
     const sync = () => new Promise((resolve,reject)=>Module.FS.syncfs(false,error=>error?reject(error):resolve()));
+    async function legacySaveSizes() {
+      const manifest = await Module.assetManifest;
+      return Object.fromEntries([['r','ranger'],['s','allsin'],['d','alldef']].map(([prefix,name])=>[prefix,manifest.files['/game/save/'+name+'.grp'][1]]));
+    }
     document.getElementById('export').onclick = async () => {
       try {
         await sync();
-        const files = {};
-        for (const name of Module.FS.readdir('/persist')) {
-          if (/^[rsd](?:[1-9]|1\d|20)\.grp$/.test(name)) {
-            const bytes = Module.FS.readFile('/persist/' + name);
-            let text = ''; for (let offset=0;offset<bytes.length;offset+=32768) text += String.fromCharCode(...bytes.subarray(offset,offset+32768));
-            files[name] = btoa(text);
-          }
-        }
-        if (!Object.keys(files).length) throw new Error('还没有可以导出的存档。');
-        const url = URL.createObjectURL(new Blob([JSON.stringify({game:'kys-dragon',version:1,files})],{type:'application/json'}));
+        const backup = DragonSaveBackup.encode(Module.FS, await legacySaveSizes());
+        const url = URL.createObjectURL(new Blob([backup],{type:'application/json'}));
         const link = document.createElement('a'); link.href=url; link.download='苍龙逐日存档.json'; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
       } catch (error) { document.getElementById('message').textContent = error.message; }
     };
@@ -249,22 +246,8 @@
     document.getElementById('save-file').onchange = async event => {
       try {
         const file = event.target.files[0]; if (!file) return;
-        const manifest = await Module.assetManifest;
-        const sizes = Object.fromEntries([['r','ranger'],['s','allsin'],['d','alldef']].map(([prefix,name])=>[prefix,manifest.files['/game/save/'+name+'.grp'][1]]));
-        const maxSize = 1024 + 20 * Object.values(sizes).reduce((total,size)=>total + 4 * Math.ceil(size / 3) + 32,0);
-        if (file.size > maxSize) throw new Error('存档文件过大。');
-        const save = JSON.parse(await file.text());
-        if (save.game !== 'kys-dragon' || save.version !== 1 || !save.files || typeof save.files !== 'object') throw new Error('不是有效的苍龙逐日存档。');
-        const files = Object.entries(save.files).map(([name,text])=>{
-          if (!/^[rsd](?:[1-9]|1\d|20)\.grp$/.test(name) || typeof text !== 'string') throw new Error('存档内容不正确。');
-          const bytes = Uint8Array.from(atob(text),c=>c.charCodeAt(0));
-          if (bytes.length !== sizes[name[0]]) throw new Error('存档数据长度不正确：'+name);
-          for (const prefix of ['r','s','d']) {
-            if (!Object.hasOwn(save.files,prefix+name.slice(1))) throw new Error('存档缺少配套文件：'+name.slice(1));
-          }
-          return [name,bytes];
-        });
-        if (!files.length) throw new Error('存档为空。');
+        if (file.size > DragonSaveBackup.maxBackupBytes) throw new Error('存档文件过大。');
+        const files = DragonSaveBackup.decode(await file.text(), await legacySaveSizes());
         for (const [name,bytes] of files) Module.FS.writeFile('/persist/'+name,bytes);
         await sync(); document.getElementById('message').textContent = '导入完成，请从游戏菜单读取存档。';
       } catch (error) { document.getElementById('message').textContent = error.message; }
