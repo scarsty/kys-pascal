@@ -1,3 +1,5 @@
+#include "kys_type.h"
+#include "kys_runtime.h"
 #include "definitions.h"
 
 namespace mods
@@ -9,7 +11,7 @@ class PttMod final : public Definition
 public:
     int version() const override { return 41; }
     const char* name() const override { return "PTT"; }
-    void applyPresentationDefaults() const override
+    void applyPresentationDefaults(GameRuntime& game) const override
     {
         TitleString = "All Heros in Kam Yung's Stories - Here is PTT";
         TitlePosition.y = 255;

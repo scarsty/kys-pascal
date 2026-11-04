@@ -1,3 +1,4 @@
+#include "kys_runtime.h"
 // Native stdio MCP frontend: protocol, input decisions, and worker coordination.
 #include "kys_save.h"
 #include "kys_mcp_json.h"
@@ -81,6 +82,8 @@ template <> struct glz::meta<SearchObservation>
 
 class Session final : public GameFrontend
 {
+    Game ownedGame;
+    GameRuntime& game = GameAccess::runtime(ownedGame);
     GameSaveStore saves;
     fs::path mod;
     bool loaded = false, debug = false, executionFailed = false;
@@ -116,14 +119,14 @@ class Session final : public GameFrontend
 
     JsonValue state()
     {
-        auto value = toJson(ObserveGame(loaded, debug, saves.legacyLineage()));
+        auto value = toJson(ObserveGame(game, loaded, debug, saves.legacyLineage()));
         value["pending"] = toJson(pending);
         return value;
     }
 
     JsonValue response()
     {
-        ActionResponse response{state(), std::move(messages), std::move(actionEffects), InspectChanges(before), std::move(trace)};
+        ActionResponse response{state(), std::move(messages), std::move(actionEffects), InspectChanges(game, before), std::move(trace)};
         response.action_result = result;
         if (!error.empty()) response.error = error;
         if (executionFailed) response.execution_failed = true;
@@ -131,7 +134,7 @@ class Session final : public GameFrontend
         messages.clear();
         trace.clear();
         actionEffects.clear();
-        if (loaded) before = ObserveChangeBaseline();
+        if (loaded) before = ObserveChangeBaseline(game);
         return out;
     }
 
@@ -145,7 +148,7 @@ class Session final : public GameFrontend
     {
         if (!done) return refuse("A native event is waiting. Complete its pending decision first.");
         if (worker.joinable()) worker.join();
-        before = ObserveChangeBaseline();
+        before = ObserveChangeBaseline(game);
         instructions = 0;
         messages.clear();
         trace.clear();
@@ -200,7 +203,7 @@ class Session final : public GameFrontend
         {
             answerX = integer(args, "x");
             answerY = integer(args, "y");
-            if (selection != -1 && !ValidAimTarget(answerX, answerY, integer(prompt, "range"))) return refuse("Invalid native aim target");
+            if (selection != -1 && !ValidAimTarget(game, answerX, answerY, integer(prompt, "range"))) return refuse("Invalid native aim target");
         }
         else if (kind == "number" || kind == "party")
         {
@@ -227,7 +230,7 @@ class Session final : public GameFrontend
     Session(const fs::path &modPath, bool allowDebug, const fs::path &savePath, bool allowLegacy)
         : saves(savePath, allowLegacy), mod(modPath), debug(allowDebug)
     {
-        Frontend = this;
+        game.frontend = this;
     }
     ~Session()
     {
@@ -237,7 +240,7 @@ class Session final : public GameFrontend
             changed.notify_all();
         }
         if (worker.joinable()) worker.join();
-        Frontend = nullptr;
+        game.frontend = nullptr;
     }
     void text(const std::string &value, int head = -1) override { messages.push_back({head, value}); }
     void context(const std::string &value) override { menuContext = value; }
@@ -280,9 +283,9 @@ class Session final : public GameFrontend
         decision.maximum = decision.available_mask;
         return waitPrompt(std::move(decision));
     }
-    BattleCommand battleCommand(int actor) override
+    BattleCommand battleCommand(GameRuntime&, int actor) override
     {
-        switch (waitPrompt(InspectBattleTurn(actor)))
+        switch (waitPrompt(InspectBattleTurn(game, actor)))
         {
         case 0:
             return {BattleAction::AiTurn};
@@ -296,10 +299,10 @@ class Session final : public GameFrontend
     }
     void battleAction(int actor, const BattleCommand &command, bool finished) override
     {
-        if (!finished) battleBefore = ObserveBattleEffect(actor, command);
+        if (!finished) battleBefore = ObserveBattleEffect(game, actor, command);
         else
         {
-            actionEffects.push_back(InspectBattleEffect(*battleBefore, command));
+            actionEffects.push_back(InspectBattleEffect(game, *battleBefore, command));
             battleBefore.reset();
         }
     }
@@ -321,7 +324,7 @@ class Session final : public GameFrontend
             require(actions.contains(action), "Unknown battle action");
             BattleCommand proposed{actions.at(action), integer(args, "x"), integer(args, "y"), integer(args, "magic_slot"),
                                    integer(args, "item")};
-            auto info = EvaluateBattleAction(integer(prompt, "actor"), proposed);
+            auto info = EvaluateBattleAction(game, integer(prompt, "actor"), proposed);
             if (!info.available) return refuse(info.reason);
             command = proposed;
             return resume(args, true);
@@ -331,35 +334,35 @@ class Session final : public GameFrontend
         {
             auto seed = static_cast<uint32_t>(integer(args, "seed", 1));
             if (loaded) return refuse("A game is already loaded; load a save or restart the process");
-            InitializeGameFiles(mod);
+            InitializeGameFiles(game, mod);
             loaded = true;
             return run([this, seed] {
-                auto created = CreateGame(seed);
+                auto created = CreateGame(game, seed);
                 loaded = created.started;
                 return toJson(created);
             });
         }
         if (!loaded) return refuse("Call new_game first");
-        if (method == "rules") return toJson(InspectRules());
+        if (method == "rules") return toJson(InspectRules(game));
         if (method == "search")
         {
             static const std::map<std::string, RecordKind> kinds{
                 {"item", RecordKind::Item}, {"scene", RecordKind::Scene}, {"role", RecordKind::Role}, {"magic", RecordKind::Magic}};
             auto kind = string(args, "kind", "item");
             require(kinds.contains(kind), "kind must be item/scene/role/magic");
-            return toJson(SearchRecords(
+            return toJson(SearchRecords(game,
                 {kinds.at(kind), string(args, "query"), integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 30)}));
         }
         if (method == "inspect_battle")
-            return toJson(InspectBattle(integer(args, "actor", integer(prompt, "actor", 0)), integer(args, "x"), integer(args, "y"),
+            return toJson(InspectBattle(game, integer(args, "actor", integer(prompt, "actor", 0)), integer(args, "x"), integer(args, "y"),
                                         integer(args, "radius", 5)));
         if (method == "inspect_scene")
             return toJson(
-                InspectScene(integer(args, "scene"), integer(args, "include_inactive", 0) != 0, integer(args, "x"), integer(args, "y")));
-        if (method == "inspect_world") return toJson(InspectWorld(integer(args, "x"), integer(args, "y"), integer(args, "radius", 1)));
-        if (method == "audit") return toJson(AuditGameData());
+                InspectScene(game, integer(args, "scene"), integer(args, "include_inactive", 0) != 0, integer(args, "x"), integer(args, "y")));
+        if (method == "inspect_world") return toJson(InspectWorld(game, integer(args, "x"), integer(args, "y"), integer(args, "radius", 1)));
+        if (method == "audit") return toJson(AuditGameData(game));
         if (method == "inspect_script")
-            return toJson(InspectScript(integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 20),
+            return toJson(InspectScript(game, integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 20),
                                         integer(args, "include_text", 0) != 0));
         if (method == "checkpoint")
         {
@@ -367,13 +370,13 @@ class Session final : public GameFrontend
             auto action = string(args, "action");
             require(action == "save" || action == "load", "action must be save/load");
             if (executionFailed && action != "load") return refuse("Native execution failed; load an explicit save or restart");
-            auto checkpoint = saves.checkpoint(string(args, "label"), action == "load");
+            auto checkpoint = saves.checkpoint(game, string(args, "label"), action == "load");
             checkpoint.state.debug_enabled = debug;
             if (action == "load" && checkpoint.outcome.accepted)
             {
                 executionFailed = false;
                 error.clear();
-                before = ObserveChangeBaseline();
+                before = ObserveChangeBaseline(game);
             }
             return toJson(checkpoint);
         }
@@ -383,51 +386,51 @@ class Session final : public GameFrontend
         if (method == "navigate")
         {
             int x = integer(args, "x"), y = integer(args, "y");
-            return run([=] { return toJson(NavigateGame(x, y)); });
+            return run([=] { return toJson(NavigateGame(game, x, y)); });
         }
         if (method == "step")
         {
             int direction = integer(args, "direction"), count = integer(args, "count", 1);
-            return run([=] { return toJson(StepGame(direction, count)); });
+            return run([=] { return toJson(StepGame(game, direction, count)); });
         }
         if (method == "face")
         {
             int direction = integer(args, "direction");
-            return run([=] { return toJson(FaceGame(direction)); });
+            return run([=] { return toJson(FaceGame(game, direction)); });
         }
         if (method == "interact")
         {
             int slot = integer(args, "slot"), item = integer(args, "item");
-            return run([=] { return toJson(InteractWithEvent(slot, item)); });
+            return run([=] { return toJson(InteractWithEvent(game, slot, item)); });
         }
         if (method == "travel")
         {
             int scene = integer(args, "scene");
-            return run([=] { return toJson(TravelGame(scene)); });
+            return run([=] { return toJson(TravelGame(game, scene)); });
         }
         if (method == "use_item")
         {
             int item = integer(args, "item");
-            return run([=] { return toJson(UseGameItem(item)); });
+            return run([=] { return toJson(UseGameItem(game, item)); });
         }
         if (method == "party_action")
         {
             auto action = string(args, "action");
             require(action == "medicine" || action == "detox", "action must be medicine/detox");
             auto skill = action == "medicine" ? PartySkill::Medicine : PartySkill::Detox;
-            return run([=] { return toJson(UsePartySkill(skill)); });
+            return run([=] { return toJson(UsePartySkill(game, skill)); });
         }
         if (method == "dismiss")
         {
             int role = integer(args, "role");
-            return run([=] { return toJson(DismissPartyMember(role)); });
+            return run([=] { return toJson(DismissPartyMember(game, role)); });
         }
         if (method == "debug")
         {
             if (!debug) return refuse("Restart with --debug to enable explicit shortcuts");
             DebugCommand command{integer(args, "scene"), integer(args, "x"), integer(args, "y"), integer(args, "role", 0),
                                  integer(args, "field"), integer(args, "value", 0), integer(args, "script")};
-            return run([=] { return toJson(ExecuteDebugCommand(command)); });
+            return run([=] { return toJson(ExecuteDebugCommand(game, command)); });
         }
         throw std::runtime_error("Unknown tool: " + method);
     }

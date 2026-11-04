@@ -1,3 +1,4 @@
+#include "kys_runtime.h"
 #include "definitions.h"
 #include "INIReader.h"
 #include "rules/rules_internal.h"
@@ -9,14 +10,10 @@
 
 namespace mods
 {
-namespace
-{
-const Definition* active = nullptr;
-}    //namespace
 
 const rules::ProgressionRules& Definition::progression() const { return rules::RemakeProgression(); }
 const CombatRules& Definition::combat() const { return rules::RemakeCombat(); }
-const Definition& Active() { return active ? *active : Base(); }
+const Definition& Active(const GameRuntime& game) { return Find(game.content.MODVersion); }
 
 StartingStatsResult Definition::createStartingStats(TRole& role, const std::string&, const RulesRandom& random) const
 {
@@ -51,7 +48,7 @@ bool Definition::attackRequirementMet(int attack, int minimum, int maximum) cons
     return attack >= minimum && attack <= maximum;
 }
 
-void LoadDefinition(const std::string& iniPath)
+void LoadDefinition(GameRuntime& game, const std::string& iniPath)
 {
     INIReaderNormal ini;
     ini.loadFile(iniPath);
@@ -91,7 +88,6 @@ void LoadDefinition(const std::string& iniPath)
                 throw std::runtime_error(std::string("Canglong uses DOS 1.2 rules only; remove [rules] ") + keys[i] + "=" + selectors[i]);
         selected = &Dragon();
     }
-    active = selected;
-    MODVersion = active->version();
+    game.content.MODVersion = selected->version();
 }
 }    //namespace mods

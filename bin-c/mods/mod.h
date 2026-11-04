@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameRuntime;
+
 #include "kys_rules.h"
 #include <span>
 
@@ -24,16 +26,16 @@ public:
     virtual const rules::ProgressionRules& progression() const;
     virtual const CombatRules& combat() const;
     virtual bool configurableGrowth() const { return false; }
-    virtual void applyPresentationDefaults() const { }
+    virtual void applyPresentationDefaults(GameRuntime& game) const { }
     virtual const char* titleMenuImage() const { return nullptr; }
     virtual std::string defaultPlayerName(const std::string& dataName) const { return dataName; }
     virtual bool renameHomeScene() const { return true; }
     virtual bool clearPreviousEventTile(int targetScene, int currentScene) const { return true; }
     virtual StartingStatsResult createStartingStats(TRole&, const std::string&,
-        const RulesRandom& random = RulesRandomDraw) const;
+        const RulesRandom& random) const;
     // Apply visible hero-only presets before confirmation; defer other effects.
     virtual bool applySpecialStartingStats(TRole&, const std::string&) const { return false; }
-    virtual void finishCharacterCreation(const std::string&) const { }
+    virtual void finishCharacterCreation(GameRuntime& game, const std::string&) const { }
     virtual bool worldStepPassable(bool passable, int16_t& inShip) const { return passable; }
     virtual bool worldPathTilePassable(int terrain, bool inShip) const;
     virtual bool sceneTilePassable(int picture, bool passable) const { return passable; }
@@ -49,7 +51,7 @@ public:
     virtual bool eventRequestsNumber(int event) const { return false; }
 };
 
-const Definition& Active();
+const Definition& Active(const GameRuntime& game);
 const Definition& Find(int version);
-void LoadDefinition(const std::string& iniPath);
+void LoadDefinition(GameRuntime& game, const std::string& iniPath);
 }    //namespace mods

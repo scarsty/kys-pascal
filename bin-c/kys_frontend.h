@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameRuntime;
+
 #include <string>
 #include <vector>
 #include "kys_game.h"
@@ -15,7 +17,7 @@ struct GameFrontend
 
     virtual int choose(const std::string& title, const std::vector<std::string>& options, bool cancel = true) = 0;
     virtual int number(int minimum, int maximum, int initial) = 0;
-    virtual BattleCommand battleCommand(int actor) = 0;
+    virtual BattleCommand battleCommand(GameRuntime& game, int actor) = 0;
     virtual void battleAction(int, const BattleCommand&, bool) { }
     virtual void commandResult(const ActionResult&) { }
     virtual int roster(const std::vector<int>& roles, const std::vector<std::string>& names) = 0;
@@ -25,12 +27,14 @@ struct GameFrontend
 };
 
 // Native menu/target input translation; execution stays in the shared controller.
-BattleCommand SelectGuiBattleCommand(int actor);
+BattleCommand SelectGuiBattleCommand(GameRuntime& game, int actor);
 
-inline GameFrontend* Frontend = nullptr;
 
-inline bool Headless() { return Frontend != nullptr; }
+bool HasLegacyFrontend(const GameRuntime& game);
 
 // Size is a presentation property. A headless session never creates an SDL surface.
 int ScreenWidth();
 int ScreenHeight();
+
+// Temporary adapter event playback while the remaining controllers cut over.
+void PlayLegacyGameEvents(GameRuntime& game);

@@ -28,10 +28,18 @@ message(STATUS "Using mlcc from: ${MLCC_DIR}")
 
 # --- 源文件 ---
 add_library(kys_core STATIC
+    kys_backend.cpp
+    kys_character.cpp
     kys_frontend.cpp
     kys_game.cpp
+    kys_queries.cpp
     kys_observation.cpp
     kys_save.cpp
+    kys_save_payload.cpp
+    kys_legacy_save.cpp
+    kys_native_save.cpp
+    kys_text.cpp
+    kys_content_io.cpp
     kys_script.cpp
     kys_type.cpp
     kys_engine.cpp
@@ -78,6 +86,7 @@ if(EMSCRIPTEN)
     set(Iconv_LIBRARY "${WASM_ICONV_DIR}/lib/libiconv.a" CACHE FILEPATH "GNU libiconv" FORCE)
 endif()
 find_package(Iconv REQUIRED)
+find_package(glaze CONFIG REQUIRED)
 
 target_include_directories(kys_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -89,12 +98,13 @@ target_link_libraries(kys_core PUBLIC
     SDL3_ttf::SDL3_ttf
     SDL3_mixer::SDL3_mixer
     Iconv::Iconv
+    glaze::glaze
 )
 
 # simplecc 动态加载 (SDL_LoadObject)，不需要链接
 
 if(MSVC)
-    target_compile_options(kys_core PRIVATE /utf-8)
+    target_compile_options(kys_core PUBLIC /utf-8)
 endif()
 
 option(KYS_BUILD_MCP "Build the native stdio MCP frontend" ON)
@@ -119,7 +129,6 @@ if(EMSCRIPTEN)
         LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../web/runtime.js")
 endif()
 if(KYS_BUILD_MCP)
-    find_package(glaze CONFIG REQUIRED)
     add_executable(kys_mcp kys_mcp.cpp)
     target_link_libraries(kys_mcp PRIVATE kys_core glaze::glaze)
     if(MSVC)

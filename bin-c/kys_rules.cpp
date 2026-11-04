@@ -1,3 +1,4 @@
+#include "kys_runtime.h"
 #include "kys_rules.h"
 #include "INIReader.h"
 #include "kys_frontend.h"
@@ -7,12 +8,6 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace rules
-{
-Configuration config;
-RuleRuntimeState runtime;
-
-}    //namespace rules
 
 namespace
 {
@@ -29,47 +24,47 @@ int integer(INIReaderNormal& ini, const std::string& key, int fallback, int low,
 }
 }    //namespace
 
-void LoadGameRules(const std::string& iniPath)
+void LoadGameRules(GameRuntime& game, const std::string& iniPath)
 {
     INIReaderNormal ini;
     ini.loadFile(iniPath);
-    mods::LoadDefinition(iniPath);
-    rules::config = { };
-    rules::runtime = { };
-    if (HasConfigurableGrowth())
+    mods::LoadDefinition(game, iniPath);
+    game.state.ruleConfig = { };
+    game.state.ruleRuntime = { };
+    if (HasConfigurableGrowth(game))
     {
         auto growth = ini.getString("rules", "growth_mode", "original");
-        if (growth == "original") rules::config.growthMode = GrowthMode::Original;
-        else if (growth == "fixed_random") rules::config.growthMode = GrowthMode::FixedRandom;
-        else if (growth == "average") rules::config.growthMode = GrowthMode::Average;
-        else if (growth == "maximum") rules::config.growthMode = GrowthMode::Maximum;
+        if (growth == "original") game.state.ruleConfig.growthMode = GrowthMode::Original;
+        else if (growth == "fixed_random") game.state.ruleConfig.growthMode = GrowthMode::FixedRandom;
+        else if (growth == "average") game.state.ruleConfig.growthMode = GrowthMode::Average;
+        else if (growth == "maximum") game.state.ruleConfig.growthMode = GrowthMode::Maximum;
         else throw std::runtime_error("Invalid [rules] growth_mode (use original, fixed_random, average or maximum)");
         auto priority = ini.getString("rules", "growth_max_priority", "stats");
-        if (priority == "stats") rules::config.growthMaxPriority = GrowthMaxPriority::Stats;
-        else if (priority == "mp") rules::config.growthMaxPriority = GrowthMaxPriority::Mp;
+        if (priority == "stats") game.state.ruleConfig.growthMaxPriority = GrowthMaxPriority::Stats;
+        else if (priority == "mp") game.state.ruleConfig.growthMaxPriority = GrowthMaxPriority::Mp;
         else throw std::runtime_error("Invalid [rules] growth_max_priority (use stats or mp)");
     }
-    auto progression = mods::Active().progression().defaults();
-    auto combat = BattleRules().defaults();
-    MAX_LEVEL = integer(ini, "max_level", progression.maxLevel, 1, 100);
-    MAX_HP = integer(ini, "max_hp", progression.maxHp, 1, 32767);
-    MAX_MP = integer(ini, "max_mp", progression.maxMp, 1, 32767);
-    MAX_PHYSICAL_POWER = integer(ini, "max_stamina", progression.stamina.value_or(combat.stamina.value_or(MAX_PHYSICAL_POWER)), 1, 32767);
-    MIN_KNOWLEDGE = integer(ini, "min_knowledge", combat.minKnowledge, 0, 32767);
-    LIFE_HURT = integer(ini, "life_hurt", combat.lifeHurt, 1, 32767);
-    POISON_HURT = integer(ini, "poison_hurt", combat.poisonHurt, 0, 32767);
-    rules::config.growth.hp = integer(ini, "hp_growth_factor", 3, 0, 100);
-    rules::config.growth.mp = integer(ini, "mp_growth_factor", 4, 0, 100);
-    rules::config.growth.attack = integer(ini, "attack_growth_factor", 1, 0, 100);
-    rules::config.growth.speed = integer(ini, "speed_growth_factor", 1, 0, 100);
-    rules::config.growth.defence = integer(ini, "defence_growth_factor", 1, 0, 100);
+    auto progression = mods::Active(game).progression().defaults(game);
+    auto combat = BattleRules(game).defaults(game);
+    game.content.MAX_LEVEL = integer(ini, "max_level", progression.maxLevel, 1, 100);
+    game.content.MAX_HP = integer(ini, "max_hp", progression.maxHp, 1, 32767);
+    game.content.MAX_MP = integer(ini, "max_mp", progression.maxMp, 1, 32767);
+    game.content.MAX_PHYSICAL_POWER = integer(ini, "max_stamina", progression.stamina.value_or(combat.stamina.value_or(game.content.MAX_PHYSICAL_POWER)), 1, 32767);
+    game.content.MIN_KNOWLEDGE = integer(ini, "min_knowledge", combat.minKnowledge, 0, 32767);
+    game.content.LIFE_HURT = integer(ini, "life_hurt", combat.lifeHurt, 1, 32767);
+    game.content.POISON_HURT = integer(ini, "poison_hurt", combat.poisonHurt, 0, 32767);
+    game.state.ruleConfig.growth.hp = integer(ini, "hp_growth_factor", 3, 0, 100);
+    game.state.ruleConfig.growth.mp = integer(ini, "mp_growth_factor", 4, 0, 100);
+    game.state.ruleConfig.growth.attack = integer(ini, "attack_growth_factor", 1, 0, 100);
+    game.state.ruleConfig.growth.speed = integer(ini, "speed_growth_factor", 1, 0, 100);
+    game.state.ruleConfig.growth.defence = integer(ini, "defence_growth_factor", 1, 0, 100);
     if (!progression.xpThresholds.empty())
     {
-        rules::config.xpThresholds = std::move(progression.xpThresholds);
+        game.state.ruleConfig.xpThresholds = std::move(progression.xpThresholds);
         auto custom = ini.getString("rules", "xp_thresholds", "");
         if (!custom.empty())
         {
-            rules::config.xpThresholds.clear();
+            game.state.ruleConfig.xpThresholds.clear();
             std::istringstream stream(custom);
             std::string token;
             if (custom.back() == ',')
@@ -87,38 +82,38 @@ void LoadGameRules(const std::string& iniPath)
                 token = token.substr(first, last - first + 1);
                 int value = 0;
                 auto [end, error] = std::from_chars(token.data(), token.data() + token.size(), value);
-                if (error != std::errc{ } || end != token.data() + token.size() || value <= 0 || value > 65535 || (!rules::config.xpThresholds.empty() && value <= rules::config.xpThresholds.back()))
+                if (error != std::errc{ } || end != token.data() + token.size() || value <= 0 || value > 65535 || (!game.state.ruleConfig.xpThresholds.empty() && value <= game.state.ruleConfig.xpThresholds.back()))
                 {
                     throw std::runtime_error("xp_thresholds must contain strictly increasing integers in 1..65535");
                 }
-                rules::config.xpThresholds.push_back(static_cast<uint16_t>(value));
+                game.state.ruleConfig.xpThresholds.push_back(static_cast<uint16_t>(value));
             }
         }
-        if (rules::config.xpThresholds.size() < static_cast<size_t>(MAX_LEVEL - 1))
+        if (game.state.ruleConfig.xpThresholds.size() < static_cast<size_t>(game.content.MAX_LEVEL - 1))
         {
             throw std::runtime_error("MAX_LEVEL exceeds the profile XP table; supply [rules] xp_thresholds for every next level");
         }
     }
-    if (MAX_LEVEL < 1 || MAX_LEVEL > 100)
+    if (game.content.MAX_LEVEL < 1 || game.content.MAX_LEVEL > 100)
     {
         throw std::runtime_error("MAX_LEVEL must be 1..100");
     }
 }
 
-const CombatRules& BattleRules() { return mods::Active().combat(); }
+const CombatRules& BattleRules(const GameRuntime& game) { return mods::Active(game).combat(); }
 
-int NextLevelExperience(const TRole& role)
+int NextLevelExperience(const GameRuntime& game, const TRole& role)
 {
-    return role.Level < 1 || role.Level >= MAX_LEVEL ? -1 : mods::Active().progression().nextExperience(role);
+    return role.Level < 1 || role.Level >= game.content.MAX_LEVEL ? -1 : mods::Active(game).progression().nextExperience(game, role);
 }
 
-int AdvanceRoleLevels(TRole& role) { return mods::Active().progression().advance(role); }
+int AdvanceRoleLevels(GameRuntime& game, TRole& role) { return mods::Active(game).progression().advance(game, role); }
 
-bool HasConfigurableGrowth() { return mods::Active().configurableGrowth(); }
-GrowthMode GetGrowthMode() { return rules::config.growthMode; }
-GrowthMaxPriority GetGrowthMaxPriority() { return rules::config.growthMaxPriority; }
-void SetGrowthMode(GrowthMode mode) { GrowthModeName(mode); rules::config.growthMode = mode; }
-void SetGrowthMaxPriority(GrowthMaxPriority priority) { GrowthMaxPriorityName(priority); rules::config.growthMaxPriority = priority; }
+bool HasConfigurableGrowth(const GameRuntime& game) { return mods::Active(game).configurableGrowth(); }
+GrowthMode GetGrowthMode(const GameRuntime& game) { return game.state.ruleConfig.growthMode; }
+GrowthMaxPriority GetGrowthMaxPriority(const GameRuntime& game) { return game.state.ruleConfig.growthMaxPriority; }
+void SetGrowthMode(GameRuntime& game, GrowthMode mode) { GrowthModeName(mode); game.state.ruleConfig.growthMode = mode; }
+void SetGrowthMaxPriority(GameRuntime& game, GrowthMaxPriority priority) { GrowthMaxPriorityName(priority); game.state.ruleConfig.growthMaxPriority = priority; }
 
 const char* GrowthModeName(GrowthMode mode)
 {
@@ -142,25 +137,25 @@ const char* GrowthMaxPriorityName(GrowthMaxPriority priority)
     throw std::runtime_error("Invalid growth maximum priority");
 }
 
-GameRuleDescription DescribeGameRules()
+GameRuleDescription DescribeGameRules(const GameRuntime& game)
 {
     GameRuleDescription out;
-    out.profile = mods::Active().ruleProfile();
-    out.progression = mods::Active().progression().name();
-    out.combat = BattleRules().name();
-    mods::Active().progression().describe(out);
+    out.profile = mods::Active(game).ruleProfile();
+    out.progression = mods::Active(game).progression().name();
+    out.combat = BattleRules(game).name();
+    mods::Active(game).progression().describe(game, out);
     return out;
 }
 
-RuleRuntimeState CaptureRuleState() { return rules::runtime; }
+RuleRuntimeState CaptureRuleState(GameRuntime& game) { return game.state.ruleRuntime; }
 
-void RestoreRuleState(RuleRuntimeState state)
+void RestoreRuleState(GameRuntime& game, RuleRuntimeState state)
 {
     if (state.magicCostTier < 0 || state.magicCostTier > 10)
     {
         throw std::runtime_error("Invalid rule runtime state");
     }
-    rules::runtime = state;
+    game.state.ruleRuntime = state;
 }
 
-int RulesRandomDraw(int bound) { return bound <= 1 || bound > 30000 ? 0 : GameRandom() % bound; }
+int RulesRandomDraw(GameRuntime& game, int bound) { return bound <= 1 || bound > 30000 ? 0 : GameRandom(game) % bound; }

@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameRuntime;
+
 #include "kys_game.h"
 #include <array>
 #include <map>
@@ -313,33 +315,33 @@ struct BattleTurnDecision
     std::string manual = "Use battle_action for a shared game command";
 };
 
-RoleObservation InspectRole(int id, bool raw = false);
-RulesObservation InspectRules();
-ActiveRulesObservation InspectActiveRules();
-std::vector<InventoryEntry> InspectInventory();
-BattleObservation InspectBattleState();
-BattleInspection InspectBattle(int actor, int x = -1, int y = -1, int radius = 5);
-SceneObservation InspectScene(int scene = -1, bool inactive = false, int x = -1, int y = -1);
-WorldObservation InspectWorld(int x = -1, int y = -1, int radius = 1);
-SearchObservation SearchRecords(const RecordQuery &query);
-AuditObservation AuditGameData();
-ScriptObservation InspectScript(int id, int offset = 0, int limit = 20, bool includeText = false);
-BattleTurnDecision InspectBattleTurn(int actor);
+RoleObservation InspectRole(const GameRuntime& game, int id, bool raw = false);
+RulesObservation InspectRules(const GameRuntime& game);
+ActiveRulesObservation InspectActiveRules(const GameRuntime& game);
+std::vector<InventoryEntry> InspectInventory(const GameRuntime& game);
+BattleObservation InspectBattleState(const GameRuntime& game);
+BattleInspection InspectBattle(const GameRuntime& game, int actor, int x = -1, int y = -1, int radius = 5);
+SceneObservation InspectScene(const GameRuntime& game, int scene = -1, bool inactive = false, int x = -1, int y = -1);
+WorldObservation InspectWorld(const GameRuntime& game, int x = -1, int y = -1, int radius = 1);
+SearchObservation SearchRecords(const GameRuntime& game, const RecordQuery &query);
+AuditObservation AuditGameData(const GameRuntime& game);
+ScriptObservation InspectScript(GameRuntime& game, int id, int offset = 0, int limit = 20, bool includeText = false);
+BattleTurnDecision InspectBattleTurn(const GameRuntime& game, int actor);
 
-StateObservation ObserveGame(bool loaded, bool debug, bool legacyLineage);
+StateObservation ObserveGame(const GameRuntime& game, bool loaded, bool debug, bool legacyLineage);
 struct ChangeBaseline
 {
     std::vector<std::vector<int16_t>> roles;
     std::vector<int> quantities;
     std::vector<std::array<int16_t, 11>> events;
 };
-ChangeBaseline ObserveChangeBaseline();
-StateChanges InspectChanges(const ChangeBaseline& before);
+ChangeBaseline ObserveChangeBaseline(const GameRuntime& game);
+StateChanges InspectChanges(const GameRuntime& game, const ChangeBaseline& before);
 struct BattleEffectBaseline
 {
     int role, target;
     std::vector<RoleObservation> roles;
     std::optional<RoleObservation> targetBefore;
 };
-BattleEffectBaseline ObserveBattleEffect(int actor, const BattleCommand& command);
-BattleEffect InspectBattleEffect(const BattleEffectBaseline& before, const BattleCommand& command);
+BattleEffectBaseline ObserveBattleEffect(const GameRuntime& game, int actor, const BattleCommand& command);
+BattleEffect InspectBattleEffect(const GameRuntime& game, const BattleEffectBaseline& before, const BattleCommand& command);

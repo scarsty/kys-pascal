@@ -1,0 +1,66 @@
+#include "kys_runtime.h"
+#include "kys_text.h"
+#include "PotConv.h"
+#include "filefunc.h"
+#include <cstring>
+
+std::string cp950toutf8(const char* str, int len)
+{
+    if (!str)
+    {
+        return "";
+    }
+    int slen = (len < 0) ? (int)strlen(str) : len;
+    if (len >= 0)
+    {
+        const char* end = static_cast<const char*>(memchr(str, '\0', slen));
+        if (end)
+        {
+            slen = static_cast<int>(end - str);
+        }
+    }
+    if (slen == 0)
+    {
+        return "";
+    }
+    return PotConv::cp950toutf8(std::string(str, slen));
+}
+
+std::string utf8tocp950(const std::string& str)
+{
+    if (str.empty())
+    {
+        return "";
+    }
+    return PotConv::conv(str, "utf-8", "cp950");
+}
+
+std::string Simplified2Traditional(GameRuntime& game, const std::string& str)
+{
+    if (!game.sccS2TLoaded)
+    {
+        game.sccS2T.init({ checkFileName(game, "cc/STCharacters.txt"), checkFileName(game, "cc/STPhrases.txt") });
+        game.sccS2TLoaded = true;
+    }
+    return game.sccS2T.conv(str);
+}
+
+std::string Traditional2Simplified(GameRuntime& game, const std::string& str)
+{
+    if (!game.sccT2SLoaded)
+    {
+        game.sccT2S.init({ checkFileName(game, "cc/TSCharacters.txt"), checkFileName(game, "cc/TSPhrases.txt") });
+        game.sccT2SLoaded = true;
+    }
+    return game.sccT2S.conv(str);
+}
+
+std::string checkFileName(GameRuntime& game, const std::string& f)
+{
+    std::string result = game.content.AppPath + f;
+    if (!filefunc::fileExist(result))
+    {
+        result = game.content.AppPathCommon + f;
+    }
+    return result;
+}

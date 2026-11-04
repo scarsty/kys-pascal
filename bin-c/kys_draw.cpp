@@ -1,4 +1,5 @@
-﻿#include "kys_frontend.h"
+#include "kys_runtime.h"
+#include "kys_frontend.h"
 #include "kys_presenter.h"
 // kys_draw.cpp - 高层绘图实现
 // 对应 kys_draw.pas
@@ -22,14 +23,14 @@
 
 // ---- 贴图绘制包装 ----
 
-void DrawTitlePic(int num, int px, int py)
+void DrawTitlePic(GameRuntime& game, int num, int px, int py)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
 #ifdef __EMSCRIPTEN__
-    if (const char* menuImage = mods::Active().titleMenuImage(); menuImage && num >= 0 && num <= 3)
+    if (const char* menuImage = mods::Active(game).titleMenuImage(); menuImage && num >= 0 && num <= 3)
     {
         static std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> labels(
             LoadSurfaceFromFile(checkFileName(menuImage)), SDL_DestroySurface);
@@ -52,85 +53,85 @@ void DrawTitlePic(int num, int px, int py)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, TitleIdx.data(), TitlePic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, TitleIdx.data(), TitlePic.data(),
         nullptr, nullptr, 0, 0, 0, 0, 0);
 }
 
-void DrawMPic(int num, int px, int py)
+void DrawMPic(GameRuntime& game, int num, int px, int py)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawMPic(num, px, py, 0, 0, 0, 0);
+    DrawMPic(game, num, px, py, 0, 0, 0, 0);
 }
 
-void DrawMPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawMPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawMPic(num, px, py, shadow, alpha, mixColor, mixAlpha, 0);
+    DrawMPic(game, num, px, py, shadow, alpha, mixColor, mixAlpha, 0);
 }
 
-void DrawMPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha, int totalpix)
+void DrawMPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha, int totalpix)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::World);
+    EnsureMapTiles(game, MapTiles::World);
     if (num < 0 || num >= MPicAmount)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, MIdx.data(), MPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, MIdx.data(), MPic.data(),
         nullptr, nullptr, 0, 0, 0, shadow, alpha,
         nullptr, nullptr, 0, 0, 0, 4096, mixColor, mixAlpha, totalpix);
 }
 
-void DrawSPic(int num, int px, int py, int xx, int yy, int xw, int yh)
+void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawSPic(num, px, py, xx, yy, xw, yh, 0, 0, 0, 0);
+    DrawSPic(game, num, px, py, xx, yy, xw, yh, 0, 0, 0, 0);
 }
 
-void DrawSPic(int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha)
+void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawSPic(num, px, py, xx, yy, xw, yh, shadow, alpha, 0, 0);
+    DrawSPic(game, num, px, py, xx, yy, xw, yh, shadow, alpha, 0, 0);
 }
 
-void DrawSPic(int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::Scene);
+    EnsureMapTiles(game, MapTiles::Scene);
     if (num < 0 || num >= SPicAmount)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
         nullptr, screen, ScreenWidth(), ScreenHeight(), screen->pitch,
         shadow, alpha, nullptr, nullptr, 0, 0, 0, 0, mixColor, mixAlpha);
 }
 
-void DrawSPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawSPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::Scene);
+    EnsureMapTiles(game, MapTiles::Scene);
     if (num < 0 || num >= SPicAmount)
     {
         return;
@@ -140,38 +141,38 @@ void DrawSPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_
         num = 0;
         py -= 50;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
         nullptr, nullptr, 0, 0, 0, shadow, alpha,
         (char*)BlockImg.data(), (const char*)&BlockScreen,
         ImageWidth, ImageHeight, (int)sizeof(int16_t), depth, mixColor, mixAlpha);
 }
 
-void InitialSPic(int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
+void InitialSPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
     char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::Scene);
+    EnsureMapTiles(game, MapTiles::Scene);
     if (num < 0 || num >= SPicAmount)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
         nullptr, img, widthI, heightI, (int)sizeof(int16_t),
         0, 0, blockW, nullptr, widthW, heightW, 0, depth, mixColor, mixAlpha);
 }
 
 // 带裁剪区域的InitialSPic - 匹配Pascal版 InitialSPic(num, px, py, x, y, w, h, needBlock, depth, temp)
-void InitialSPic(int num, int px, int py, int areaX, int areaY, int areaW, int areaH,
+void InitialSPic(GameRuntime& game, int num, int px, int py, int areaX, int areaY, int areaW, int areaH,
     int needBlock, int depth, int temp)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::Scene);
+    EnsureMapTiles(game, MapTiles::Scene);
     if (num < 0 || num >= SPicAmount)
     {
         return;
@@ -198,30 +199,30 @@ void InitialSPic(int num, int px, int py, int areaX, int areaY, int areaW, int a
     }
     if (needBlock != 0)
     {
-        DrawRLE8Pic((const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
+        DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
             (const char*)&area, pImg, ImageWidth, ImageHeight, (int)sizeof(int16_t),
             0, 0, pBlock, nullptr, 0, 0, 0, depth, 0, 0);
     }
     else
     {
-        DrawRLE8Pic((const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
+        DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
             (const char*)&area, pImg, ImageWidth, ImageHeight, (int)sizeof(int16_t),
             0);
     }
 }
 
-void DrawHeadPic(int num, int px, int py)
+void DrawHeadPic(GameRuntime& game, int num, int px, int py)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawHeadPic(num, px, py, 0, 0, 0, 0, 0);
+    DrawHeadPic(game, num, px, py, 0, 0, 0, 0, 0);
 }
 
-void DrawHeadPic(int num, int px, int py, SDL_Surface* scr)
+void DrawHeadPic(GameRuntime& game, int num, int px, int py, SDL_Surface* scr)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -229,7 +230,7 @@ void DrawHeadPic(int num, int px, int py, SDL_Surface* scr)
     {
         return;
     }
-    std::string str = AppPath + "head/" + std::to_string(num) + ".png";
+    std::string str = game.content.AppPath + "head/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
         SDL_Surface* image = (num < (int)HeadSurface.size()) ? HeadSurface[num] : nullptr;
@@ -249,22 +250,22 @@ void DrawHeadPic(int num, int px, int py, SDL_Surface* scr)
     }
     else
     {
-        EnsurePortraits();
+        EnsurePortraits(game);
         if (num >= 0 && num < HPicAmount && !HPic.empty())
         {
             int offset = (num > 0) ? HIdx[num - 1] : 0;
             int16_t ys = *(const int16_t*)(&HPic[offset + 6]);
             SDL_Rect area = { 0, 0, scr->w, scr->h };
-            DrawRLE8Pic((const char*)ACol1, num, px, py + ys, HIdx.data(), HPic.data(),
+            DrawRLE8Pic(game, (const char*)ACol1, num, px, py + ys, HIdx.data(), HPic.data(),
                 (const char*)&area, scr, scr->w, scr->h, 0, 0, 0,
                 nullptr, nullptr, 0, 0, 0, 0, 0, 0);
         }
     }
 }
 
-void DrawHeadPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawHeadPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -272,7 +273,7 @@ void DrawHeadPic(int num, int px, int py, int shadow, int alpha, int depth, uint
     {
         return;
     }
-    std::string str = AppPath + "head/" + std::to_string(num) + ".png";
+    std::string str = game.content.AppPath + "head/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
         SDL_Surface* image = (num < (int)HeadSurface.size()) ? HeadSurface[num] : nullptr;
@@ -292,28 +293,28 @@ void DrawHeadPic(int num, int px, int py, int shadow, int alpha, int depth, uint
     }
     else
     {
-        EnsurePortraits();
+        EnsurePortraits(game);
         if (num >= 0 && num < HPicAmount && !HPic.empty())
         {
-            DrawRLE8Pic((const char*)ACol1, num, px, py, HIdx.data(), HPic.data(),
+            DrawRLE8Pic(game, (const char*)ACol1, num, px, py, HIdx.data(), HPic.data(),
                 nullptr, nullptr, 0, 0, 0, shadow, alpha,
                 nullptr, nullptr, 0, 0, 0, depth, mixColor, mixAlpha);
         }
     }
 }
 
-void DrawIPic(int num, int px, int py)
+void DrawIPic(GameRuntime& game, int num, int px, int py)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawIPic(num, px, py, 0, 0, 0, 0);
+    DrawIPic(game, num, px, py, 0, 0, 0, 0);
 }
 
-void DrawIPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawIPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -321,7 +322,7 @@ void DrawIPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor,
     {
         return;
     }
-    std::string str = AppPath + "item/" + std::to_string(num) + ".png";
+    std::string str = game.content.AppPath + "item/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
         SDL_Surface* image = (num < (int)ItemSurface.size()) ? ItemSurface[num] : nullptr;
@@ -341,50 +342,50 @@ void DrawIPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor,
     }
     else
     {
-        DrawMPic(ITEM_BEGIN_PIC + num, px, py, shadow, alpha, mixColor, mixAlpha);
+        DrawMPic(game, game.content.ITEM_BEGIN_PIC + num, px, py, shadow, alpha, mixColor, mixAlpha);
     }
 }
 
-void DrawBPic(int num, int px, int py, int shadow)
+void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawBPic(num, px, py, shadow, 0, 0, 0, 0);
+    DrawBPic(game, num, px, py, shadow, 0, 0, 0, 0);
 }
 
-void DrawBPic(int num, int px, int py, int shadow, int alpha)
+void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawBPic(num, px, py, shadow, alpha, 0, 0, 0);
+    DrawBPic(game, num, px, py, shadow, alpha, 0, 0, 0);
 }
 
-void DrawBPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawBPic(num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
+    DrawBPic(game, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
 }
 
-void DrawBPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::Battle);
+    EnsureMapTiles(game, MapTiles::Battle);
     // 战斗图使用 WIdx/WPic (wdx/wmp), 严格按Pascal版
     if (num <= 0 || num >= BPicAmount)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, WIdx.data(), WPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, WIdx.data(), WPic.data(),
         nullptr, nullptr, 0, 0, 0,
         shadow, alpha,
         (char*)BlockImg2.data(), (const char*)&BlockScreen,
@@ -392,50 +393,50 @@ void DrawBPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_
         depth, mixColor, mixAlpha);
 }
 
-void InitialBPic(int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
+void InitialBPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
     char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::Battle);
+    EnsureMapTiles(game, MapTiles::Battle);
     if (num <= 0 || num >= BPicAmount)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, WIdx.data(), WPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, WIdx.data(), WPic.data(),
         nullptr, img, widthI, heightI, (int)sizeof(int16_t),
         0, 0, blockW, nullptr, widthW, heightW, 0, depth, mixColor, mixAlpha);
 }
 
-void DrawEPic(int num, int px, int py)
+void DrawEPic(GameRuntime& game, int num, int px, int py)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureEffects();
+    EnsureEffects(game);
     if (num < 0 || num >= EPicAmount)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, EIdx.data(), EPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, EIdx.data(), EPic.data(),
         nullptr, nullptr, 0, 0, 0, 0, 0);
 }
 
-void DrawEPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawEPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureEffects();
+    EnsureEffects(game);
     if (num < 0 || num >= EPicAmount)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, EIdx.data(), EPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, EIdx.data(), EPic.data(),
         nullptr, screen, ScreenWidth(), ScreenHeight(), screen->pitch,
         shadow, alpha,
         (char*)BlockImg2.data(), (const char*)&BlockScreen,
@@ -443,27 +444,27 @@ void DrawEPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_
         depth, mixColor, mixAlpha);
 }
 
-void DrawFPic(int headnum, int num, int px, int py, int shadow, int alpha)
+void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawFPic(headnum, num, px, py, shadow, alpha, 0, 0, 0);
+    DrawFPic(game, headnum, num, px, py, shadow, alpha, 0, 0, 0);
 }
 
-void DrawFPic(int headnum, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawFPic(headnum, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
+    DrawFPic(game, headnum, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
 }
 
-void DrawFPic(int headnum, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -479,7 +480,7 @@ void DrawFPic(int headnum, int num, int px, int py, int shadow, int alpha, int d
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, FIdx[headnum].data(), FPic[headnum].data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, FIdx[headnum].data(), FPic[headnum].data(),
         nullptr, screen, ScreenWidth(), ScreenHeight(), screen->pitch,
         shadow, alpha,
         (char*)BlockImg2.data(), (const char*)&BlockScreen,
@@ -487,9 +488,9 @@ void DrawFPic(int headnum, int num, int px, int py, int shadow, int alpha, int d
         depth, mixColor, mixAlpha);
 }
 
-void DrawCPic(int num, int px, int py, int shadow, int alpha)
+void DrawCPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -497,13 +498,13 @@ void DrawCPic(int num, int px, int py, int shadow, int alpha)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, CIdx.data(), CPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, CIdx.data(), CPic.data(),
         nullptr, nullptr, 0, 0, 0, shadow, alpha);
 }
 
-void DrawCPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void DrawCPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -511,7 +512,7 @@ void DrawCPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor,
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, CIdx.data(), CPic.data(),
+    DrawRLE8Pic(game, (const char*)ACol, num, px, py, CIdx.data(), CPic.data(),
         nullptr, nullptr, 0, 0, 0, shadow, alpha,
         nullptr, nullptr, 0, 0, 0, 0, mixColor, mixAlpha);
 }
@@ -536,32 +537,32 @@ void GetPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, i
 
 // ---- 主绘制调度 ----
 
-void Redraw()
+void Redraw(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    switch (Where)
+    switch (game.state.Where)
     {
-    case 0: DrawMMap(); break;
-    case 1: DrawScene(); break;
-    case 2: DrawBField(); break;
+    case 0: DrawMMap(game); break;
+    case 1: DrawScene(game); break;
+    case 2: DrawBField(game); break;
     case 3:
         Presentation::fill(screen, nullptr, 0xff000000);
-        display_img("resource/open.png", OpenPicPosition.x, OpenPicPosition.y);
-        DrawVirtualKey();
+        display_img(game, "resource/open.png", OpenPicPosition.x, OpenPicPosition.y);
+        DrawVirtualKey(game);
         break;
     case 4:
         Presentation::fill(screen, nullptr, 0xff000000);
-        display_img("resource/dead.png", OpenPicPosition.x, OpenPicPosition.y);
+        display_img(game, "resource/dead.png", OpenPicPosition.x, OpenPicPosition.y);
         break;
     }
 }
 
-void RecordFreshScreen(int x, int y, int w, int h)
+void RecordFreshScreen(GameRuntime& game, int x, int y, int w, int h)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -581,9 +582,9 @@ void RecordFreshScreen(int x, int y, int w, int h)
     Presentation::blit(screen, &r, freshscreen, &r);
 }
 
-void LoadFreshScreen(int x, int y, int w, int h)
+void LoadFreshScreen(GameRuntime& game, int x, int y, int w, int h)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -626,9 +627,9 @@ TPosition WorldMapOverview::mapPosition(float x, float y) const
         (int)std::lround((sum + difference) / 2) };
 }
 
-void WorldMapOverview::draw() const
+void WorldMapOverview::draw(GameRuntime& game) const
 {
-    EnsureMapTiles(MapTiles::World);
+    EnsureMapTiles(game, MapTiles::World);
     // The overview is a single raster layer. Decode each terrain color once,
     // independently of the full-size sprite's offsets and clipping.
     std::vector<uint32_t> colors(MIdx.size(), 0);
@@ -679,19 +680,19 @@ void WorldMapOverview::draw() const
             auto tile = mapPosition((float)x, (float)y);
             if (tile.x >= 0 && tile.x < 480 && tile.y >= 0 && tile.y < 480)
             {
-                row[x] = TerrainColor(Earth[tile.x][tile.y] / 2);
+                row[x] = TerrainColor(game.content.Earth[tile.x][tile.y] / 2);
             }
         }
     }
 }
 
-void DrawMMap()
+void DrawMMap(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::World);
+    EnsureMapTiles(game, MapTiles::World);
     if (!screen)
     {
         return;
@@ -712,39 +713,39 @@ void DrawMMap()
             {
                 break;
             }
-            int i1 = Mx + i + (sum / 2);
-            int i2 = My - i + (sum - sum / 2);
-            TPosition pos = GetPositionOnScreen(i1, i2, Mx, My);
+            int i1 = game.state.Mx + i + (sum / 2);
+            int i2 = game.state.My - i + (sum - sum / 2);
+            TPosition pos = GetPositionOnScreen(i1, i2, game.state.Mx, game.state.My);
 
             if (i1 >= 0 && i1 < 480 && i2 >= 0 && i2 < 480)
             {
                 if (BIG_PNG_TILE == 0)
                 {
-                    DrawMPic(Earth[i1][i2] / 2, pos.x, pos.y);
-                    if (Surface[i1][i2] > 0)
+                    DrawMPic(game, game.content.Earth[i1][i2] / 2, pos.x, pos.y);
+                    if (game.content.Surface[i1][i2] > 0)
                     {
-                        DrawMPic(Surface[i1][i2] / 2, pos.x, pos.y);
+                        DrawMPic(game, game.content.Surface[i1][i2] / 2, pos.x, pos.y);
                     }
                 }
 
-                int num = Building[i1][i2] / 2;
+                int num = game.content.Building[i1][i2] / 2;
                 // 在玩家位置替换为角色图
-                if (i1 == Mx && i2 == My)
+                if (i1 == game.state.Mx && i2 == game.state.My)
                 {
-                    if (InShip == 0)
+                    if (game.state.InShip == 0)
                     {
-                        if (MainMapStill == 0)
+                        if (game.state.MainMapStill == 0)
                         {
-                            num = 2501 + MFace * 7 + MainMapStep;
+                            num = 2501 + game.state.MFace * 7 + game.state.MainMapStep;
                         }
                         else
                         {
-                            num = 2528 + MFace * 6 + MainMapStep;
+                            num = 2528 + game.state.MFace * 6 + game.state.MainMapStep;
                         }
                     }
                     else
                     {
-                        num = 3715 + MFace * 4 + (MainMapStep + 1) / 2;
+                        num = 3715 + game.state.MFace * 4 + (game.state.MainMapStep + 1) / 2;
                     }
                 }
 
@@ -760,7 +761,7 @@ void DrawMMap()
                     int16_t xoffset = *(int16_t*)(&MPic[MIdx[num - 1] + 4]);
                     int16_t yoffset = *(int16_t*)(&MPic[MIdx[num - 1] + 6]);
                     BuildArray[k].c = ((i1 + i2) - (Width + 35) / 36 - (yoffset - Height + 1) / 9) * 1024 + i2;
-                    if (i1 == Mx && i2 == My)
+                    if (i1 == game.state.Mx && i2 == game.state.My)
                     {
                         BuildArray[k].c = (i1 + i2) * 1024 + i2;
                     }
@@ -769,7 +770,7 @@ void DrawMMap()
             }
             else
             {
-                DrawMPic(0, pos.x, pos.y);
+                DrawMPic(game, 0, pos.x, pos.y);
             }
         }
     }
@@ -777,23 +778,23 @@ void DrawMMap()
     QuickSortB(BuildArray, 0, k - 1);
     for (int i = 0; i < k; i++)
     {
-        TPosition pos = GetPositionOnScreen(BuildArray[i].x, BuildArray[i].y, Mx, My);
-        DrawMPic(BuildArray[i].b, pos.x, pos.y);
+        TPosition pos = GetPositionOnScreen(BuildArray[i].x, BuildArray[i].y, game.state.Mx, game.state.My);
+        DrawMPic(game, BuildArray[i].b, pos.x, pos.y);
     }
 
     if (SHOW_SUBSCENE_NAME != 0)
     {
-        for (int snum = 0; snum < SceneAmount; snum++)
+        for (int snum = 0; snum < game.state.SceneAmount; snum++)
         {
-            int sx = Rscene[snum].MainEntranceX1;
-            int sy = Rscene[snum].MainEntranceY1;
+            int sx = game.state.Rscene[snum].MainEntranceX1;
+            int sy = game.state.Rscene[snum].MainEntranceY1;
             if (sx < 0 || sx >= 480 || sy < 0 || sy >= 480)
             {
                 continue;
             }
 
-            TPosition pos = GetPositionOnScreen(sx, sy, Mx, My);
-            std::string name = cp950toutf8(Rscene[snum].Name, sizeof(Rscene[snum].Name));
+            TPosition pos = GetPositionOnScreen(sx, sy, game.state.Mx, game.state.My);
+            std::string name = cp950toutf8(game.state.Rscene[snum].Name, sizeof(game.state.Rscene[snum].Name));
             if (DrawLength(name) <= 0)
             {
                 continue;
@@ -807,12 +808,12 @@ void DrawMMap()
                 continue;
             }
 
-            DrawTextWithRectNoUpdate(name, nameX, nameY, nameWidth, ColColor(5), ColColor(7));
+            DrawTextWithRectNoUpdate(game, name, nameX, nameY, nameWidth, ColColor(game, 5), ColColor(game, 7));
         }
     }
 
-    DrawClouds();
-    DrawVirtualKey();
+    DrawClouds(game);
+    DrawVirtualKey(game);
 }
 
 // ---- 场景绘制 ----
@@ -833,47 +834,47 @@ TPosition CalLTPosOnImageByCenter(int cx, int cy)
     return p;
 }
 
-void DrawScene()
+void DrawScene(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    if (CurEvent < 0)
+    if (game.state.CurEvent < 0)
     {
-        DrawSceneWithoutRole(Sx, Sy);
-        DrawRoleOnScene(Sx, Sy);
+        DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
+        DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
     }
     else
     {
-        DrawSceneWithoutRole(Cx, Cy);
-        if (DData[CurScene][CurEvent][10] == Sx && DData[CurScene][CurEvent][9] == Sy)
+        DrawSceneWithoutRole(game, game.state.Cx, game.state.Cy);
+        if (game.state.DData[game.state.CurScene][game.state.CurEvent][10] == game.state.Sx && game.state.DData[game.state.CurScene][game.state.CurEvent][9] == game.state.Sy)
         {
-            if (DData[CurScene][CurEvent][5] <= 0)
+            if (game.state.DData[game.state.CurScene][game.state.CurEvent][5] <= 0)
             {
-                DrawRoleOnScene(Cx, Cy);
+                DrawRoleOnScene(game, game.state.Cx, game.state.Cy);
             }
         }
         else
         {
-            DrawRoleOnScene(Cx, Cy);
+            DrawRoleOnScene(game, game.state.Cx, game.state.Cy);
         }
     }
-    DrawVirtualKey();
+    DrawVirtualKey(game);
 }
 
-void DrawSceneWithoutRole()
+void DrawSceneWithoutRole(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawSceneWithoutRole(Sx, Sy);
+    DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
 }
 
-void DrawSceneWithoutRole(int cx, int cy)
+void DrawSceneWithoutRole(GameRuntime& game, int cx, int cy)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -882,45 +883,45 @@ void DrawSceneWithoutRole(int cx, int cy)
         return;
     }
     TPosition lt = CalLTPosOnImageByCenter(cx, cy);
-    LoadScenePart(lt.x, lt.y);
+    LoadScenePart(game, lt.x, lt.y);
 }
 
-void DrawRoleOnScene()
+void DrawRoleOnScene(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawRoleOnScene(Sx, Sy);
+    DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
 }
 
-void DrawRoleOnScene(int cx, int cy)
+void DrawRoleOnScene(GameRuntime& game, int cx, int cy)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    TPosition pos = GetPositionOnScreen(Sx, Sy, cx, cy);
-    int pic = CurEvent < 0 ? BEGIN_WALKPIC + SFace * 7 + SStep : SceneRolePic;
+    TPosition pos = GetPositionOnScreen(game.state.Sx, game.state.Sy, cx, cy);
+    int pic = game.state.CurEvent < 0 ? game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep : game.state.SceneRolePic;
     if (pic <= 0)
     {
-        pic = BEGIN_WALKPIC + SFace * 7 + SStep;
+        pic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
     }
-    DrawSPic(pic, pos.x, pos.y - SData[CurScene][4][Sx][Sy], 0, 100, CalBlock(Sx, Sy), 0, 0);
+    DrawSPic(game, pic, pos.x, pos.y - game.state.SData[game.state.CurScene][4][game.state.Sx][game.state.Sy], 0, 100, CalBlock(game.state.Sx, game.state.Sy), 0, 0);
 }
 
-void InitialScene()
+void InitialScene(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    InitialScene(0);
+    InitialScene(game, 0);
 }
 
-void InitialScene(int onlyvisible)
+void InitialScene(GameRuntime& game, int onlyvisible)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -947,18 +948,18 @@ void InitialScene(int onlyvisible)
         {
             Presentation::fill(ImgSceneBack, nullptr, 1);
         }
-        ExpandGroundOnImg(ImgScene, ImageWidth, ImageHeight);
+        ExpandGroundOnImg(game, ImgScene, ImageWidth, ImageHeight);
     }
     else
     {
         TPosition lt;
-        if (CurEvent >= 0)
+        if (game.state.CurEvent >= 0)
         {
-            lt = CalLTPosOnImageByCenter(Cx, Cy);
+            lt = CalLTPosOnImageByCenter(game.state.Cx, game.state.Cy);
         }
         else
         {
-            lt = CalLTPosOnImageByCenter(Sx, Sy);
+            lt = CalLTPosOnImageByCenter(game.state.Sx, game.state.Sy);
         }
         x1 = lt.x;
         y1 = lt.y;
@@ -966,20 +967,20 @@ void InitialScene(int onlyvisible)
         h = ScreenHeight();
     }
 
-    int onback = (onlyvisible > 0 && Where == 1) ? 1 : 0;
+    int onback = (onlyvisible > 0 && game.state.Where == 1) ? 1 : 0;
 
     // 先绘制地面层（SData[4] <= 0）
     for (int i1 = 0; i1 < 64; i1++)
     {
         for (int i2 = 0; i2 < 64; i2++)
         {
-            if (CurScene >= 0 && SData[CurScene][4][i1][i2] <= 0)
+            if (game.state.CurScene >= 0 && game.state.SData[game.state.CurScene][4][i1][i2] <= 0)
             {
-                int num = SData[CurScene][0][i1][i2] / 2;
+                int num = game.state.SData[game.state.CurScene][0][i1][i2] / 2;
                 if (num > 0)
                 {
                     TPosition pos = CalPosOnImage(i1, i2);
-                    InitialSPic(num, pos.x, pos.y, x1, y1, w, h, 1, 0, onback);
+                    InitialSPic(game, num, pos.x, pos.y, x1, y1, w, h, 1, 0, onback);
                 }
             }
         }
@@ -988,18 +989,18 @@ void InitialScene(int onlyvisible)
     // 按对角线顺序绘制建筑层（保证正确遮挡）
     for (int mini = 0; mini < 64; mini++)
     {
-        InitialSceneOnePosition(mini, mini, x1, y1, w, h, CalBlock(mini, mini), onback);
+        InitialSceneOnePosition(game, mini, mini, x1, y1, w, h, CalBlock(mini, mini), onback);
         for (int maxi = mini + 1; maxi < 64; maxi++)
         {
-            InitialSceneOnePosition(maxi, mini, x1, y1, w, h, CalBlock(maxi, mini), onback);
-            InitialSceneOnePosition(mini, maxi, x1, y1, w, h, CalBlock(mini, maxi), onback);
+            InitialSceneOnePosition(game, maxi, mini, x1, y1, w, h, CalBlock(maxi, mini), onback);
+            InitialSceneOnePosition(game, mini, maxi, x1, y1, w, h, CalBlock(mini, maxi), onback);
         }
     }
 
-    if (onlyvisible > 0 && Where == 1 && x1 >= 0 && y1 >= 0)
+    if (onlyvisible > 0 && game.state.Where == 1 && x1 >= 0 && y1 >= 0)
     {
         // 遮挡值仅更新主角附近的即可
-        TPosition spos = CalPosOnImage(Sx, Sy);
+        TPosition spos = CalPosOnImage(game.state.Sx, game.state.Sy);
         int bx = spos.x - 36;
         int by = spos.y - 100;
         for (int i1 = bx; i1 <= bx + 72; i1++)
@@ -1026,49 +1027,49 @@ void InitialScene(int onlyvisible)
 }
 
 // 匹配Pascal版: InitialSceneOnePosition(i1, i2, x1, y1, w, h, depth, temp)
-void InitialSceneOnePosition(int x, int y, int x1, int y1, int w, int h, int depth, int temp)
+void InitialSceneOnePosition(GameRuntime& game, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    if (CurScene < 0)
+    if (game.state.CurScene < 0)
     {
         return;
     }
     TPosition pos = CalPosOnImage(x, y);
 
     // 地面层（当 SData[4] > 0 时也在此绘制）
-    if (SData[CurScene][4][x][y] > 0)
+    if (game.state.SData[game.state.CurScene][4][x][y] > 0)
     {
-        int num = SData[CurScene][0][x][y] / 2;
-        InitialSPic(num, pos.x, pos.y, x1, y1, w, h, 1, depth, temp);
+        int num = game.state.SData[game.state.CurScene][0][x][y] / 2;
+        InitialSPic(game, num, pos.x, pos.y, x1, y1, w, h, 1, depth, temp);
     }
 
     // 建筑层1 (偏移 SData[4])
-    if (SData[CurScene][1][x][y] > 0)
+    if (game.state.SData[game.state.CurScene][1][x][y] > 0)
     {
-        int num = SData[CurScene][1][x][y] / 2;
-        InitialSPic(num, pos.x, pos.y - SData[CurScene][4][x][y], x1, y1, w, h, 1, depth, temp);
+        int num = game.state.SData[game.state.CurScene][1][x][y] / 2;
+        InitialSPic(game, num, pos.x, pos.y - game.state.SData[game.state.CurScene][4][x][y], x1, y1, w, h, 1, depth, temp);
     }
 
     // 建筑层2 (偏移 SData[5])
-    if (SData[CurScene][2][x][y] > 0)
+    if (game.state.SData[game.state.CurScene][2][x][y] > 0)
     {
-        int num = SData[CurScene][2][x][y] / 2;
-        InitialSPic(num, pos.x, pos.y - SData[CurScene][5][x][y], x1, y1, w, h, 1, depth, temp);
+        int num = game.state.SData[game.state.CurScene][2][x][y] / 2;
+        InitialSPic(game, num, pos.x, pos.y - game.state.SData[game.state.CurScene][5][x][y], x1, y1, w, h, 1, depth, temp);
     }
 
     // 事件图 (偏移 SData[4])
-    if (SData[CurScene][3][x][y] >= 0)
+    if (game.state.SData[game.state.CurScene][3][x][y] >= 0)
     {
-        int eventIdx = SData[CurScene][3][x][y];
-        int num = DData[CurScene][eventIdx][5] / 2;
+        int eventIdx = game.state.SData[game.state.CurScene][3][x][y];
+        int num = game.state.DData[game.state.CurScene][eventIdx][5] / 2;
         if (num > 0)
         {
             if (SCENEAMI == 2)
             {
-                InitialSPic(num, pos.x, pos.y - SData[CurScene][4][x][y], x1, y1, w, h, 1, depth, temp);
+                InitialSPic(game, num, pos.x, pos.y - game.state.SData[game.state.CurScene][4][x][y], x1, y1, w, h, 1, depth, temp);
             }
         }
     }
@@ -1079,9 +1080,9 @@ int CalBlock(int x, int y)
     return 128 * (x + y) + y;
 }
 
-void ExpandGroundOnImg(SDL_Surface* img, int imgW, int imgH)
+void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -1095,13 +1096,13 @@ void ExpandGroundOnImg(SDL_Surface* img, int imgW, int imgH)
     {
         for (int y = 0; y <= 63; y++)
         {
-            if (Where == 1 && CurScene >= 0)
+            if (game.state.Where == 1 && game.state.CurScene >= 0)
             {
-                ExGround[x][y] = SData[CurScene][0][x][y];
+                ExGround[x][y] = game.state.SData[game.state.CurScene][0][x][y];
             }
-            else if (Where == 2)
+            else if (game.state.Where == 2)
             {
-                ExGround[x][y] = BField[0][x][y];
+                ExGround[x][y] = game.state.BField[0][x][y];
             }
         }
     }
@@ -1158,57 +1159,57 @@ void ExpandGroundOnImg(SDL_Surface* img, int imgW, int imgH)
         {
             TPosition pos = CalPosOnImage(x, y);
             int num = ExGround[x][y] / 2;
-            if (Where == 1)
+            if (game.state.Where == 1)
             {
-                InitialSPic(num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
+                InitialSPic(game, num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
             }
-            else if (Where == 2)
+            else if (game.state.Where == 2)
             {
-                InitialBPic(num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
+                InitialBPic(game, num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
             }
         }
     }
 }
 
-void UpdateScene()
+void UpdateScene(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
     // 无参版 - 由定时器回调, 仿照Pascal调用 InitialScene(2)
-    if (CurEvent < 0 && !LoadingScene && NeedRefreshScene != 0)
+    if (game.state.CurEvent < 0 && !LoadingScene && game.state.NeedRefreshScene != 0)
     {
-        InitialScene(2);
+        InitialScene(game, 2);
     }
 }
 
 // 匹配Pascal版: UpdateScene(xs, ys) - 增量更新场景映像中指定位置附近的帧
-void UpdateScene(int xs, int ys)
+void UpdateScene(GameRuntime& game, int xs, int ys)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    EnsureMapTiles(MapTiles::Scene);
+    EnsureMapTiles(game, MapTiles::Scene);
     int xp = -xs * 18 + ys * 18 + 1151;
     int yp = xs * 9 + ys * 9 + 250;
     int w, h;
     int num = 0;
     // 如在事件外，根据事件精灵尺寸确定更新区域
-    if (CurEvent < 0)
+    if (game.state.CurEvent < 0)
     {
-        num = DData[CurScene][SData[CurScene][3][xs][ys]][5] / 2;
+        num = game.state.DData[game.state.CurScene][game.state.SData[game.state.CurScene][3][xs][ys]][5] / 2;
         if (num > 0)
         {
             int offset = SIdx[num - 1];
             xp = xp - (SPic[offset + 4] + 256 * SPic[offset + 5]) - 3;
-            yp = yp - (SPic[offset + 6] + 256 * SPic[offset + 7]) - 3 - SData[CurScene][4][xs][ys];
+            yp = yp - (SPic[offset + 6] + 256 * SPic[offset + 7]) - 3 - game.state.SData[game.state.CurScene][4][xs][ys];
             w = (SPic[offset] + 256 * SPic[offset + 1]) + 20;
             h = (SPic[offset + 2] + 256 * SPic[offset + 3]) + 6;
         }
     }
-    if (CurEvent >= 0 || num <= 0)
+    if (game.state.CurEvent >= 0 || num <= 0)
     {
         xp = xp - 30;
         yp = yp - 120;
@@ -1222,33 +1223,33 @@ void UpdateScene(int xs, int ys)
         {
             int x = -i1 * 18 + i2 * 18 + 1151;
             int y = i1 * 9 + i2 * 9 + 9 + 250;
-            InitialSPic(SData[CurScene][0][i1][i2] / 2, x, y, xp, yp, w, h);
+            InitialSPic(game, game.state.SData[game.state.CurScene][0][i1][i2] / 2, x, y, xp, yp, w, h);
             if (i1 < 0 || i2 < 0 || i1 > 63 || i2 > 63)
             {
-                InitialSPic(0, x, y, xp, yp, w, h);
+                InitialSPic(game, 0, x, y, xp, yp, w, h);
             }
             else
             {
-                if (SData[CurScene][1][i1][i2] > 0)
+                if (game.state.SData[game.state.CurScene][1][i1][i2] > 0)
                 {
-                    InitialSPic(SData[CurScene][1][i1][i2] / 2, x, y - SData[CurScene][4][i1][i2], xp, yp, w, h);
+                    InitialSPic(game, game.state.SData[game.state.CurScene][1][i1][i2] / 2, x, y - game.state.SData[game.state.CurScene][4][i1][i2], xp, yp, w, h);
                 }
-                if (SData[CurScene][2][i1][i2] > 0)
+                if (game.state.SData[game.state.CurScene][2][i1][i2] > 0)
                 {
-                    InitialSPic(SData[CurScene][2][i1][i2] / 2, x, y - SData[CurScene][5][i1][i2], xp, yp, w, h);
+                    InitialSPic(game, game.state.SData[game.state.CurScene][2][i1][i2] / 2, x, y - game.state.SData[game.state.CurScene][5][i1][i2], xp, yp, w, h);
                 }
-                if (SData[CurScene][3][i1][i2] >= 0 && DData[CurScene][SData[CurScene][3][i1][i2]][5] > 0)
+                if (game.state.SData[game.state.CurScene][3][i1][i2] >= 0 && game.state.DData[game.state.CurScene][game.state.SData[game.state.CurScene][3][i1][i2]][5] > 0)
                 {
-                    InitialSPic(DData[CurScene][SData[CurScene][3][i1][i2]][5] / 2, x, y - SData[CurScene][4][i1][i2], xp, yp, w, h);
+                    InitialSPic(game, game.state.DData[game.state.CurScene][game.state.SData[game.state.CurScene][3][i1][i2]][5] / 2, x, y - game.state.SData[game.state.CurScene][4][i1][i2], xp, yp, w, h);
                 }
             }
         }
     }
 }
 
-void LoadScenePart(int x1, int y1)
+void LoadScenePart(GameRuntime& game, int x1, int y1)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -1267,33 +1268,33 @@ void LoadScenePart(int x1, int y1)
 // ---- 战场绘制 ----
 
 // 严格按Pascal版: 遍历64x64地图, 按坐标顺序绘制角色以保证遮挡正确
-void DrawBField(int needProgress)
+void DrawBField(GameRuntime& game, int needProgress)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawBfieldWithoutRole();
+    DrawBfieldWithoutRole(game);
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (BField[2][i1][i2] >= 0 && Brole[BField[2][i1][i2]].Dead == 0)
+            if (game.state.BField[2][i1][i2] >= 0 && game.state.Brole[game.state.BField[2][i1][i2]].Dead == 0)
             {
-                DrawRoleOnBfield(i1, i2);
+                DrawRoleOnBfield(game, i1, i2);
             }
         }
     }
     if (needProgress == 1)
     {
-        DrawProgress();
+        DrawProgress(game);
     }
-    DrawVirtualKey();
+    DrawVirtualKey(game);
 }
 
-void DrawBfieldWithoutRole()
+void DrawBfieldWithoutRole(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -1301,55 +1302,55 @@ void DrawBfieldWithoutRole()
     {
         return;
     }
-    LoadBfieldPart(Bx, By);
+    LoadBfieldPart(game, game.state.Bx, game.state.By);
 }
 
 // 严格按Pascal版: 按地图坐标(x,y)绘制角色, 包含depth遮挡
-void DrawRoleOnBfield(int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
+void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    if (BField[2][x][y] < 0)
+    if (game.state.BField[2][x][y] < 0)
     {
         return;
     }
-    int roleIdx = BField[2][x][y];
-    TPosition pos = GetPositionOnScreen(x, y, Bx, By);
+    int roleIdx = game.state.BField[2][x][y];
+    TPosition pos = GetPositionOnScreen(x, y, game.state.Bx, game.state.By);
     int depth = CalBlock(x, y);
-    int rnum = Brole[roleIdx].rnum;
-    int headnum = Rrole[rnum].HeadNum;
+    int rnum = game.state.Brole[roleIdx].rnum;
+    int headnum = game.state.Rrole[rnum].HeadNum;
     if (WMP_4_PIC != 0)
     {
-        int pic = BEGIN_BATTLE_ROLE_PIC + headnum * 4 + Brole[roleIdx].Face;
-        DrawBPic(pic, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
+        int pic = game.content.BEGIN_BATTLE_ROLE_PIC + headnum * 4 + game.state.Brole[roleIdx].Face;
+        DrawBPic(game, pic, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
     }
     else
     {
         int num = 0;
         for (int i = 0; i < 5; i++)
         {
-            if (Rrole[rnum].AmiFrameNum[i] > 0)
+            if (game.state.Rrole[rnum].AmiFrameNum[i] > 0)
             {
-                num = Brole[roleIdx].Face * Rrole[rnum].AmiFrameNum[i];
+                num = game.state.Brole[roleIdx].Face * game.state.Rrole[rnum].AmiFrameNum[i];
                 break;
             }
         }
-        DrawFPic(headnum, num, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
+        DrawFPic(game, headnum, num, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
     }
     if (SHOW_BATTLE_HP != 0)
     {
         // HP bar above head
-        int maxHP = Rrole[rnum].MaxHP;
-        int curHP = Rrole[rnum].CurrentHP;
+        int maxHP = game.state.Rrole[rnum].MaxHP;
+        int curHP = game.state.Rrole[rnum].CurrentHP;
         if (maxHP > 0)
         {
             int hpAlpha = 100 - mixAlpha;
             if (hpAlpha > 0)
             {
                 int bx = pos.x - 10, by = pos.y - 52;
-                DrawRectangleWithoutFrame(screen, bx, by, 20, 4, 0, hpAlpha);
+                DrawRectangleWithoutFrame(game, screen, bx, by, 20, 4, 0, hpAlpha);
                 int fw = 20 * curHP / maxHP;
                 if (fw < 0)
                 {
@@ -1361,17 +1362,17 @@ void DrawRoleOnBfield(int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
                 }
                 if (fw > 0)
                 {
-                    uint32_t bc = (Brole[roleIdx].Team == 0) ? ColColor(0x30) : ColColor(0x14);
-                    DrawRectangleWithoutFrame(screen, bx, by, fw, 4, bc, hpAlpha);
+                    uint32_t bc = (game.state.Brole[roleIdx].Team == 0) ? ColColor(game, 0x30) : ColColor(game, 0x14);
+                    DrawRectangleWithoutFrame(game, screen, bx, by, fw, 4, bc, hpAlpha);
                 }
             }
         }
     }
 }
 
-void InitialBFieldImage()
+void InitialBFieldImage(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -1389,7 +1390,7 @@ void InitialBFieldImage()
         // Pascal: FillChar($FF) → 每个 int16_t = -1, 表示"无建筑"(最小深度)
         memset(BlockImg2.data(), 0xFF, BlockImg2.size() * sizeof(int16_t));
     }
-    ExpandGroundOnImg(ImgBField, ImageWidth, ImageHeight);
+    ExpandGroundOnImg(game, ImgBField, ImageWidth, ImageHeight);
 
     // Pascal: diagonal order for sumi=0..126, i1=63 downto 0, i2=sumi-i1
     for (int sumi = 0; sumi <= 126; sumi++)
@@ -1399,39 +1400,39 @@ void InitialBFieldImage()
             int i2 = sumi - i1;
             if (i2 >= 0 && i2 <= 63)
             {
-                InitialBFieldPosition(i1, i2);
+                InitialBFieldPosition(game, i1, i2);
             }
         }
     }
 }
 
-void InitialBFieldPosition(int x, int y)
+void InitialBFieldPosition(GameRuntime& game, int x, int y)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
     TPosition pos = CalPosOnImage(x, y);
-    int groundPic = BField[0][x][y] / 2;
+    int groundPic = game.state.BField[0][x][y] / 2;
     if (EXPAND_GROUND == 0 && groundPic > 0)
     {
-        InitialBPic(groundPic, pos.x, pos.y, ImgBField, ImageWidth, ImageHeight, nullptr, 0, 0, 0);
+        InitialBPic(game, groundPic, pos.x, pos.y, ImgBField, ImageWidth, ImageHeight, nullptr, 0, 0, 0);
     }
 
-    int buildPic = BField[1][x][y] / 2;
+    int buildPic = game.state.BField[1][x][y] / 2;
     if (buildPic > 0)
     {
         // Pascal: depth = CalBlock(i1, i2), 与DrawRoleOnBfield中角色depth同一尺度
         int depth = CalBlock(x, y);
         // Pascal: buildings go to ImgBBuild (needBlock=1)
-        InitialBPic(buildPic, pos.x, pos.y, ImgBBuild, ImageWidth, ImageHeight,
+        InitialBPic(game, buildPic, pos.x, pos.y, ImgBBuild, ImageWidth, ImageHeight,
             (char*)BlockImg2.data(), ImageWidth, ImageHeight, depth);
     }
 }
 
-void LoadBfieldPart(int cx, int cy, int noBuild)
+void LoadBfieldPart(GameRuntime& game, int cx, int cy, int noBuild)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -1448,13 +1449,13 @@ void LoadBfieldPart(int cx, int cy, int noBuild)
     Presentation::blit(ImgBField, &src, screen, &dst);
     if (noBuild == 0)
     {
-        LoadBFieldPart2(lt.x, lt.y, 0);
+        LoadBFieldPart2(game, lt.x, lt.y, 0);
     }
 }
 
-void LoadBFieldPart2(int x, int y, int alpha)
+void LoadBFieldPart2(GameRuntime& game, int x, int y, int alpha)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -1468,14 +1469,14 @@ void LoadBFieldPart2(int x, int y, int alpha)
     Presentation::blit(ImgBBuild, &src, screen, &dst);
 }
 
-void DrawBFieldWithCursor(int step)
+void DrawBFieldWithCursor(GameRuntime& game, int step)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
     // Pascal: LoadBfieldPart(x, y, 1) — ground only, no buildings
-    TPosition lt = CalLTPosOnImageByCenter(Bx, By);
+    TPosition lt = CalLTPosOnImageByCenter(game.state.Bx, game.state.By);
     int x = lt.x, y = lt.y;
     // Blit ground without building layer
     if (ImgBField && screen)
@@ -1488,50 +1489,50 @@ void DrawBFieldWithCursor(int step)
         Presentation::blit(ImgBField, &src, screen, &dst);
     }
     // Dim the entire screen
-    TransBlackScreen();
+    TransBlackScreen(game);
     // Draw ground tiles: BField[4]>0 gets shadow=1 (highlight), BField[3]>=0 in step range gets shadow=0
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (BField[0][i1][i2] > 0)
+            if (game.state.BField[0][i1][i2] > 0)
             {
-                TPosition pos = GetPositionOnScreen(i1, i2, Bx, By);
-                if (BField[4][i1][i2] > 0)
+                TPosition pos = GetPositionOnScreen(i1, i2, game.state.Bx, game.state.By);
+                if (game.state.BField[4][i1][i2] > 0)
                 {
-                    DrawBPic(BField[0][i1][i2] / 2, pos.x, pos.y, 1);
+                    DrawBPic(game, game.state.BField[0][i1][i2] / 2, pos.x, pos.y, 1);
                 }
-                else if (BField[3][i1][i2] >= 0 && abs(i1 - Bx) + abs(i2 - By) <= step)
+                else if (game.state.BField[3][i1][i2] >= 0 && abs(i1 - game.state.Bx) + abs(i2 - game.state.By) <= step)
                 {
-                    DrawBPic(BField[0][i1][i2] / 2, pos.x, pos.y, 0);
+                    DrawBPic(game, game.state.BField[0][i1][i2] / 2, pos.x, pos.y, 0);
                 }
             }
         }
     }
     // Overlay building layer with alpha
-    LoadBFieldPart2(x, y, 35);
+    LoadBFieldPart2(game, x, y, 35);
     // Draw roles with highlight for enemies in BField[4] area
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            int bnum2 = BField[2][i1][i2];
-            if (bnum2 >= 0 && Brole[bnum2].Dead == 0)
+            int bnum2 = game.state.BField[2][i1][i2];
+            if (bnum2 >= 0 && game.state.Brole[bnum2].Dead == 0)
             {
                 uint32_t mixcolor = 0;
                 int mixalpha = 0;
-                if (Brole[bnum2].Team != Brole[BField[2][Bx][By]].Team && BField[4][i1][i2] > 0)
+                if (game.state.Brole[bnum2].Team != game.state.Brole[game.state.BField[2][game.state.Bx][game.state.By]].Team && game.state.BField[4][i1][i2] > 0)
                 {
                     mixcolor = 0xFFFFFFFF;
                     mixalpha = 20;
                 }
-                TPosition pos = GetPositionOnScreen(i1, i2, Bx, By);
+                TPosition pos = GetPositionOnScreen(i1, i2, game.state.Bx, game.state.By);
                 int depth = CalBlock(i1, i2);
-                int rnum = Brole[bnum2].rnum;
-                int headnum = Rrole[rnum].HeadNum;
+                int rnum = game.state.Brole[bnum2].rnum;
+                int headnum = game.state.Rrole[rnum].HeadNum;
                 if (WMP_4_PIC != 0)
                 {
-                    DrawBPic(headnum * 4 + Brole[bnum2].Face + BEGIN_BATTLE_ROLE_PIC,
+                    DrawBPic(game, headnum * 4 + game.state.Brole[bnum2].Face + game.content.BEGIN_BATTLE_ROLE_PIC,
                         pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
                 }
                 else
@@ -1539,23 +1540,23 @@ void DrawBFieldWithCursor(int step)
                     int num = 0;
                     for (int i = 0; i < 5; i++)
                     {
-                        if (Rrole[rnum].AmiFrameNum[i] > 0)
+                        if (game.state.Rrole[rnum].AmiFrameNum[i] > 0)
                         {
-                            num = Brole[bnum2].Face * Rrole[rnum].AmiFrameNum[i];
+                            num = game.state.Brole[bnum2].Face * game.state.Rrole[rnum].AmiFrameNum[i];
                             break;
                         }
                     }
-                    DrawFPic(headnum, num, pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
+                    DrawFPic(game, headnum, num, pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
                 }
                 if (SHOW_BATTLE_HP != 0)
                 {
                     // HP bar above head
-                    int maxHP = Rrole[rnum].MaxHP;
-                    int curHP = Rrole[rnum].CurrentHP;
+                    int maxHP = game.state.Rrole[rnum].MaxHP;
+                    int curHP = game.state.Rrole[rnum].CurrentHP;
                     if (maxHP > 0)
                     {
                         int bx = pos.x - 10, by = pos.y - 52;
-                        DrawRectangleWithoutFrame(screen, bx, by, 20, 4, 0, 100);
+                        DrawRectangleWithoutFrame(game, screen, bx, by, 20, 4, 0, 100);
                         int fw = 20 * curHP / maxHP;
                         if (fw < 0)
                         {
@@ -1567,162 +1568,162 @@ void DrawBFieldWithCursor(int step)
                         }
                         if (fw > 0)
                         {
-                            uint32_t bc = (Brole[bnum2].Team == 0) ? ColColor(0x30) : ColColor(0x14);
-                            DrawRectangleWithoutFrame(screen, bx, by, fw, 4, bc, 100);
+                            uint32_t bc = (game.state.Brole[bnum2].Team == 0) ? ColColor(game, 0x30) : ColColor(game, 0x14);
+                            DrawRectangleWithoutFrame(game, screen, bx, by, fw, 4, bc, 100);
                         }
                     }
                 }
             }
         }
     }
-    DrawProgress();
-    DrawVirtualKey();
+    DrawProgress(game);
+    DrawVirtualKey(game);
 }
 
 // Pascal overload 1: 简单效果 DrawBFieldWithEft(Epicnum)
-void DrawBFieldWithEft(int Epicnum)
+void DrawBFieldWithEft(GameRuntime& game, int Epicnum)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawBfieldWithoutRole();
+    DrawBfieldWithoutRole(game);
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            TPosition pos = GetPositionOnScreen(i1, i2, Bx, By);
-            if (BField[2][i1][i2] >= 0 && Brole[BField[2][i1][i2]].Dead == 0)
+            TPosition pos = GetPositionOnScreen(i1, i2, game.state.Bx, game.state.By);
+            if (game.state.BField[2][i1][i2] >= 0 && game.state.Brole[game.state.BField[2][i1][i2]].Dead == 0)
             {
-                DrawRoleOnBfield(i1, i2);
+                DrawRoleOnBfield(game, i1, i2);
             }
-            if (BField[4][i1][i2] > 0)
+            if (game.state.BField[4][i1][i2] > 0)
             {
-                DrawEPic(Epicnum, pos.x, pos.y, 0, 25, 0, 0, 0);
+                DrawEPic(game, Epicnum, pos.x, pos.y, 0, 25, 0, 0, 0);
             }
         }
     }
-    DrawProgress();
+    DrawProgress(game);
 }
 
 // Pascal overload 2: 带帧范围 DrawBFieldWithEft(Epicnum, beginpic, endpic, bnum, mixColor)
-void DrawBFieldWithEft(int Epicnum, int beginpic, int endpic, int bnum, uint32_t mixColor)
+void DrawBFieldWithEft(GameRuntime& game, int Epicnum, int beginpic, int endpic, int bnum, uint32_t mixColor)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawBfieldWithoutRole();
+    DrawBfieldWithoutRole(game);
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            TPosition pos = GetPositionOnScreen(i1, i2, Bx, By);
-            if (BField[2][i1][i2] >= 0 && Brole[BField[2][i1][i2]].Dead == 0)
+            TPosition pos = GetPositionOnScreen(i1, i2, game.state.Bx, game.state.By);
+            if (game.state.BField[2][i1][i2] >= 0 && game.state.Brole[game.state.BField[2][i1][i2]].Dead == 0)
             {
-                DrawRoleOnBfield(i1, i2, 0, 50);
+                DrawRoleOnBfield(game, i1, i2, 0, 50);
             }
-            if (BField[4][i1][i2] > 0)
+            if (game.state.BField[4][i1][i2] > 0)
             {
-                int eft = Epicnum - BField[4][i1][i2] + 1;
+                int eft = Epicnum - game.state.BField[4][i1][i2] + 1;
                 if (eft >= beginpic && eft <= endpic)
                 {
-                    DrawEPic(eft, pos.x, pos.y, 0, 25, 0, 0, 0);
+                    DrawEPic(game, eft, pos.x, pos.y, 0, 25, 0, 0, 0);
                 }
             }
         }
     }
-    DrawProgress();
+    DrawProgress(game);
 }
 
 // Pascal overload 3: 完整效果 DrawBFieldWithEft(Epicnum, beginpic, endpic, curlevel, bnum, forteam, flash, mixColor)
-void DrawBFieldWithEft(int Epicnum, int beginpic, int endpic, int curlevel, int bnum, int forteam, int flash, uint32_t mixColor)
+void DrawBFieldWithEft(GameRuntime& game, int Epicnum, int beginpic, int endpic, int curlevel, int bnum, int forteam, int flash, uint32_t mixColor)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawBfieldWithoutRole();
+    DrawBfieldWithoutRole(game);
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            TPosition pos = GetPositionOnScreen(i1, i2, Bx, By);
-            int k = BField[2][i1][i2];
-            if (k >= 0 && Brole[k].Dead == 0)
+            TPosition pos = GetPositionOnScreen(i1, i2, game.state.Bx, game.state.By);
+            int k = game.state.BField[2][i1][i2];
+            if (k >= 0 && game.state.Brole[k].Dead == 0)
             {
                 int curflash = 0;
-                if (BField[4][Brole[k].X][Brole[k].Y] > 0)
+                if (game.state.BField[4][game.state.Brole[k].X][game.state.Brole[k].Y] > 0)
                 {
                     if (forteam == 0)
                     {
-                        if (Brole[bnum].Team != Brole[k].Team)
+                        if (game.state.Brole[bnum].Team != game.state.Brole[k].Team)
                         {
                             curflash = 1;
                         }
                     }
                     else
                     {
-                        if (Brole[bnum].Team == Brole[k].Team)
+                        if (game.state.Brole[bnum].Team == game.state.Brole[k].Team)
                         {
                             curflash = 1;
                         }
                     }
                 }
                 // 行动人物保持最后一帧
-                if (bnum == k && Brole[bnum].Pic > 0)
+                if (bnum == k && game.state.Brole[bnum].Pic > 0)
                 {
-                    DrawFPic(Rrole[Brole[bnum].rnum].HeadNum, Brole[bnum].Pic, pos.x, pos.y, 0, 75, CalBlock(i1, i2), mixColor, curflash * (10 + VisualRandom() % 40));
+                    DrawFPic(game, game.state.Rrole[game.state.Brole[bnum].rnum].HeadNum, game.state.Brole[bnum].Pic, pos.x, pos.y, 0, 75, CalBlock(i1, i2), mixColor, curflash * (10 + VisualRandom() % 40));
                 }
                 else
                 {
-                    DrawRoleOnBfield(i1, i2, mixColor, curflash * (10 + VisualRandom() % 40));
+                    DrawRoleOnBfield(game, i1, i2, mixColor, curflash * (10 + VisualRandom() % 40));
                 }
             }
-            if (BField[4][i1][i2] > 0)
+            if (game.state.BField[4][i1][i2] > 0)
             {
-                int eft = Epicnum + curlevel - BField[4][i1][i2];
+                int eft = Epicnum + curlevel - game.state.BField[4][i1][i2];
                 if (eft >= beginpic && eft <= endpic)
                 {
-                    DrawEPic(eft, pos.x, pos.y, 0, 25, CalBlock(i1, i2), 0, 0);
+                    DrawEPic(game, eft, pos.x, pos.y, 0, 25, CalBlock(i1, i2), 0, 0);
                 }
             }
         }
     }
-    DrawProgress();
+    DrawProgress(game);
 }
 
 // 画带人物动作的战场
-void DrawBFieldWithAction(int bnum, int Apicnum)
+void DrawBFieldWithAction(GameRuntime& game, int bnum, int Apicnum)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    DrawBfieldWithoutRole();
+    DrawBfieldWithoutRole(game);
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (BField[2][i1][i2] >= 0 && Brole[BField[2][i1][i2]].Dead == 0 && BField[2][i1][i2] != bnum)
+            if (game.state.BField[2][i1][i2] >= 0 && game.state.Brole[game.state.BField[2][i1][i2]].Dead == 0 && game.state.BField[2][i1][i2] != bnum)
             {
-                DrawRoleOnBfield(i1, i2);
+                DrawRoleOnBfield(game, i1, i2);
             }
-            if (BField[2][i1][i2] == bnum)
+            if (game.state.BField[2][i1][i2] == bnum)
             {
-                TPosition pos = GetPositionOnScreen(i1, i2, Bx, By);
-                DrawFPic(Rrole[Brole[bnum].rnum].HeadNum, Apicnum, pos.x, pos.y, 0, 75, CalBlock(i1, i2), 0, 0);
+                TPosition pos = GetPositionOnScreen(i1, i2, game.state.Bx, game.state.By);
+                DrawFPic(game, game.state.Rrole[game.state.Brole[bnum].rnum].HeadNum, Apicnum, pos.x, pos.y, 0, 75, CalBlock(i1, i2), 0, 0);
             }
         }
     }
-    DrawProgress();
+    DrawProgress(game);
 }
 
 // ---- 云、进度条、虚拟按键 ----
 
-void DrawClouds()
+void DrawClouds(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
@@ -1730,40 +1731,40 @@ void DrawClouds()
     {
         if (Cloud[i].Picnum >= 0 && Cloud[i].Picnum < CPicAmount)
         {
-            int x = Cloud[i].Positionx - (-Mx * 18 + My * 18 + 8640 - CENTER_X);
-            int y = Cloud[i].Positiony - (Mx * 9 + My * 9 + 9 - CENTER_Y);
-            DrawCPic(Cloud[i].Picnum, x, y, Cloud[i].Shadow, Cloud[i].Alpha,
+            int x = Cloud[i].Positionx - (-game.state.Mx * 18 + game.state.My * 18 + 8640 - CENTER_X);
+            int y = Cloud[i].Positiony - (game.state.Mx * 9 + game.state.My * 9 + 9 - CENTER_Y);
+            DrawCPic(game, Cloud[i].Picnum, x, y, Cloud[i].Shadow, Cloud[i].Alpha,
                 Cloud[i].mixColor, Cloud[i].mixAlpha);
         }
     }
 }
 
-void DrawProgress()
+void DrawProgress(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
     // 绘制半即时制进度条 - 匹配Pascal版
-    if (SEMIREAL != 1)
+    if (game.state.SEMIREAL != 1)
     {
         return;
     }
     int x = 50;
     int y = CENTER_Y * 2 - 80;
-    DrawRectangleWithoutFrame(screen, 0, CENTER_Y * 2 - 50, CENTER_X * 2, 50, 0, 50);
-    if ((int)BHead.size() == BRoleAmount && BRoleAmount > 0)
+    DrawRectangleWithoutFrame(game, screen, 0, CENTER_Y * 2 - 50, CENTER_X * 2, 50, 0, 50);
+    if ((int)BHead.size() == game.state.BRoleAmount && game.state.BRoleAmount > 0)
     {
-        std::vector<int> range(BRoleAmount), p(BRoleAmount);
-        for (int i = 0; i < BRoleAmount; i++)
+        std::vector<int> range(game.state.BRoleAmount), p(game.state.BRoleAmount);
+        for (int i = 0; i < game.state.BRoleAmount; i++)
         {
             range[i] = i;
-            p[i] = Brole[i].RealProgress * 500 / 10000;
+            p[i] = game.state.Brole[i].RealProgress * 500 / 10000;
         }
         // 冒泡排序: 按进度从高到低
-        for (int i = 0; i < BRoleAmount - 1; i++)
+        for (int i = 0; i < game.state.BRoleAmount - 1; i++)
         {
-            for (int j = i + 1; j < BRoleAmount; j++)
+            for (int j = i + 1; j < game.state.BRoleAmount; j++)
             {
                 if (p[i] <= p[j])
                 {
@@ -1772,12 +1773,12 @@ void DrawProgress()
                 }
             }
         }
-        for (int i = 0; i < BRoleAmount; i++)
+        for (int i = 0; i < game.state.BRoleAmount; i++)
         {
-            if (Brole[range[i]].Dead == 0)
+            if (game.state.Brole[range[i]].Dead == 0)
             {
                 SDL_Rect dest = { p[i] + x, y, 0, 0 };
-                int bhead = Brole[range[i]].BHead;
+                int bhead = game.state.Brole[range[i]].BHead;
                 if (bhead >= 0 && bhead < (int)BHead.size() && BHead[bhead])
                 {
                     Presentation::blit(BHead[bhead], nullptr, screen, &dest);
@@ -1787,9 +1788,9 @@ void DrawProgress()
     }
 }
 
-void DrawVirtualKey()
+void DrawVirtualKey(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }

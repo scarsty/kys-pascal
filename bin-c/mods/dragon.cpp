@@ -1,3 +1,5 @@
+#include "kys_type.h"
+#include "kys_runtime.h"
 #include "mod.h"
 #include "kys_frontend.h"
 #include "rules/dragon_dos12.h"
@@ -22,7 +24,7 @@ public:
     bool renameHomeScene() const override { return false; }
     bool clearPreviousEventTile(int targetScene, int currentScene) const override { return targetScene == currentScene; }
 
-    void applyPresentationDefaults() const override
+    void applyPresentationDefaults(GameRuntime& game) const override
     {
         TitleString = "All Heros in Kam Yung's Stories - We Are Dragons";
         TitlePosition.x = 200;
@@ -57,11 +59,11 @@ public:
         return true;
     }
 
-    void finishCharacterCreation(const std::string&) const override
+    void finishCharacterCreation(GameRuntime& game, const std::string&) const override
     {
         // Growth has its own seed and does not consume battle randomness.
-        uint32_t seed = GameRandomState;
-        rules::growth::StartCampaign(Rrole, seed);
+        uint32_t seed = game.state.GameRandomState;
+        rules::growth::StartCampaign(game, game.state.Rrole, seed);
     }
 };
 }    //namespace

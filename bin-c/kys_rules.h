@@ -1,6 +1,8 @@
 #pragma once
 
-#include "kys_type.h"
+#include "kys_records.h"
+
+struct GameRuntime;
 #include <functional>
 #include <optional>
 #include <string>
@@ -33,26 +35,26 @@ class CombatRules
 public:
     virtual ~CombatRules() = default;
     virtual const char* name() const = 0;
-    virtual CombatDefaults defaults() const = 0;
+    virtual CombatDefaults defaults(const GameRuntime& game) const = 0;
     virtual int strikeCount(const TRole&) const = 0;
-    virtual int beginStrike(TRole&, int slot, int selectedLevel) const = 0;
-    virtual void finishStrike(TRole&, int slot) const = 0;
+    virtual int beginStrike(GameRuntime& game, TRole&, int slot, int selectedLevel) const = 0;
+    virtual void finishStrike(GameRuntime& game, TRole&, int slot) const = 0;
     virtual void finishAttack(TRole&) const = 0;
-    virtual void resolveMagic(int actor, int magic, int trainedLevel) const = 0;
-    virtual int hpDamage(int attacker, int defender, int magic, int trainedLevel) const = 0;
-    virtual void roundEnd(int actor) const = 0;
-    virtual void paySkillCost(TRole&, BattleSkill) const = 0;
-    virtual void awardSkillExperience(int actor, int target, int amount) const = 0;
-    virtual int poison(TRole& actor, TRole& target) const = 0;
-    virtual int heal(TRole& actor, TRole& target) const = 0;
-    virtual int detox(TRole& actor, TRole& target) const = 0;
-    virtual int hiddenWeapon(int actor, int target, const TItem&) const = 0;
-    virtual void rest(int actor) const = 0;
+    virtual void resolveMagic(GameRuntime& game, int actor, int magic, int trainedLevel) const = 0;
+    virtual int hpDamage(GameRuntime& game, int attacker, int defender, int magic, int trainedLevel) const = 0;
+    virtual void roundEnd(GameRuntime& game, int actor) const = 0;
+    virtual void paySkillCost(GameRuntime& game, TRole&, BattleSkill) const = 0;
+    virtual void awardSkillExperience(GameRuntime& game, int actor, int target, int amount) const = 0;
+    virtual int poison(GameRuntime& game, TRole& actor, TRole& target) const = 0;
+    virtual int heal(GameRuntime& game, TRole& actor, TRole& target) const = 0;
+    virtual int detox(GameRuntime& game, TRole& actor, TRole& target) const = 0;
+    virtual int hiddenWeapon(GameRuntime& game, int actor, int target, const TItem&) const = 0;
+    virtual void rest(GameRuntime& game, int actor) const = 0;
     virtual MagicRuleInfo inspectMagic(const TRole*, const TMagic&, int trainedLevel) const = 0;
     virtual int minimumCheckpointVersion() const = 0;
 };
 
-const CombatRules& BattleRules();
+const CombatRules& BattleRules(const GameRuntime& game);
 
 struct LevelGrowth
 {
@@ -62,11 +64,11 @@ struct LevelGrowth
 enum class GrowthMode { Original, FixedRandom, Average, Maximum };
 enum class GrowthMaxPriority { Stats, Mp };
 
-bool HasConfigurableGrowth();
-GrowthMode GetGrowthMode();
-GrowthMaxPriority GetGrowthMaxPriority();
-void SetGrowthMode(GrowthMode mode);
-void SetGrowthMaxPriority(GrowthMaxPriority priority);
+bool HasConfigurableGrowth(const GameRuntime& game);
+GrowthMode GetGrowthMode(const GameRuntime& game);
+GrowthMaxPriority GetGrowthMaxPriority(const GameRuntime& game);
+void SetGrowthMode(GameRuntime& game, GrowthMode mode);
+void SetGrowthMaxPriority(GameRuntime& game, GrowthMaxPriority priority);
 const char* GrowthModeName(GrowthMode mode);
 const char* GrowthMaxPriorityName(GrowthMaxPriority priority);
 
@@ -87,12 +89,12 @@ struct RuleRuntimeState
     int32_t magicCostTier = 0;
 };
 
-RuleRuntimeState CaptureRuleState();
-void RestoreRuleState(RuleRuntimeState state);
-GameRuleDescription DescribeGameRules();
-void LoadGameRules(const std::string& iniPath);
-int NextLevelExperience(const TRole& role);    // -1 at cap
-int AdvanceRoleLevels(TRole& role);            // one settlement; zero when no level is due
+RuleRuntimeState CaptureRuleState(GameRuntime& game);
+void RestoreRuleState(GameRuntime& game, RuleRuntimeState state);
+GameRuleDescription DescribeGameRules(const GameRuntime& game);
+void LoadGameRules(GameRuntime& game, const std::string& iniPath);
+int NextLevelExperience(const GameRuntime& game, const TRole& role);    // -1 at cap
+int AdvanceRoleLevels(GameRuntime& game, TRole& role);            // one settlement; zero when no level is due
 
 using RulesRandom = std::function<int(int)>;
-int RulesRandomDraw(int bound);
+int RulesRandomDraw(GameRuntime& game, int bound);

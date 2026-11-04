@@ -1,3 +1,5 @@
+#include "kys_type.h"
+#include "kys_runtime.h"
 #include "definitions.h"
 
 namespace mods
@@ -9,10 +11,10 @@ class BoluoSanguoMod final : public Definition
 public:
     int version() const override { return 22; }
     const char* name() const override { return "菠萝三国"; }
-    void applyPresentationDefaults() const override
+    void applyPresentationDefaults(GameRuntime& game) const override
     {
         TitleString = "Why I have to go after a pineapple in the period of Three Kingdoms??";
-        MAX_ITEM_AMOUNT = 456;
+        game.content.MAX_ITEM_AMOUNT = 456;
         StartMusic = 37;
         CENTER_Y = 240;
     }
@@ -169,30 +171,30 @@ public:
         }
         return false;
     }
-    void finishCharacterCreation(const std::string& input_name) const override
+    void finishCharacterCreation(GameRuntime& game, const std::string& input_name) const override
     {
         if (input_name == "鳳凰")
         {
             for (int i = 1; i <= 14; i++)
             {
-                Rrole[i].MaxHP = 500;
-                Rrole[i].CurrentHP = 500;
-                Rrole[i].MaxMP = 500;
-                Rrole[i].CurrentMP = 500;
-                Rrole[i].MPType = 2;
-                Rrole[i].IncLife = 30;
-                Rrole[i].Attack = 300;
-                Rrole[i].Speed = 100;
-                Rrole[i].Defence = 130;
-                Rrole[i].Medicine = 130;
-                Rrole[i].UsePoi = 130;
-                Rrole[i].MedPoi = 130;
-                Rrole[i].Fist = 130;
-                Rrole[i].Sword = 130;
-                Rrole[i].Knife = 130;
-                Rrole[i].Unusual = 130;
-                Rrole[i].HidWeapon = 130;
-                Rrole[i].Aptitude = 100;
+                game.state.Rrole[i].MaxHP = 500;
+                game.state.Rrole[i].CurrentHP = 500;
+                game.state.Rrole[i].MaxMP = 500;
+                game.state.Rrole[i].CurrentMP = 500;
+                game.state.Rrole[i].MPType = 2;
+                game.state.Rrole[i].IncLife = 30;
+                game.state.Rrole[i].Attack = 300;
+                game.state.Rrole[i].Speed = 100;
+                game.state.Rrole[i].Defence = 130;
+                game.state.Rrole[i].Medicine = 130;
+                game.state.Rrole[i].UsePoi = 130;
+                game.state.Rrole[i].MedPoi = 130;
+                game.state.Rrole[i].Fist = 130;
+                game.state.Rrole[i].Sword = 130;
+                game.state.Rrole[i].Knife = 130;
+                game.state.Rrole[i].Unusual = 130;
+                game.state.Rrole[i].HidWeapon = 130;
+                game.state.Rrole[i].Aptitude = 100;
             }
         }
     }

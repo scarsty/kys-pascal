@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameRuntime;
+
 #include "mod.h"
 
 namespace mods
@@ -22,5 +24,5 @@ const Definition& Unspecified(int version);
 
 // The base game and MODVersion=100 share these character setup bonuses.
 bool ApplyBaseStartingStats(TRole& role, const std::string& name);
-void ApplyBaseCharacterSetup(const std::string& name);
+void ApplyBaseCharacterSetup(GameRuntime& game, const std::string& name);
 }    //namespace mods

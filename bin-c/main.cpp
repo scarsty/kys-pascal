@@ -1,4 +1,5 @@
-﻿// main.cpp - 程序入口
+#include "kys_runtime.h"
+// main.cpp - 程序入口
 // 对应 kys.lpr
 
 #include "kys_main.h"

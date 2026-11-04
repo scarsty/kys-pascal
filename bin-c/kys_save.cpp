@@ -1,73 +1,19 @@
+#include "kys_runtime.h"
 #include "kys_save.h"
-#include "kys_state.h"
-#include "kys_main.h"
+#include "kys_save_payload.h"
+#include "kys_native_save.h"
+#include "kys_content_io.h"
+#include "kys_character.h"
+#include <fstream>
 
 namespace fs = std::filesystem;
-namespace
-{
-void Require(bool condition, const std::string& reason)
-{
-    if (!condition) throw std::runtime_error(reason);
-}
-}
 struct GameSaveStore::Impl
 {
     bool allowLegacyCheckpoints = false, legacyCheckpointLineage = false;
     fs::path saveDirectory;
-    uint64_t contentIdentity = 0, legacyContentIdentity = 0;
-    std::map<std::string, std::shared_ptr<GameState>> checkpoints;
-    void fingerprintContent()
-    {
-        auto offsets = ReadNativeRecordLayout();
-        int scenes = SceneAmount;
-        for (auto [file, expected] :
-             std::initializer_list<std::pair<const char *, uintmax_t>>{{"save/ranger.grp", static_cast<uintmax_t>(offsets[5])},
-                                                                       {"save/allsin.grp", static_cast<uintmax_t>(scenes) * 49152},
-                                                                       {"save/alldef.grp", static_cast<uintmax_t>(scenes) * 4400}})
-        {
-            Require(fs::file_size(fs::path(AppPath) / file) == expected, std::string("Unexpected size: ") + file);
-        }
-        contentIdentity = 14695981039346656037ull;
-        for (const char *file : {"kysmod.ini", "save/ranger.idx", "save/ranger.grp", "save/allsin.grp", "save/alldef.grp",
-                                 "resource/kdef.idx", "resource/kdef.grp", "resource/talk.idx", "resource/talk.grp", "resource/war.sta",
-                                 "resource/warfld.idx", "resource/warfld.grp"})
-        {
-            std::ifstream input(fs::path(AppPath) / file, std::ios::binary);
-            Require(input.good(), "Cannot fingerprint mod files");
-            char buffer[16384];
-            while (input.read(buffer, sizeof(buffer)) || input.gcount())
-            {
-                for (int i = 0; i < input.gcount(); ++i)
-                {
-                    contentIdentity ^= static_cast<unsigned char>(buffer[i]);
-                    contentIdentity *= 1099511628211ull;
-                }
-            }
-        }
-        legacyContentIdentity = contentIdentity;
-        for (const char *file : {"list/leave.bin", "list/effect.bin", "list/levelup.bin", "list/match.bin", "resource/earth.002",
-                                 "resource/surface.002", "resource/building.002", "resource/buildx.002", "resource/buildy.002"})
-        {
-            for (const char *p = file; *p; ++p)
-            {
-                contentIdentity ^= static_cast<unsigned char>(*p);
-                contentIdentity *= 1099511628211ull;
-            }
-            contentIdentity ^= fs::file_size(fs::path(AppPath) / file);
-            contentIdentity *= 1099511628211ull;
-            std::ifstream input(fs::path(AppPath) / file, std::ios::binary);
-            Require(input.good(), std::string("Cannot fingerprint gameplay file: ") + file);
-            char buffer[16384];
-            while (input.read(buffer, sizeof(buffer)) || input.gcount())
-            {
-                for (int i = 0; i < input.gcount(); ++i)
-                {
-                    contentIdentity ^= static_cast<unsigned char>(buffer[i]);
-                    contentIdentity *= 1099511628211ull;
-                }
-            }
-        }
-    }
+    uint64_t legacyContentIdentity = 0;
+    std::map<std::string, std::unique_ptr<GameSavePayload>> checkpoints;
+
 
 };
 
@@ -79,11 +25,11 @@ GameSaveStore::GameSaveStore(const fs::path& directory, bool allowLegacy) : impl
 GameSaveStore::~GameSaveStore() = default;
 bool GameSaveStore::legacyLineage() const { return impl->legacyCheckpointLineage; }
 
-CheckpointReport GameSaveStore::checkpoint(const std::string &label, bool load)
+CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string &label, bool load)
 {
     auto &runtime = *impl;
     CheckpointReport rejected{label, load ? "load" : "save", 0, runtime.legacyCheckpointLineage, {}, {}};
-    if (Where != 0 && Where != 1)
+    if ((game.state.Where != 0 && game.state.Where != 1) && !NeedsGameInput(game.state))
     {
         rejected.outcome = RejectAction("Checkpoints require an idle scene/world state");
         return rejected;
@@ -94,7 +40,7 @@ CheckpointReport GameSaveStore::checkpoint(const std::string &label, bool load)
         rejected.outcome = RejectAction("Checkpoint label must be 1..64 ASCII letters/digits/underscore/hyphen");
         return rejected;
     }
-    if (!runtime.contentIdentity) runtime.fingerprintContent();
+    if (!runtime.legacyContentIdentity) runtime.legacyContentIdentity = FingerprintGameContent(game).legacy;
     if (!load)
     {
         if (runtime.checkpoints.size() >= 12 && !runtime.checkpoints.contains(label) && runtime.saveDirectory.empty())
@@ -102,12 +48,11 @@ CheckpointReport GameSaveStore::checkpoint(const std::string &label, bool load)
             rejected.outcome = RejectAction("At most 12 memory-only checkpoints; use --save-dir for campaign branches");
             return rejected;
         }
-        auto snapshot = std::make_shared<GameState>();
-        snapshot->legacyLineage = runtime.legacyCheckpointLineage;
+        auto snapshot = std::make_unique<GameSavePayload>(CaptureGameSave(game, runtime.legacyCheckpointLineage));
         if (!runtime.saveDirectory.empty())
         {
             fs::create_directories(runtime.saveDirectory);
-            snapshot->file(runtime.saveDirectory / (label + ".kys-save"), runtime.contentIdentity, false);
+            WriteGameSave(*snapshot, runtime.saveDirectory / (label + ".kys-save"));
         }
         if (runtime.checkpoints.size() >= 12 && !runtime.checkpoints.contains(label))
             runtime.checkpoints.erase(runtime.checkpoints.begin());
@@ -122,9 +67,19 @@ CheckpointReport GameSaveStore::checkpoint(const std::string &label, bool load)
                 rejected.outcome = RejectAction("Unknown checkpoint");
                 return rejected;
             }
-            auto snapshot = std::make_shared<GameState>();
-            snapshot->file(runtime.saveDirectory / (label + ".kys-save"), runtime.contentIdentity, true, runtime.legacyContentIdentity,
-                           runtime.allowLegacyCheckpoints);
+            const auto path = runtime.saveDirectory / (label + ".kys-save");
+            std::ifstream input(path, std::ios::binary);
+            std::unique_ptr<GameSavePayload> snapshot;
+            if (input.peek() == '{') snapshot = std::make_unique<GameSavePayload>(ReadGameSave(path));
+            else
+            {
+                // Import old checkpoint files in isolation, then apply the same
+                // validation and restore contract as a current save.
+                snapshot = std::make_unique<GameSavePayload>(ReadLegacyGameSave(game, path,
+                    runtime.legacyContentIdentity, runtime.allowLegacyCheckpoints));
+            }
+            auto validation = ValidateGameSave(game, *snapshot);
+            if (!validation.accepted) { rejected.outcome = validation; return rejected; }
             if (runtime.checkpoints.size() >= 12) runtime.checkpoints.erase(runtime.checkpoints.begin());
             runtime.checkpoints[label] = std::move(snapshot);
         }
@@ -133,14 +88,14 @@ CheckpointReport GameSaveStore::checkpoint(const std::string &label, bool load)
             rejected.outcome = RejectAction("Unknown checkpoint");
             return rejected;
         }
-        runtime.checkpoints.at(label)->restore(true);
+        auto restored = RestoreGameSave(game, *runtime.checkpoints.at(label));
+        if (!restored.accepted) { rejected.outcome = restored; return rejected; }
         runtime.legacyCheckpointLineage = runtime.checkpoints.at(label)->legacyLineage;
     }
     return {label,
             load ? "load" : "save",
-            runtime.checkpoints.at(label)->sourceVersion,
+            runtime.checkpoints.at(label)->version,
             runtime.legacyCheckpointLineage,
-            ObserveGame(true, false, runtime.legacyCheckpointLineage),
+            ObserveGame(game, true, false, runtime.legacyCheckpointLineage),
             runtime.saveDirectory.empty() ? "in memory; use --save-dir for durable checkpoints" : runtime.saveDirectory.generic_string()};
 }
-

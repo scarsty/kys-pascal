@@ -1,4 +1,5 @@
-﻿#include "kys_frontend.h"
+#include "kys_runtime.h"
+#include "kys_frontend.h"
 // kys_event.cpp - 事件系统实现
 // 对应 kys_event.pas
 
@@ -31,37 +32,37 @@
 
 // ---- 基本事件指令 ----
 
-void instruct_0()
+void instruct_0(GameRuntime& game)
 {
-    if (NeedRefreshScene == 1)
+    if (game.state.NeedRefreshScene == 1)
     {
-        InitialScene(1);
-        NeedRefreshScene = 0;
+        InitialScene(game, 1);
+        game.state.NeedRefreshScene = 0;
     }
-    Redraw();
+    Redraw(game);
 }
 
-std::string ReadTalk(int talknum)
+std::string ReadTalk(GameRuntime& game, int talknum)
 {
 #ifdef __EMSCRIPTEN__
-    if (TIdx.empty())
+    if (game.content.TIdx.empty())
     {
-        LoadIdxGrp(AppPath + "resource/talk.idx", AppPath + "resource/talk.grp", TIdx, TDef);
+        LoadIdxGrp(game, game.content.AppPath + "resource/talk.idx", game.content.AppPath + "resource/talk.grp", game.content.TIdx, game.content.TDef);
     }
 #endif
     int offset = 0, len = 0;
     if (talknum == 0)
     {
         offset = 0;
-        len = TIdx[0];
+        len = game.content.TIdx[0];
     }
     else
     {
-        offset = TIdx[talknum - 1];
-        len = TIdx[talknum] - offset;
+        offset = game.content.TIdx[talknum - 1];
+        len = game.content.TIdx[talknum] - offset;
     }
     std::vector<uint8_t> buf(len + 1, 0);
-    memcpy(buf.data(), &TDef[offset], len);
+    memcpy(buf.data(), &game.content.TDef[offset], len);
     for (int i = 0; i < len; i++)
     {
         if (buf[i])
@@ -75,7 +76,7 @@ std::string ReadTalk(int talknum)
 
 // Dialogue taps advance on release; holding confirm repeats after a deliberate pause.
 // This state is local to dialogue waits so menus never auto-confirm.
-static int WaitDialogueAdvance()
+static int WaitDialogueAdvance(GameRuntime& game)
 {
     static uint64_t nextRepeat = 0;
     static bool repeated = false;
@@ -86,7 +87,7 @@ static int WaitDialogueAdvance()
     {
         while (SDL_PollEvent(&event))
         {
-            CheckBasicEvent();
+            CheckBasicEvent(game);
             if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
             {
                 nextRepeat = 0;
@@ -151,11 +152,11 @@ static int WaitDialogueAdvance()
     }
 }
 
-void talk_1(const std::string& talkstr, int headnum, int dismode)
+void talk_1(GameRuntime& game, const std::string& talkstr, int headnum, int dismode)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
-        Frontend->text(talkstr, headnum);
+        game.frontend->text(talkstr, headnum);
         return;
     }
     int headx, heady, diagx, diagy;
@@ -198,10 +199,10 @@ void talk_1(const std::string& talkstr, int headnum, int dismode)
         diagy = CENTER_Y * 2 - 130;
         break;
     }
-    DrawRectangleWithoutFrame(screen, 0, diagy - 10, CENTER_X * 2, 120, 0, 60);
+    DrawRectangleWithoutFrame(game, screen, 0, diagy - 10, CENTER_X * 2, 120, 0, 60);
     if (headx > 0)
     {
-        DrawHeadPic(headnum, headx, heady);
+        DrawHeadPic(game, headnum, headx, heady);
     }
 
     // 分行
@@ -247,200 +248,184 @@ void talk_1(const std::string& talkstr, int headnum, int dismode)
     int li = 0;
     for (size_t i = 0; i < lines.size(); i++)
     {
-        DrawShadowText(lines[i], diagx + 20, diagy + li * 22, ColColor(0xFF), ColColor(0));
+        DrawShadowText(game, lines[i], diagx + 20, diagy + li * 22, ColColor(game, 0xFF), ColColor(game, 0));
         li++;
         if (li >= 4 && i < lines.size() - 1)
         {
-            UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
             int key;
             do
             {
-                key = WaitDialogueAdvance();
+                key = WaitDialogueAdvance(game);
             } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-            Redraw();
-            DrawRectangleWithoutFrame(screen, 0, diagy - 10, CENTER_X * 2, 120, 0, 60);
+            Redraw(game);
+            DrawRectangleWithoutFrame(game, screen, 0, diagy - 10, CENTER_X * 2, 120, 0, 60);
             if (headx > 0)
             {
-                DrawHeadPic(headnum, headx, heady);
+                DrawHeadPic(game, headnum, headx, heady);
             }
             li = 0;
         }
     }
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     int key;
     do
     {
-        key = WaitDialogueAdvance();
+        key = WaitDialogueAdvance(game);
     } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-    Redraw();
+    Redraw(game);
 }
 
-void instruct_1(int talknum, int headnum, int dismode)
+void instruct_1(GameRuntime& game, int talknum, int headnum, int dismode)
 {
-    std::string talkstr = ReadTalk(talknum);
-    talk_1(talkstr, headnum, dismode);
+    std::string talkstr = ReadTalk(game, talknum);
+    talk_1(game, talkstr, headnum, dismode);
 }
 
-void instruct_2(int inum, int amount)
+void instruct_2(GameRuntime& game, int inum, int amount)
 {
-    instruct_32(inum, amount);
-    if (Headless())
+    instruct_32(game, inum, amount);
+    if (HasLegacyFrontend(game))
     {
-        Frontend->text(std::format("item {} {} {:+d}", inum, cp950toutf8(Ritem[inum].Name, sizeof(Ritem[inum].Name)), amount));
+        game.frontend->text(std::format("item {} {} {:+d}", inum, cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), amount));
         return;
     }
     int x = CENTER_X;
-    if (Where == 2)
+    if (game.state.Where == 2)
     {
         x = 190;
     }
-    DrawRectangle(screen, x - 85, 98, 170, 76, 0, ColColor(255), 50);
+    DrawRectangle(game, screen, x - 85, 98, 170, 76, 0, ColColor(game, 255), 50);
     std::string word = (amount >= 0) ? "得到物品" : "失去物品";
-    DrawShadowText(word, x - 80, 100, ColColor(0x21), ColColor(0x23));
-    DrawBig5ShadowText(Ritem[inum].Name, x - 80, 125, ColColor(0x05), ColColor(0x07));
+    DrawShadowText(game, word, x - 80, 100, ColColor(game, 0x21), ColColor(game, 0x23));
+    DrawBig5ShadowText(game, game.state.Ritem[inum].Name, x - 80, 125, ColColor(game, 0x05), ColColor(game, 0x07));
     word = "數量";
-    DrawShadowText(word, x - 80, 150, ColColor(0x64), ColColor(0x66));
+    DrawShadowText(game, word, x - 80, 150, ColColor(game, 0x64), ColColor(game, 0x66));
     auto buf = std::format(" {:5d}", amount);
-    DrawEngShadowText(buf, x, 150, ColColor(0x64), ColColor(0x66));
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey();
-    Redraw();
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+    DrawEngShadowText(game, buf, x, 150, ColColor(game, 0x64), ColColor(game, 0x66));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+    Redraw(game);
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
 
-void ReArrangeItem(int sort)
+void ReArrangeItem(GameRuntime& game, int sort)
 {
-    std::vector<int> item(MAX_ITEM_AMOUNT, -1);
+    std::vector<int> item(game.content.MAX_ITEM_AMOUNT, -1);
     std::vector<int> amount(726, 0);
     int p = 0;
-    for (int i = 0; i < MAX_ITEM_AMOUNT; i++)
+    for (int i = 0; i < game.content.MAX_ITEM_AMOUNT; i++)
     {
-        if (RItemList[i].Number >= 0 && RItemList[i].Amount > 0)
+        if (game.state.RItemList[i].Number >= 0 && game.state.RItemList[i].Amount > 0)
         {
-            if (amount[RItemList[i].Number] == 0) { item[p++] = RItemList[i].Number; }
-            amount[RItemList[i].Number] += RItemList[i].Amount;
+            if (amount[game.state.RItemList[i].Number] == 0) { item[p++] = game.state.RItemList[i].Number; }
+            amount[game.state.RItemList[i].Number] += game.state.RItemList[i].Amount;
         }
     }
     if (sort == 0)
     {
-        for (int i = 0; i < MAX_ITEM_AMOUNT; i++)
+        for (int i = 0; i < game.content.MAX_ITEM_AMOUNT; i++)
         {
             if (i < p)
             {
-                RItemList[i].Number = item[i];
-                RItemList[i].Amount = amount[item[i]];
+                game.state.RItemList[i].Number = item[i];
+                game.state.RItemList[i].Amount = amount[item[i]];
             }
             else
             {
-                RItemList[i].Number = -1;
-                RItemList[i].Amount = 0;
+                game.state.RItemList[i].Number = -1;
+                game.state.RItemList[i].Amount = 0;
             }
         }
     }
     else
     {
-        for (int i = 0; i < MAX_ITEM_AMOUNT; i++)
+        for (int i = 0; i < game.content.MAX_ITEM_AMOUNT; i++)
         {
-            RItemList[i].Number = -1;
-            RItemList[i].Amount = 0;
+            game.state.RItemList[i].Number = -1;
+            game.state.RItemList[i].Amount = 0;
         }
         int j = 0;
         for (int i = 0; i < (int)amount.size(); i++)
         {
             if (amount[i] > 0)
             {
-                RItemList[j].Number = i;
-                RItemList[j].Amount = amount[i];
+                game.state.RItemList[j].Number = i;
+                game.state.RItemList[j].Amount = amount[i];
                 j++;
             }
         }
     }
 }
 
-void instruct_3(std::vector<int> list)
+void instruct_3(GameRuntime& game, std::vector<int> list)
 {
     if (list[0] == -2)
     {
-        list[0] = CurScene;
+        list[0] = game.state.CurScene;
     }
     if (list[1] == -2)
     {
-        list[1] = CurEvent;
+        list[1] = game.state.CurEvent;
     }
     if (list[11] == -2)
     {
-        list[11] = DData[list[0]][list[1]][9];
+        list[11] = game.state.DData[list[0]][list[1]][9];
     }
     if (list[12] == -2)
     {
-        list[12] = DData[list[0]][list[1]][10];
+        list[12] = game.state.DData[list[0]][list[1]][10];
     }
-    int prePic = DData[list[0]][list[1]][5];
-    if (mods::Active().clearPreviousEventTile(list[0], CurScene))
+    int prePic = game.state.DData[list[0]][list[1]][5];
+    if (mods::Active(game).clearPreviousEventTile(list[0], game.state.CurScene))
     {
-        SData[list[0]][3][DData[list[0]][list[1]][10]][DData[list[0]][list[1]][9]] = -1;
+        game.state.SData[list[0]][3][game.state.DData[list[0]][list[1]][10]][game.state.DData[list[0]][list[1]][9]] = -1;
     }
     for (int i = 0; i <= 10; i++)
     {
         if (list[2 + i] != -2)
         {
-            DData[list[0]][list[1]][i] = list[2 + i];
+            game.state.DData[list[0]][list[1]][i] = list[2 + i];
         }
     }
-    SData[list[0]][3][DData[list[0]][list[1]][10]][DData[list[0]][list[1]][9]] = list[1];
-    if (list[0] == CurScene && prePic != DData[list[0]][list[1]][5])
+    game.state.SData[list[0]][3][game.state.DData[list[0]][list[1]][10]][game.state.DData[list[0]][list[1]][9]] = list[1];
+    if (list[0] == game.state.CurScene && prePic != game.state.DData[list[0]][list[1]][5])
     {
-        NeedRefreshScene = 1;
+        game.state.NeedRefreshScene = 1;
     }
 }
 
-int instruct_4(int inum, int jump1, int jump2) { return (inum == CurItem) ? jump1 : jump2; }
+int instruct_4(GameRuntime& game, int inum, int jump1, int jump2) { return (inum == game.state.CurItem) ? jump1 : jump2; }
 
-int instruct_5(int jump1, int jump2)
+
+
+int instruct_6(GameRuntime& game, int battlenum, int jump1, int jump2, int getexp)
 {
-    std::string ms[3] = { "取消", "戰鬥", "是否與之戰鬥？" };
-    DrawTextWithRect(ms[2], CENTER_X - 75, CENTER_Y - 85, 150, ColColor(5), ColColor(7));
-    int menu = CommonMenu2(CENTER_X - 49, CENTER_Y - 50, 98, ms);
-    Redraw();
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    return (menu == 1) ? jump1 : jump2;
+    return Battle(game, battlenum, getexp) ? jump1 : jump2;
 }
 
-int instruct_6(int battlenum, int jump1, int jump2, int getexp)
-{
-    return Battle(battlenum, getexp) ? jump1 : jump2;
-}
+void instruct_8(GameRuntime& game, int musicnum) { game.state.ExitSceneMusicNum = musicnum; }
 
-void instruct_8(int musicnum) { ExitSceneMusicNum = musicnum; }
 
-int instruct_9(int jump1, int jump2)
-{
-    std::string ms[3] = { "取消", "要求", "是否要求加入？" };
-    DrawTextWithRect(ms[2], CENTER_X - 75, CENTER_Y - 85, 150, ColColor(5), ColColor(7));
-    int menu = CommonMenu2(CENTER_X - 49, CENTER_Y - 50, 98, ms);
-    Redraw();
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    return (menu == 1) ? jump1 : jump2;
-}
 
-void instruct_10(int rnum)
+void instruct_10(GameRuntime& game, int rnum)
 {
     for (int i = 0; i < 6; i++)
     {
-        if (TeamList[i] < 0)
+        if (game.state.TeamList[i] < 0)
         {
-            TeamList[i] = rnum;
+            game.state.TeamList[i] = rnum;
             for (int i1 = 0; i1 < 4; i1++)
             {
-                if (Rrole[rnum].TakingItem[i1] >= 0 && Rrole[rnum].TakingItemAmount[i1] <= 0)
+                if (game.state.Rrole[rnum].TakingItem[i1] >= 0 && game.state.Rrole[rnum].TakingItemAmount[i1] <= 0)
                 {
-                    Rrole[rnum].TakingItemAmount[i1] = 1;
+                    game.state.Rrole[rnum].TakingItemAmount[i1] = 1;
                 }
-                if (Rrole[rnum].TakingItem[i1] >= 0 && Rrole[rnum].TakingItemAmount[i1] > 0)
+                if (game.state.Rrole[rnum].TakingItem[i1] >= 0 && game.state.Rrole[rnum].TakingItemAmount[i1] > 0)
                 {
-                    instruct_2(Rrole[rnum].TakingItem[i1], Rrole[rnum].TakingItemAmount[i1]);
-                    Rrole[rnum].TakingItem[i1] = -1;
-                    Rrole[rnum].TakingItemAmount[i1] = 0;
+                    instruct_2(game, game.state.Rrole[rnum].TakingItem[i1], game.state.Rrole[rnum].TakingItemAmount[i1]);
+                    game.state.Rrole[rnum].TakingItem[i1] = -1;
+                    game.state.Rrole[rnum].TakingItemAmount[i1] = 0;
                 }
             }
             break;
@@ -448,73 +433,65 @@ void instruct_10(int rnum)
     }
 }
 
-int instruct_11(int jump1, int jump2)
-{
-    std::string ms[3] = { " 否", " 是", mods::Active().confirmationPrompt() };
-    DrawTextWithRect(ms[2], CENTER_X - 75, CENTER_Y - 85, 150, ColColor(5), ColColor(7));
-    int menu = CommonMenu2(CENTER_X - 49, CENTER_Y - 50, 98, ms);
-    Redraw();
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    return (menu == 1) ? jump1 : jump2;
-}
 
-void instruct_12()
+
+void instruct_12(GameRuntime& game)
 {
     for (int i = 0; i < 6; i++)
     {
-        int rnum = TeamList[i];
-        if (rnum >= 0 && !(Rrole[rnum].Hurt > 33 || Rrole[rnum].Poison > 0))
+        int rnum = game.state.TeamList[i];
+        if (rnum >= 0 && !(game.state.Rrole[rnum].Hurt > 33 || game.state.Rrole[rnum].Poison > 0))
         {
-            Rrole[rnum].CurrentHP = Rrole[rnum].MaxHP;
-            Rrole[rnum].CurrentMP = Rrole[rnum].MaxMP;
-            Rrole[rnum].PhyPower = MAX_PHYSICAL_POWER;
-            Rrole[rnum].Hurt = std::max(0, (int)(Rrole[rnum].Hurt - 33));
-            Rrole[rnum].Poison = std::max(0, (int)(Rrole[rnum].Poison - 33));
+            game.state.Rrole[rnum].CurrentHP = game.state.Rrole[rnum].MaxHP;
+            game.state.Rrole[rnum].CurrentMP = game.state.Rrole[rnum].MaxMP;
+            game.state.Rrole[rnum].PhyPower = game.content.MAX_PHYSICAL_POWER;
+            game.state.Rrole[rnum].Hurt = std::max(0, (int)(game.state.Rrole[rnum].Hurt - 33));
+            game.state.Rrole[rnum].Poison = std::max(0, (int)(game.state.Rrole[rnum].Poison - 33));
         }
     }
 }
 
-void instruct_13()
+void instruct_13(GameRuntime& game)
 {
-    InitialScene(0);
-    NeedRefreshScene = 0;
-    if (Headless()) return;
+    InitialScene(game, 0);
+    game.state.NeedRefreshScene = 0;
+    if (HasLegacyFrontend(game)) return;
     for (int i = 0; i <= 5; i++)
     {
-        Redraw();
-        DrawRectangleWithoutFrame(screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, 100 - i * 20);
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+        Redraw(game);
+        DrawRectangleWithoutFrame(game, screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, 100 - i * 20);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     }
 }
 
-void instruct_14()
+void instruct_14(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
     for (int i = 0; i <= 5; i++)
     {
-        DrawRectangleWithoutFrame(screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, i * 20);
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+        DrawRectangleWithoutFrame(game, screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, i * 20);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     }
 }
 
-void instruct_15()
+void instruct_15(GameRuntime& game)
 {
-    Where = 4;
-    Redraw();
-    DrawShadowText(" 勝敗乃兵家常事，但是……", CENTER_X - 120, 340, ColColor(255), ColColor(255));
-    DrawShadowText(" 地球上又多了一失蹤人口", CENTER_X - 110, 370, ColColor(255), ColColor(255));
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey();
+    game.state.Where = 4;
+    Redraw(game);
+    DrawShadowText(game, " 勝敗乃兵家常事，但是……", CENTER_X - 120, 340, ColColor(game, 255), ColColor(game, 255));
+    DrawShadowText(game, " 地球上又多了一失蹤人口", CENTER_X - 110, 370, ColColor(game, 255), ColColor(game, 255));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
 }
 
-int instruct_16(int rnum, int jump1, int jump2)
+int instruct_16(GameRuntime& game, int rnum, int jump1, int jump2)
 {
     for (int i = 0; i < 6; i++)
     {
-        if (TeamList[i] == rnum)
+        if (game.state.TeamList[i] == rnum)
         {
             return jump1;
         }
@@ -522,24 +499,24 @@ int instruct_16(int rnum, int jump1, int jump2)
     return jump2;
 }
 
-void instruct_17(std::vector<int> list)
+void instruct_17(GameRuntime& game, std::vector<int> list)
 {
     if (list[0] == -2)
     {
-        list[0] = CurScene;
+        list[0] = game.state.CurScene;
     }
-    SData[list[0]][list[1]][list[3]][list[2]] = list[4];
-    if (list[0] == CurScene)
+    game.state.SData[list[0]][list[1]][list[3]][list[2]] = list[4];
+    if (list[0] == game.state.CurScene)
     {
-        NeedRefreshScene = 1;
+        game.state.NeedRefreshScene = 1;
     }
 }
 
-int instruct_18(int inum, int jump1, int jump2)
+int instruct_18(GameRuntime& game, int inum, int jump1, int jump2)
 {
-    for (int i = 0; i < MAX_ITEM_AMOUNT; i++)
+    for (int i = 0; i < game.content.MAX_ITEM_AMOUNT; i++)
     {
-        if (RItemList[i].Number == inum)
+        if (game.state.RItemList[i].Number == inum)
         {
             return jump1;
         }
@@ -547,21 +524,21 @@ int instruct_18(int inum, int jump1, int jump2)
     return jump2;
 }
 
-void instruct_19(int x, int y)
+void instruct_19(GameRuntime& game, int x, int y)
 {
-    Sx = y;
-    Sy = x;
-    Cx = Sx;
-    Cy = Sy;
-    InitialScene(0);
-    Redraw();
+    game.state.Sx = y;
+    game.state.Sy = x;
+    game.state.Cx = game.state.Sx;
+    game.state.Cy = game.state.Sy;
+    InitialScene(game, 0);
+    Redraw(game);
 }
 
-int instruct_20(int jump1, int jump2)
+int instruct_20(GameRuntime& game, int jump1, int jump2)
 {
     for (int i = 0; i < 6; i++)
     {
-        if (TeamList[i] < 0)
+        if (game.state.TeamList[i] < 0)
         {
             return jump2;
         }
@@ -569,55 +546,55 @@ int instruct_20(int jump1, int jump2)
     return jump1;
 }
 
-void instruct_21(int rnum)
+void instruct_21(GameRuntime& game, int rnum)
 {
     int16_t newlist[6];
     int p = 0;
     for (int i = 0; i < 6; i++)
     {
         newlist[i] = -1;
-        if (TeamList[i] != rnum)
+        if (game.state.TeamList[i] != rnum)
         {
-            newlist[p++] = TeamList[i];
+            newlist[p++] = game.state.TeamList[i];
         }
     }
-    memcpy(TeamList, newlist, sizeof(TeamList));
+    memcpy(game.state.TeamList, newlist, sizeof(game.state.TeamList));
 }
 
-void instruct_22()
+void instruct_22(GameRuntime& game)
 {
     for (int i = 0; i < 6; i++)
     {
-        if (TeamList[i] >= 0)
+        if (game.state.TeamList[i] >= 0)
         {
-            Rrole[TeamList[i]].CurrentMP = 0;
+            game.state.Rrole[game.state.TeamList[i]].CurrentMP = 0;
         }
     }
 }
 
-void instruct_23(int rnum, int Poison) { Rrole[rnum].UsePoi = Poison; }
+void instruct_23(GameRuntime& game, int rnum, int Poison) { game.state.Rrole[rnum].UsePoi = Poison; }
 
 void instruct_24() { }
 
-void instruct_25(int x1, int y1, int x2, int y2)
+void instruct_25(GameRuntime& game, int x1, int y1, int x2, int y2)
 {
-    if (NeedRefreshScene == 1)
+    if (game.state.NeedRefreshScene == 1)
     {
-        InitialScene(0);
-        NeedRefreshScene = 0;
+        InitialScene(game, 0);
+        game.state.NeedRefreshScene = 0;
     }
     int s = (x2 > x1) ? 1 : (x2 < x1) ? -1 :
                                         0;
     int i = x1 + s;
-    if (!Headless() && s != 0)
+    if (!HasLegacyFrontend(game) && s != 0)
     {
         while (true)
         {
-            CheckBasicEvent();
+            CheckBasicEvent(game);
             SDL_Delay(50);
-            DrawSceneWithoutRole(y1, i);
-            DrawRoleOnScene(y1, i);
-            UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+            DrawSceneWithoutRole(game, y1, i);
+            DrawRoleOnScene(game, y1, i);
+            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
             i += s;
             if (s * (x2 - i) < 0)
             {
@@ -628,15 +605,15 @@ void instruct_25(int x1, int y1, int x2, int y2)
     s = (y2 > y1) ? 1 : (y2 < y1) ? -1 :
                                     0;
     i = y1 + s;
-    if (!Headless() && s != 0)
+    if (!HasLegacyFrontend(game) && s != 0)
     {
         while (true)
         {
-            CheckBasicEvent();
+            CheckBasicEvent(game);
             SDL_Delay(50);
-            DrawSceneWithoutRole(i, x2);
-            DrawRoleOnScene(i, x2);
-            UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+            DrawSceneWithoutRole(game, i, x2);
+            DrawRoleOnScene(game, i, x2);
+            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
             i += s;
             if (s * (y2 - i) < 0)
             {
@@ -644,39 +621,39 @@ void instruct_25(int x1, int y1, int x2, int y2)
             }
         }
     }
-    Cx = y2;
-    Cy = x2;
+    game.state.Cx = y2;
+    game.state.Cy = x2;
 }
 
-void instruct_26(int snum, int en, int add1, int add2, int add3)
+void instruct_26(GameRuntime& game, int snum, int en, int add1, int add2, int add3)
 {
     if (snum == -2)
     {
-        snum = CurScene;
+        snum = game.state.CurScene;
     }
-    DData[snum][en][2] += add1;
-    DData[snum][en][3] += add2;
-    DData[snum][en][4] += add3;
-    if (snum == CurScene)
+    game.state.DData[snum][en][2] += add1;
+    game.state.DData[snum][en][3] += add2;
+    game.state.DData[snum][en][4] += add3;
+    if (snum == game.state.CurScene)
     {
-        InitialScene(0);
-        NeedRefreshScene = 0;
+        InitialScene(game, 0);
+        game.state.NeedRefreshScene = 0;
     }
 }
 
-void instruct_27(int en, int beginpic, int endpic)
+void instruct_27(GameRuntime& game, int en, int beginpic, int endpic)
 {
-    if (!Headless())
+    if (!HasLegacyFrontend(game))
     {
         if (en == -1)
         {
             for (int i = beginpic;; i++)
             {
-                CheckBasicEvent();
-                SceneRolePic = i / 2;
+                CheckBasicEvent(game);
+                game.state.SceneRolePic = i / 2;
                 SDL_Delay(20);
-                DrawScene();
-                UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+                DrawScene(game);
+                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
                 if (i > endpic)
                 {
                     break;
@@ -687,14 +664,14 @@ void instruct_27(int en, int beginpic, int endpic)
         {
             for (int i = beginpic;; i++)
             {
-                CheckBasicEvent();
-                DData[CurScene][en][5] = i;
-                DData[CurScene][en][6] = i;
-                DData[CurScene][en][7] = i;
-                InitialScene(1);
+                CheckBasicEvent(game);
+                game.state.DData[game.state.CurScene][en][5] = i;
+                game.state.DData[game.state.CurScene][en][6] = i;
+                game.state.DData[game.state.CurScene][en][7] = i;
+                InitialScene(game, 1);
                 SDL_Delay(20);
-                DrawScene();
-                UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+                DrawScene(game);
+                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
                 if (i > endpic)
                 {
                     break;
@@ -703,26 +680,26 @@ void instruct_27(int en, int beginpic, int endpic)
         }
     }
     int finalPicture = std::max(beginpic, endpic + 1);
-    if (en == -1) SceneRolePic = finalPicture / 2;
-    else for (int i = 5; i <= 7; ++i) DData[CurScene][en][i] = finalPicture;
+    if (en == -1) game.state.SceneRolePic = finalPicture / 2;
+    else for (int i = 5; i <= 7; ++i) game.state.DData[game.state.CurScene][en][i] = finalPicture;
 }
 
-int instruct_28(int rnum, int e1, int e2, int jump1, int jump2)
+int instruct_28(GameRuntime& game, int rnum, int e1, int e2, int jump1, int jump2)
 {
-    return (Rrole[rnum].Ethics >= e1 && Rrole[rnum].Ethics <= e2) ? jump1 : jump2;
+    return (game.state.Rrole[rnum].Ethics >= e1 && game.state.Rrole[rnum].Ethics <= e2) ? jump1 : jump2;
 }
 
-int instruct_29(int rnum, int r1, int r2, int jump1, int jump2)
+int instruct_29(GameRuntime& game, int rnum, int r1, int r2, int jump1, int jump2)
 {
-    return mods::Active().attackRequirementMet(Rrole[rnum].Attack, r1, r2) ? jump1 : jump2;
+    return mods::Active(game).attackRequirementMet(game.state.Rrole[rnum].Attack, r1, r2) ? jump1 : jump2;
 }
 
-void instruct_30(int x1, int y1, int x2, int y2)
+void instruct_30(GameRuntime& game, int x1, int y1, int x2, int y2)
 {
-    if (NeedRefreshScene == 1)
+    if (game.state.NeedRefreshScene == 1)
     {
-        InitialScene(0);
-        NeedRefreshScene = 0;
+        InitialScene(game, 0);
+        game.state.NeedRefreshScene = 0;
     }
     auto sign = [](int v) -> int
     {
@@ -730,85 +707,85 @@ void instruct_30(int x1, int y1, int x2, int y2)
                                        0;
     };
     int s = sign(x2 - x1);
-    Sy = x1 + s;
+    game.state.Sy = x1 + s;
     if (s > 0)
     {
-        SFace = 1;
+        game.state.SFace = 1;
     }
     if (s < 0)
     {
-        SFace = 2;
+        game.state.SFace = 2;
     }
-    if (!Headless() && s != 0)
+    if (!HasLegacyFrontend(game) && s != 0)
     {
         while (true)
         {
-            CheckBasicEvent();
+            CheckBasicEvent(game);
             SDL_Delay(50);
-            DrawSceneWithoutRole(Sx, Sy);
-            SStep++;
-            if (SStep >= 7)
+            DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
+            game.state.SStep++;
+            if (game.state.SStep >= 7)
             {
-                SStep = 1;
+                game.state.SStep = 1;
             }
-            SceneRolePic = BEGIN_WALKPIC + SFace * 7 + SStep;
-            DrawRoleOnScene(Sx, Sy);
-            UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-            Sy += s;
-            if (s * (x2 - Sy) < 0)
+            game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
+            DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
+            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+            game.state.Sy += s;
+            if (s * (x2 - game.state.Sy) < 0)
             {
                 break;
             }
         }
     }
     s = sign(y2 - y1);
-    Sx = y1 + s;
+    game.state.Sx = y1 + s;
     if (s > 0)
     {
-        SFace = 3;
+        game.state.SFace = 3;
     }
     if (s < 0)
     {
-        SFace = 0;
+        game.state.SFace = 0;
     }
-    if (!Headless() && s != 0)
+    if (!HasLegacyFrontend(game) && s != 0)
     {
         while (true)
         {
-            CheckBasicEvent();
+            CheckBasicEvent(game);
             SDL_Delay(50);
-            DrawSceneWithoutRole(Sx, Sy);
-            SStep++;
-            if (SStep >= 7)
+            DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
+            game.state.SStep++;
+            if (game.state.SStep >= 7)
             {
-                SStep = 1;
+                game.state.SStep = 1;
             }
-            SceneRolePic = BEGIN_WALKPIC + SFace * 7 + SStep;
-            DrawRoleOnScene(Sx, Sy);
-            UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-            Sx += s;
-            if (s * (y2 - Sx) < 0)
+            game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
+            DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
+            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+            game.state.Sx += s;
+            if (s * (y2 - game.state.Sx) < 0)
             {
                 break;
             }
         }
     }
-    Sx = y2;
-    Sy = x2;
-    SStep = 0;
-    Cx = Sx;
-    Cy = Sy;
-    SceneRolePic = 2501 + SFace * 7;
-    DrawSceneWithoutRole(Sx, Sy);
-    DrawRoleOnScene(Sx, Sy);
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+    game.state.Sx = y2;
+    game.state.Sy = x2;
+    game.state.SStep = 0;
+    game.state.Cx = game.state.Sx;
+    game.state.Cy = game.state.Sy;
+    game.state.SceneRolePic = 2501 + game.state.SFace * 7;
+    DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
+    DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
 
-int instruct_31(int moneynum, int jump1, int jump2)
+int instruct_31(GameRuntime& game, int moneynum, int jump1, int jump2)
 {
-    for (int i = 0; i < MAX_ITEM_AMOUNT; i++)
+    for (int i = 0; i < game.content.MAX_ITEM_AMOUNT; i++)
     {
-        if (RItemList[i].Number == MONEY_ID && RItemList[i].Amount >= moneynum)
+        if (game.state.RItemList[i].Number == game.content.MONEY_ID && game.state.RItemList[i].Amount >= moneynum)
         {
             return jump1;
         }
@@ -816,33 +793,33 @@ int instruct_31(int moneynum, int jump1, int jump2)
     return jump2;
 }
 
-void instruct_32(int inum, int amount)
+void instruct_32(GameRuntime& game, int inum, int amount)
 {
     if (amount == 0)
     {
         return;
     }
     int i = 0;
-    while (i < MAX_ITEM_AMOUNT && RItemList[i].Number >= 0)
+    while (i < game.content.MAX_ITEM_AMOUNT && game.state.RItemList[i].Number >= 0)
     {
-        if (RItemList[i].Number == inum)
+        if (game.state.RItemList[i].Number == inum)
         {
-            int previousAmount = RItemList[i].Amount;
-            RItemList[i].Amount += amount;
-            if (RItemList[i].Amount < 0 && amount >= 0)
+            int previousAmount = game.state.RItemList[i].Amount;
+            game.state.RItemList[i].Amount += amount;
+            if (game.state.RItemList[i].Amount < 0 && amount >= 0)
             {
-                RItemList[i].Amount = 32767;
+                game.state.RItemList[i].Amount = 32767;
             }
-            if (RItemList[i].Amount < 0 && amount < 0)
+            if (game.state.RItemList[i].Amount < 0 && amount < 0)
             {
-                RItemList[i].Amount = 0;
+                game.state.RItemList[i].Amount = 0;
             }
             // Quest handovers must not leave an unowned weapon/armor granting
             // bonuses. Only an actual last-unit removal changes these links;
             // existing save inconsistencies and practice books stay untouched.
-            if (amount < 0 && previousAmount > 0 && RItemList[i].Amount == 0 && inum >= 0 && inum < static_cast<int>(std::size(Ritem)) && Ritem[inum].ItemType == 1)
+            if (amount < 0 && previousAmount > 0 && game.state.RItemList[i].Amount == 0 && inum >= 0 && inum < static_cast<int>(std::size(game.state.Ritem)) && game.state.Ritem[inum].ItemType == 1)
             {
-                for (auto& role : Rrole)
+                for (auto& role : game.state.Rrole)
                 {
                     for (auto& equipped : role.Equip)
                     {
@@ -852,154 +829,154 @@ void instruct_32(int inum, int amount)
                         }
                     }
                 }
-                Ritem[inum].User = -1;
+                game.state.Ritem[inum].User = -1;
             }
             break;
         }
         i++;
     }
-    if (i < MAX_ITEM_AMOUNT && RItemList[i].Number < 0)
+    if (i < game.content.MAX_ITEM_AMOUNT && game.state.RItemList[i].Number < 0)
     {
-        RItemList[i].Number = inum;
-        RItemList[i].Amount = amount;
+        game.state.RItemList[i].Number = inum;
+        game.state.RItemList[i].Amount = amount;
     }
-    ReArrangeItem();
+    ReArrangeItem(game);
 }
 
-void instruct_33(int rnum, int magicnum, int dismode)
+void instruct_33(GameRuntime& game, int rnum, int magicnum, int dismode)
 {
     for (int i = 0; i < 10; i++)
     {
-        if (Rrole[rnum].Magic[i] <= 0 || Rrole[rnum].Magic[i] == magicnum)
+        if (game.state.Rrole[rnum].Magic[i] <= 0 || game.state.Rrole[rnum].Magic[i] == magicnum)
         {
-            if (Rrole[rnum].Magic[i] > 0)
+            if (game.state.Rrole[rnum].Magic[i] > 0)
             {
-                Rrole[rnum].MagLevel[i] += 100;
+                game.state.Rrole[rnum].MagLevel[i] += 100;
             }
-            Rrole[rnum].Magic[i] = magicnum;
-            if (Rrole[rnum].MagLevel[i] > 999)
+            game.state.Rrole[rnum].Magic[i] = magicnum;
+            if (game.state.Rrole[rnum].MagLevel[i] > 999)
             {
-                Rrole[rnum].MagLevel[i] = 999;
+                game.state.Rrole[rnum].MagLevel[i] = 999;
             }
             break;
         }
     }
-    if (dismode == 0 && !Headless())
+    if (dismode == 0 && !HasLegacyFrontend(game))
     {
-        DrawRectangle(screen, CENTER_X - 75, 98, 145, 76, 0, ColColor(255), 50);
-        DrawShadowText("學會", CENTER_X - 70, 125, ColColor(0x05), ColColor(0x07));
-        DrawBig5ShadowText(Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(0x21), ColColor(0x23));
-        DrawBig5ShadowText(Rmagic[magicnum].Name, CENTER_X - 70, 150, ColColor(0x64), ColColor(0x66));
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-        WaitAnyKey();
-        Redraw();
+        DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 76, 0, ColColor(game, 255), 50);
+        DrawShadowText(game, "學會", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
+        DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
+        DrawBig5ShadowText(game, game.state.Rmagic[magicnum].Name, CENTER_X - 70, 150, ColColor(game, 0x64), ColColor(game, 0x66));
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+        WaitAnyKey(game);
+        Redraw(game);
     }
 }
 
-void instruct_34(int rnum, int iq)
+void instruct_34(GameRuntime& game, int rnum, int iq)
 {
-    if (Rrole[rnum].Aptitude + iq > 100)
+    if (game.state.Rrole[rnum].Aptitude + iq > 100)
     {
-        iq = 100 - Rrole[rnum].Aptitude;
+        iq = 100 - game.state.Rrole[rnum].Aptitude;
     }
-    Rrole[rnum].Aptitude += iq;
+    game.state.Rrole[rnum].Aptitude += iq;
     if (iq > 0)
     {
-        DrawRectangle(screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(255), 50);
-        DrawShadowText("資質增加", CENTER_X - 70, 125, ColColor(0x05), ColColor(0x07));
-        DrawBig5ShadowText(Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(0x21), ColColor(0x23));
+        DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
+        DrawShadowText(game, "資質增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
+        DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
         auto buf = std::format("{:3d}", iq);
-        DrawEngShadowText(buf, CENTER_X + 30, 125, ColColor(0x64), ColColor(0x66));
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-        WaitAnyKey();
-        Redraw();
+        DrawEngShadowText(game, buf, CENTER_X + 30, 125, ColColor(game, 0x64), ColColor(game, 0x66));
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+        WaitAnyKey(game);
+        Redraw(game);
     }
 }
 
-void instruct_35(int rnum, int magiclistnum, int magicnum, int exp)
+void instruct_35(GameRuntime& game, int rnum, int magiclistnum, int magicnum, int exp)
 {
     if (magiclistnum < 0 || magiclistnum > 9)
     {
         for (int i = 0; i < 10; i++)
         {
-            if (Rrole[rnum].Magic[i] <= 0)
+            if (game.state.Rrole[rnum].Magic[i] <= 0)
             {
-                Rrole[rnum].Magic[i] = magicnum;
-                Rrole[rnum].MagLevel[i] = exp;
+                game.state.Rrole[rnum].Magic[i] = magicnum;
+                game.state.Rrole[rnum].MagLevel[i] = exp;
                 break;
             }
         }
     }
     else
     {
-        Rrole[rnum].Magic[magiclistnum] = magicnum;
-        Rrole[rnum].MagLevel[magiclistnum] = exp;
+        game.state.Rrole[rnum].Magic[magiclistnum] = magicnum;
+        game.state.Rrole[rnum].MagLevel[magiclistnum] = exp;
     }
 }
 
-int instruct_36(int sexual, int jump1, int jump2)
+int instruct_36(GameRuntime& game, int sexual, int jump1, int jump2)
 {
     if (sexual > 255)
     {
-        return (x50[0x7000] == 0) ? jump1 : jump2;
+        return (game.state.x50[0x7000] == 0) ? jump1 : jump2;
     }
-    return (Rrole[0].Sexual == sexual) ? jump1 : jump2;
+    return (game.state.Rrole[0].Sexual == sexual) ? jump1 : jump2;
 }
 
-void instruct_37(int Ethics)
+void instruct_37(GameRuntime& game, int Ethics)
 {
-    Rrole[0].Ethics += Ethics;
-    if (Rrole[0].Ethics > 100)
+    game.state.Rrole[0].Ethics += Ethics;
+    if (game.state.Rrole[0].Ethics > 100)
     {
-        Rrole[0].Ethics = 100;
+        game.state.Rrole[0].Ethics = 100;
     }
-    if (Rrole[0].Ethics < 0)
+    if (game.state.Rrole[0].Ethics < 0)
     {
-        Rrole[0].Ethics = 0;
+        game.state.Rrole[0].Ethics = 0;
     }
 }
 
-void instruct_38(int snum, int layernum, int oldpic, int newpic)
+void instruct_38(GameRuntime& game, int snum, int layernum, int oldpic, int newpic)
 {
     if (snum == -2)
     {
-        snum = CurScene;
+        snum = game.state.CurScene;
     }
     for (int i1 = 0; i1 < 64; i1++)
     {
         for (int i2 = 0; i2 < 64; i2++)
         {
-            if (SData[snum][layernum][i1][i2] == oldpic)
+            if (game.state.SData[snum][layernum][i1][i2] == oldpic)
             {
-                SData[snum][layernum][i1][i2] = newpic;
+                game.state.SData[snum][layernum][i1][i2] = newpic;
             }
         }
     }
-    if (snum == CurScene)
+    if (snum == game.state.CurScene)
     {
-        InitialScene(0);
-        NeedRefreshScene = 0;
+        InitialScene(game, 0);
+        game.state.NeedRefreshScene = 0;
     }
 }
 
-void instruct_39(int snum) { Rscene[snum].EnCondition = 0; }
+void instruct_39(GameRuntime& game, int snum) { game.state.Rscene[snum].EnCondition = 0; }
 
-void instruct_40(int director)
+void instruct_40(GameRuntime& game, int director)
 {
-    SFace = director;
-    SceneRolePic = 2500 + SFace * 7 + 1;
-    DrawScene();
+    game.state.SFace = director;
+    game.state.SceneRolePic = 2500 + game.state.SFace * 7 + 1;
+    DrawScene(game);
 }
 
-void instruct_41(int rnum, int inum, int amount)
+void instruct_41(GameRuntime& game, int rnum, int inum, int amount)
 {
-    rules::growth::CheckPersonalItemWrite(rnum);
+    rules::growth::CheckPersonalItemWrite(game, rnum);
     int found = 0;
     for (int i = 0; i < 4; i++)
     {
-        if (Rrole[rnum].TakingItem[i] == inum)
+        if (game.state.Rrole[rnum].TakingItem[i] == inum)
         {
-            Rrole[rnum].TakingItemAmount[i] += amount;
+            game.state.Rrole[rnum].TakingItemAmount[i] += amount;
             found = 1;
             break;
         }
@@ -1008,29 +985,29 @@ void instruct_41(int rnum, int inum, int amount)
     {
         for (int i = 0; i < 4; i++)
         {
-            if (Rrole[rnum].TakingItem[i] == -1)
+            if (game.state.Rrole[rnum].TakingItem[i] == -1)
             {
-                Rrole[rnum].TakingItem[i] = inum;
-                Rrole[rnum].TakingItemAmount[i] = amount;
+                game.state.Rrole[rnum].TakingItem[i] = inum;
+                game.state.Rrole[rnum].TakingItemAmount[i] = amount;
                 break;
             }
         }
     }
     for (int i = 0; i < 4; i++)
     {
-        if (Rrole[rnum].TakingItemAmount[i] <= 0)
+        if (game.state.Rrole[rnum].TakingItemAmount[i] <= 0)
         {
-            Rrole[rnum].TakingItem[i] = -1;
-            Rrole[rnum].TakingItemAmount[i] = 0;
+            game.state.Rrole[rnum].TakingItem[i] = -1;
+            game.state.Rrole[rnum].TakingItemAmount[i] = 0;
         }
     }
 }
 
-int instruct_42(int jump1, int jump2)
+int instruct_42(GameRuntime& game, int jump1, int jump2)
 {
     for (int i = 0; i < 6; i++)
     {
-        if (TeamList[i] >= 0 && Rrole[TeamList[i]].Sexual == 1)
+        if (game.state.TeamList[i] >= 0 && game.state.Rrole[game.state.TeamList[i]].Sexual == 1)
         {
             return jump1;
         }
@@ -1038,252 +1015,252 @@ int instruct_42(int jump1, int jump2)
     return jump2;
 }
 
-int instruct_43(int inum, int jump1, int jump2) { return instruct_18(inum, jump1, jump2); }
+int instruct_43(GameRuntime& game, int inum, int jump1, int jump2) { return instruct_18(game, inum, jump1, jump2); }
 
-void instruct_44(int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int endpic2)
+void instruct_44(GameRuntime& game, int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int endpic2)
 {
     if (enum1 == -1)
     {
-        enum1 = CurEvent;
+        enum1 = game.state.CurEvent;
     }
     if (enum2 == -1)
     {
-        enum2 = CurEvent;
+        enum2 = game.state.CurEvent;
     }
-    SData[CurScene][3][DData[CurScene][enum1][10]][DData[CurScene][enum1][9]] = enum1;
-    SData[CurScene][3][DData[CurScene][enum2][10]][DData[CurScene][enum2][9]] = enum2;
-    for (int i = 0; !Headless(); i++)
+    game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum1][10]][game.state.DData[game.state.CurScene][enum1][9]] = enum1;
+    game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum2][10]][game.state.DData[game.state.CurScene][enum2][9]] = enum2;
+    for (int i = 0; !HasLegacyFrontend(game); i++)
     {
-        CheckBasicEvent();
-        DData[CurScene][enum1][5] = beginpic1 + i;
-        DData[CurScene][enum2][5] = beginpic2 + i;
-        InitialScene(1);
+        CheckBasicEvent(game);
+        game.state.DData[game.state.CurScene][enum1][5] = beginpic1 + i;
+        game.state.DData[game.state.CurScene][enum2][5] = beginpic2 + i;
+        InitialScene(game, 1);
         SDL_Delay(20);
-        DrawScene();
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+        DrawScene(game);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
         if (i > endpic1 - beginpic1)
         {
             break;
         }
     }
     int count = std::max(0, endpic1 - beginpic1 + 1);
-    DData[CurScene][enum1][5] = beginpic1 + count;
-    DData[CurScene][enum2][5] = beginpic2 + count;
+    game.state.DData[game.state.CurScene][enum1][5] = beginpic1 + count;
+    game.state.DData[game.state.CurScene][enum2][5] = beginpic2 + count;
 }
 
-void instruct_44e(int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int enum3, int beginpic3)
+void instruct_44e(GameRuntime& game, int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int enum3, int beginpic3)
 {
-    SData[CurScene][3][DData[CurScene][enum1][10]][DData[CurScene][enum1][9]] = enum1;
-    SData[CurScene][3][DData[CurScene][enum2][10]][DData[CurScene][enum2][9]] = enum2;
-    SData[CurScene][3][DData[CurScene][enum3][10]][DData[CurScene][enum3][9]] = enum3;
-    for (int i = 0; !Headless(); i++)
+    game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum1][10]][game.state.DData[game.state.CurScene][enum1][9]] = enum1;
+    game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum2][10]][game.state.DData[game.state.CurScene][enum2][9]] = enum2;
+    game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum3][10]][game.state.DData[game.state.CurScene][enum3][9]] = enum3;
+    for (int i = 0; !HasLegacyFrontend(game); i++)
     {
-        CheckBasicEvent();
-        DData[CurScene][enum1][5] = beginpic1 + i;
-        DData[CurScene][enum2][5] = beginpic2 + i;
-        DData[CurScene][enum3][5] = beginpic3 + i;
-        InitialScene(1);
+        CheckBasicEvent(game);
+        game.state.DData[game.state.CurScene][enum1][5] = beginpic1 + i;
+        game.state.DData[game.state.CurScene][enum2][5] = beginpic2 + i;
+        game.state.DData[game.state.CurScene][enum3][5] = beginpic3 + i;
+        InitialScene(game, 1);
         SDL_Delay(20);
-        DrawScene();
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+        DrawScene(game);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
         if (i > endpic1 - beginpic1)
         {
             break;
         }
     }
     int count = std::max(0, endpic1 - beginpic1 + 1);
-    DData[CurScene][enum1][5] = beginpic1 + count;
-    DData[CurScene][enum2][5] = beginpic2 + count;
-    DData[CurScene][enum3][5] = beginpic3 + count;
+    game.state.DData[game.state.CurScene][enum1][5] = beginpic1 + count;
+    game.state.DData[game.state.CurScene][enum2][5] = beginpic2 + count;
+    game.state.DData[game.state.CurScene][enum3][5] = beginpic3 + count;
 }
 
-void instruct_45(int rnum, int speed)
+void instruct_45(GameRuntime& game, int rnum, int speed)
 {
-    Rrole[rnum].Speed += speed;
-    DrawRectangle(screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(255), 50);
-    DrawShadowText("輕功增加", CENTER_X - 70, 125, ColColor(0x05), ColColor(0x07));
-    DrawBig5ShadowText(Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(0x21), ColColor(0x23));
+    game.state.Rrole[rnum].Speed += speed;
+    DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
+    DrawShadowText(game, "輕功增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
+    DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
     auto buf = std::format("{:4d}", speed);
-    DrawEngShadowText(buf, CENTER_X + 20, 125, ColColor(0x64), ColColor(0x66));
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey();
-    Redraw();
+    DrawEngShadowText(game, buf, CENTER_X + 20, 125, ColColor(game, 0x64), ColColor(game, 0x66));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+    Redraw(game);
 }
 
-void instruct_46(int rnum, int mp)
+void instruct_46(GameRuntime& game, int rnum, int mp)
 {
-    Rrole[rnum].MaxMP += mp;
-    Rrole[rnum].CurrentMP = Rrole[rnum].MaxMP;
-    DrawRectangle(screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(255), 50);
-    DrawShadowText("內力增加", CENTER_X - 70, 125, ColColor(0x05), ColColor(0x07));
-    DrawBig5ShadowText(Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(0x21), ColColor(0x23));
+    game.state.Rrole[rnum].MaxMP += mp;
+    game.state.Rrole[rnum].CurrentMP = game.state.Rrole[rnum].MaxMP;
+    DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
+    DrawShadowText(game, "內力增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
+    DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
     auto buf = std::format("{:4d}", mp);
-    DrawEngShadowText(buf, CENTER_X + 20, 125, ColColor(0x64), ColColor(0x66));
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey();
-    Redraw();
+    DrawEngShadowText(game, buf, CENTER_X + 20, 125, ColColor(game, 0x64), ColColor(game, 0x66));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+    Redraw(game);
 }
 
-void instruct_47(int rnum, int Attack)
+void instruct_47(GameRuntime& game, int rnum, int Attack)
 {
-    Rrole[rnum].Attack += Attack;
-    DrawRectangle(screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(255), 50);
-    DrawShadowText("武力增加", CENTER_X - 70, 125, ColColor(0x05), ColColor(0x07));
-    DrawBig5ShadowText(Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(0x21), ColColor(0x23));
+    game.state.Rrole[rnum].Attack += Attack;
+    DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
+    DrawShadowText(game, "武力增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
+    DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
     auto buf = std::format("{:4d}", Attack);
-    DrawEngShadowText(buf, CENTER_X + 20, 125, ColColor(0x64), ColColor(0x66));
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey();
-    Redraw();
+    DrawEngShadowText(game, buf, CENTER_X + 20, 125, ColColor(game, 0x64), ColColor(game, 0x66));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+    Redraw(game);
 }
 
-void instruct_48(int rnum, int hp)
+void instruct_48(GameRuntime& game, int rnum, int hp)
 {
-    Rrole[rnum].MaxHP += hp;
-    Rrole[rnum].CurrentHP = Rrole[rnum].MaxHP;
-    DrawRectangle(screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(255), 50);
-    DrawShadowText("生命增加", CENTER_X - 70, 125, ColColor(0x05), ColColor(0x07));
-    DrawBig5ShadowText(Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(0x21), ColColor(0x23));
+    game.state.Rrole[rnum].MaxHP += hp;
+    game.state.Rrole[rnum].CurrentHP = game.state.Rrole[rnum].MaxHP;
+    DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
+    DrawShadowText(game, "生命增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
+    DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
     auto buf = std::format("{:4d}", hp);
-    DrawEngShadowText(buf, CENTER_X + 20, 125, ColColor(0x64), ColColor(0x66));
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey();
-    Redraw();
+    DrawEngShadowText(game, buf, CENTER_X + 20, 125, ColColor(game, 0x64), ColColor(game, 0x66));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+    Redraw(game);
 }
 
-void instruct_49(int rnum, int MPpro) { Rrole[rnum].MPType = MPpro; }
+void instruct_49(GameRuntime& game, int rnum, int MPpro) { game.state.Rrole[rnum].MPType = MPpro; }
 
-int instruct_50(std::vector<int> list)
+int instruct_50(GameRuntime& game, std::vector<int> list)
 {
-    if (mods::Active().instruction50UsesItemCheck(list[0]))
+    if (mods::Active(game).instruction50UsesItemCheck(list[0]))
     {
         int p = 0;
         for (int i = 0; i < 5; i++)
         {
-            p += instruct_18(list[i], 1, 0);
+            p += instruct_18(game, list[i], 1, 0);
         }
         return (p == 5) ? list[5] : list[6];
     }
-    return instruct_50e(list[0], list[1], list[2], list[3], list[4], list[5], list[6]);
+    return instruct_50e(game, list[0], list[1], list[2], list[3], list[4], list[5], list[6]);
 }
 
-void instruct_51() { instruct_1(SOFTSTAR_BEGIN_TALK + GameRandom() % SOFTSTAR_NUM_TALK, 0x72, 0); }
+void instruct_51(GameRuntime& game) { instruct_1(game, game.content.SOFTSTAR_BEGIN_TALK + GameRandom(game) % game.content.SOFTSTAR_NUM_TALK, 0x72, 0); }
 
-void instruct_52()
+void instruct_52(GameRuntime& game)
 {
-    DrawRectangle(screen, CENTER_X - 110, 98, 220, 26, 0, ColColor(255), 50);
-    DrawShadowText("你的品德指數為：", CENTER_X - 105, 100, ColColor(0x05), ColColor(0x07));
-    auto buf = std::format("{:3d}", Rrole[0].Ethics);
-    DrawEngShadowText(buf, CENTER_X + 65, 100, ColColor(0x64), ColColor(0x66));
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey();
-    Redraw();
+    DrawRectangle(game, screen, CENTER_X - 110, 98, 220, 26, 0, ColColor(game, 255), 50);
+    DrawShadowText(game, "你的品德指數為：", CENTER_X - 105, 100, ColColor(game, 0x05), ColColor(game, 0x07));
+    auto buf = std::format("{:3d}", game.state.Rrole[0].Ethics);
+    DrawEngShadowText(game, buf, CENTER_X + 65, 100, ColColor(game, 0x64), ColColor(game, 0x66));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+    Redraw(game);
 }
 
-void instruct_53()
+void instruct_53(GameRuntime& game)
 {
-    DrawRectangle(screen, CENTER_X - 110, 98, 220, 26, 0, ColColor(255), 50);
-    DrawShadowText("你的聲望指數為：", CENTER_X - 105, 100, ColColor(0x05), ColColor(0x07));
-    auto buf = std::format("{:3d}", Rrole[0].Repute);
-    DrawEngShadowText(buf, CENTER_X + 65, 100, ColColor(0x64), ColColor(0x66));
-    UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey();
-    Redraw();
+    DrawRectangle(game, screen, CENTER_X - 110, 98, 220, 26, 0, ColColor(game, 255), 50);
+    DrawShadowText(game, "你的聲望指數為：", CENTER_X - 105, 100, ColColor(game, 0x05), ColColor(game, 0x07));
+    auto buf = std::format("{:3d}", game.state.Rrole[0].Repute);
+    DrawEngShadowText(game, buf, CENTER_X + 65, 100, ColColor(game, 0x64), ColColor(game, 0x66));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+    Redraw(game);
 }
 
-void instruct_54()
+void instruct_54(GameRuntime& game)
 {
     for (int i = 0; i <= 100; i++)
     {
-        Rscene[i].EnCondition = 0;
+        game.state.Rscene[i].EnCondition = 0;
     }
-    Rscene[2].EnCondition = 2;
-    Rscene[38].EnCondition = 2;
-    Rscene[75].EnCondition = 1;
-    Rscene[80].EnCondition = 1;
+    game.state.Rscene[2].EnCondition = 2;
+    game.state.Rscene[38].EnCondition = 2;
+    game.state.Rscene[75].EnCondition = 1;
+    game.state.Rscene[80].EnCondition = 1;
 }
 
-int instruct_55(int en, int Value, int jump1, int jump2)
+int instruct_55(GameRuntime& game, int en, int Value, int jump1, int jump2)
 {
-    return (DData[CurScene][en][2] == Value) ? jump1 : jump2;
+    return (game.state.DData[game.state.CurScene][en][2] == Value) ? jump1 : jump2;
 }
 
-void instruct_56(int Repute)
+void instruct_56(GameRuntime& game, int Repute)
 {
-    Rrole[0].Repute += Repute;
-    if (Rrole[0].Repute > 200 && Rrole[0].Repute - Repute <= 200)
+    game.state.Rrole[0].Repute += Repute;
+    if (game.state.Rrole[0].Repute > 200 && game.state.Rrole[0].Repute - Repute <= 200)
     {
         std::vector<int> list = { 70, 11, 0, 11, 0x3A4, -1, -1, 0x1F20, 0x1F20, 0x1F20, 0, 18, 21 };
-        instruct_3(list);
+        instruct_3(game, list);
     }
 }
 
-void instruct_57()
+void instruct_57(GameRuntime& game)
 {
-    instruct_27(-1, 3832 * 2, 3844 * 2);
-    instruct_44e(2, 3845 * 2, 3873 * 2, 3, 3874 * 2, 4, 3903 * 2);
+    instruct_27(game, -1, 3832 * 2, 3844 * 2);
+    instruct_44e(game, 2, 3845 * 2, 3873 * 2, 3, 3874 * 2, 4, 3903 * 2);
 }
 
-void instruct_58()
+void instruct_58(GameRuntime& game)
 {
     static const int headarray[30] = { 8, 21, 23, 31, 32, 43, 7, 11, 14, 20, 33, 34, 10, 12, 19, 22, 56, 68, 13, 55, 62, 67, 70, 71, 26, 57, 60, 64, 3, 69 };
     for (int i = 0; i < 15; i++)
     {
-        int p = GameRandom() % 2;
-        instruct_1(2854 + i * 2 + p, headarray[i * 2 + p], GameRandom() % 2 * 4 + GameRandom() % 2);
-        if (!Battle(102 + i * 2 + p, 0))
+        int p = GameRandom(game) % 2;
+        instruct_1(game, 2854 + i * 2 + p, headarray[i * 2 + p], GameRandom(game) % 2 * 4 + GameRandom(game) % 2);
+        if (!Battle(game, 102 + i * 2 + p, 0))
         {
-            instruct_15();
+            instruct_15(game);
             break;
         }
-        instruct_14();
-        instruct_13();
+        instruct_14(game);
+        instruct_13(game);
         if (i % 3 == 2)
         {
-            instruct_1(2891, 70, 4);
-            instruct_12();
-            instruct_14();
-            instruct_13();
+            instruct_1(game, 2891, 70, 4);
+            instruct_12(game);
+            instruct_14(game);
+            instruct_13(game);
         }
     }
-    if (Where != 3)
+    if (game.state.Where != 3)
     {
-        instruct_1(2884, 0, 3);
-        instruct_1(2885, 0, 3);
-        instruct_1(2886, 0, 3);
-        instruct_1(2887, 0, 3);
-        instruct_1(2888, 0, 3);
-        instruct_1(2889, 0, 1);
-        instruct_2(0x8F, 1);
+        instruct_1(game, 2884, 0, 3);
+        instruct_1(game, 2885, 0, 3);
+        instruct_1(game, 2886, 0, 3);
+        instruct_1(game, 2887, 0, 3);
+        instruct_1(game, 2888, 0, 3);
+        instruct_1(game, 2889, 0, 1);
+        instruct_2(game, 0x8F, 1);
     }
 }
 
-void instruct_59()
+void instruct_59(GameRuntime& game)
 {
     for (int i = 1; i < 6; i++)
     {
-        TeamList[i] = -1;
+        game.state.TeamList[i] = -1;
     }
 }
 
-int instruct_60(int snum, int en, int pic, int jump1, int jump2)
+int instruct_60(GameRuntime& game, int snum, int en, int pic, int jump1, int jump2)
 {
     if (snum == -2)
     {
-        snum = CurScene;
+        snum = game.state.CurScene;
     }
-    if (DData[snum][en][5] == pic || DData[snum][en][6] == pic || DData[snum][en][7] == pic)
+    if (game.state.DData[snum][en][5] == pic || game.state.DData[snum][en][6] == pic || game.state.DData[snum][en][7] == pic)
     {
         return jump1;
     }
     return jump2;
 }
 
-int instruct_61(int jump1, int jump2)
+int instruct_61(GameRuntime& game, int jump1, int jump2)
 {
     for (int i = 11; i <= 24; i++)
     {
-        if (DData[CurScene][i][5] != 4664)
+        if (game.state.DData[game.state.CurScene][i][5] != 4664)
         {
             return jump2;
         }
@@ -1291,25 +1268,25 @@ int instruct_61(int jump1, int jump2)
     return jump1;
 }
 
-void instruct_62(int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int endpic2)
+void instruct_62(GameRuntime& game, int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int endpic2)
 {
-    SceneRolePic = -1;
-    instruct_44(enum1, beginpic1, endpic1, enum2, beginpic2, endpic2);
-    Where = 3;
-    Redraw();
-    EndAmi();
+    game.state.SceneRolePic = -1;
+    instruct_44(game, enum1, beginpic1, endpic1, enum2, beginpic2, endpic2);
+    game.state.Where = 3;
+    Redraw(game);
+    EndAmi(game);
 }
 
-void EndAmi()
+void EndAmi(GameRuntime& game)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
         return;
     }
-    instruct_14();
-    Redraw();
+    instruct_14(game);
+    Redraw(game);
     // 读取 end.txt 并逐行显示
-    std::string fn = AppPath + "list/end.txt";
+    std::string fn = game.content.AppPath + "list/end.txt";
     std::string str = filefunc::readFileToString(fn);
     if (str.empty())
     {
@@ -1317,7 +1294,7 @@ void EndAmi()
     }
     int len = (int)str.size();
     int x = 30, y = 80;
-    DrawRectangleWithoutFrame(screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 60);
+    DrawRectangleWithoutFrame(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 60);
     std::string line;
     for (int i = 0; i <= len; i++)
     {
@@ -1325,8 +1302,8 @@ void EndAmi()
         {
             if (!line.empty())
             {
-                DrawShadowText(line, x, y, ColColor(0xFF), ColColor(0xFF));
-                UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+                DrawShadowText(game, line, x, y, ColColor(game, 0xFF), ColColor(game, 0xFF));
+                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
                 y += 25;
             }
             line.clear();
@@ -1338,70 +1315,70 @@ void EndAmi()
         else if (str[i] == '*')
         {
             y = 80;
-            Redraw();
-            WaitAnyKey();
-            DrawRectangleWithoutFrame(screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 60);
+            Redraw(game);
+            WaitAnyKey(game);
+            DrawRectangleWithoutFrame(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 60);
         }
         else if (str[i] != '\n')
         {
             line += str[i];
         }
     }
-    WaitAnyKey();
+    WaitAnyKey(game);
 }
 
-void instruct_63(int rnum, int sexual) { Rrole[rnum].Sexual = sexual; }
+void instruct_63(GameRuntime& game, int rnum, int sexual) { game.state.Rrole[rnum].Sexual = sexual; }
 
-void instruct_64()
+void instruct_64(GameRuntime& game)
 {
-    int shopnum = GameRandom() % 5, amount = 0;
+    int shopnum = GameRandom(game) % 5, amount = 0;
     int list[5];
     std::string menuStr[5];
     for (int i = 0; i < 5; i++)
     {
-        if (RShop[shopnum].Amount[i] > 0)
+        if (game.state.RShop[shopnum].Amount[i] > 0)
         {
-            auto buf = std::format("{:<20s}{:5d}", cp950toutf8(Ritem[RShop[shopnum].Item[i]].Name, sizeof(Ritem[RShop[shopnum].Item[i]].Name)), RShop[shopnum].Price[i]);
+            auto buf = std::format("{:<20s}{:5d}", cp950toutf8(game.state.Ritem[game.state.RShop[shopnum].Item[i]].Name, sizeof(game.state.Ritem[game.state.RShop[shopnum].Item[i]].Name)), game.state.RShop[shopnum].Price[i]);
             menuStr[amount] = buf;
             list[amount] = i;
             amount++;
         }
     }
-    instruct_1(0xB9E, 0x6F, 0);
+    instruct_1(game, 0xB9E, 0x6F, 0);
     if (amount >= 1)
     {
-        int menu = CommonMenu(CENTER_X - 120, 150, 205, amount - 1, menuStr);
-        Redraw();
+        int menu = CommonMenu(game, CENTER_X - 120, 150, 205, amount - 1, menuStr);
+        Redraw(game);
         if (menu >= 0)
         {
             menu = list[menu];
-            int price = RShop[shopnum].Price[menu];
-            if (instruct_31(price, 1, 0) == 1)
+            int price = game.state.RShop[shopnum].Price[menu];
+            if (instruct_31(game, price, 1, 0) == 1)
             {
-                instruct_2(RShop[shopnum].Item[menu], 1);
-                instruct_32(MONEY_ID, -price);
-                RShop[shopnum].Amount[menu]--;
-                instruct_1(0xBA0, 0x6F, 0);
+                instruct_2(game, game.state.RShop[shopnum].Item[menu], 1);
+                instruct_32(game, game.content.MONEY_ID, -price);
+                game.state.RShop[shopnum].Amount[menu]--;
+                instruct_1(game, 0xBA0, 0x6F, 0);
             }
             else
             {
-                instruct_1(0xB9F, 0x6F, 0);
+                instruct_1(game, 0xB9F, 0x6F, 0);
             }
         }
     }
 }
 
-void instruct_66(int musicnum)
+void instruct_66(GameRuntime& game, int musicnum)
 {
-    StopMP3();
-    PlayMP3(musicnum, -1);
+    StopMP3(game);
+    PlayMP3(game, musicnum, -1);
 }
 
-void instruct_67(int Soundnum) { PlaySoundA(Soundnum, 0); }
+void instruct_67(GameRuntime& game, int Soundnum) { PlaySoundA(game, Soundnum, 0); }
 
-int e_GetValue(int bit, int t, int x)
+int e_GetValue(GameRuntime& game, int bit, int t, int x)
 {
-    return (t & (1 << bit)) ? x50[x] : x;
+    return (t & (1 << bit)) ? game.state.x50[x] : x;
 }
 
 int CutRegion(int x)
@@ -1413,54 +1390,54 @@ int CutRegion(int x)
     return x;
 }
 
-int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
+int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, int e5, int e6)
 {
     int t1, i, len, i1, i2, x, y, w, h, w1, h1;
     char *p, *p1, *p2;
     std::string str, word, word1;
     switch (code)
     {
-    case 0: x50[e1] = e2; break;
+    case 0: game.state.x50[e1] = e2; break;
     case 1:
-        t1 = CutRegion(e3 + e_GetValue(0, e1, e4));
-        x50[t1] = e_GetValue(1, e1, e5);
+        t1 = CutRegion(e3 + e_GetValue(game, 0, e1, e4));
+        game.state.x50[t1] = e_GetValue(game, 1, e1, e5);
         if (e2 == 1)
         {
-            x50[t1] &= 0xFF;
+            game.state.x50[t1] &= 0xFF;
         }
         break;
     case 2:
-        t1 = CutRegion(e3 + e_GetValue(0, e1, e4));
-        x50[e5] = x50[t1];
+        t1 = CutRegion(e3 + e_GetValue(game, 0, e1, e4));
+        game.state.x50[e5] = game.state.x50[t1];
         if (e2 == 1)
         {
-            x50[t1] &= 0xFF;
+            game.state.x50[t1] &= 0xFF;
         }
         break;
     case 3:
     {
-        t1 = e_GetValue(0, e1, e5);
+        t1 = e_GetValue(game, 0, e1, e5);
         switch (e2)
         {
-        case 0: x50[e3] = x50[e4] + t1; break;
-        case 1: x50[e3] = x50[e4] - t1; break;
-        case 2: x50[e3] = x50[e4] * t1; break;
+        case 0: game.state.x50[e3] = game.state.x50[e4] + t1; break;
+        case 1: game.state.x50[e3] = game.state.x50[e4] - t1; break;
+        case 2: game.state.x50[e3] = game.state.x50[e4] * t1; break;
         case 3:
             if (t1)
             {
-                x50[e3] = x50[e4] / t1;
+                game.state.x50[e3] = game.state.x50[e4] / t1;
             }
             break;
         case 4:
             if (t1)
             {
-                x50[e3] = x50[e4] % t1;
+                game.state.x50[e3] = game.state.x50[e4] % t1;
             }
             break;
         case 5:
             if (t1)
             {
-                x50[e3] = (uint16_t)x50[e4] / t1;
+                game.state.x50[e3] = (uint16_t)game.state.x50[e4] / t1;
             }
             break;
         }
@@ -1468,55 +1445,55 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
     break;
     case 4:
     {
-        x50[0x7000] = 0;
-        t1 = e_GetValue(0, e1, e4);
+        game.state.x50[0x7000] = 0;
+        t1 = e_GetValue(game, 0, e1, e4);
         bool ok = false;
         switch (e2)
         {
-        case 0: ok = (x50[e3] < t1); break;
-        case 1: ok = (x50[e3] <= t1); break;
-        case 2: ok = (x50[e3] == t1); break;
-        case 3: ok = (x50[e3] != t1); break;
-        case 4: ok = (x50[e3] >= t1); break;
-        case 5: ok = (x50[e3] > t1); break;
+        case 0: ok = (game.state.x50[e3] < t1); break;
+        case 1: ok = (game.state.x50[e3] <= t1); break;
+        case 2: ok = (game.state.x50[e3] == t1); break;
+        case 3: ok = (game.state.x50[e3] != t1); break;
+        case 4: ok = (game.state.x50[e3] >= t1); break;
+        case 5: ok = (game.state.x50[e3] > t1); break;
         case 6: ok = true; break;
         case 7: ok = false; break;
         }
         if (!ok)
         {
-            x50[0x7000] = 1;
+            game.state.x50[0x7000] = 1;
         }
     }
     break;
-    case 5: memset(x50, 0, sizeof(x50)); break;
+    case 5: memset(game.state.x50, 0, sizeof(game.state.x50)); break;
     case 8:
     {    // Read talk to string
-        t1 = e_GetValue(0, e1, e2);
+        t1 = e_GetValue(game, 0, e1, e2);
         len = 0;
         int offset = 0;
         if (t1 == 0)
         {
             offset = 0;
-            len = TIdx[0];
+            len = game.content.TIdx[0];
         }
         else
         {
-            offset = TIdx[t1 - 1];
-            len = TIdx[t1] - offset;
+            offset = game.content.TIdx[t1 - 1];
+            len = game.content.TIdx[t1] - offset;
         }
-        p = (char*)&x50[e3];
+        p = (char*)&game.state.x50[e3];
         for (i = 0; i < len - 1; i++)
         {
-            p[i] = TDef[offset + i] ^ 0xFF;
+            p[i] = game.content.TDef[offset + i] ^ 0xFF;
         }
         p[len - 1] = 0;
     }
     break;
     case 9:
     {    // Format the string
-        e4 = e_GetValue(0, e1, e4);
-        p = (char*)&x50[e2];
-        p1 = (char*)&x50[e3];
+        e4 = e_GetValue(game, 0, e1, e4);
+        p = (char*)&game.state.x50[e2];
+        p1 = (char*)&game.state.x50[e3];
         str = std::string(p1);
         char buf[256];
         snprintf(buf, sizeof(buf), str.c_str(), e4);
@@ -1526,14 +1503,14 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
     break;
     case 10:
     {    // Get the length of a string
-        p = (char*)&x50[e1];
-        x50[e2] = (int16_t)strlen(p);
+        p = (char*)&game.state.x50[e1];
+        game.state.x50[e2] = (int16_t)strlen(p);
     }
     break;
     case 11:
     {    // Combine 2 strings
-        p = (char*)&x50[e1];
-        p1 = (char*)&x50[e2];
+        p = (char*)&game.state.x50[e1];
+        p1 = (char*)&game.state.x50[e2];
         int len1 = (int)strlen(p1);
         memcpy(p, p1, len1);
         p += len1;
@@ -1542,15 +1519,15 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
             *p = 0x20;
             p++;
         }
-        p1 = (char*)&x50[e3];
+        p1 = (char*)&game.state.x50[e3];
         int len2 = (int)strlen(p1);
         memcpy(p, p1, len2 + 1);
     }
     break;
     case 12:
     {    // Build a string with spaces
-        e3 = e_GetValue(0, e1, e3);
-        p = (char*)&x50[e2];
+        e3 = e_GetValue(game, 0, e1, e3);
+        p = (char*)&game.state.x50[e2];
         for (i = 0; i <= e3 / 2; i++)
         {
             *p = ' ';
@@ -1561,61 +1538,61 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
     break;
     case 16:
     {
-        e3 = e_GetValue(0, e1, e3);
-        e4 = e_GetValue(1, e1, e4);
-        e5 = e_GetValue(2, e1, e5);
+        e3 = e_GetValue(game, 0, e1, e3);
+        e4 = e_GetValue(game, 1, e1, e4);
+        e5 = e_GetValue(game, 2, e1, e5);
         if (e3 >= 0)
         {
             switch (e2)
             {
-            case 0: Rrole[e3].Data[e4 / 2] = e5; break;
-            case 1: Ritem[e3].Data[e4 / 2] = e5; break;
-            case 2: Rscene[e3].Data[e4 / 2] = e5; break;
-            case 3: Rmagic[e3].Data[e4 / 2] = e5; break;
-            case 4: RShop[e3].Data[e4 / 2] = e5; break;
+            case 0: game.state.Rrole[e3].Data[e4 / 2] = e5; break;
+            case 1: game.state.Ritem[e3].Data[e4 / 2] = e5; break;
+            case 2: game.state.Rscene[e3].Data[e4 / 2] = e5; break;
+            case 3: game.state.Rmagic[e3].Data[e4 / 2] = e5; break;
+            case 4: game.state.RShop[e3].Data[e4 / 2] = e5; break;
             }
         }
     }
     break;
     case 17:
     {
-        e3 = e_GetValue(0, e1, e3);
-        e4 = e_GetValue(1, e1, e4);
+        e3 = e_GetValue(game, 0, e1, e3);
+        e4 = e_GetValue(game, 1, e1, e4);
         if (e3 >= 0)
         {
             switch (e2)
             {
-            case 0: x50[e5] = Rrole[e3].Data[e4 / 2]; break;
-            case 1: x50[e5] = Ritem[e3].Data[e4 / 2]; break;
-            case 2: x50[e5] = Rscene[e3].Data[e4 / 2]; break;
-            case 3: x50[e5] = Rmagic[e3].Data[e4 / 2]; break;
-            case 4: x50[e5] = RShop[e3].Data[e4 / 2]; break;
+            case 0: game.state.x50[e5] = game.state.Rrole[e3].Data[e4 / 2]; break;
+            case 1: game.state.x50[e5] = game.state.Ritem[e3].Data[e4 / 2]; break;
+            case 2: game.state.x50[e5] = game.state.Rscene[e3].Data[e4 / 2]; break;
+            case 3: game.state.x50[e5] = game.state.Rmagic[e3].Data[e4 / 2]; break;
+            case 4: game.state.x50[e5] = game.state.RShop[e3].Data[e4 / 2]; break;
             }
         }
     }
     break;
     case 18:
     {
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        TeamList[e2] = e3;
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        game.state.TeamList[e2] = e3;
     }
     break;
     case 19:
     {
-        e2 = e_GetValue(0, e1, e2);
-        x50[e3] = TeamList[e2];
+        e2 = e_GetValue(game, 0, e1, e2);
+        game.state.x50[e3] = game.state.TeamList[e2];
     }
     break;
     case 20:
     {
-        e2 = e_GetValue(0, e1, e2);
-        x50[e3] = 0;
-        for (i = 0; i < MAX_ITEM_AMOUNT; i++)
+        e2 = e_GetValue(game, 0, e1, e2);
+        game.state.x50[e3] = 0;
+        for (i = 0; i < game.content.MAX_ITEM_AMOUNT; i++)
         {
-            if (RItemList[i].Number == e2)
+            if (game.state.RItemList[i].Number == e2)
             {
-                x50[e3] = RItemList[i].Amount;
+                game.state.x50[e3] = game.state.RItemList[i].Amount;
                 break;
             }
         }
@@ -1623,61 +1600,61 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
     break;
     case 21:
     {
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        e5 = e_GetValue(3, e1, e5);
-        DData[e2][e3][e4] = e5;
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        e5 = e_GetValue(game, 3, e1, e5);
+        game.state.DData[e2][e3][e4] = e5;
     }
     break;
     case 22:
     {
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        x50[e5] = DData[e2][e3][e4];
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        game.state.x50[e5] = game.state.DData[e2][e3][e4];
     }
     break;
     case 23:
     {
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        e5 = e_GetValue(3, e1, e5);
-        e6 = e_GetValue(4, e1, e6);
-        SData[e2][e3][e5][e4] = e6;
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        e5 = e_GetValue(game, 3, e1, e5);
+        e6 = e_GetValue(game, 4, e1, e6);
+        game.state.SData[e2][e3][e5][e4] = e6;
     }
     break;
     case 24:
     {
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        e5 = e_GetValue(3, e1, e5);
-        x50[e6] = SData[e2][e3][e5][e4];
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        e5 = e_GetValue(game, 3, e1, e5);
+        game.state.x50[e6] = game.state.SData[e2][e3][e5][e4];
     }
     break;
     case 25:
     {    // Write memory by address
-        e5 = e_GetValue(0, e1, e5);
-        e6 = e_GetValue(1, e1, e6);
+        e5 = e_GetValue(game, 0, e1, e5);
+        e6 = e_GetValue(game, 1, e1, e6);
         t1 = (uint16_t)e3 + (uint16_t)e4 * 0x10000 + (uint16_t)e6;
         i = (uint16_t)e3 + (uint16_t)e4 * 0x10000;
         switch (t1)
         {
-        case 0x1D295A: Sx = e5; break;
-        case 0x1D295C: Sy = e5; break;
+        case 0x1D295A: game.state.Sx = e5; break;
+        case 0x1D295C: game.state.Sy = e5; break;
         }
         switch (i)
         {
         case 0x18FE2C:
             if (e6 % 4 <= 1)
             {
-                RItemList[e6 / 4].Number = e5;
+                game.state.RItemList[e6 / 4].Number = e5;
             }
             else
             {
-                RItemList[e6 / 4].Amount = e5;
+                game.state.RItemList[e6 / 4].Amount = e5;
             }
             break;
         case 0x051C83:
@@ -1686,62 +1663,62 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
             *((uint16_t*)&ACol2[e6]) = e5;
             break;
         case 0x1D295E:
-            CurScene = e5;
+            game.state.CurScene = e5;
             break;
         }
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     }
     break;
     case 26:
     {    // Read memory by address
-        e6 = e_GetValue(0, e1, e6);
+        e6 = e_GetValue(game, 0, e1, e6);
         t1 = (uint16_t)e3 + (uint16_t)e4 * 0x10000 + (uint16_t)e6;
         i = (uint16_t)e3 + (uint16_t)e4 * 0x10000;
         switch (t1)
         {
-        case 0x1D295E: x50[e5] = CurScene; break;
-        case 0x1D295A: x50[e5] = Sx; break;
-        case 0x1D295C: x50[e5] = Sy; break;
-        case 0x1C0B88: x50[e5] = Mx; break;
-        case 0x1C0B8C: x50[e5] = My; break;
-        case 0x05B53A: x50[e5] = 1; break;
-        case 0x0544F2: x50[e5] = SFace; break;
-        case 0x1E6ED6: x50[e5] = x50[28100]; break;
-        case 0x556DA: x50[e5] = Ax; break;
-        case 0x556DC: x50[e5] = Ay; break;
-        case 0x1C0B90: x50[e5] = SDL_GetTicks() / 55 % 65536; break;
+        case 0x1D295E: game.state.x50[e5] = game.state.CurScene; break;
+        case 0x1D295A: game.state.x50[e5] = game.state.Sx; break;
+        case 0x1D295C: game.state.x50[e5] = game.state.Sy; break;
+        case 0x1C0B88: game.state.x50[e5] = game.state.Mx; break;
+        case 0x1C0B8C: game.state.x50[e5] = game.state.My; break;
+        case 0x05B53A: game.state.x50[e5] = 1; break;
+        case 0x0544F2: game.state.x50[e5] = game.state.SFace; break;
+        case 0x1E6ED6: game.state.x50[e5] = game.state.x50[28100]; break;
+        case 0x556DA: game.state.x50[e5] = game.state.Ax; break;
+        case 0x556DC: game.state.x50[e5] = game.state.Ay; break;
+        case 0x1C0B90: game.state.x50[e5] = SDL_GetTicks() / 55 % 65536; break;
         }
         if (t1 - 0x18FE2C >= 0 && t1 - 0x18FE2C < 800)
         {
             i = t1 - 0x18FE2C;
             if (i % 4 <= 1)
             {
-                x50[e5] = RItemList[i / 4].Number;
+                game.state.x50[e5] = game.state.RItemList[i / 4].Number;
             }
             else
             {
-                x50[e5] = RItemList[i / 4].Amount;
+                game.state.x50[e5] = game.state.RItemList[i / 4].Amount;
             }
         }
         if (t1 >= 0x1E4A04 && t1 < 0x1E6A04)
         {
             i = (t1 - 0x1E4A04) / 2;
-            x50[e5] = BField[2][i % 64][i / 64];
+            game.state.x50[e5] = game.state.BField[2][i % 64][i / 64];
         }
     }
     break;
     case 27:
     {    // Read name to string
-        e3 = e_GetValue(0, e1, e3);
-        p = (char*)&x50[e4];
+        e3 = e_GetValue(game, 0, e1, e3);
+        p = (char*)&game.state.x50[e4];
         if (e3 >= 0)
         {
             switch (e2)
             {
-            case 0: p1 = (char*)Rrole[e3].Name; break;
-            case 1: p1 = (char*)Ritem[e3].Name; break;
-            case 2: p1 = (char*)Rscene[e3].Name; break;
-            case 3: p1 = (char*)Rmagic[e3].Name; break;
+            case 0: p1 = (char*)game.state.Rrole[e3].Name; break;
+            case 1: p1 = (char*)game.state.Ritem[e3].Name; break;
+            case 2: p1 = (char*)game.state.Rscene[e3].Name; break;
+            case 3: p1 = (char*)game.state.Rmagic[e3].Name; break;
             default: p1 = (char*)""; break;
             }
             len = std::min(10, (int)strlen(p1));
@@ -1756,44 +1733,44 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
         }
     }
     break;
-    case 28: x50[e1] = x50[28005]; break;
+    case 28: game.state.x50[e1] = game.state.x50[28005]; break;
     case 29:
     {    // Select aim
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
         if (e5 == 0)
         {
-            SelectAim(e2, e3);
+            SelectAim(game, e2, e3);
         }
-        x50[e4] = BField[2][Ax][Ay];
+        game.state.x50[e4] = game.state.BField[2][game.state.Ax][game.state.Ay];
     }
     break;
     case 30:
     {    // Read battle properties
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        x50[e4] = Brole[e2].Data[e3 / 2];
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        game.state.x50[e4] = game.state.Brole[e2].Data[e3 / 2];
     }
     break;
     case 31:
     {    // Write battle properties
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        Brole[e2].Data[e3 / 2] = e4;
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        game.state.Brole[e2].Data[e3 / 2] = e4;
     }
     break;
     case 32:
     {
-        e3 = e_GetValue(0, e1, e3);
-        return 655360 * (e3 + 1) + x50[e2];
+        e3 = e_GetValue(game, 0, e1, e3);
+        return 655360 * (e3 + 1) + game.state.x50[e2];
     }
     case 33:
     {    // Draw a string
-        e3 = e_GetValue(0, e1, e3);
-        e4 = e_GetValue(1, e1, e4);
-        e5 = e_GetValue(2, e1, e5);
-        p = (char*)&x50[e2];
+        e3 = e_GetValue(game, 0, e1, e3);
+        e4 = e_GetValue(game, 1, e1, e4);
+        e5 = e_GetValue(game, 2, e1, e5);
+        p = (char*)&game.state.x50[e2];
         p1 = p;
         i = 0;
         x = e3;
@@ -1804,7 +1781,7 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
             if ((uint8_t)*p == 0x2A)
             {
                 *p = 0;
-                DrawBig5ShadowText(p1, e3 - 2, e4 + 22 * i - 3, ColColor(e5 & 0xFF), ColColor((e5 & 0xFF00) << 8));
+                DrawBig5ShadowText(game, p1, e3 - 2, e4 + 22 * i - 3, ColColor(game, e5 & 0xFF), ColColor(game, (e5 & 0xFF00) << 8));
                 i++;
                 p1 = p + 1;
                 w1 = (int)strlen(p1) * 11;
@@ -1815,129 +1792,29 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
             }
             p++;
         }
-        DrawBig5ShadowText(p1, e3 - 2, e4 + 22 * i - 3, ColColor(e5 & 0xFF), ColColor((e5 & 0xFF00) << 8));
+        DrawBig5ShadowText(game, p1, e3 - 2, e4 + 22 * i - 3, ColColor(game, e5 & 0xFF), ColColor(game, (e5 & 0xFF00) << 8));
         w1 = (int)strlen(p1) * 11;
         if (w1 > w)
         {
             w = w1;
         }
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     }
     break;
     case 34:
     {
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        e5 = e_GetValue(3, e1, e5);
-        DrawRectangle(screen, e2, e3, e4, e5, 0, ColColor(0xFF), 50);
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        e5 = e_GetValue(game, 3, e1, e5);
+        DrawRectangle(game, screen, e2, e3, e4, e5, 0, ColColor(game, 0xFF), 50);
         //UpdateScreen(screen, e2, e3, e4 + 1, e5 + 1);
-    }
-    break;
-    case 35:
-    {
-        if (Headless())
-        {
-            static constexpr int keys[] = { SDLK_RETURN, SDLK_ESCAPE, SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_Y, SDLK_N };
-            int selected = Frontend->choose("Script key input", { "Enter", "Escape", "Left", "Right", "Up", "Down", "Y", "N" });
-            i = selected < 0 ? SDLK_ESCAPE : keys[selected];
-        }
-        else
-        {
-            i = WaitAnyKey();
-        }
-        x50[e1] = i;
-        if (i == SDLK_LEFT)
-        {
-            x50[e1] = 154;
-        }
-        if (i == SDLK_RIGHT)
-        {
-            x50[e1] = 156;
-        }
-        if (i == SDLK_UP)
-        {
-            x50[e1] = 158;
-        }
-        if (i == SDLK_DOWN)
-        {
-            x50[e1] = 152;
-        }
-    }
-    break;
-    case 36:
-    {    // Draw a string with background then pause
-        e3 = e_GetValue(0, e1, e3);
-        e4 = e_GetValue(1, e1, e4);
-        e5 = e_GetValue(2, e1, e5);
-        p = (char*)&x50[e2];
-        i1 = 1;
-        i2 = 0;
-        t1 = 0;
-        e3 = abs(e3);
-        char* pp = p;
-        while ((uint8_t)*pp > 0)
-        {
-            if ((uint8_t)*pp == 0x2A)
-            {
-                if (t1 > i2)
-                {
-                    i2 = t1;
-                }
-                t1 = 0;
-                i1++;
-            }
-            if ((uint8_t)*pp == 0x20)
-            {
-                t1++;
-            }
-            pp++;
-            t1++;
-        }
-        if (t1 > i2)
-        {
-            i2 = t1;
-        }
-        pp--;
-        if (i1 == 0)
-        {
-            i1 = 1;
-        }
-        if ((uint8_t)*pp == 0x2A)
-        {
-            i1--;
-        }
-        DrawRectangle(screen, e3, e4, i2 * 10 + 25, i1 * 22 + 5, 0, ColColor(255), 50);
-        p1 = p;
-        i = 0;
-        while ((uint8_t)*p > 0)
-        {
-            if ((uint8_t)*p == 0x2A)
-            {
-                *p = 0;
-                DrawBig5ShadowText(p1, e3 + 3, e4 + 22 * i + 2, ColColor(e5 & 0xFF), ColColor((e5 & 0xFF00) << 8));
-                i++;
-                p1 = p + 1;
-            }
-            p++;
-        }
-        DrawBig5ShadowText(p1, e3 + 3, e4 + 22 * i + 2, ColColor(e5 & 0xFF), ColColor((e5 & 0xFF00) << 8));
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-        i = Headless() ? (Frontend->choose("Script yes/no", { "No", "Yes" }) == 1 ? SDLK_RETURN : SDLK_ESCAPE) : WaitAnyKey();
-        if (i == SDLK_Y || i == SDLK_RETURN || i == SDLK_SPACE)
-        {
-            x50[0x7000] = 0;
-        }
-        else
-        {
-            x50[0x7000] = 1;
-        }
     }
     break;
     case 37:
     {
-        e2 = e_GetValue(0, e1, e2);
-        if (!Headless())
+        e2 = e_GetValue(game, 0, e1, e2);
+        if (!HasLegacyFrontend(game))
         {
             SDL_Delay(e2);
         }
@@ -1945,60 +1822,15 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
     break;
     case 38:
     {
-        e2 = e_GetValue(0, e1, e2);
-        x50[e3] = GameRandom() % e2;
-    }
-    break;
-    case 39:
-    {    // Show a menu to select
-        e2 = e_GetValue(0, e1, e2);
-        e5 = e_GetValue(1, e1, e5);
-        e6 = e_GetValue(2, e1, e6);
-        std::vector<std::string> menuString(e2);
-        t1 = 0;
-        for (i = 0; i < e2; i++)
-        {
-            p = (char*)&x50[x50[e3 + i]];
-            menuString[i] = cp950toutf8(p);
-            i1 = (int)strlen(p);
-            if (i1 > t1)
-            {
-                t1 = i1;
-            }
-        }
-        x50[e4] = CommonMenu(e5, e6, t1 * 10 + 5, e2 - 1, menuString.data()) + 1;
-    }
-    break;
-    case 40:
-    {    // Show a scroll menu to select
-        e2 = e_GetValue(0, e1, e2);
-        e5 = e_GetValue(1, e1, e5);
-        e6 = e_GetValue(2, e1, e6);
-        std::vector<std::string> menuString(e2);
-        i2 = 0;
-        for (i = 0; i < e2; i++)
-        {
-            p = (char*)&x50[x50[e3 + i]];
-            menuString[i] = cp950toutf8(p);
-            i1 = (int)strlen(p);
-            if (i1 > i2)
-            {
-                i2 = i1;
-            }
-        }
-        t1 = (e1 >> 8) & 0xFF;
-        if (t1 == 0)
-        {
-            t1 = 5;
-        }
-        x50[e4] = CommonScrollMenu(e5, e6, i2 * 10 + 5, e2 - 1, t1, menuString.data()) + 1;
+        e2 = e_GetValue(game, 0, e1, e2);
+        game.state.x50[e3] = GameRandom(game) % e2;
     }
     break;
     case 41:
     {    // Draw a picture
-        e3 = e_GetValue(0, e1, e3);
-        e4 = e_GetValue(1, e1, e4);
-        e5 = e_GetValue(2, e1, e5);
+        e3 = e_GetValue(game, 0, e1, e3);
+        e4 = e_GetValue(game, 1, e1, e4);
+        e5 = e_GetValue(game, 2, e1, e5);
         w = 0;
         h = 0;
         x = 0;
@@ -2006,105 +1838,99 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
         switch (e2)
         {
         case 0:
-            if (mods::Active().eventUsesWorldPictures(Where, CurEvent))
+            if (mods::Active(game).eventUsesWorldPictures(game.state.Where, game.state.CurEvent))
             {
-                DrawMPic(e5 / 2, e3, e4);
+                DrawMPic(game, e5 / 2, e3, e4);
                 GetPicSize(e5 / 2, MIdx.data(), MPic.data(), w, h, x, y);
             }
             else
             {
-                DrawSPic(e5 / 2, e3, e4, 0, 0, ScreenWidth(), ScreenHeight());
+                DrawSPic(game, e5 / 2, e3, e4, 0, 0, ScreenWidth(), ScreenHeight());
                 GetPicSize(e5 / 2, SIdx.data(), SPic.data(), w, h, x, y);
             }
             break;
         case 1:
-            DrawHeadPic(e5, e3, e4);
-            EnsurePortraits();
+            DrawHeadPic(game, e5, e3, e4);
+            EnsurePortraits(game);
             GetPicSize(e5 / 2, HIdx.data(), HPic.data(), w, h, x, y);
             break;
         case 2:
         {
-            str = AppPath + "pic/" + std::to_string(e5) + ".png";
-            display_img(str.c_str(), e3, e4);
+            str = game.content.AppPath + "pic/" + std::to_string(e5) + ".png";
+            display_img(game, str.c_str(), e3, e4);
         }
         break;
         }
-        UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     }
     break;
     case 42:
     {    // Change position on world map
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(0, e1, e3);
-        Mx = e3;
-        My = e2;
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 0, e1, e3);
+        game.state.Mx = e3;
+        game.state.My = e2;
     }
     break;
     case 43:
     {    // Call another event
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        e5 = e_GetValue(3, e1, e5);
-        e6 = e_GetValue(4, e1, e6);
-        x50[0x7100] = e3;
-        x50[0x7101] = e4;
-        x50[0x7102] = e5;
-        x50[0x7103] = e6;
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        e5 = e_GetValue(game, 3, e1, e5);
+        e6 = e_GetValue(game, 4, e1, e6);
+        game.state.x50[0x7100] = e3;
+        game.state.x50[0x7101] = e4;
+        game.state.x50[0x7102] = e5;
+        game.state.x50[0x7103] = e6;
         if (e2 == 202)
         {
             if (e5 == 0)
             {
-                instruct_2(e3, e4);
+                instruct_2(game, e3, e4);
             }
             else
             {
-                instruct_32(e3, e4);
+                instruct_32(game, e3, e4);
             }
         }
         else if (e2 == 201)
         {
-            NewTalk(e3, e4, e5, e6 % 100, (e6 % 100) / 10, e6 / 100, 0);
-        }
-        else if (mods::Active().eventRequestsNumber(e2))
-        {
-            x50[10032] = EnterNumber(0, 32767, CENTER_X, CENTER_Y - 100);
-            x50[0x7000] = 0;
-            Redraw();
+            NewTalk(game, e3, e4, e5, e6 % 100, (e6 % 100) / 10, e6 / 100, 0);
         }
         else
         {
-            CallEvent(e2);
+            CallEvent(game, e2);
         }
     }
     break;
     case 44:
     {    // Play animation
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        PlayActionAnimation(e2, e3);
-        PlayMagicAnimation(e2, e4);
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        PlayActionAnimation(game, e2, e3);
+        PlayMagicAnimation(game, e2, e4);
     }
     break;
     case 45:
     {    // Show values
-        e2 = e_GetValue(0, e1, e2);
-        ShowHurtValue(e2);
+        e2 = e_GetValue(game, 0, e1, e2);
+        ShowHurtValue(game, e2);
     }
     break;
     case 46:
     {    // Set effect layer
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        e5 = e_GetValue(3, e1, e5);
-        e6 = e_GetValue(4, e1, e6);
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        e5 = e_GetValue(game, 3, e1, e5);
+        e6 = e_GetValue(game, 4, e1, e6);
         for (i1 = e2; i1 < e2 + e4; i1++)
         {
             for (i2 = e3; i2 < e3 + e5; i2++)
             {
-                BField[4][i1][i2] = e6;
+                game.state.BField[4][i1][i2] = e6;
             }
         }
     }
@@ -2115,11 +1941,11 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
         str = "";
         for (i = e1; i < e1 + e2; i++)
         {
-            str += "x" + std::to_string(i) + "=" + std::to_string(x50[i]) + "\n";
+            str += "x" + std::to_string(i) + "=" + std::to_string(game.state.x50[i]) + "\n";
         }
-        if (Headless())
+        if (HasLegacyFrontend(game))
         {
-            Frontend->text(str);
+            game.frontend->text(str);
             break;
         }
         if (FULLSCREEN == 0)
@@ -2131,53 +1957,15 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
     }
     break;
     case 49: break;    // In PE files, you can't call any procedure as your wish
-    case 50:
-    {    // Enter name for items, magics and roles
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        e5 = e_GetValue(3, e1, e5);
-        switch (e2)
-        {
-        case 0: p = (char*)Rrole[e3].Name; break;
-        case 1: p = (char*)Ritem[e3].Name; break;
-        case 2: p = (char*)Rmagic[e3].Name; break;
-        case 3: p = (char*)Rscene[e3].Name; break;
-        default: p = nullptr; break;
-        }
-        if (p)
-        {
-            word1 = cp950toutf8(p);
-            word = "\u8ACB\u8F38\u5165\u540D\u5B57\uFF1A";
-            DrawTextWithRect(word, CENTER_X - 133, CENTER_Y - 30, 266, ColColor(0x21), ColColor(0x23));
-            std::string inputStr = word1;
-            if (EnterString(inputStr, CENTER_X - 43, CENTER_Y + 10, 86, 20))
-            {
-                str = utf8tocp950(inputStr);
-                int copyLen = std::min((int)e5, (int)str.size());
-                memcpy(p, str.c_str(), copyLen);
-                if (copyLen < 10)
-                {
-                    p[copyLen] = 0;
-                }
-            }
-        }
-    }
-    break;
-    case 51:
-    {    // Enter a number
-        x50[e1] = EnterNumber(0, 32767, CENTER_X, CENTER_Y - 100);
-    }
-    break;
     case 52:
     {    // Judge someone grasp some magic
-        e2 = e_GetValue(0, e1, e2);
-        e3 = e_GetValue(1, e1, e3);
-        e4 = e_GetValue(2, e1, e4);
-        x50[0x7000] = 1;
-        if (HaveMagic(e2, e3, e4))
+        e2 = e_GetValue(game, 0, e1, e2);
+        e3 = e_GetValue(game, 1, e1, e3);
+        e4 = e_GetValue(game, 2, e1, e4);
+        game.state.x50[0x7000] = 1;
+        if (HaveMagic(game, e2, e3, e4))
         {
-            x50[0x7000] = 0;
+            game.state.x50[0x7000] = 0;
         }
     }
     break;
@@ -2187,11 +1975,11 @@ int instruct_50e(int code, int e1, int e2, int e3, int e4, int e5, int e6)
     return 0;
 }
 
-bool HaveMagic(int person, int mnum, int lv)
+bool HaveMagic(GameRuntime& game, int person, int mnum, int lv)
 {
     for (int i = 0; i < 10; i++)
     {
-        if (Rrole[person].Magic[i] == mnum && Rrole[person].MagLevel[i] >= lv)
+        if (game.state.Rrole[person].Magic[i] == mnum && game.state.Rrole[person].MagLevel[i] >= lv)
         {
             return true;
         }
@@ -2199,9 +1987,9 @@ bool HaveMagic(int person, int mnum, int lv)
     return false;
 }
 
-void StudyMagic(int rnum, int magicnum, int newmagicnum, int level, int dismode)
+void StudyMagic(GameRuntime& game, int rnum, int magicnum, int newmagicnum, int level, int dismode)
 {
-    instruct_33(rnum, newmagicnum, dismode);
+    instruct_33(game, rnum, newmagicnum, dismode);
 }
 
 void DivideName(const std::string& fullname, std::string& surname, std::string& givenname)
@@ -2231,11 +2019,11 @@ std::string ReplaceStr(const std::string& S, const std::string& Srch, const std:
     return result;
 }
 
-void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int color, int frame, const std::string& content, const std::string& disname)
+void NewTalk(GameRuntime& game, int headnum, int talknum, int namenum, int place, int showhead, int color, int frame, const std::string& content, const std::string& disname)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
-        Frontend->text(content.empty() ? ReadTalk(talknum) : content, headnum);
+        game.frontend->text(content.empty() ? ReadTalk(game, talknum) : content, headnum);
         return;
     }
     const int RowSpacing = 25;
@@ -2305,13 +2093,13 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
     {
         if (talknum >= 0)
         {
-            TalkStr = ReadTalk(talknum);
+            TalkStr = ReadTalk(game, talknum);
         }
         else
         {
             if (-talknum >= 0 && -talknum <= 32767)
             {
-                TalkStr = std::string((const char*)&x50[-talknum]);
+                TalkStr = std::string((const char*)&game.state.x50[-talknum]);
             }
             else
             {
@@ -2331,7 +2119,7 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
     {
         if (namenum > 0)
         {
-            NameStr = ReadTalk(namenum);
+            NameStr = ReadTalk(game, namenum);
         }
         int HeadNumR = headnum;
         if (headnum >= ExpressionMin && headnum <= ExpressionMax)
@@ -2340,11 +2128,11 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
         }
         if (namenum == -2)
         {
-            for (int i = 0; i < (int)(sizeof(Rrole) / sizeof(Rrole[0])); i++)
+            for (int i = 0; i < (int)(sizeof(game.state.Rrole) / sizeof(game.state.Rrole[0])); i++)
             {
-                if (Rrole[i].HeadNum == HeadNumR || (i == 0 && HeadNumR == 0))
+                if (game.state.Rrole[i].HeadNum == HeadNumR || (i == 0 && HeadNumR == 0))
                 {
-                    NameStr = cp950toutf8(Rrole[i].Name, sizeof(Rrole[i].Name));
+                    NameStr = cp950toutf8(game.state.Rrole[i].Name, sizeof(game.state.Rrole[i].Name));
                     break;
                 }
             }
@@ -2360,7 +2148,7 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
     }
 
     // 分析主角名字并替换
-    std::string FullNameStr = cp950toutf8(Rrole[0].Name, sizeof(Rrole[0].Name));
+    std::string FullNameStr = cp950toutf8(game.state.Rrole[0].Name, sizeof(game.state.Rrole[0].Name));
     if (TalkStr.find(FullNameCode) != std::string::npos)
     {
         std::string result;
@@ -2398,31 +2186,31 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
     }
 
     // 显示对话
-    Redraw();
-    uint32_t DrawForeGroundCol = ColColor(ForeGroundCol);
-    uint32_t DrawBackGroundCol = ColColor(BackGroundCol);
+    Redraw(game);
+    uint32_t DrawForeGroundCol = ColColor(game, ForeGroundCol);
+    uint32_t DrawBackGroundCol = ColColor(game, BackGroundCol);
     int len = (int)TalkStr.size();
     int I = 0;    // 0-based index in C++
     CleanKeyValue();
     while (true)
     {
-        Redraw();
-        DrawRectangleWithoutFrame(screen, 0, Frame_Y, CENTER_X * 2, 170, 0, 40);
+        Redraw(game);
+        DrawRectangleWithoutFrame(game, screen, 0, Frame_Y, CENTER_X * 2, 170, 0, 40);
         if (showhead == 0 && headnum >= 0)
         {
-            DrawHeadPic(headnum, Head_X, Head_Y);
+            DrawHeadPic(game, headnum, Head_X, Head_Y);
         }
         if (!NameStr.empty() || showhead != 0)
         {
-            DrawShadowText(NameStr, Name_X, Name_Y, ColColor(5), ColColor(7));
+            DrawShadowText(game, NameStr, Name_X, Name_Y, ColColor(game, 5), ColColor(game, 7));
         }
-        UpdateAllScreen();
+        UpdateAllScreen(game);
 
         int ix = 0, iy = 0;
         bool skipSync = false;
         while (SDL_PollEvent(&event) || true)
         {
-            CheckBasicEvent();
+            CheckBasicEvent(game);
             // ESC / 右键 - 跳过
             if ((event.type == SDL_EVENT_KEY_UP && event.key.key == SDLK_ESCAPE) || (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_RIGHT))
             {
@@ -2445,7 +2233,7 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
             if (I + 1 < len && TalkStr.substr(I, 2) == WaitAnyKeyCode)
             {
                 I += 2;
-                WaitDialogueAdvance();
+                WaitDialogueAdvance(game);
                 continue;
             }
             // 检查##延时
@@ -2465,7 +2253,7 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
                 {
                     if (I < len)
                     {
-                        WaitDialogueAdvance();
+                        WaitDialogueAdvance(game);
                     }
                     break;
                 }
@@ -2478,15 +2266,15 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
                 char code[3] = { '^', (char)('0' + i2), 0 };
                 if (I + 1 < len && TalkStr.substr(I, 2) == code)
                 {
-                    DrawBackGroundCol = ColColor(0x6F);
+                    DrawBackGroundCol = ColColor(game, 0x6F);
                     switch (i2)
                     {
-                    case 0: DrawForeGroundCol = ColColor(0x63); break;
-                    case 1: DrawForeGroundCol = ColColor(0x05); break;
-                    case 2: DrawForeGroundCol = ColColor(0x13); break;
-                    case 3: DrawForeGroundCol = ColColor(0x93); break;
-                    case 4: DrawForeGroundCol = ColColor(0x32); break;
-                    case 5: DrawForeGroundCol = ColColor(0x22); break;
+                    case 0: DrawForeGroundCol = ColColor(game, 0x63); break;
+                    case 1: DrawForeGroundCol = ColColor(game, 0x05); break;
+                    case 2: DrawForeGroundCol = ColColor(game, 0x13); break;
+                    case 3: DrawForeGroundCol = ColColor(game, 0x93); break;
+                    case 4: DrawForeGroundCol = ColColor(game, 0x32); break;
+                    case 5: DrawForeGroundCol = ColColor(game, 0x22); break;
                     }
                     I += 2;
                     changed = true;
@@ -2500,8 +2288,8 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
             // 检查^^ 恢复默认颜色
             if (I + 1 < len && TalkStr.substr(I, 2) == "^^")
             {
-                DrawBackGroundCol = ColColor(BackGroundCol);
-                DrawForeGroundCol = ColColor(ForeGroundCol);
+                DrawBackGroundCol = ColColor(game, BackGroundCol);
+                DrawForeGroundCol = ColColor(game, ForeGroundCol);
                 I += 2;
                 continue;
             }
@@ -2513,13 +2301,13 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
                 int xtemp = Talk_X + ColSpacing * ix;
                 // Pascal: uint16(tempstr[1]) < $1000 始终为真, 所有字符都 +5
                 xtemp += 5;
-                DrawShadowText(tempstr, xtemp, Talk_Y + RowSpacing * iy, DrawForeGroundCol, DrawBackGroundCol);
+                DrawShadowText(game, tempstr, xtemp, Talk_Y + RowSpacing * iy, DrawForeGroundCol, DrawBackGroundCol);
                 I += len_utf8;
             }
             if (!skipSync && SkipTalk == 0)
             {
                 SDL_Delay(5);
-                UpdateAllScreen();
+                UpdateAllScreen(game);
             }
             ix++;
             if (ix >= Talk_W || iy >= Talk_H)
@@ -2530,18 +2318,18 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
                 {
                     if (I < len)
                     {
-                        UpdateAllScreen();
+                        UpdateAllScreen(game);
                         if (SkipTalk == 0)
                         {
-                            WaitDialogueAdvance();
+                            WaitDialogueAdvance(game);
                             if (skipSync)
                             {
-                                WaitDialogueAdvance();
+                                WaitDialogueAdvance(game);
                             }
                             skipSync = false;
                         }
                     }
-                    UpdateAllScreen();
+                    UpdateAllScreen(game);
                     break;
                 }
             }
@@ -2551,22 +2339,22 @@ void NewTalk(int headnum, int talknum, int namenum, int place, int showhead, int
             break;
         }
     }
-    UpdateAllScreen();
+    UpdateAllScreen(game);
     if (SkipTalk == 0)
     {
-        WaitDialogueAdvance();
+        WaitDialogueAdvance(game);
         if (false)
         {
-            WaitDialogueAdvance();    // skipSync is local, already handled
+            WaitDialogueAdvance(game);    // skipSync is local, already handled
         }
     }
 }
 
-int EnterNumber(int MinValue, int MaxValue, int x, int y, int Default)
+int EnterNumber(GameRuntime& game, int MinValue, int MaxValue, int x, int y, int Default)
 {
-    if (Headless())
+    if (HasLegacyFrontend(game))
     {
-        return Frontend->number(MinValue, MaxValue, Default);
+        return game.frontend->number(MinValue, MaxValue, Default);
     }
     CleanKeyValue();
     int Value = Default;
@@ -2613,18 +2401,18 @@ int EnterNumber(int MinValue, int MaxValue, int x, int y, int Default)
     int highButton = 13;
 
     // 绘制底板和按钮框
-    DrawRectangle(screen, x, y, 180, 180, 0, ColColor(255), 50);
-    DrawRectangle(screen, x + 20, y + 10, 140, 23, 0, ColColor(255), 75);
+    DrawRectangle(game, screen, x, y, 180, 180, 0, ColColor(game, 255), 50);
+    DrawRectangle(game, screen, x + 20, y + 10, 140, 23, 0, ColColor(game, 255), 75);
     for (int i = 0; i <= highButton; i++)
     {
-        DrawRectangle(screen, Button[i].x, Button[i].y, Button[i].w, Button[i].h, 0, ColColor(255), 50);
+        DrawRectangle(game, screen, Button[i].x, Button[i].y, Button[i].w, Button[i].h, 0, ColColor(game, 255), 50);
     }
-    UpdateAllScreen();
-    RecordFreshScreen(x, y, 181, 181);
+    UpdateAllScreen(game);
+    RecordFreshScreen(game, x, y, 181, 181);
 
     // 显示范围提示
     auto strv = std::format("{}~{}", MinValue, MaxValue);
-    DrawTextWithRect(strv, x, y - 35, DrawLength(strv) * 10 + 7, ColColor(0x21), ColColor(0x27));
+    DrawTextWithRect(game, strv, x, y - 35, DrawLength(strv) * 10 + 7, ColColor(game, 0x21), ColColor(game, 0x27));
 
     int menu = -1;
     int sure = 0;    // 1=键盘, 2=鼠标
@@ -2633,7 +2421,7 @@ int EnterNumber(int MinValue, int MaxValue, int x, int y, int Default)
 
     while (SDL_PollEvent(&event) || true)
     {
-        CheckBasicEvent();
+        CheckBasicEvent(game);
         switch (event.type)
         {
         case SDL_EVENT_KEY_UP:
@@ -2696,20 +2484,20 @@ int EnterNumber(int MinValue, int MaxValue, int x, int y, int Default)
         // 刷新界面
         if (Value != pvalue || menu != pmenu)
         {
-            LoadFreshScreen(x, y, 181, 181);
+            LoadFreshScreen(game, x, y, 181, 181);
             auto vbuf = std::format("{:6d}", Value);
-            DrawShadowText(vbuf, x + 80, y + 10, ColColor(0x64), ColColor(0x66));
+            DrawShadowText(game, vbuf, x + 80, y + 10, ColColor(game, 0x64), ColColor(game, 0x66));
             if (menu >= 0 && menu <= highButton)
             {
-                DrawRectangle(screen, Button[menu].x, Button[menu].y, Button[menu].w, Button[menu].h,
-                    ColColor(VisualRandom() % 20), ColColor(255), 50);
+                DrawRectangle(game, screen, Button[menu].x, Button[menu].y, Button[menu].w, Button[menu].h,
+                    ColColor(game, VisualRandom() % 20), ColColor(game, 255), 50);
             }
             for (int i = 0; i <= highButton; i++)
             {
-                DrawShadowText(str[i], Button[i].x + 8, Button[i].y + Button[i].h / 2 - 11,
-                    ColColor(5), ColColor(7));
+                DrawShadowText(game, str[i], Button[i].x + 8, Button[i].y + Button[i].h / 2 - 11,
+                    ColColor(game, 5), ColColor(game, 7));
             }
-            UpdateAllScreen();
+            UpdateAllScreen(game);
             pvalue = Value;
             pmenu = menu;
         }
@@ -2751,11 +2539,11 @@ int EnterNumber(int MinValue, int MaxValue, int x, int y, int Default)
     int Result = RegionParameter(Value, MinValue, MaxValue);
     if (Result != Value)
     {
-        Redraw();
-        UpdateAllScreen();
+        Redraw(game);
+        UpdateAllScreen(game);
         auto msg = std::format("依據範圍自動調整為{}！", Result);
-        DrawTextWithRect(msg, x, y, DrawLength(msg) * 10 + 7, ColColor(0x64), ColColor(0x66));
-        WaitAnyKey();
+        DrawTextWithRect(game, msg, x, y, DrawLength(msg) * 10 + 7, ColColor(game, 0x64), ColColor(game, 0x66));
+        WaitAnyKey(game);
     }
     CleanKeyValue();
     return Result;

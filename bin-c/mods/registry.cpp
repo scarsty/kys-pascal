@@ -1,3 +1,4 @@
+#include "kys_runtime.h"
 #include "definitions.h"
 #include <array>
 

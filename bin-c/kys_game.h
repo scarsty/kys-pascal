@@ -7,6 +7,8 @@
 #include <vector>
 #include <utility>
 
+struct GameRuntime;
+
 // Gameplay commands and outcomes shared by GUI input and MCP.
 enum class ActionStatus
 {
@@ -70,10 +72,10 @@ struct BattleTile
     int x, y, cost;
 };
 
-int OwnedItemQuantity(int item);
-BattleActionInfo EvaluateBattleAction(int actor, const BattleCommand &command, bool validateTarget = true);
-std::vector<BattleTile> ReachableBattleTiles(int actor);
-ActionResult ExecuteBattleCommand(int actor, const BattleCommand &command);
+int OwnedItemQuantity(const GameRuntime& game, int item);
+BattleActionInfo EvaluateBattleAction(const GameRuntime& game, int actor, const BattleCommand &command, bool validateTarget = true);
+std::vector<BattleTile> ReachableBattleTiles(const GameRuntime& game, int actor);
+ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleCommand &command);
 
 enum class StepMode
 {
@@ -86,21 +88,19 @@ struct StepResult
     ActionResult outcome;
 };
 
-void RebuildWorldEntrances();
-bool StartNewGame();
-void BeginScene(bool opening = false);
-bool ResolveSceneTransition();
-StepResult ExecuteStep(int direction, StepMode mode = StepMode::Keyboard);
-ActionResult ExecuteFacing(int direction);
-bool WorldTilePassable(int x, int y);
+void RebuildWorldEntrances(GameRuntime& game);
+bool StartNewGame(GameRuntime& game);
+void BeginScene(GameRuntime& game, bool opening = false);
+bool ResolveSceneTransition(GameRuntime& game);
+StepResult ExecuteStep(GameRuntime& game, int direction, StepMode mode = StepMode::Keyboard);
+ActionResult ExecuteFacing(GameRuntime& game, int direction);
+bool WorldTilePassable(const GameRuntime& game, int x, int y);
 
 // Gameplay and presentation have independent random streams. Growth retains
 // its own campaign seed stored in the role records.
-inline uint32_t GameRandomState = 1;
-int GameRandom();
+int GameRandom(GameRuntime& game);
 int VisualRandom();
-void SeedGameRandom(uint32_t seed);
-inline int SceneJumpGuardX = -1, SceneJumpGuardY = -1;
+void SeedGameRandom(GameRuntime& game, uint32_t seed);
 
 struct StartResult
 {
@@ -164,17 +164,17 @@ struct DebugResult
 };
 
 // Initialization and convenience commands call the same procedural game paths.
-void InitializeGameFiles(const std::filesystem::path& mod);
-StartResult CreateGame(uint32_t seed);
-NavigationResult NavigateGame(int x, int y);
-NavigationResult TravelGame(int scene);
-StepReport StepGame(int direction, int count);
-FacingResult FaceGame(int direction);
-InteractionReport ExecuteInteraction(int item = -1);
-InteractionReport InteractWithEvent(int slot, int item);
-ActionResult EvaluateItemUse(int item);
-ItemResult UseGameItem(int item);
-PartyActionResult UsePartySkill(PartySkill skill);
-DismissResult DismissPartyMember(int role);
-DebugResult ExecuteDebugCommand(const DebugCommand& command);
-bool ValidAimTarget(int x, int y, int range);
+void InitializeGameFiles(GameRuntime& game, const std::filesystem::path& mod);
+StartResult CreateGame(GameRuntime& game, uint32_t seed);
+NavigationResult NavigateGame(GameRuntime& game, int x, int y);
+NavigationResult TravelGame(GameRuntime& game, int scene);
+StepReport StepGame(GameRuntime& game, int direction, int count);
+FacingResult FaceGame(GameRuntime& game, int direction);
+InteractionReport ExecuteInteraction(GameRuntime& game, int item = -1);
+InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item);
+ActionResult EvaluateItemUse(const GameRuntime& game, int item);
+ItemResult UseGameItem(GameRuntime& game, int item);
+PartyActionResult UsePartySkill(GameRuntime& game, PartySkill skill);
+DismissResult DismissPartyMember(GameRuntime& game, int role);
+DebugResult ExecuteDebugCommand(GameRuntime& game, const DebugCommand& command);
+bool ValidAimTarget(const GameRuntime& game, int x, int y, int range);

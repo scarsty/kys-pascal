@@ -1,0 +1,76 @@
+#include "kys_runtime.h"
+#include "kys_script.h"
+#include "kys_save_payload.h"
+#include "kys_character.h"
+#include <type_traits>
+
+Game::Game() : runtime_(std::make_unique<GameRuntime>()) {}
+Game::Game(const std::filesystem::path& contentDirectory) : Game() { InitializeGameFiles(*runtime_, contentDirectory); }
+Game::~Game() = default;
+const GameState& Game::state() const { return runtime_->state; }
+StateObservation Game::observe() const { return ObserveGame(*runtime_, state().campaignStarted || state().characterCreation.has_value(), false, false); }
+GameSavePayload Game::captureSave() const { return CaptureGameSave(*runtime_); }
+ActionResult Game::restoreSave(const GameSavePayload& save) { return RestoreGameSave(*runtime_, save); }
+
+LegalActions Game::legalActions() const
+{
+    const auto& s = state();
+    const bool idle = !HasAutomaticWork(s) && !NeedsGameInput(s);
+    return {idle, s.scriptContinuation.decision.has_value(), idle && !s.campaignStarted,
+        s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
+        s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
+        s.scriptContinuation.number.has_value(), s.scriptContinuation.text.has_value()};
+}
+ActionResult Game::validateAction(const GameAction& action) const
+{
+    return std::visit([&](const auto& value) -> ActionResult {
+        using T = std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText>)
+            return ValidateScriptAnswer(*runtime_, value);
+        else if constexpr (std::is_same_v<T, AnswerCharacterName>) return ValidateCharacterName(*runtime_, value);
+        else if constexpr (std::is_same_v<T, AnswerStartingStats>) return ValidateStartingStats(*runtime_, value);
+        else if constexpr (std::is_same_v<T, BeginNewGameAction>)
+            return legalActions().newGame ? ActionResult{} : RejectAction("A game is already started or has pending work");
+        else if constexpr (std::is_same_v<T, InvokeScriptAction>)
+        {
+            if (!legalActions().invokeScript) return RejectAction("Complete the pending game operation first");
+            if (value.script < 0 || value.script >= static_cast<int>(runtime_->content.KIdx.size()))
+                return RejectAction("Invalid script ID");
+            return {};
+        }
+    }, action);
+}
+ActionResult Game::beginAction(const GameAction& action)
+{
+    auto validation = validateAction(action);
+    if (!validation.accepted) return validation;
+    return std::visit([&](const auto& value) -> ActionResult {
+        using T = std::decay_t<decltype(value)>;
+        if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText>)
+            return SubmitScriptAnswer(*runtime_, value);
+        else if constexpr (std::is_same_v<T, AnswerCharacterName>) return SubmitCharacterName(*runtime_, value);
+        else if constexpr (std::is_same_v<T, AnswerStartingStats>) return SubmitStartingStats(*runtime_, value);
+        else if constexpr (std::is_same_v<T, BeginNewGameAction>) { BeginCharacterCreation(*runtime_, value.seed); return {}; }
+        else if constexpr (std::is_same_v<T, InvokeScriptAction>) { PushScriptFrame(*runtime_, value.script); return {}; }
+    }, action);
+}
+AdvanceResult Game::advanceAutomatic(WorkBudget budget)
+{
+    AdvanceResult result;
+    while (result.work < budget.instructions && AdvanceGameOperation(*runtime_)) ++result.work;
+    result.state = NeedsGameInput(state()) ? WorkState::NeedsInput : HasAutomaticWork(state()) ? WorkState::Automatic : WorkState::Idle;
+    result.events = std::move(runtime_->presentationEvents);
+    runtime_->presentationEvents.clear();
+    return result;
+}
+ActionResult Game::submitAndDrain(const GameAction& action)
+{
+    auto result = beginAction(action);
+    if (!result.accepted) return result;
+    while (HasAutomaticWork(state()))
+    {
+        // Keep presentation output available to the caller after draining.
+        for (unsigned work = 0; work < 256 && AdvanceGameOperation(*runtime_); ++work) {}
+    }
+    return result;
+}

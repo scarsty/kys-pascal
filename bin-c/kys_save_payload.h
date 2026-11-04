@@ -1,0 +1,24 @@
+#pragma once
+
+#include "kys_state.h"
+#include "kys_game.h"
+#include <filesystem>
+#include <memory>
+
+// New saves capture the live owner directly. Record-format compatibility is a
+// separate import/export concern, never a second list of authoritative fields.
+struct GameSavePayload
+{
+    uint64_t version = 6;
+    uint64_t contentIdentity = 0;
+    bool legacyLineage = false;
+    std::unique_ptr<GameState> state;
+};
+
+GameSavePayload CaptureGameSave(const GameRuntime& game, bool legacyLineage = false);
+ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& save);
+ActionResult RestoreGameSave(GameRuntime& game, const GameSavePayload& save);
+void WriteGameSave(const GameSavePayload& save, const std::filesystem::path& path);
+GameSavePayload ReadGameSave(const std::filesystem::path& path);
+GameSavePayload ReadLegacyGameSave(const GameRuntime& game, const std::filesystem::path& path,
+    uint64_t legacyIdentity, bool allowLegacy);

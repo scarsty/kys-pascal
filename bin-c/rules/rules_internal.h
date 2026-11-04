@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameRuntime;
+
 #include "kys_rules.h"
 
 namespace rules
@@ -12,8 +14,7 @@ struct Configuration
     GrowthMaxPriority growthMaxPriority = GrowthMaxPriority::Stats;
 };
 
-extern Configuration config;
-extern RuleRuntimeState runtime;
+
 
 struct ProgressionDefaults
 {
@@ -27,10 +28,10 @@ class ProgressionRules
 public:
     virtual ~ProgressionRules() = default;
     virtual const char* name() const = 0;
-    virtual ProgressionDefaults defaults() const = 0;
-    virtual int nextExperience(const TRole&) const = 0;
-    virtual int advance(TRole&) const = 0;
-    virtual void describe(GameRuleDescription&) const = 0;
+    virtual ProgressionDefaults defaults(const GameRuntime& game) const = 0;
+    virtual int nextExperience(const GameRuntime& game, const TRole&) const = 0;
+    virtual int advance(GameRuntime& game, TRole&) const = 0;
+    virtual void describe(const GameRuntime& game, GameRuleDescription&) const = 0;
 };
 
 const ProgressionRules& RemakeProgression();

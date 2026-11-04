@@ -161,11 +161,19 @@
     <ClCompile Include="kys_main.cpp" />
     <ClCompile Include="kys_frontend.cpp" />
     <ClCompile Include="kys_game.cpp" />
+    <ClCompile Include="kys_backend.cpp" />
+    <ClCompile Include="kys_queries.cpp" />
     <ClCompile Include="kys_observation.cpp" />
     <ClCompile Include="kys_save.cpp" />
+    <ClCompile Include="kys_save_payload.cpp" />
+    <ClCompile Include="kys_legacy_save.cpp" />
     <ClCompile Include="kys_script.cpp" />
     <ClCompile Include="kys_type.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="kys_character.cpp" />
+    <ClCompile Include="kys_native_save.cpp" />
+    <ClCompile Include="kys_text.cpp" />
+    <ClCompile Include="kys_content_io.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="C:\project\mlcc\filefunc.h" />
@@ -187,8 +195,20 @@
     <ClInclude Include="kys_frontend.h" />
     <ClInclude Include="kys_game.h" />
     <ClInclude Include="kys_state.h" />
+    <ClInclude Include="kys_backend.h" />
+    <ClInclude Include="kys_continuation.h" />
+    <ClInclude Include="kys_records.h" />
+    <ClInclude Include="kys_content.h" />
+    <ClInclude Include="kys_runtime.h" />
+    <ClInclude Include="kys_save_payload.h" />
+    <ClInclude Include="kys_queries.h" />
+
     <ClInclude Include="kys_script.h" />
     <ClInclude Include="kys_type.h" />
+    <ClInclude Include="kys_character.h" />
+    <ClInclude Include="kys_native_save.h" />
+    <ClInclude Include="kys_text.h" />
+    <ClInclude Include="kys_content_io.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

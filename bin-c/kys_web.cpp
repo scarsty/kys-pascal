@@ -1,3 +1,4 @@
+#include "kys_runtime.h"
 #include "kys_web.h"
 #include "kys_engine.h"
 #include "kys_type.h"
@@ -35,13 +36,13 @@ void WebCancelMusic()
     pendingTrack = -1;
 }
 
-void WebPollMusic()
+void WebPollMusic(GameRuntime& game)
 {
     if (pendingTrack >= 0 && WebMusicReady(pendingTrack))
     {
         int track = pendingTrack;
         pendingTrack = -1;
-        PlayMP3(track, pendingTimes, pendingFromBeginning);
+        PlayMP3(game, track, pendingTimes, pendingFromBeginning);
     }
 }
 

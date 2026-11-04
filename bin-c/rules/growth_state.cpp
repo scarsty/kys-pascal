@@ -1,3 +1,4 @@
+#include "kys_runtime.h"
 #include "growth_state.h"
 #include <algorithm>
 #include <cstddef>
@@ -62,13 +63,13 @@ void WriteSeed(TRole& hero, uint32_t seed)
     for (int i = 0; i < 4; ++i) hero.TakingItemAmount[i] = int16_t((value >> (15 * i)) & 0x7fff);
 }
 
-void PrepareLoadedRoles(std::span<TRole> roles)
+void PrepareLoadedRoles(GameRuntime& game, std::span<TRole> roles)
 {
-    if (!HasConfigurableGrowth() || roles.empty() || HasSeed(roles[0])) return;
+    if (!HasConfigurableGrowth(game) || roles.empty() || HasSeed(roles[0])) return;
     if (tagged(roles[0])) throw std::runtime_error("Damaged or unsupported growth RNG metadata; restore an unmodified save");
     if (!emptyInventory(roles[0]))
     {
-        if (GetGrowthMode() == GrowthMode::FixedRandom)
+        if (GetGrowthMode(game) == GrowthMode::FixedRandom)
             throw std::runtime_error("Role 0 personal inventory conflicts with fixed growth RNG storage");
         return;
     }
@@ -79,12 +80,12 @@ void PrepareLoadedRoles(std::span<TRole> roles)
     WriteSeed(roles[0], mix(hash));
 }
 
-void StartCampaign(std::span<TRole> roles, uint32_t seed)
+void StartCampaign(GameRuntime& game, std::span<TRole> roles, uint32_t seed)
 {
-    if (!HasConfigurableGrowth() || roles.empty()) return;
+    if (!HasConfigurableGrowth(game) || roles.empty()) return;
     if (!emptyInventory(roles[0]))
     {
-        if (GetGrowthMode() == GrowthMode::FixedRandom)
+        if (GetGrowthMode(game) == GrowthMode::FixedRandom)
             throw std::runtime_error("Role 0 personal inventory conflicts with fixed growth RNG storage");
         return;
     }
@@ -112,9 +113,9 @@ int FixedDraw(uint32_t seed, int roleIndex, int targetLevel, int group, int boun
     return int(value % uint32_t(bound));
 }
 
-void CheckPersonalItemWrite(int roleIndex)
+void CheckPersonalItemWrite(GameRuntime& game, int roleIndex)
 {
-    if (roleIndex == 0 && HasConfigurableGrowth() && tagged(Rrole[0]))
+    if (roleIndex == 0 && HasConfigurableGrowth(game) && tagged(game.state.Rrole[0]))
         throw std::runtime_error("Instruction 41 cannot use role 0 personal inventory reserved for growth RNG; use the shared inventory");
 }
 }

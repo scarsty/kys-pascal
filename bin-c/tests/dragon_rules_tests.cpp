@@ -1,3 +1,6 @@
+#include "kys_runtime.h"
+#include "kys_queries.h"
+#include "kys_observation.h"
 #include "kys_rules.h"
 #include "rules/dragon_dos12.h"
 #include "rules/growth_state.h"
@@ -6,7 +9,7 @@
 #include "kys_main.h"
 #include "kys_frontend.h"
 #include "kys_battle.h"
-#include "kys_state.h"
+#include "kys_save_payload.h"
 #include "mods/mod.h"
 #include <array>
 #include <chrono>
@@ -68,25 +71,25 @@ struct TemporaryIni
         ("kys-mod-config-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".ini");
     ~TemporaryIni() { std::filesystem::remove(path); }
     void write(const std::string& text) const { std::ofstream out(path); out << text; }
-    void load(const std::string& text) const { write(text); LoadGameRules(path.string()); }
+    void load(GameRuntime& game, const std::string& text) const { write(text); LoadGameRules(game, path.string()); }
 };
 
-void selectMod(int version)
+void selectMod(GameRuntime& game, int version)
 {
     TemporaryIni ini;
     ini.write("[system]\nMODVersion=" + std::to_string(version) + "\n");
-    mods::LoadDefinition(ini.path.string());
+    mods::LoadDefinition(game, ini.path.string());
 }
 
-void specialStartingStats()
+void specialStartingStats(GameRuntime& game)
 {
-    selectMod(12);
+    selectMod(game, 12);
     for (auto random : { zero, maximum })
     {
         auto ordinary = role();
         auto expected = ordinary;
         dos::RollStartingStats(expected, random);
-        auto result = mods::Active().createStartingStats(ordinary, "ordinary", random);
+        auto result = mods::Active(game).createStartingStats(ordinary, "ordinary", random);
         check(!result.fixed && std::memcmp(&ordinary, &expected, sizeof(ordinary)) == 0,
             "Ordinary names must use the complete DOS starting roll and allow rerolls");
         for (auto [name, attack, aptitude] : { std::tuple{ "\xe5\xb0\x8f\xe5\xb0\x8f\xe8\xb1\xac", 30, 100 }, { "\xe8\xa6\x8b\xe8\xb3\xa2\xe6\x80\x9d\xe9\xbd\x8a", 60, 45 } })
@@ -94,8 +97,8 @@ void specialStartingStats()
             auto hero = role();
             hero.DefPoi = 99;
             int draws = 0;
-            result = mods::Active().createStartingStats(hero, name, [&](int bound) { ++draws; return random(bound); });
-            check(!result.fixed && draws == 17 && mods::Active().applySpecialStartingStats(hero, name),
+            result = mods::Active(game).createStartingStats(hero, name, [&](int bound) { ++draws; return random(bound); });
+            check(!result.fixed && draws == 17 && mods::Active(game).applySpecialStartingStats(hero, name),
                 "Special names must initialize DOS stats exactly once before selecting fixed stats");
             check(hero.CurrentHP == 50 && hero.MaxHP == 50 && hero.CurrentMP == 50 && hero.MaxMP == 50 && hero.MPType == 2 && hero.IncLife == 10,
                 "Special names must set the original preset HP and MP");
@@ -105,24 +108,24 @@ void specialStartingStats()
                 "Special names must retain DOS initialization for attributes outside their presets");
         }
     }
-    selectMod(11);
+    selectMod(game, 11);
     auto hero = role();
-    auto result = mods::Active().createStartingStats(hero, "\xe5\xb0\x8f\xe5\xb0\x8f\xe8\xb1\xac", zero);
+    auto result = mods::Active(game).createStartingStats(hero, "\xe5\xb0\x8f\xe5\xb0\x8f\xe8\xb1\xac", zero);
     check(!result.fixed && hero.MaxHP == 25 && hero.MaxMP == 25 && hero.Aptitude == 1,
         "Other mods must retain their own character creation");
-    selectMod(23);
+    selectMod(game, 23);
     for (const char* name : { "遊客", "游客" })
     {
         hero = role();
-        check(mods::Active().applySpecialStartingStats(hero, name), "Xiaomeng must recognize both visitor spellings");
+        check(mods::Active(game).applySpecialStartingStats(hero, name), "Xiaomeng must recognize both visitor spellings");
         check(hero.MaxHP == 50 && hero.MaxMP == 50 && hero.Aptitude == 100
                 && hero.Magic[0] == 94 && hero.MagLevel[0] == 850 && hero.AttTwice == 1,
             "The visitor preset must include its starting stats, magic and double attacks");
     }
-    selectMod(12);
+    selectMod(game, 12);
 }
 
-void startingStats()
+void startingStats(GameRuntime& game)
 {
     const std::array<int, 17> bounds = { 2, 20, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 5, 10, 35 };
     for (int tier : { 0, 1, 2, 7, 8, 9 })
@@ -158,16 +161,16 @@ void startingStats()
     r.Level = 2;
     dos::RollStartingStats(r, zero);
     check(r.MaxHP == 47, "Starting HP must account for the template's level");
-    mods::Active().createStartingStats(r, "ordinary", zero);
+    mods::Active(game).createStartingStats(r, "ordinary", zero);
     check(r.MaxHP == 47 && r.MaxMP == 21, "Dragon must select DOS starting rolls");
 }
 
-void levelGrowth()
+void levelGrowth(GameRuntime& game)
 {
-    SetGrowthMode(GrowthMode::FixedRandom);
-    Rrole[0] = role();
-    std::fill(std::begin(Rrole[0].TakingItem), std::end(Rrole[0].TakingItem), -1);
-    rules::growth::WriteSeed(Rrole[0], 0x12345678);
+    SetGrowthMode(game, GrowthMode::FixedRandom);
+    game.state.Rrole[0] = role();
+    std::fill(std::begin(game.state.Rrole[0].TakingItem), std::end(game.state.Rrole[0].TakingItem), -1);
+    rules::growth::WriteSeed(game.state.Rrole[0], 0x12345678);
     for (int aptitude : { 0, 29, 30, 49, 50, 69, 70, 89, 90, 100 })
     {
         auto batch = role(), separate = batch;
@@ -175,20 +178,20 @@ void levelGrowth()
         unsigned batchSeed = 12345, separateSeed = batchSeed;
         auto batchRandom = sequence(batchSeed), separateRandom = sequence(separateSeed);
         batch.Exp = 750;
-        check(dos::LevelUp(batch, batchRandom, 15) == 5, "Batch must gain five levels");
+        check(dos::LevelUp(game, batch, batchRandom, 15) == 5, "Batch must gain five levels");
         for (int xp : { 50, 150, 300, 500, 750 })
         {
             separate.Exp = xp;
-            check(dos::LevelUp(separate, separateRandom, 15) == 1, "Separate settlement must gain one level");
+            check(dos::LevelUp(game, separate, separateRandom, 15) == 1, "Separate settlement must gain one level");
         }
         check(std::memcmp(&batch, &separate, sizeof(batch)) == 0,
             "Batch and separate growth must match for the same random sequence");
         check(batchSeed == 12345 && separateSeed == 12345, "Fixed growth must not consume the supplied ordinary RNG");
     }
-    SetGrowthMode(GrowthMode::Average);
+    SetGrowthMode(game, GrowthMode::Average);
     auto r = role();
     r.Exp = 750;
-    dos::LevelUp(r, [](int bound) { return std::min(1, bound - 1); });
+    dos::LevelUp(game, r, [](int bound) { return std::min(1, bound - 1); });
     check(r.Medicine == 35 && r.UsePoi == 35 && r.MedPoi == 35 && r.Fist == 35
             && r.Sword == 35 && r.Knife == 35 && r.HidWeapon == 35,
         "All seven eligible abilities must grow five times");
@@ -199,18 +202,18 @@ void levelGrowth()
     r.Sword = 21;
     r.HidWeapon = 0;
     r.Hurt = r.Poison = 50;
-    SetGrowthMode(GrowthMode::Maximum);
-    dos::LevelUp(r, maximum);
+    SetGrowthMode(game, GrowthMode::Maximum);
+    dos::LevelUp(game, r, maximum);
     check(r.Medicine == 100 && r.UsePoi == 100 && r.MedPoi == 100, "Medical caps must apply per level");
     check(r.Fist == 20 && r.Sword == 31 && r.HidWeapon == 10, "Growth eligibility must remain intact");
     check(r.CurrentHP == r.MaxHP && r.CurrentMP == r.MaxMP && r.PhyPower == 100
             && r.Hurt == 0 && r.Poison == 0,
         "Level-up must restore resources and clear status");
     r.Exp = 52000;
-    check(dos::LevelUp(r, maximum) == 24 && r.Level == 30, "Cumulative XP must reach level 30");
-    check(dos::LevelUp(r, maximum) == 0, "Level cap must prevent further growth");
-    check(!DescribeGameRules().batchGrowth, "Rule metadata must describe per-level rolls");
-    SetGrowthMode(GrowthMode::Original);
+    check(dos::LevelUp(game, r, maximum) == 24 && r.Level == 30, "Cumulative XP must reach level 30");
+    check(dos::LevelUp(game, r, maximum) == 0, "Level cap must prevent further growth");
+    check(!DescribeGameRules(game).batchGrowth, "Rule metadata must describe per-level rolls");
+    SetGrowthMode(game, GrowthMode::Original);
 }
 
 template<class F> void rejects(F fn, const char* message)
@@ -220,7 +223,7 @@ template<class F> void rejects(F fn, const char* message)
     check(rejected, message);
 }
 
-void scriptMutationBounds()
+void scriptMutationBounds(GameRuntime& game)
 {
     struct ScriptFrontend : GameFrontend
     {
@@ -228,7 +231,7 @@ void scriptMutationBounds()
         void text(const std::string&, int) override { }
         int choose(const std::string&, const std::vector<std::string>&, bool) override { return 0; }
         int number(int minimum, int, int) override { return minimum; }
-        BattleCommand battleCommand(int) override { return { BattleAction::Rest }; }
+        BattleCommand battleCommand(GameRuntime& game, int) override { return { BattleAction::Rest }; }
         int roster(const std::vector<int>&, const std::vector<std::string>&) override { return 1; }
         bool inputText(std::string&) override { return true; }
         bool aim(int, int, int, int, int&, int&) override { return false; }
@@ -236,21 +239,23 @@ void scriptMutationBounds()
     } frontend;
     struct Restore
     {
-        decltype(KIdx) idx = std::move(KIdx);
-        decltype(KDef) def = std::move(KDef);
-        GameFrontend* frontend = Frontend;
-        int16_t value = x50[0];
-        ~Restore() { KIdx = std::move(idx); KDef = std::move(def); Frontend = frontend; x50[0] = value; }
-    } restore;
-    Frontend = &frontend;
-    x50[0] = 7;
-    auto run = [](int16_t target)
+        GameRuntime& game;
+        decltype(game.content.KIdx) idx = std::move(game.content.KIdx);
+        decltype(game.content.KDef) def = std::move(game.content.KDef);
+        GameFrontend* frontend = game.frontend;
+        int16_t value = game.state.x50[0];
+        ~Restore() { game.content.KIdx = std::move(idx); game.content.KDef = std::move(def); game.frontend = frontend; game.state.x50[0] = value; }
+    } restore{game};
+    game.frontend = &frontend;
+    game.state.x50[0] = 7;
+    auto run = [&game](int16_t target)
     {
+        game.state.scriptContinuation = {};
         const std::array<int16_t, 9> script = { 50, 32, 0, 0, target, 0, 0, 0, 99 };
-        KIdx = { sizeof(script) };
-        KDef.resize(sizeof(script));
-        std::memcpy(KDef.data(), script.data(), sizeof(script));
-        CallEvent(0);
+        game.content.KIdx = { sizeof(script) };
+        game.content.KDef.resize(sizeof(script));
+        std::memcpy(game.content.KDef.data(), script.data(), sizeof(script));
+        CallEvent(game, 0);
     };
     rejects([&] { run(100); }, "Script mutation must reject targets beyond the script");
     rejects([&] { run(1); }, "Script mutation must not write into the synthetic terminator");
@@ -259,16 +264,17 @@ void scriptMutationBounds()
 }
 
 // Exercise the shared execution boundary, using native menu events for translation.
-void sharedCommands()
+void sharedCommands(GameRuntime& game)
 {
-    GameState original;
+    auto original = CaptureGameSave(game);
     struct Restore
     {
-        const GameState& state;
-        GameFrontend* frontend = Frontend;
-        int maximumSpeed = MaxProList[1];
-        ~Restore() { state.restore(); Frontend = frontend; MaxProList[1] = maximumSpeed; }
-    } restore{original};
+        GameRuntime& game;
+        const GameSavePayload& state;
+        GameFrontend* frontend = game.frontend;
+        int maximumSpeed = game.content.MaxProList[1];
+        ~Restore() { RestoreGameSave(game, state); game.frontend = frontend; game.content.MaxProList[1] = maximumSpeed; }
+    } restore{game, original};
     struct DecisionFrontend : GameFrontend
     {
         int decisions = 0, rejections = 0;
@@ -281,130 +287,130 @@ void sharedCommands()
         bool aim(int, int, int, int, int& x, int& y) override { x = 11; y = 10; return true; }
         void instruction(int, int, int) override {}
         void commandResult(const ActionResult& result) override { if (!result.accepted) ++rejections; }
-        BattleCommand battleCommand(int actor) override
+        BattleCommand battleCommand(GameRuntime& game, int actor) override
         {
-            check(Brole[actor].rnum == 0, "Both schedulers must request the ready player's decision");
+            check(game.state.Brole[actor].rnum == 0, "Both schedulers must request the ready player's decision");
             if (decisions++ == 0)
             {
-                turnRng = GameRandomState;
+                turnRng = game.state.GameRandomState;
                 return {BattleAction::Move, 20, 10}; // Occupied by the enemy.
             }
             if (decisions == 2)
             {
-                check(Brole[actor].X == 10 && Brole[actor].Step == 6 && GameRandomState == turnRng,
+                check(game.state.Brole[actor].X == 10 && game.state.Brole[actor].Step == 6 && game.state.GameRandomState == turnRng,
                     "Rejected commands must preserve the current turn and RNG without rollback");
                 return {BattleAction::Move, 11, 10};
             }
             if (decisions == 3)
             {
-                check(Brole[actor].X == 11 && Brole[actor].Step == 5, "Partial movement must preserve the remaining turn");
+                check(game.state.Brole[actor].X == 11 && game.state.Brole[actor].Step == 5, "Partial movement must preserve the remaining turn");
                 return {BattleAction::Cancel};
             }
-            check(Brole[actor].X == 10 && Brole[actor].Y == 10 && Brole[actor].Step == 6,
+            check(game.state.Brole[actor].X == 10 && game.state.Brole[actor].Y == 10 && game.state.Brole[actor].Step == 6,
                 "Cancel must restore turn-start position and movement in both schedulers");
             throw std::runtime_error("scenario complete");
         }
     } frontend;
-    Frontend = &frontend;
-    selectMod(12);
-    RoleCount = 2; MagicCount = 2; ItemCount = 1; MaxProList[1] = 200;
+    game.frontend = &frontend;
+    selectMod(game, 12);
+    game.state.RoleCount = 2; game.state.MagicCount = 2; game.state.ItemCount = 1; game.content.MaxProList[1] = 200;
     auto setup = [&]
     {
-        Where = 2; BattleResult = 0; BattleRound = 1; BRoleAmount = 2;
-        std::memset(BField, 0, sizeof(BField));
-        std::fill(&BField[2][0][0], &BField[2][0][0] + 4096, -1);
+        game.state.Where = 2; game.state.BattleResult = 0; game.state.BattleRound = 1; game.state.BRoleAmount = 2;
+        std::memset(game.state.BField, 0, sizeof(game.state.BField));
+        std::fill(&game.state.BField[2][0][0], &game.state.BField[2][0][0] + 4096, -1);
         for (int i = 0; i < 2; ++i)
         {
-            Rrole[i] = role(); Rrole[i].Speed = i == 0 ? 90 : 15;
-            Brole[i] = {}; Brole[i].rnum = i; Brole[i].Team = i;
-            Brole[i].X = 10 + i * 10; Brole[i].Y = 10;
-            Brole[i].Step = i == 0 ? 6 : 1;
-            Brole[i].RealSpeed = i == 0 ? 10000 : 1;
-            BField[2][Brole[i].X][10] = i;
+            game.state.Rrole[i] = role(); game.state.Rrole[i].Speed = i == 0 ? 90 : 15;
+            game.state.Brole[i] = {}; game.state.Brole[i].rnum = i; game.state.Brole[i].Team = i;
+            game.state.Brole[i].X = 10 + i * 10; game.state.Brole[i].Y = 10;
+            game.state.Brole[i].Step = i == 0 ? 6 : 1;
+            game.state.Brole[i].RealSpeed = i == 0 ? 10000 : 1;
+            game.state.BField[2][game.state.Brole[i].X][10] = i;
         }
-        SeedGameRandom(123);
+        SeedGameRandom(game, 123);
     };
     for (int scheduler : {0, 1})
     {
-        setup(); SEMIREAL = scheduler;
-        check(EvaluateBattleAction(0, {BattleAction::Wait}).available == (scheduler == 0),
+        setup(); game.state.SEMIREAL = scheduler;
+        check(EvaluateBattleAction(game, 0, {BattleAction::Wait}).available == (scheduler == 0),
             "Waiting must be enabled only by the round scheduler");
         for (auto [action, minimum] : {std::pair{BattleAction::Poison, 30}, {BattleAction::Medicine, 50}, {BattleAction::Detox, 50}})
         {
-            Rrole[0].UsePoi = Rrole[0].Medicine = Rrole[0].MedPoi = 30;
-            Rrole[0].PhyPower = minimum - 1;
-            check(!EvaluateBattleAction(0, {action}, false).available, "Skill must reject stamina below its boundary");
-            Rrole[0].PhyPower = minimum;
-            check(EvaluateBattleAction(0, {action}, false).available, "Skill must accept stamina at its boundary");
+            game.state.Rrole[0].UsePoi = game.state.Rrole[0].Medicine = game.state.Rrole[0].MedPoi = 30;
+            game.state.Rrole[0].PhyPower = minimum - 1;
+            check(!EvaluateBattleAction(game, 0, {action}, false).available, "Skill must reject stamina below its boundary");
+            game.state.Rrole[0].PhyPower = minimum;
+            check(EvaluateBattleAction(game, 0, {action}, false).available, "Skill must accept stamina at its boundary");
         }
-        Rrole[0].PhyPower = 100;
-        const auto field = std::vector<int16_t>(&BField[0][0][0], &BField[0][0][0] + sizeof(BField) / sizeof(int16_t));
-        auto tiles = ReachableBattleTiles(0);
-        check(!tiles.empty() && GameRandomState == 123 && !std::memcmp(field.data(), BField, sizeof(BField)),
+        game.state.Rrole[0].PhyPower = 100;
+        const auto field = std::vector<int16_t>(&game.state.BField[0][0][0], &game.state.BField[0][0][0] + sizeof(game.state.BField) / sizeof(int16_t));
+        auto tiles = ReachableBattleTiles(game, 0);
+        check(!tiles.empty() && game.state.GameRandomState == 123 && !std::memcmp(field.data(), game.state.BField, sizeof(game.state.BField)),
             "Reachability inspection must preserve scratch fields and RNG");
         frontend.decisions = frontend.rejections = 0;
-        try { BattleMainControl(); }
+        try { BattleMainControl(game); }
         catch (const std::runtime_error& error) { check(std::string(error.what()) == "scenario complete", error.what()); }
         check(frontend.decisions == 4 && frontend.rejections == 1, "Both schedulers must preserve the manual turn after movement and cancel");
     }
-    setup(); SEMIREAL = 0;
+    setup(); game.state.SEMIREAL = 0;
     check(SDL_Init(SDL_INIT_EVENTS), "Native input event queue must initialize");
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
     SDL_Event input{}; input.type = SDL_EVENT_KEY_UP; input.key.key = SDLK_RETURN;
     check(SDL_PushEvent(&input), "Native menu event must be queued");
-    auto command = SelectGuiBattleCommand(0);
+    auto command = SelectGuiBattleCommand(game, 0);
     check(command.action == BattleAction::Move && command.x == 11 && command.y == 10,
         "GUI menu and target translation must produce the same shared move command");
-    ExecuteBattleCommand(0, command);
-    check(Brole[0].X == 11 && Brole[0].Step == 5, "Translated GUI command must execute through the shared move path");
+    ExecuteBattleCommand(game, 0, command);
+    check(game.state.Brole[0].X == 11 && game.state.Brole[0].Step == 5, "Translated GUI command must execute through the shared move path");
 
-    Where = 1; CurScene = 0; SceneAmount = 2; CurEvent = -1;
-    std::memset(&Rscene[0], -1, sizeof(TScene) * 2);
-    std::memset(&SData[0], 0, sizeof(SData[0]) * 2);
+    game.state.Where = 1; game.state.CurScene = 0; game.state.SceneAmount = 2; game.state.CurEvent = -1;
+    std::memset(&game.state.Rscene[0], -1, sizeof(TScene) * 2);
+    std::memset(&game.state.SData[0], 0, sizeof(game.state.SData[0]) * 2);
     for (int scene = 0; scene < 2; ++scene)
-        std::fill(&SData[scene][3][0][0], &SData[scene][3][0][0] + 4096, -1);
-    Sx = Sy = 10; SStep = 0;
-    int face = SFace;
-    check(!ExecuteStep(99).outcome.accepted && SFace == face && SStep == 0,
+        std::fill(&game.state.SData[scene][3][0][0], &game.state.SData[scene][3][0][0] + 4096, -1);
+    game.state.Sx = game.state.Sy = 10; game.state.SStep = 0;
+    int face = game.state.SFace;
+    check(!ExecuteStep(game, 99).outcome.accepted && game.state.SFace == face && game.state.SStep == 0,
         "Invalid direction must be rejected before any movement fields change");
-    auto empty = ExecuteInteraction();
+    auto empty = ExecuteInteraction(game);
     check(!empty.interacted && empty.outcome.accepted && empty.outcome.status == ActionStatus::NoEffect,
         "Talking to an empty tile must be an ordinary no-effect result");
-    auto unreachable = NavigateGame(-1, 10);
-    check(!unreachable.outcome.accepted && Sx == 10 && Sy == 10,
+    auto unreachable = NavigateGame(game, -1, 10);
+    check(!unreachable.outcome.accepted && game.state.Sx == 10 && game.state.Sy == 10,
         "Unreachable navigation must reject before moving");
-    SData[0][4][11][10] = 20;
-    auto blocked = ExecuteStep(3, StepMode::Path);
-    check(!blocked.moved && blocked.outcome.status == ActionStatus::Blocked && Sx == 10, "Path movement must enforce native height restrictions");
-    check(ExecuteStep(3).moved && Sx == 11, "Keyboard movement must retain its distinct native height semantics");
-    Sx = 0;
-    check(!ExecuteStep(0, StepMode::Path).moved, "Path movement at the map edge must remain in bounds");
-    Sx = 11; Rscene[0].MainEntranceX1 = 1; Rscene[0].JumpScene = 1;
-    Rscene[0].JumpX1 = 12; Rscene[0].JumpY1 = 10;
-    Rscene[1].EntranceX = 20; Rscene[1].EntranceY = 21;
-    auto jumped = ExecuteStep(3);
-    check(jumped.transition && CurScene == 1 && Sx == 20 && Sy == 21 && SceneJumpGuardX == 20,
+    game.state.SData[0][4][11][10] = 20;
+    auto blocked = ExecuteStep(game, 3, StepMode::Path);
+    check(!blocked.moved && blocked.outcome.status == ActionStatus::Blocked && game.state.Sx == 10, "Path movement must enforce native height restrictions");
+    check(ExecuteStep(game, 3).moved && game.state.Sx == 11, "Keyboard movement must retain its distinct native height semantics");
+    game.state.Sx = 0;
+    check(!ExecuteStep(game, 0, StepMode::Path).moved, "Path movement at the map edge must remain in bounds");
+    game.state.Sx = 11; game.state.Rscene[0].MainEntranceX1 = 1; game.state.Rscene[0].JumpScene = 1;
+    game.state.Rscene[0].JumpX1 = 12; game.state.Rscene[0].JumpY1 = 10;
+    game.state.Rscene[1].EntranceX = 20; game.state.Rscene[1].EntranceY = 21;
+    auto jumped = ExecuteStep(game, 3);
+    check(jumped.transition && game.state.CurScene == 1 && game.state.Sx == 20 && game.state.Sy == 21 && game.state.SceneJumpGuardX == 20,
         "Shared stepping must resolve jumps and initialize the destination before returning");
-    Rscene[1].ExitX[0] = 21; Rscene[1].ExitY[0] = 21;
-    check(ExecuteStep(3).transition && Where == 0, "Shared stepping must resolve scene exits");
-    GameState checkpoint;
-    auto expected = GameRandom();
-    Rrole[0].CurrentHP = 1; Sx = 1;
-    checkpoint.restore();
-    check(GameRandom() == expected && Rrole[0].CurrentHP == checkpoint.roles[0].CurrentHP && Sx == checkpoint.location.sceneX,
+    game.state.Rscene[1].ExitX[0] = 21; game.state.Rscene[1].ExitY[0] = 21;
+    check(ExecuteStep(game, 3).transition && game.state.Where == 0, "Shared stepping must resolve scene exits");
+    auto checkpoint = CaptureGameSave(game);
+    auto expected = GameRandom(game);
+    game.state.Rrole[0].CurrentHP = 1; game.state.Sx = 1;
+    RestoreGameSave(game, checkpoint);
+    check(GameRandom(game) == expected && game.state.Rrole[0].CurrentHP == checkpoint.state->Rrole[0].CurrentHP && game.state.Sx == checkpoint.state->Sx,
         "State restoration must restore native records, location and deterministic RNG continuation");
 }
 
-void originalGrowth()
+void originalGrowth(GameRuntime& game)
 {
-    SetGrowthMode(GrowthMode::Original);
+    SetGrowthMode(game, GrowthMode::Original);
     for (int roll : { 0, 5 })
     {
         auto r = role();
         r.Aptitude = 90;
         r.Exp = 750;
         int calls = 0;
-        dos::LevelUp(r, [&](int bound)
+        dos::LevelUp(game, r, [&](int bound)
         {
             check(bound == (calls == 0 ? 6 : 3), "DOS batch random bounds must match Z.dat");
             return calls++ == 0 ? roll : calls == 2 ? (roll ? 2 : 0) : 1;
@@ -417,18 +423,18 @@ void originalGrowth()
         check(r.Medicine == 31 && r.HidWeapon == 31, "Original batch must preserve one ability settlement");
         check(r.UnUse == 0, "Original mode must not touch fractional carry");
     }
-    check(DescribeGameRules().batchGrowth && DescribeGameRules().growthMode == "original", "Original metadata must describe batch rolls");
+    check(DescribeGameRules(game).batchGrowth && DescribeGameRules(game).growthMode == "original", "Original metadata must describe batch rolls");
 }
 
-void averageAndMaximum()
+void averageAndMaximum(GameRuntime& game)
 {
-    SetGrowthMode(GrowthMode::Average);
+    SetGrowthMode(game, GrowthMode::Average);
     for (auto [aptitude, twice] : { std::pair{ 0, 3 }, { 30, 4 }, { 50, 5 }, { 70, 6 }, { 90, 7 } })
     {
         auto r = role();
         r.Aptitude = aptitude;
         r.Exp = 150;
-        dos::LevelUp(r, [](int) -> int { throw std::runtime_error("Average must not draw randomness"); });
+        dos::LevelUp(game, r, [](int) -> int { throw std::runtime_error("Average must not draw randomness"); });
         check(r.Attack == 30 + twice && r.Speed == r.Attack && r.Defence == r.Attack, "Two average levels must equal the exact stat mean");
         check(r.MaxMP == 100 + 4 * (18 - twice) && r.MaxHP == 124, "Average HP and MP must use their own mathematical means");
         check(r.Sword == 32 && !rules::growth::HasHalf(r), "Average weapon growth must be +1 per eligible level");
@@ -436,35 +442,35 @@ void averageAndMaximum()
     auto r = role();
     r.Aptitude = 90;
     r.Exp = 50;
-    dos::LevelUp(r);
+    dos::LevelUp(game, r, [&game](int bound) { return RulesRandomDraw(game, bound); });
     check(r.Attack == 33 && r.MaxMP == 122 && rules::growth::HasHalf(r), "First 3.5 growth must carry a half");
     auto carry = r.UnUse;
-    auto seed = rules::growth::ReadSeed(Rrole[0]);
-    SetGrowthMode(GrowthMode::Maximum);
-    SetGrowthMaxPriority(GrowthMaxPriority::Stats);
+    auto seed = rules::growth::ReadSeed(game.state.Rrole[0]);
+    SetGrowthMode(game, GrowthMode::Maximum);
+    SetGrowthMaxPriority(game, GrowthMaxPriority::Stats);
     r.Exp = 150;
-    dos::LevelUp(r);
+    dos::LevelUp(game, r, [&game](int bound) { return RulesRandomDraw(game, bound); });
     check(r.Attack == 39 && r.MaxMP == 134 && r.UnUse == carry, "Maximum must preserve average carry and honor linked stats");
-    SetGrowthMode(GrowthMode::Average);
+    SetGrowthMode(game, GrowthMode::Average);
     r.Aptitude = 70;  // integer mean must not discard the old half
     r.Exp = 300;
-    dos::LevelUp(r);
+    dos::LevelUp(game, r, [&game](int bound) { return RulesRandomDraw(game, bound); });
     check(r.Attack == 42 && r.UnUse == carry, "Integer mean at another aptitude must preserve carry");
     r.Aptitude = 50;  // another fractional tier consumes the same carry
     r.Exp = 500;
-    dos::LevelUp(r);
+    dos::LevelUp(game, r, [&game](int bound) { return RulesRandomDraw(game, bound); });
     check(r.Attack == 45 && !rules::growth::HasHalf(r), "Aptitude changes must share the same half-bit");
-    check(seed == rules::growth::ReadSeed(Rrole[0]), "Switching modes must never reseed growth");
-    SetGrowthMode(GrowthMode::Maximum);
+    check(seed == rules::growth::ReadSeed(game.state.Rrole[0]), "Switching modes must never reseed growth");
+    SetGrowthMode(game, GrowthMode::Maximum);
     for (auto priority : { GrowthMaxPriority::Stats, GrowthMaxPriority::Mp })
     {
-        SetGrowthMaxPriority(priority);
+        SetGrowthMaxPriority(game, priority);
         auto m = role();
         m.Aptitude = 90;
         m.Exp = 750;
         m.Fist = 20;
         m.Unusual = 40;
-        dos::LevelUp(m, [](int) -> int { throw std::runtime_error("Maximum must not draw randomness"); });
+        dos::LevelUp(game, m, [](int) -> int { throw std::runtime_error("Maximum must not draw randomness"); });
         check(m.Attack == (priority == GrowthMaxPriority::Stats ? 60 : 35) && m.Speed == m.Attack && m.Defence == m.Attack,
             "Maximum preference must choose a single attainable joint roll");
         check(m.MaxMP == (priority == GrowthMaxPriority::Stats ? 160 : 260) && m.MaxHP == 175,
@@ -473,42 +479,42 @@ void averageAndMaximum()
             "Maximum must grow only eligible DOS abilities every level");
     }
     // Multiplication precedes rounding for custom factors (3.5*2=7).
-    auto factors = rules::config.growth;
-    rules::config.growth = { 3, 1, 2, 3, 0 };
-    SetGrowthMode(GrowthMode::Average);
+    auto factors = game.state.ruleConfig.growth;
+    game.state.ruleConfig.growth = { 3, 1, 2, 3, 0 };
+    SetGrowthMode(game, GrowthMode::Average);
     r = role(); r.Aptitude = 90; r.Exp = 50;
-    dos::LevelUp(r);
+    dos::LevelUp(game, r, [&game](int bound) { return RulesRandomDraw(game, bound); });
     check(r.Attack == 37 && r.Speed == 40 && r.Defence == 30 && r.MaxMP == 106, "Custom average factors must round after multiplication with complementary MP rounding");
     r.Exp = 150;
-    dos::LevelUp(r);
+    dos::LevelUp(game, r, [&game](int bound) { return RulesRandomDraw(game, bound); });
     check(r.Attack == 44 && r.Speed == 51 && r.MaxMP == 111, "Two average levels must exactly preserve custom-factor means");
-    rules::config.growth = factors;
-    SetGrowthMaxPriority(GrowthMaxPriority::Stats);
-    SetGrowthMode(GrowthMode::Original);
+    game.state.ruleConfig.growth = factors;
+    SetGrowthMaxPriority(game, GrowthMaxPriority::Stats);
+    SetGrowthMode(game, GrowthMode::Original);
 }
 
-void fixedGrowth()
+void fixedGrowth(GameRuntime& game)
 {
-    SetGrowthMode(GrowthMode::FixedRandom);
-    auto savedHero = Rrole[0];
+    SetGrowthMode(game, GrowthMode::FixedRandom);
+    auto savedHero = game.state.Rrole[0];
     auto initial = role();
     initial.Aptitude = 90; initial.Exp = 750;
-    Rrole[17] = Rrole[18] = initial;
-    AdvanceRoleLevels(Rrole[17]);
-    auto result17 = Rrole[17];
-    AdvanceRoleLevels(Rrole[18]);
-    auto result18 = Rrole[18];
-    Rrole[0] = savedHero;
-    Rrole[17] = Rrole[18] = initial;
-    for (int i = 0; i < 100; ++i) GameRandom();
-    AdvanceRoleLevels(Rrole[18]);
-    AdvanceRoleLevels(Rrole[17]);
-    check(std::memcmp(&result17, &Rrole[17], sizeof(TRole)) == 0 && std::memcmp(&result18, &Rrole[18], sizeof(TRole)) == 0,
+    game.state.Rrole[17] = game.state.Rrole[18] = initial;
+    AdvanceRoleLevels(game, game.state.Rrole[17]);
+    auto result17 = game.state.Rrole[17];
+    AdvanceRoleLevels(game, game.state.Rrole[18]);
+    auto result18 = game.state.Rrole[18];
+    game.state.Rrole[0] = savedHero;
+    game.state.Rrole[17] = game.state.Rrole[18] = initial;
+    for (int i = 0; i < 100; ++i) GameRandom(game);
+    AdvanceRoleLevels(game, game.state.Rrole[18]);
+    AdvanceRoleLevels(game, game.state.Rrole[17]);
+    check(std::memcmp(&result17, &game.state.Rrole[17], sizeof(TRole)) == 0 && std::memcmp(&result18, &game.state.Rrole[18], sizeof(TRole)) == 0,
         "Reload, battle RNG consumption and other characters' leveling order must not reroll fixed growth");
-    check(std::memcmp(&savedHero, &Rrole[0], sizeof(TRole)) == 0, "Fixed draws must leave the persisted seed unchanged");
+    check(std::memcmp(&savedHero, &game.state.Rrole[0], sizeof(TRole)) == 0, "Fixed draws must leave the persisted seed unchanged");
     auto changed = initial;
     changed.Medicine = 0;
-    dos::LevelUp(changed, zero, 17);
+    dos::LevelUp(game, changed, zero, 17);
     check(changed.Attack == result17.Attack && changed.MaxHP == result17.MaxHP && changed.Sword == result17.Sword,
         "Changing one ability's eligibility must not shift other fixed draws");
     unsigned seen = 0;
@@ -527,10 +533,10 @@ void fixedGrowth()
             if (group == 0) seen |= 1u << draw;
         }
     check(seen == 63, "Fixed growth must allow every original stat outcome");
-    SetGrowthMode(GrowthMode::Original);
+    SetGrowthMode(game, GrowthMode::Original);
 }
 
-void growthStorage()
+void growthStorage(GameRuntime& game)
 {
     namespace g = rules::growth;
     std::array<TRole, 3> old{ role(), role(), role() };
@@ -540,13 +546,13 @@ void growthStorage()
     old[0].UnUse = 1;
     old[1].UnUse = 80;
     auto migrated = old, again = old;
-    g::PrepareLoadedRoles(migrated);
-    for (int i = 0; i < 50; ++i) GameRandom();
-    g::PrepareLoadedRoles(again);
+    g::PrepareLoadedRoles(game, migrated);
+    for (int i = 0; i < 50; ++i) GameRandom(game);
+    g::PrepareLoadedRoles(game, again);
     check(std::memcmp(migrated.data(), again.data(), sizeof(old)) == 0, "Importing the same old save must deterministically reproduce the seed");
     check(g::HasSeed(migrated[0]) && !g::HasHalf(migrated[0]) && !g::HasHalf(migrated[1]), "Unmarked legacy fields must not be mistaken for metadata");
     auto once = migrated;
-    g::PrepareLoadedRoles(migrated);
+    g::PrepareLoadedRoles(game, migrated);
     check(std::memcmp(migrated.data(), once.data(), sizeof(old)) == 0, "Loading recognized metadata must be idempotent");
     for (uint32_t seed : { 0u, 1u, 0x12345678u, 0xffffffffu })
     {
@@ -566,24 +572,24 @@ void growthStorage()
         rejects([&] { g::ReadSeed(hero); }, "A damaged seed must never be silently accepted");
         auto damaged = migrated;
         damaged[0] = hero;
-        rejects([&] { g::PrepareLoadedRoles(damaged); }, "Recognizable damaged metadata must not silently reseed");
+        rejects([&] { g::PrepareLoadedRoles(game, damaged); }, "Recognizable damaged metadata must not silently reseed");
     }
     auto conflict = old;
     conflict[0].TakingItem[2] = 10;
-    SetGrowthMode(GrowthMode::FixedRandom);
-    rejects([&] { g::PrepareLoadedRoles(conflict); }, "Occupied hero personal items must reject fixed RNG storage");
+    SetGrowthMode(game, GrowthMode::FixedRandom);
+    rejects([&] { g::PrepareLoadedRoles(game, conflict); }, "Occupied hero personal items must reject fixed RNG storage");
     check(conflict[0].TakingItem[2] == 10 && conflict[0].TakingItemAmount[2] == 3, "A storage conflict must preserve real personal items");
-    Rrole[0] = migrated[0];
-    auto reserved = Rrole[0];
-    rejects([&] { instruct_41(0, 5, 1); }, "Instruction 41 must reject conflicting metadata writes before mutation");
-    check(std::memcmp(&reserved, &Rrole[0], sizeof(TRole)) == 0, "Rejected event writes must preserve the seed");
+    game.state.Rrole[0] = migrated[0];
+    auto reserved = game.state.Rrole[0];
+    rejects([&] { instruct_41(game, 0, 5, 1); }, "Instruction 41 must reject conflicting metadata writes before mutation");
+    check(std::memcmp(&reserved, &game.state.Rrole[0], sizeof(TRole)) == 0, "Rejected event writes must preserve the seed");
     g::StoreHalf(migrated[1], true);
-    g::StartCampaign(migrated, 123);
+    g::StartCampaign(game, migrated, 123);
     check(g::ReadSeed(migrated[0]) == 123 && !g::HasHalf(migrated[1]), "A new campaign must get its seed and reset recognized carry");
-    SetGrowthMode(GrowthMode::Original);
+    SetGrowthMode(game, GrowthMode::Original);
 }
 
-void saveRoundTrip()
+void saveRoundTrip(GameRuntime& game)
 {
     namespace fs = std::filesystem;
     auto dir = fs::temp_directory_path() / ("kys-growth-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -591,18 +597,19 @@ void saveRoundTrip()
     fs::create_directory(dir / "save");
     struct Cleanup
     {
+        GameRuntime& game;
         fs::path dir;
-        std::string appPath = AppPath;
+        std::string appPath = game.content.AppPath;
         ~Cleanup()
         {
-            AppPath = appPath;
+            game.content.AppPath = appPath;
             for (const char* file : { "ranger.idx", "r1.grp", "r2.grp", "s2.grp", "d2.grp" }) fs::remove(dir / "save" / file);
             fs::remove(dir / "save"); fs::remove(dir);
         }
-    } cleanup{ dir };
-    AppPath = dir.generic_string() + "/";
+    } cleanup{ game, dir };
+    game.content.AppPath = dir.generic_string() + "/";
     std::array<uint32_t, 6> ends;
-    ends[0] = 36 + MAX_ITEM_AMOUNT * sizeof(TItemList);
+    ends[0] = 36 + game.content.MAX_ITEM_AMOUNT * sizeof(TItemList);
     ends[1] = ends[0] + 3 * sizeof(TRole);
     ends[2] = ends[1] + sizeof(TItem);
     ends[3] = ends[2] + sizeof(TScene);
@@ -621,19 +628,19 @@ void saveRoundTrip()
         std::ofstream grp(dir / "save/r1.grp", std::ios::binary);
         grp.write(original.data(), original.size());
     }
-    LoadR(1);
-    check(rules::growth::ReadSeed(Rrole[0]) == 0xffffffffu && rules::growth::HasHalf(Rrole[1]), "Native LoadR must restore seed and character carry");
-    SaveR(2);
+    LoadR(game, 1);
+    check(rules::growth::ReadSeed(game.state.Rrole[0]) == 0xffffffffu && rules::growth::HasHalf(game.state.Rrole[1]), "Native LoadR must restore seed and character carry");
+    SaveR(game, 2);
     std::ifstream saved(dir / "save/r2.grp", std::ios::binary);
     std::vector<char> actual{ std::istreambuf_iterator<char>(saved), std::istreambuf_iterator<char>() };
     check(actual == original, "Native LoadR/SaveR must preserve every R byte, file length and existing section offset");
     saved.close();
-    auto halfRole = Rrole[1];
-    SetGrowthMode(GrowthMode::Average);
-    Rrole[1].Aptitude = 90; Rrole[1].Exp = 50;
-    AdvanceRoleLevels(Rrole[1]);
-    check(Rrole[1].Attack == halfRole.Attack + 4 && !rules::growth::HasHalf(Rrole[1]), "A reloaded character must resume its saved fractional carry");
-    SetGrowthMode(GrowthMode::Original);
+    auto halfRole = game.state.Rrole[1];
+    SetGrowthMode(game, GrowthMode::Average);
+    game.state.Rrole[1].Aptitude = 90; game.state.Rrole[1].Exp = 50;
+    AdvanceRoleLevels(game, game.state.Rrole[1]);
+    check(game.state.Rrole[1].Attack == halfRole.Attack + 4 && !rules::growth::HasHalf(game.state.Rrole[1]), "A reloaded character must resume its saved fractional carry");
+    SetGrowthMode(game, GrowthMode::Original);
 
     // Other mods may use the same words for unrelated data, including values
     // that resemble damaged Dragon metadata. Load/save must leave them alone.
@@ -643,13 +650,13 @@ void saveRoundTrip()
         std::ofstream grp(dir / "save/r1.grp", std::ios::binary);
         grp.write(original.data(), original.size());
     }
-    selectMod(0);
-    LoadR(1);
-    SaveR(2);
+    selectMod(game, 0);
+    LoadR(game, 1);
+    SaveR(game, 2);
     std::ifstream remakeSaved(dir / "save/r2.grp", std::ios::binary);
     actual.assign(std::istreambuf_iterator<char>(remakeSaved), std::istreambuf_iterator<char>());
     check(actual == original, "Remake LoadR/SaveR must preserve unrelated role words without interpreting Dragon metadata");
-    selectMod(12);
+    selectMod(game, 12);
 }
 
 template<class F> void rejectsWith(F fn, const std::string& expected)
@@ -663,72 +670,72 @@ template<class F> void rejectsWith(F fn, const std::string& expected)
     throw std::runtime_error("Expected invalid mod configuration to be rejected");
 }
 
-void modConfiguration()
+void modConfiguration(GameRuntime& game)
 {
     TemporaryIni ini;
     for (const char* text : { "[system]\nMODVersion=12\n", "[system]\nMODVersion=0x0c\n", "[system]\nMODVersion=014\n", "[system]\nMODVersion=+12\n", "[rules]\nprofile=dragon_dos12\n",
              "[system]\nMODVersion=12\n[rules]\nprofile=dragon_dos12\nprogression=dragon_dos12\ncombat=dragon_dos12\n",
              "[rules]\nprogression=dragon_dos12\n", "[rules]\ncombat=dragon_dos12\n" })
     {
-        ini.load(text);
-        auto info = DescribeGameRules();
-        check(MODVersion == 12 && mods::Active().version() == 12 && HasConfigurableGrowth(), "Every Dragon selector must resolve one complete mod");
+        ini.load(game, text);
+        auto info = DescribeGameRules(game);
+        check(game.content.MODVersion == 12 && mods::Active(game).version() == 12 && HasConfigurableGrowth(game), "Every Dragon selector must resolve one complete mod");
         check(info.profile == "dragon_dos12" && info.progression == info.profile && info.combat == info.profile,
             "Dragon must always report DOS combat and progression together");
-        check(MAX_LEVEL == 30 && MAX_HP == 999 && MAX_MP == 9999 && MAX_PHYSICAL_POWER == 100,
+        check(game.content.MAX_LEVEL == 30 && game.content.MAX_HP == 999 && game.content.MAX_MP == 9999 && game.content.MAX_PHYSICAL_POWER == 100,
             "MODVersion alone must select all DOS defaults");
     }
     for (const char* key : { "profile", "progression", "combat" })
         for (const char* value : { "remake", "legacy" })
-            rejectsWith([&] { ini.load(std::string("[system]\nMODVersion=12\n[rules]\n") + key + "=" + value + "\n"); }, "DOS 1.2 rules only");
+            rejectsWith([&] { ini.load(game, std::string("[system]\nMODVersion=12\n[rules]\n") + key + "=" + value + "\n"); }, "DOS 1.2 rules only");
     for (int version : { 0, 11, 31 })
-        rejectsWith([&] { ini.load("[system]\nMODVersion=" + std::to_string(version) + "\n[rules]\nprofile=dragon_dos12\n"); }, "conflicting MODVersion");
-    rejectsWith([&] { ini.load("[rules]\nprofile=dragon_dos12\ncombat=remake\n"); }, "combat=remake");
-    rejectsWith([&] { ini.load("[rules]\nprofile=remake\nprogression=dragon_dos12\n"); }, "profile=remake");
+        rejectsWith([&] { ini.load(game, "[system]\nMODVersion=" + std::to_string(version) + "\n[rules]\nprofile=dragon_dos12\n"); }, "conflicting MODVersion");
+    rejectsWith([&] { ini.load(game, "[rules]\nprofile=dragon_dos12\ncombat=remake\n"); }, "combat=remake");
+    rejectsWith([&] { ini.load(game, "[rules]\nprofile=remake\nprogression=dragon_dos12\n"); }, "profile=remake");
     for (const char* key : { "profile", "progression", "combat" })
-        rejectsWith([&] { ini.load(std::string("[rules]\n") + key + "=typo\n"); }, "Unknown [rules]");
+        rejectsWith([&] { ini.load(game, std::string("[rules]\n") + key + "=typo\n"); }, "Unknown [rules]");
     for (const char* value : { "", "typo", "12oops", "-1" })
-        rejectsWith([&] { ini.load(std::string("[system]\nMODVersion=") + value + "\n"); }, "Invalid [system] MODVersion");
+        rejectsWith([&] { ini.load(game, std::string("[system]\nMODVersion=") + value + "\n"); }, "Invalid [system] MODVersion");
     for (const char* text : { "", "[rules]\nprofile=remake\n", "[rules]\nprofile=legacy\n",
              "[system]\nMODVersion=31\n[rules]\nprofile=remake\nprogression=legacy\ncombat=remake\n" })
     {
-        ini.load(text);
-        auto info = DescribeGameRules();
-        check(info.profile == "remake" && info.progression == info.profile && info.combat == info.profile && !HasConfigurableGrowth(),
+        ini.load(game, text);
+        auto info = DescribeGameRules(game);
+        check(info.profile == "remake" && info.progression == info.profile && info.combat == info.profile && !HasConfigurableGrowth(game),
             "Other mods must retain remake rules and clear previous Dragon selection");
     }
-    ini.load("[system]\nMODVersion=12\n");
+    ini.load(game, "[system]\nMODVersion=12\n");
 }
 
-void modCompatibility()
+void modCompatibility(GameRuntime& game)
 {
-    selectMod(12);
-    SetMODVersion();
+    selectMod(game, 12);
+    SetMODVersion(game);
     check(TitleString == "All Heros in Kam Yung's Stories - We Are Dragons" && TitlePosition.x == 200 && TitlePosition.y == 250,
         "Dragon definition must own its presentation defaults");
-    check(mods::Active().defaultPlayerName("\xe8\xb3\x87") == "\xe5\xb0\x8f\xe8\x99\xbe\xe7\xb1\xb3" && mods::Active().defaultPlayerName("custom") == "custom" && !mods::Active().renameHomeScene(),
+    check(mods::Active(game).defaultPlayerName("\xe8\xb3\x87") == "\xe5\xb0\x8f\xe8\x99\xbe\xe7\xb1\xb3" && mods::Active(game).defaultPlayerName("custom") == "custom" && !mods::Active(game).renameHomeScene(),
         "Dragon must repair only the known broken default name and preserve its starting scene name");
-    int previousScene = CurScene;
+    int previousScene = game.state.CurScene;
     for (int version : { 0, 12, 31 })
     {
-        selectMod(version);
+        selectMod(game, version);
         for (bool current : { false, true })
         {
-            CurScene = current ? 4 : 3;
-            DData[4][0][9] = DData[4][0][10] = 1;
-            SData[4][3][1][1] = 77;
+            game.state.CurScene = current ? 4 : 3;
+            game.state.DData[4][0][9] = game.state.DData[4][0][10] = 1;
+            game.state.SData[4][3][1][1] = 77;
             std::vector<int> event(13, -2);
             event[0] = 4; event[1] = 0; event[11] = event[12] = 2;
-            instruct_3(event);
-            check(SData[4][3][1][1] == (current || version == 0 ? -1 : 77) && SData[4][3][2][2] == 0,
+            instruct_3(game, event);
+            check(game.state.SData[4][3][1][1] == (current || version == 0 ? -1 : 77) && game.state.SData[4][3][2][2] == 0,
                 "Event compatibility must preserve remote tiles for Dragon and mod 31 while updating the new event position");
         }
     }
-    CurScene = previousScene;
-    selectMod(12);
+    game.state.CurScene = previousScene;
+    selectMod(game, 12);
 }
 
-void configOptions()
+void configOptions(GameRuntime& game)
 {
     namespace fs = std::filesystem;
     auto path = fs::temp_directory_path() / ("kys-growth-config-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".ini");
@@ -736,14 +743,14 @@ void configOptions()
     auto load = [&](const std::string& options)
     {
         { std::ofstream out(path); out << "[rules]\nprofile=dragon_dos12\n" << options; }
-        LoadGameRules(path.string());
+        LoadGameRules(game, path.string());
     };
     for (auto [text, mode] : { std::pair{ "original", GrowthMode::Original }, { "fixed_random", GrowthMode::FixedRandom },
              { "average", GrowthMode::Average }, { "maximum", GrowthMode::Maximum } })
     {
         load(std::string("growth_mode=") + text + "\ngrowth_max_priority=mp\n");
-        check(GetGrowthMode() == mode && GetGrowthMaxPriority() == GrowthMaxPriority::Mp && HasConfigurableGrowth(), "INI must select each mode and priority");
-        check(DescribeGameRules().growthMode == text && DescribeGameRules().growthMaxPriority == "mp", "Rule metadata must expose selected growth configuration");
+        check(GetGrowthMode(game) == mode && GetGrowthMaxPriority(game) == GrowthMaxPriority::Mp && HasConfigurableGrowth(game), "INI must select each mode and priority");
+        check(DescribeGameRules(game).growthMode == text && DescribeGameRules(game).growthMaxPriority == "mp", "Rule metadata must expose selected growth configuration");
     }
     rejects([&] { load("growth_mode=typo\n"); }, "Unknown growth mode must not silently select a default");
     rejects([&] { load("growth_max_priority=typo\n"); }, "Unknown maximum priority must be rejected");
@@ -752,39 +759,40 @@ void configOptions()
                  "growth_mode=unrelated\ngrowth_max_priority=unrelated\n" })
         {
             { std::ofstream out(path); out << "[rules]\n" << profiles << options; }
-            LoadGameRules(path.string());
-            auto info = DescribeGameRules();
-            check(!HasConfigurableGrowth() && !info.growthMode && !info.growthMaxPriority,
+            LoadGameRules(game, path.string());
+            auto info = DescribeGameRules(game);
+            check(!HasConfigurableGrowth(game) && !info.growthMode && !info.growthMaxPriority,
                 "Only the Dragon mod may expose configurable growth");
-            check(GetGrowthMode() == GrowthMode::Original && GetGrowthMaxPriority() == GrowthMaxPriority::Stats,
+            check(GetGrowthMode(game) == GrowthMode::Original && GetGrowthMaxPriority(game) == GrowthMaxPriority::Stats,
                 "Other profiles must ignore Dragon-only options, including unrelated values");
         }
     load("");
-    check(GetGrowthMode() == GrowthMode::Original && GetGrowthMaxPriority() == GrowthMaxPriority::Stats, "Default mode and tradeoff must be explicit and stable");
+    check(GetGrowthMode(game) == GrowthMode::Original && GetGrowthMaxPriority(game) == GrowthMaxPriority::Stats, "Default mode and tradeoff must be explicit and stable");
 }
 
-void nonDragonIsolation()
+void nonDragonIsolation(GameRuntime& game)
 {
     namespace g = rules::growth;
     struct Restore
     {
-        rules::Configuration config = rules::config;
-        int version = MODVersion;
-        TRole hero = Rrole[0];
-        decltype(MAX_ADD_PRO) maxAdd = MAX_ADD_PRO;
-        int threshold = LevelUpList[0];
+        GameRuntime& game;
+        rules::Configuration config = game.state.ruleConfig;
+        int version = game.content.MODVersion;
+        TRole hero = game.state.Rrole[0];
+        decltype(game.content.MAX_ADD_PRO) maxAdd = game.content.MAX_ADD_PRO;
+        int threshold = game.content.LevelUpList[0];
         std::array<int, 16> caps;
-        Restore() { std::copy(std::begin(MaxProList), std::end(MaxProList), caps.begin()); }
+        Restore(GameRuntime& context) : game(context) { std::copy(std::begin(game.content.MaxProList), std::end(game.content.MaxProList), caps.begin()); }
         ~Restore()
         {
-            rules::config = config;
-            selectMod(version);
-            Rrole[0] = hero;
-            MAX_ADD_PRO = maxAdd;
-            LevelUpList[0] = threshold;
-            std::copy(caps.begin(), caps.end(), std::begin(MaxProList));
+            game.state.ruleConfig = config;
+            selectMod(game, version);
+            game.state.Rrole[0] = hero;
+            game.content.MAX_ADD_PRO = maxAdd;
+            game.content.LevelUpList[0] = threshold;
+            std::copy(caps.begin(), caps.end(), std::begin(game.content.MaxProList));
         }
-    } restore;
+    } restore{game};
     auto hero = role();
     std::fill(std::begin(hero.TakingItem), std::end(hero.TakingItem), -1);
     g::WriteSeed(hero, 123);
@@ -793,49 +801,49 @@ void nonDragonIsolation()
     fixtures[2].TakingItemAmount[0] ^= 1;
     fixtures[3].TakingItem[0] = 5;
     fixtures[3].TakingItemAmount[0] = 9;
-    LevelUpList[0] = 50;
-    std::fill(std::begin(MaxProList), std::end(MaxProList), 999);
+    game.content.LevelUpList[0] = 50;
+    std::fill(std::begin(game.content.MaxProList), std::end(game.content.MaxProList), 999);
     for (int version : { 0, 11, 22, 31, 41 })
     {
-        selectMod(version);
+        selectMod(game, version);
         auto starting = role();
-        auto result = mods::Active().createStartingStats(starting, "ordinary", zero);
+        auto result = mods::Active(game).createStartingStats(starting, "ordinary", zero);
         check(!result.fixed && starting.MaxHP == 25 && starting.MaxMP == 25 && starting.Aptitude == 1,
             "Other mods must retain their own starting rolls");
         for (auto mode : { GrowthMode::Original, GrowthMode::FixedRandom, GrowthMode::Average, GrowthMode::Maximum })
         {
-            SetGrowthMode(mode);
+            SetGrowthMode(game, mode);
             for (const auto& fixture : fixtures)
             {
                 std::array<TRole, 2> saved{ fixture, role() };
                 g::StoreHalf(saved[1], true);
                 auto unchanged = saved;
-                g::PrepareLoadedRoles(unchanged);
-                g::StartCampaign(unchanged, 999);
+                g::PrepareLoadedRoles(game, unchanged);
+                g::StartCampaign(game, unchanged, 999);
                 check(std::memcmp(unchanged.data(), saved.data(), sizeof(saved)) == 0,
                     "Other profiles must never initialize, validate or reset Dragon growth metadata");
             }
-            Rrole[0] = hero;
-            instruct_41(0, 5, 9);
-            check(Rrole[0].TakingItem[0] == 5 && Rrole[0].TakingItemAmount[0] == 9,
+            game.state.Rrole[0] = hero;
+            instruct_41(game, 0, 5, 9);
+            check(game.state.Rrole[0].TakingItem[0] == 5 && game.state.Rrole[0].TakingItemAmount[0] == 9,
                 "Other profiles must retain role 0 personal item events even with Dragon-like quantities");
         }
         for (int fixed : { 0, 1 })
         {
-            MAX_ADD_PRO = fixed;
+            game.content.MAX_ADD_PRO = fixed;
             TRole expected{ };
             int expectedRandom = 0;
             for (auto mode : { GrowthMode::Original, GrowthMode::FixedRandom, GrowthMode::Average, GrowthMode::Maximum })
             {
-                SetGrowthMode(mode);
+                SetGrowthMode(game, mode);
                 auto r = role();
                 r.Exp = 750;
                 g::StoreHalf(r, true);
-                SeedGameRandom(12345);
-                check(AdvanceRoleLevels(r) == 1 && r.Exp == 700 && g::HasHalf(r),
+                SeedGameRandom(game, 12345);
+                check(AdvanceRoleLevels(game, r) == 1 && r.Exp == 700 && g::HasHalf(r),
                     "Remake progression must retain one-level XP deduction and leave reserved words unchanged");
                 check(!fixed || r.Attack == 35, "Remake MAX_ADD_PRO must retain its aptitude-based stat increase");
-                int nextRandom = GameRandom();
+                int nextRandom = GameRandom(game);
                 if (mode == GrowthMode::Original) { expected = r; expectedRandom = nextRandom; }
                 check(std::memcmp(&r, &expected, sizeof(r)) == 0 && nextRandom == expectedRandom,
                     "Dragon modes must not change remake growth or RNG consumption with either MAX_ADD_PRO setting");
@@ -844,7 +852,7 @@ void nonDragonIsolation()
     }
 }
 
-void dosDrainBenefits()
+void dosDrainBenefits(GameRuntime& game)
 {
     TMagic magic{ };
     magic.AddMP[0] = 20;
@@ -854,7 +862,7 @@ void dosDrainBenefits()
         auto a = role(), d = role();
         a.CurrentMP = 10;
         d.CurrentMP = targetMp;
-        int actual = dos::ApplyMpHit(a, d, magic, 1, maximum);
+        int actual = dos::ApplyMpHit(game, a, d, magic, 1, maximum);
         check(actual == std::min(targetMp, 30) && d.CurrentMP == std::max(targetMp - 30, 0),
             "Reported absorption must retain the original target MP calculation");
         check(a.CurrentMP == 30 && a.MaxMP == 109,
@@ -864,101 +872,101 @@ void dosDrainBenefits()
     a.CurrentMP = 50;
     d.CurrentMP = 0;
     int draw = 0;
-    int actual = dos::ApplyMpHit(a, d, magic, 1, [&draw](int) { return draw++ == 2 ? 4 : 0; });
+    int actual = dos::ApplyMpHit(game, a, d, magic, 1, [&draw](int) { return draw++ == 2 ? 4 : 0; });
     check(actual == 0 && d.CurrentMP == 0 && a.CurrentMP == 70 && a.MaxMP == 104,
         "Match the original Z.dat empty-target recovery and permanent growth fixture");
     a = role();
     a.CurrentMP = 9998;
     a.MaxMP = 9999;
-    dos::ApplyMpHit(a, d, magic, 1, maximum);
+    dos::ApplyMpHit(game, a, d, magic, 1, maximum);
     check(a.CurrentMP == 9999 && a.MaxMP == 9999, "Drain must respect MP caps");
 
 }
 
-void setupBattle()
+void setupBattle(GameRuntime& game)
 {
-    std::memset(BField, 0, sizeof(BField));
-    BRoleAmount = 3;
-    for (int i = 0; i < BRoleAmount; ++i)
+    std::memset(game.state.BField, 0, sizeof(game.state.BField));
+    game.state.BRoleAmount = 3;
+    for (int i = 0; i < game.state.BRoleAmount; ++i)
     {
-        Brole[i] = { };
-        Brole[i].rnum = i;
-        Brole[i].Team = i == 1 ? 1 : 0;
-        Brole[i].X = i + 1;
-        Brole[i].Y = 1;
-        Rrole[i] = role();
-        Rrole[i].MaxMP = 1000;
+        game.state.Brole[i] = { };
+        game.state.Brole[i].rnum = i;
+        game.state.Brole[i].Team = i == 1 ? 1 : 0;
+        game.state.Brole[i].X = i + 1;
+        game.state.Brole[i].Y = 1;
+        game.state.Rrole[i] = role();
+        game.state.Rrole[i].MaxMP = 1000;
     }
-    Rrole[0].CurrentMP = 80;
-    BField[4][2][1] = 1;
-    Rmagic[0] = { };
-    Rmagic[0].HurtType = 1;
-    Rmagic[0].NeedMP = 10;
+    game.state.Rrole[0].CurrentMP = 80;
+    game.state.BField[4][2][1] = 1;
+    game.state.Rmagic[0] = { };
+    game.state.Rmagic[0].HurtType = 1;
+    game.state.Rmagic[0].NeedMP = 10;
     for (int i = 0; i < 10; ++i)
     {
-        Rmagic[0].AddMP[i] = 30;
-        Rmagic[0].HurtMP[i] = 20;
+        game.state.Rmagic[0].AddMP[i] = 30;
+        game.state.Rmagic[0].HurtMP[i] = 20;
     }
-    SeedGameRandom(123);
+    SeedGameRandom(game, 123);
 }
 
-void magicCosts()
+void magicCosts(GameRuntime& game)
 {
     for (int cache : { 0, 2, 10 })
     {
-        setupBattle();
-        RestoreRuleState({ cache });
-        auto info = BattleRules().inspectMagic(&Rrole[0], Rmagic[0], 8);
+        setupBattle(game);
+        RestoreRuleState(game, { cache });
+        auto info = BattleRules(game).inspectMagic(&game.state.Rrole[0], game.state.Rmagic[0], 8);
         check(info.mpCost == 40 && !info.usesCachedTier, "Inspection must ignore historical MP-cost cache");
-        BattleRules().resolveMagic(0, 0, 8);
-        check(Rrole[0].CurrentMP >= 68 && Rrole[0].CurrentMP <= 72,
+        BattleRules(game).resolveMagic(game, 0, 0, 8);
+        check(game.state.Rrole[0].CurrentMP >= 68 && game.state.Rrole[0].CurrentMP <= 72,
             "Drain must pay this cast's cost while preserving original 28..32 MP recovery");
 
-        setupBattle();
-        BField[4][2][1] = 0;
-        BattleRules().resolveMagic(0, 0, 8);
-        check(Rrole[0].CurrentMP == 40, "A cast with no targets must still pay its own cost");
+        setupBattle(game);
+        game.state.BField[4][2][1] = 0;
+        BattleRules(game).resolveMagic(game, 0, 0, 8);
+        check(game.state.Rrole[0].CurrentMP == 40, "A cast with no targets must still pay its own cost");
     }
-    setupBattle();
-    Rrole[0].CurrentMP = 25;
-    auto info = BattleRules().inspectMagic(&Rrole[0], Rmagic[0], 8);
+    setupBattle(game);
+    game.state.Rrole[0].CurrentMP = 25;
+    auto info = BattleRules(game).inspectMagic(&game.state.Rrole[0], game.state.Rmagic[0], 8);
     check(info.mpCost == 20, "Cost must account for the current caster's MP");
-    BattleRules().resolveMagic(0, 0, 8);
-    check(Rrole[0].CurrentMP >= 33 && Rrole[0].CurrentMP <= 37,
+    BattleRules(game).resolveMagic(game, 0, 0, 8);
+    check(game.state.Rrole[0].CurrentMP >= 33 && game.state.Rrole[0].CurrentMP <= 37,
         "Recovery must not change a cost already determined for this cast");
 
-    setupBattle();
-    Rrole[1].CurrentMP = 0;
-    BattleRules().resolveMagic(0, 0, 8);
-    check(Rrole[0].CurrentMP >= 68 && Rrole[0].CurrentMP <= 72,
+    setupBattle(game);
+    game.state.Rrole[1].CurrentMP = 0;
+    BattleRules(game).resolveMagic(game, 0, 0, 8);
+    check(game.state.Rrole[0].CurrentMP >= 68 && game.state.Rrole[0].CurrentMP <= 72,
         "An empty target must still provide original recovery, with the corrected cast cost");
 
-    setupBattle();
-    Brole[2].Team = 1;
-    BField[4][3][1] = 1;
-    BattleRules().resolveMagic(0, 0, 8);
-    check(Rrole[0].CurrentMP >= 96 && Rrole[0].CurrentMP <= 104,
+    setupBattle(game);
+    game.state.Brole[2].Team = 1;
+    game.state.BField[4][3][1] = 1;
+    BattleRules(game).resolveMagic(game, 0, 0, 8);
+    check(game.state.Rrole[0].CurrentMP >= 96 && game.state.Rrole[0].CurrentMP <= 104,
         "Area attacks must charge exactly once");
 
-    setupBattle();
-    Rmagic[0].HurtType = 0;
-    Rrole[0].CurrentMP = 25;
-    BField[4][2][1] = 0;
-    BattleRules().resolveMagic(0, 0, 8);
-    check(Rrole[0].CurrentMP == 5, "HP attacks must also pay their own cost when missing");
+    setupBattle(game);
+    game.state.Rmagic[0].HurtType = 0;
+    game.state.Rrole[0].CurrentMP = 25;
+    game.state.BField[4][2][1] = 0;
+    BattleRules(game).resolveMagic(game, 0, 0, 8);
+    check(game.state.Rrole[0].CurrentMP == 5, "HP attacks must also pay their own cost when missing");
 }
 
-void resourceBounds()
+void resourceBounds(GameRuntime& game)
 {
     TemporaryIni ini;
-    ini.load("[system]\nMODVersion=12\n[rules]\nmax_hp=32767\nmax_mp=32767\nmax_stamina=32767\n");
+    ini.load(game, "[system]\nMODVersion=12\n[rules]\nmax_hp=32767\nmax_mp=32767\nmax_stamina=32767\n");
     for (auto mode : { GrowthMode::Original, GrowthMode::Average, GrowthMode::Maximum })
     {
-        SetGrowthMode(mode);
+        SetGrowthMode(game, mode);
         auto r = role();
         r.MaxHP = r.CurrentHP = r.MaxMP = r.CurrentMP = 32760;
         r.Exp = 50;
-        check(dos::LevelUp(r, maximum) == 1 && r.MaxHP == 32767 && r.CurrentHP == 32767
+        check(dos::LevelUp(game, r, maximum) == 1 && r.MaxHP == 32767 && r.CurrentHP == 32767
                 && r.MaxMP == 32767 && r.CurrentMP == 32767,
             "DOS growth must clamp resources before narrowing to signed words");
     }
@@ -967,40 +975,40 @@ void resourceBounds()
     TMagic magic{ };
     magic.AddMP[0] = 20;
     magic.HurtMP[0] = 30;
-    dos::ApplyMpHit(a, d, magic, 1, maximum);
+    dos::ApplyMpHit(game, a, d, magic, 1, maximum);
     check(a.MaxMP == 32767 && a.CurrentMP == 32767, "DOS absorption must clamp MP before narrowing");
     a.MaxHP = a.MaxMP = 32767;
     a.CurrentHP = a.CurrentMP = a.PhyPower = 32766;
-    dos::Rest(a, a.Speed / 10, maximum);
+    dos::Rest(game, a, a.Speed / 10, maximum);
     check(a.CurrentHP == 32767 && a.CurrentMP == 32767 && a.PhyPower == 32767,
         "DOS rest must clamp HP, MP and stamina before narrowing");
 
-    ini.load("[system]\nMODVersion=0\n[rules]\nmax_hp=32767\nmax_mp=32767\n");
+    ini.load(game, "[system]\nMODVersion=0\n[rules]\nmax_hp=32767\nmax_mp=32767\n");
     auto r = role();
     r.MaxHP = r.CurrentHP = r.MaxMP = r.CurrentMP = 32760;
     r.IncLife = 10;
     r.Exp = 65535;
-    check(AdvanceRoleLevels(r) == 1 && r.MaxHP == 32767 && r.MaxMP == 32767,
+    check(AdvanceRoleLevels(game, r) == 1 && r.MaxHP == 32767 && r.MaxMP == 32767,
         "Remake growth must also clamp resources before narrowing");
     for (int mp : { 0, 9 })
     {
-        setupBattle();
-        Rrole[0].CurrentMP = mp;
-        BattleRules().resolveMagic(0, 0, 8);
-        check(Rrole[0].CurrentMP == mp && Rrole[0].MaxMP == 1000
-                && Rrole[1].CurrentMP == 100 && Brole[0].ExpGot == 0,
+        setupBattle(game);
+        game.state.Rrole[0].CurrentMP = mp;
+        BattleRules(game).resolveMagic(game, 0, 0, 8);
+        check(game.state.Rrole[0].CurrentMP == mp && game.state.Rrole[0].MaxMP == 1000
+                && game.state.Rrole[1].CurrentMP == 100 && game.state.Brole[0].ExpGot == 0,
             "Zero-tier absorption must leave MP and experience unchanged");
     }
-    setupBattle();
-    Rmagic[0].NeedMP = 0;
-    Rrole[0].CurrentMP = Rrole[0].MaxMP = 32767;
-    BattleRules().resolveMagic(0, 0, 1);
-    check(Rrole[0].CurrentMP == 32767 && Rrole[0].MaxMP == 32767,
+    setupBattle(game);
+    game.state.Rmagic[0].NeedMP = 0;
+    game.state.Rrole[0].CurrentMP = game.state.Rrole[0].MaxMP = 32767;
+    BattleRules(game).resolveMagic(game, 0, 0, 1);
+    check(game.state.Rrole[0].CurrentMP == 32767 && game.state.Rrole[0].MaxMP == 32767,
         "Remake absorption must clamp MP before narrowing");
-    ini.load("[system]\nMODVersion=12\n");
+    ini.load(game, "[system]\nMODVersion=12\n");
 }
 
-void hiddenPoison()
+void hiddenPoison(GameRuntime& game)
 {
     TItem item{ };
     item.AddCurrentHP = -100;
@@ -1015,7 +1023,7 @@ void hiddenPoison()
             d.DefPoi = resistance;
             d.Poison = 10;
             d.CurrentHP = d.MaxHP = 999;
-            int damage = dos::HiddenWeapon(a, d, item, zero);
+            int damage = dos::HiddenWeapon(game, a, d, item, zero);
             check(d.Poison >= lastPoison && damage >= lastDamage, "Improving hidden weapons must not weaken damage or poison");
             check(d.Poison >= 10 && d.Poison <= 99, "Poisoned weapons must neither cleanse nor exceed the cap");
             if (resistance >= 100)
@@ -1033,13 +1041,13 @@ void hiddenPoison()
         {
             auto a = role(), d = role();
             d.Poison = poison;
-            dos::HiddenWeapon(a, d, item, random);
+            dos::HiddenWeapon(game, a, d, item, random);
             check(d.Poison == poison, "An unpoisoned weapon must leave poison unchanged");
         }
     }
 }
 
-void knockoutExperience()
+void knockoutExperience(GameRuntime& game)
 {
     auto a = role();
     a.Attack = 6;
@@ -1053,44 +1061,272 @@ void knockoutExperience()
         d.Defence = 0;
         d.CurrentHP = hp;
         int16_t experience = 0;
-        check(dos::ApplyHpHit(a, d, magic, 1, { }, experience, zero) == 10, "Fixture must deal ten damage");
+        check(dos::ApplyHpHit(game, a, d, magic, 1, { }, experience, zero) == 10, "Fixture must deal ten damage");
         check(experience == (hp <= 10 ? 52 : 2), "Exact-zero and overkill must award the same knockout bonus");
         check(d.CurrentHP == std::max(hp - 10, 0), "Knockout must clamp HP to zero");
     }
 }
 
-void roundDamage()
+void roundDamage(GameRuntime& game)
 {
     for (int poison : { 9, 10, 11, 99 })
     {
         auto r = role();
         r.CurrentHP = 10;
         r.Poison = poison;
-        dos::RoundStatus(r, false);
+        dos::RoundStatus(game, r, false);
         check(r.CurrentHP == 1, "Poison must leave one HP at and beyond the lethal boundary");
     }
     auto r = role();
     r.CurrentHP = 1;
     r.Hurt = 99;
     r.Poison = 99;
-    dos::RoundStatus(r, false);
+    dos::RoundStatus(game, r, false);
     check(r.CurrentHP == 1, "Combined injury and poison must remain nonlethal");
     r.CurrentHP = 10;
-    dos::RoundStatus(r, true);
+    dos::RoundStatus(game, r, true);
     check(r.CurrentHP == 10, "Dead actors must not receive status processing");
     r.CurrentHP = 0;
-    dos::RoundStatus(r, false);
+    dos::RoundStatus(game, r, false);
     check(r.CurrentHP == 0, "Status damage must not revive a zero-HP actor");
-    int divisor = POISON_HURT;
-    POISON_HURT = 0;
+    int divisor = game.content.POISON_HURT;
+    game.content.POISON_HURT = 0;
     r = role();
     r.Poison = 99;
-    dos::RoundStatus(r, false);
+    dos::RoundStatus(game, r, false);
     check(r.CurrentHP == 100, "Disabling poison damage must remain supported");
-    POISON_HURT = divisor;
+    game.content.POISON_HURT = divisor;
 }
 
-void dosDamage()
+void returnedExtendedScriptInputs(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    const std::vector<int16_t> words{
+        50, 35, 4, 0, 0, 0, 0, 0,
+        50, 51, 5, 0, 0, 0, 0, 0,
+        50, 50, 0, 0, 0, 0, 9, 0,
+        50, 39, 0, 2, 90, 6, 0, 0,
+        50, 36, 0, 120, 0, 0, 0, 0, 7};
+    runtime.content.KIdx = {static_cast<int>(words.size() * 2)};
+    runtime.content.KDef.resize(words.size() * 2);
+    std::memcpy(runtime.content.KDef.data(), words.data(), words.size() * 2);
+    std::memcpy(runtime.state.Rrole[0].Name, "Hero", 5);
+    runtime.state.x50[90] = 100; runtime.state.x50[91] = 105;
+    std::memcpy(&runtime.state.x50[100], "One", 4);
+    std::memcpy(&runtime.state.x50[105], "Two", 4);
+    std::memcpy(&runtime.state.x50[120], "A*B", 4);
+    check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.state().scriptContinuation.decision->options.size() == 8,
+        "Legacy key reads must return a typed key choice without waiting for SDL");
+    auto decision = owned.state().scriptContinuation.decision->id;
+    check(owned.submitAndDrain(AnswerScriptChoice{decision, 2}).accepted && owned.state().x50[4] == 154 && owned.legalActions().answerNumber,
+        "An arrow key reply must write its Pascal key value and return at number input");
+    auto number = owned.state().scriptContinuation.number->id;
+    check(!owned.beginAction(AnswerScriptNumber{number, -1}).accepted && owned.state().x50[5] == 0,
+        "Number replies must validate before writing script variables");
+    auto numberSave = owned.captureSave();
+    check(owned.restoreSave(numberSave).accepted && owned.submitAndDrain(AnswerScriptNumber{number, 123}).accepted &&
+            owned.state().x50[5] == 123 && owned.legalActions().answerText,
+        "A restored numeric decision must resume exactly at the following instruction");
+    auto text = owned.state().scriptContinuation.text->id;
+    check(owned.submitAndDrain(AnswerScriptText{text, "ignored", true}).accepted &&
+            std::string(owned.state().Rrole[0].Name) == "Hero",
+        "Canceling a script rename must retain the original packed name record");
+    auto menu = *owned.state().scriptContinuation.decision;
+    check(menu.options == std::vector<std::string>{"One", "Two"} &&
+            !owned.beginAction(AnswerScriptChoice{menu.id, 2}).accepted && owned.state().x50[6] == 0,
+        "Script menus must expose their actual x50 strings and reject an invalid option");
+    auto menuSave = owned.captureSave();
+    check(owned.restoreSave(menuSave).accepted && owned.submitAndDrain(AnswerScriptChoice{menu.id, 1}).accepted && owned.state().x50[6] == 2,
+        "A restored menu reply must preserve one-based legacy option storage");
+    const auto& yesNo = *owned.state().scriptContinuation.decision;
+    check(reinterpret_cast<const char*>(&owned.state().x50[120])[1] == 0,
+        "The script-visible NUL written by string drawing must remain a backend mutation");
+    check(owned.submitAndDrain(AnswerScriptChoice{yesNo.id, 0}).accepted && owned.state().x50[0x7000] == 1 &&
+            owned.state().scriptContinuation.frames.empty(),
+        "The yes/no flag and script return must continue through the same interpreter");
+}
+
+void returnedCharacterCreation(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    TemporaryIni ini;
+    ini.load(runtime, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
+    struct TemporaryContent
+    {
+        std::filesystem::path path = std::filesystem::temp_directory_path() /
+            ("kys-character-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        ~TemporaryContent() { std::filesystem::remove_all(path); }
+    } content;
+    std::filesystem::create_directories(content.path / "save");
+    runtime.content.AppPath = content.path.generic_string() + "/";
+    runtime.content.AppPathCommon = runtime.content.AppPath;
+    runtime.content.MAX_ITEM_AMOUNT = 1;
+    runtime.content.BEGIN_SCENE = runtime.content.BEGIN_EVENT = 0;
+    runtime.content.BEGIN_Sx = runtime.content.BEGIN_Sy = 10;
+    runtime.state.RItemList.resize(1);
+    runtime.state.Rrole[0] = role();
+    std::memcpy(runtime.state.Rrole[0].Name, "Hero", 5);
+    std::array<int, 6> offsets{40};
+    for (int i = 0; i < 5; ++i) offsets[i + 1] = offsets[i] + RecordStrides[i];
+    {
+        std::ofstream output(content.path / "save/ranger.idx", std::ios::binary);
+        output.write(reinterpret_cast<const char*>(offsets.data()), sizeof(offsets));
+    }
+    SaveR(runtime, 0);
+    const std::array<int16_t, 4> opening{11, 0, 0, 7};
+    runtime.content.KIdx = {sizeof(opening)};
+    runtime.content.KDef.resize(sizeof(opening));
+    std::memcpy(runtime.content.KDef.data(), opening.data(), sizeof(opening));
+    check(owned.beginAction(BeginNewGameAction{42}).accepted && owned.legalActions().answerName,
+        "Beginning a game must return at a name decision without a frontend callback");
+    const auto nameDecision = owned.state().characterCreation->decision;
+    check(!owned.beginAction(AnswerCharacterName{nameDecision + 1, "Test"}).accepted && owned.state().GameRandomState == 42,
+        "Stale name replies must preserve the campaign seed");
+    check(owned.submitAndDrain(AnswerCharacterName{nameDecision, "Test"}).accepted && owned.legalActions().answerStats,
+        "Submitting a name must roll through shared automatic advancement and return at confirmation");
+    const auto firstDecision = owned.state().characterCreation->decision;
+    check(owned.submitAndDrain(AnswerStartingStats{firstDecision, false}).accepted,
+        "A displayed reroll must be accepted through the same backend action path");
+    check(owned.state().GameRandomState == 3630673804u,
+        "Seeded backend creation must match the native Dragon name/reroll scenario");
+    auto statsSave = owned.captureSave();
+    const auto statsDecision = owned.state().characterCreation->decision;
+    check(!owned.beginAction(AnswerStartingStats{firstDecision, true}).accepted &&
+            owned.state().characterCreation->decision == statsDecision,
+        "A previous roll's confirmation must not accept the current stats");
+    check(owned.submitAndDrain(AnswerStartingStats{statsDecision, true}).accepted &&
+            owned.state().characterCreation->stage == CharacterCreationStage::Opening && owned.legalActions().answerChoice,
+        "Accepting stats must return at the opening script's decision with creation continuation retained");
+    auto scriptDecision = owned.state().scriptContinuation.decision->id;
+    check(owned.submitAndDrain(AnswerScriptChoice{scriptDecision, 0}).accepted && owned.state().campaignStarted &&
+            !owned.state().characterCreation && !owned.state().sceneEntry && owned.state().CurEvent == -1,
+        "Finishing the opening choice must complete scene entry and character creation exactly once");
+    check(owned.restoreSave(statsSave).accepted && owned.legalActions().answerStats && !owned.state().campaignStarted,
+        "Restoring stats confirmation must restore its owned stage and choices");
+    check(owned.submitAndDrain(AnswerStartingStats{statsDecision, true}).accepted &&
+            owned.state().GameRandomState == 3630673804u && owned.state().scriptContinuation.decision,
+        "Restoring and accepting character stats must reproduce the opening continuation without another random roll");
+}
+
+void returnedScriptContinuation(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    const std::vector<int16_t> parent{
+        50, 0, 0, 7, 0, 0, 0, 0,
+        50, 43, 0, 1, 11, 22, 33, 44,
+        50, 0, 3, 99, 0, 0, 0, 0, 7};
+    const std::vector<int16_t> child{
+        50, 32, 0, 0, 3, 0, 0, 0,
+        11, 0, 1,
+        65,
+        50, 0, 4, 123, 0, 0, 0, 0, 7};
+    runtime.content.KIdx = {static_cast<int>(parent.size() * 2), static_cast<int>((parent.size() + child.size()) * 2)};
+    runtime.content.KDef.resize(runtime.content.KIdx.back());
+    std::memcpy(runtime.content.KDef.data(), parent.data(), parent.size() * 2);
+    std::memcpy(runtime.content.KDef.data() + parent.size() * 2, child.data(), child.size() * 2);
+    check(owned.beginAction(InvokeScriptAction{0}).accepted, "A native action must start the owned interpreter");
+    auto first = owned.advanceAutomatic({1});
+    check(first.work == 1 && first.state == WorkState::Automatic && owned.state().x50[0] == 7,
+        "Work budgets must return after the requested instruction count");
+    auto waiting = owned.advanceAutomatic({8});
+    const auto& continuation = owned.state().scriptContinuation;
+    check(waiting.state == WorkState::NeedsInput && continuation.frames.size() == 2 && continuation.frames.back().pc == 8,
+        "A nested choice must return with both script frames owned by the game");
+    check(continuation.frames.back().words[11] == 7 && runtime.content.KDef[parent.size() * 2 + 22] == 65,
+        "Opcode 50 must retain modified frame words without modifying baseline content");
+    check(owned.state().x50[0x7100] == 11 && owned.state().x50[0x7103] == 44,
+        "Nested dispatch must preserve legacy x50 argument writes");
+    const auto decision = *continuation.decision;
+    const auto pc = continuation.frames.back().pc;
+    const auto rng = owned.state().GameRandomState;
+    check(owned.legalActions().answerChoice && !owned.legalActions().invokeScript,
+        "Legal actions must describe the returned decision boundary");
+    check(!owned.beginAction(AnswerScriptChoice{decision.id, 99}).accepted &&
+            !owned.beginAction(AnswerScriptChoice{decision.id + 1, 1}).accepted,
+        "Invalid and stale replies must be ordinary rejections");
+    check(continuation.frames.back().pc == pc && continuation.decision->id == decision.id && owned.state().GameRandomState == rng,
+        "Rejected replies and legal-action queries must preserve continuation and RNG");
+    // Persist the actual returned boundary, including the modified word buffer,
+    // rule configuration and both random streams' campaign metadata.
+    runtime.state.ruleConfig.growthMode = GrowthMode::Average;
+    runtime.state.Rrole[0].Data[90] = 231;
+    const auto path = std::filesystem::temp_directory_path() / "kys-owned-continuation-test.json";
+    auto save = owned.captureSave();
+    WriteGameSave(save, path);
+    auto loaded = ReadGameSave(path);
+    std::filesystem::remove(path);
+    runtime.state.ruleConfig.growthMode = GrowthMode::Maximum;
+    runtime.state.Rrole[0].Data[90] = 0;
+    check(owned.restoreSave(loaded).accepted, "A saved pending nested choice must restore through the public game contract");
+    check(owned.state().scriptContinuation.frames.back().words[11] == 7 &&
+            owned.state().ruleConfig.growthMode == GrowthMode::Average && owned.state().Rrole[0].Data[90] == 231 &&
+            owned.state().GameRandomState == rng,
+        "Typed JSON saves must preserve modified scripts, packed metadata, rule configuration and RNG");
+    loaded.contentIdentity++;
+    check(!owned.restoreSave(loaded).accepted && owned.state().scriptContinuation.decision->id == decision.id,
+        "A content mismatch must reject before replacing the live continuation");
+    loaded.contentIdentity--;
+    loaded.state->scriptContinuation.decision->yesJump++;
+    check(!owned.restoreSave(loaded).accepted && owned.state().scriptContinuation.frames.back().pc == pc,
+        "A corrupt pending decision must reject without changing live state");
+    check(owned.submitAndDrain(AnswerScriptChoice{decision.id, 1}).accepted,
+        "The displayed choice must validate and resume through shared advancement");
+    check(owned.state().scriptContinuation.frames.empty() && owned.state().x50[3] == 99 && owned.state().x50[4] == 0,
+        "Modified child return must resume the parent's next instruction exactly once");
+    check(owned.state().NeedRefreshScene == 1, "Explicit event exit must preserve native refresh cleanup");
+}
+
+void ownedGameIsolation(GameRuntime&)
+{
+    Game first, second;
+    auto& left = GameAccess::runtime(first);
+    auto& right = GameAccess::runtime(second);
+    TemporaryIni ini;
+    ini.load(left, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
+    ini.load(right, "[system]\nMODVersion=0\n");
+    left.state.Rrole[0] = role();
+    right.state.Rrole[0] = role();
+    left.state.Rrole[0].Exp = right.state.Rrole[0].Exp = 50;
+    right.content.LevelUpList[0] = 50;
+    right.content.MAX_LEVEL = 30;
+    std::fill(std::begin(right.content.MaxProList), std::end(right.content.MaxProList), 999);
+    SeedGameRandom(left, 123);
+    SeedGameRandom(right, 456);
+    check(AdvanceRoleLevels(left, left.state.Rrole[0]) == 1, "First owned game must use its own progression");
+    check(first.state().Rrole[0].Level == 2 && second.state().Rrole[0].Level == 1 && second.state().GameRandomState == 456,
+        "Advancing one game must leave the other game's state and RNG alone");
+    check(DescribeGameRules(left).profile == "dragon_dos12" && DescribeGameRules(right).profile == "remake",
+        "Interleaved game queries must retain each game's mod and rule configuration");
+    AdvanceRoleLevels(right, right.state.Rrole[0]);
+    check(first.state().GameRandomState == 123 && second.state().GameRandomState != 456,
+        "Gameplay random draws must consume only their owner's stream");
+
+    left.state.SceneAmount = 2;
+    left.state.CurScene = 0;
+    left.state.SData[1][3][10][10] = -1;
+    left.state.RoleCount = 1;
+    left.state.ItemCount = 100;
+    left.state.TeamList[0] = 0;
+    std::fill(std::begin(left.state.TeamList) + 1, std::end(left.state.TeamList), -1);
+    left.state.Rrole[0].Sexual = 0;
+    left.state.Rrole[0].PracticeBook = -1;
+    left.state.Ritem[78] = {};
+    left.state.Ritem[78].OnlyPracRole = -1;
+    left.state.Ritem[78].NeedMPType = 2;
+    left.state.Ritem[78].ItemType = 2;
+    left.state.RItemList = {{78, 1}};
+    const auto rng = first.state().GameRandomState;
+    check(CanEquip(left, 0, 78), "Training eligibility must be available before the separate confirmation");
+    auto scene = InspectScene(left, 1, false, 10, 10);
+    auto item = SearchRecords(left, {RecordKind::Item, "", 78, 0, 1});
+    check(first.state().Rrole[0].Sexual == 0 && first.state().CurScene == 0 && first.state().GameRandomState == rng,
+        "Inspecting choices must not confirm an item effect, switch scenes, or consume RNG");
+}
+
+void dosDamage(GameRuntime& game)
 {
     auto a = role(), d = role();
     a.Attack = 100;
@@ -1106,11 +1342,13 @@ void dosDamage()
 
 int main(int argc, char** argv)
 {
+    Game ownedGame;
+    auto& game = GameAccess::runtime(ownedGame);
     try
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
-        LoadGameRules(argv[1]);
-        for (auto [name, test] : { std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        LoadGameRules(game, argv[1]);
+        for (auto [name, test] : { std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },
@@ -1121,7 +1359,7 @@ int main(int argc, char** argv)
                  { "hidden weapon poison", hiddenPoison }, { "knockout experience", knockoutExperience },
                  { "nonlethal round damage", roundDamage }, { "preserved DOS damage", dosDamage } })
         {
-            test();
+            test(game);
             std::cout << "PASS " << name << '\n';
         }
     }

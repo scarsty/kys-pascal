@@ -1,3 +1,5 @@
+#include "kys_type.h"
+#include "kys_runtime.h"
 #include "definitions.h"
 
 namespace mods
@@ -9,7 +11,7 @@ class XiaomengMod final : public Definition
 public:
     int version() const override { return 23; }
     const char* name() const override { return "笑梦游记"; }
-    void applyPresentationDefaults() const override
+    void applyPresentationDefaults(GameRuntime& game) const override
     {
         TitleString = "All Heros in Kam Yung's Stories - Four Dreams";
         TitlePosition.y = 165;
@@ -217,56 +219,56 @@ public:
         }
         return false;
     }
-    void finishCharacterCreation(const std::string& input_name) const override
+    void finishCharacterCreation(GameRuntime& game, const std::string& input_name) const override
     {
         if (input_name == "k小邪")
         {
             for (int i = 0; i <= 9; i++)
             {
-                Rmagic[15].Attack[i] = 1400;
-                Rmagic[16].Attack[i] = 1400;
-                Rmagic[17].Attack[i] = 1000;
-                Rmagic[15].AttDistance[i] = 6;
-                Rmagic[16].AttDistance[i] = 4;
-                Rmagic[17].AttDistance[i] = 8;
+                game.state.Rmagic[15].Attack[i] = 1400;
+                game.state.Rmagic[16].Attack[i] = 1400;
+                game.state.Rmagic[17].Attack[i] = 1000;
+                game.state.Rmagic[15].AttDistance[i] = 6;
+                game.state.Rmagic[16].AttDistance[i] = 4;
+                game.state.Rmagic[17].AttDistance[i] = 8;
             }
         }
         if (input_name == "南宮夢")
         {
-            Rmagic[37].AttAreaType = 3;
-            Rmagic[37].MoveDistance[9] = 4;
-            Rmagic[37].AttDistance[9] = 4;
+            game.state.Rmagic[37].AttAreaType = 3;
+            game.state.Rmagic[37].MoveDistance[9] = 4;
+            game.state.Rmagic[37].AttDistance[9] = 4;
         }
 
         if (input_name == "9523")
         {
             for (int i = 0; i <= 9; i++)
             {
-                Rmagic[15].Attack[i] = 1400;
-                Rmagic[16].Attack[i] = 1400;
-                Rmagic[17].Attack[i] = 1000;
-                Rmagic[15].AttDistance[i] = 6;
-                Rmagic[16].AttDistance[i] = 4;
-                Rmagic[17].AttDistance[i] = 8;
+                game.state.Rmagic[15].Attack[i] = 1400;
+                game.state.Rmagic[16].Attack[i] = 1400;
+                game.state.Rmagic[17].Attack[i] = 1000;
+                game.state.Rmagic[15].AttDistance[i] = 6;
+                game.state.Rmagic[16].AttDistance[i] = 4;
+                game.state.Rmagic[17].AttDistance[i] = 8;
             }
         }
         if (input_name == "鳳凰ice")
         {
             for (int i = 0; i < 100; i++)
             {
-                if (LeaveList[i] > 0)
+                if (game.content.LeaveList[i] > 0)
                 {
-                    Rrole[LeaveList[i]].IncLife = 30;
-                    Rrole[LeaveList[i]].MPType = 2;
-                    Rrole[LeaveList[i]].Attack = 90;
-                    Rrole[LeaveList[i]].Aptitude = 95;
+                    game.state.Rrole[game.content.LeaveList[i]].IncLife = 30;
+                    game.state.Rrole[game.content.LeaveList[i]].MPType = 2;
+                    game.state.Rrole[game.content.LeaveList[i]].Attack = 90;
+                    game.state.Rrole[game.content.LeaveList[i]].Aptitude = 95;
                 }
             }
         }
-        Rrole[401] = Rrole[0];
-        Rrole[402] = Rrole[0];
-        Rrole[403] = Rrole[0];
-        Rrole[404] = Rrole[0];
+        game.state.Rrole[401] = game.state.Rrole[0];
+        game.state.Rrole[402] = game.state.Rrole[0];
+        game.state.Rrole[403] = game.state.Rrole[0];
+        game.state.Rrole[404] = game.state.Rrole[0];
     }
 };
 }    //namespace

@@ -1,3 +1,4 @@
+#include "kys_runtime.h"
 #include "definitions.h"
 #include "kys_event.h"
 
@@ -19,7 +20,7 @@ public:
         return { };
     }
     bool applySpecialStartingStats(TRole& role, const std::string& name) const override { return ApplyBaseStartingStats(role, name); }
-    void finishCharacterCreation(const std::string& input_name) const override { ApplyBaseCharacterSetup(input_name); }
+    void finishCharacterCreation(GameRuntime& game, const std::string& input_name) const override { ApplyBaseCharacterSetup(game, input_name); }
 };
 }    //namespace
 
@@ -52,18 +53,18 @@ bool ApplyBaseStartingStats(TRole& role, const std::string& input_name)
     return false;
 }
 
-void ApplyBaseCharacterSetup(const std::string& input_name)
+void ApplyBaseCharacterSetup(GameRuntime& game, const std::string& input_name)
 {
     if (input_name == "TXDX尊使")
     {
-        Rmagic[62].Attack[9] = 2000;
-        Ritem[93].Magic = 26;
-        Ritem[66].OnlyPracRole = -1;
-        Ritem[79].OnlyPracRole = -1;
-        instruct_32(82, 1);
-        instruct_32(74, 1);
+        game.state.Rmagic[62].Attack[9] = 2000;
+        game.state.Ritem[93].Magic = 26;
+        game.state.Ritem[66].OnlyPracRole = -1;
+        game.state.Ritem[79].OnlyPracRole = -1;
+        instruct_32(game, 82, 1);
+        instruct_32(game, 74, 1);
     }
-    Rrole[13].Magic[1] = 91;
+    game.state.Rrole[13].Magic[1] = 91;
 }
 
 const Definition& Base()

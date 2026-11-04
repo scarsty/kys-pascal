@@ -1,3 +1,5 @@
+#include "kys_type.h"
+#include "kys_runtime.h"
 #include "definitions.h"
 
 namespace mods
@@ -9,7 +11,7 @@ class WeizhengMod final : public Definition
 public:
     int version() const override { return 51; }
     const char* name() const override { return "魏征"; }
-    void applyPresentationDefaults() const override
+    void applyPresentationDefaults(GameRuntime& game) const override
     {
         TitleString = "All Heros in Kam Yung's Stories - An Prime Minister of Tang";
     }
