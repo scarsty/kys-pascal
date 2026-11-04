@@ -15,16 +15,21 @@ GameSaveCapture Game::captureSave() const { return CaptureGameSave(*runtime_); }
 ActionResult Game::restoreSave(const GameSavePayload& save) { return RestoreGameSave(*runtime_, save); }
 std::optional<BattleRosterDecision> Game::battleRoster() const { return QueryBattleRoster(*runtime_); }
 
+ItemUseChoices Game::itemChoices(int item) const { return QueryItemUse(*runtime_, item); }
+PartySkillChoices Game::partySkillChoices(PartySkill skill) const { return QueryPartySkill(*runtime_, skill); }
+
 LegalActions Game::legalActions() const
 {
     const auto& s = state();
     const bool idle = !HasAutomaticWork(s) && !NeedsGameInput(s);
+    const bool exploration = idle && s.CurEvent < 0 && (s.Where == 0 || s.Where == 1);
     return {idle, s.scriptContinuation.decision.has_value(), idle && !s.campaignStarted,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
         s.scriptContinuation.number.has_value(), s.scriptContinuation.text.has_value(),
         s.battleControl && s.battleControl->stage == BattleControlStage::Command,
-        idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster, s.scriptContinuation.aim.has_value()};
+        idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster, s.scriptContinuation.aim.has_value(),
+        exploration, exploration};
 }
 ActionResult Game::validateAction(const GameAction& action) const
 {
@@ -32,6 +37,8 @@ ActionResult Game::validateAction(const GameAction& action) const
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
             return ValidateScriptAnswer(*runtime_, value);
+        else if constexpr (std::is_same_v<T, UseItemAction>) return EvaluateItemUse(*runtime_, value);
+        else if constexpr (std::is_same_v<T, UsePartySkillAction>) return EvaluatePartySkill(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return ValidateCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return ValidateStartingStats(*runtime_, value);
         else if constexpr (std::is_same_v<T, SubmitBattleAction>) return ValidateBattleCommand(*runtime_, value);
@@ -59,6 +66,8 @@ ActionResult Game::beginAction(const GameAction& action)
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
             return SubmitScriptAnswer(*runtime_, value);
+        else if constexpr (std::is_same_v<T, UseItemAction>) return ExecuteItemUse(*runtime_, value);
+        else if constexpr (std::is_same_v<T, UsePartySkillAction>) return ExecutePartySkill(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return SubmitCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return SubmitStartingStats(*runtime_, value);
         else if constexpr (std::is_same_v<T, SubmitBattleAction>) return SubmitBattleCommand(*runtime_, value);

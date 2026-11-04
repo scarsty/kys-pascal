@@ -182,9 +182,8 @@ BattleCommand SelectGuiBattleCommand(GameRuntime& game, int actor)
     }
     if (command.action == BattleAction::Item)
     {
-        game.state.CurItem = -1;
-        if (!MenuItem(game)) return { BattleAction::None };
-        command.item = game.state.CurItem;
+        command.item = SelectGuiItem(game);
+        if (command.item < 0) return { BattleAction::None };
     }
     auto info = EvaluateBattleAction(game, actor, command, false);
     if (!info.available) return { BattleAction::None };

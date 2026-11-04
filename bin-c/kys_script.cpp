@@ -96,7 +96,9 @@ void BeginScriptShop(GameRuntime& game)
 
 void FinishScriptFrame(GameRuntime& game)
 {
+    const auto returnEvent = game.state.scriptContinuation.frames.back().returnEvent;
     game.state.scriptContinuation.frames.pop_back();
+    if (returnEvent) game.state.CurEvent = *returnEvent;
     game.state.NeedRefreshScene = 1;
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
 }

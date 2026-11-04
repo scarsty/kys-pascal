@@ -18,6 +18,8 @@ public:
     const GameState& state() const;
     StateObservation observe() const;
     LegalActions legalActions() const;
+    ItemUseChoices itemChoices(int item) const;
+    PartySkillChoices partySkillChoices(PartySkill skill) const;
     std::optional<BattleRosterDecision> battleRoster() const;
     ActionResult validateAction(const GameAction& action) const;
     ActionResult beginAction(const GameAction& action);

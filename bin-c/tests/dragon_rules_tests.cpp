@@ -13,6 +13,7 @@
 #include "kys_battle_gui.h"
 #include "kys_battle_control.h"
 #include "kys_script.h"
+#include "kys_character.h"
 #include "kys_save_payload.h"
 #include "kys_save.h"
 #include "mods/mod.h"
@@ -1466,6 +1467,135 @@ void returnedBattleControl(GameRuntime&)
     }
 }
 
+void completeItemPartyCommands(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    selectMod(runtime, 12);
+    auto& state = runtime.state;
+    state.Where = 1; state.CurScene = 0; state.campaignStarted = true;
+    state.RoleCount = 3; state.ItemCount = 100;
+    std::fill(std::begin(state.TeamList), std::end(state.TeamList), -1);
+    state.TeamList[0] = 0; state.TeamList[3] = 2;
+    for (int roleId = 0; roleId < 3; ++roleId)
+    {
+        state.Rrole[roleId] = role(); state.Rrole[roleId].PracticeBook = -1;
+        std::memcpy(state.Rrole[roleId].Name, roleId == 0 ? "Healer" : "Target", 7);
+    }
+    state.Rrole[2].CurrentHP = 30; state.Rrole[2].Hurt = 10; state.Rrole[2].Poison = 40;
+    state.RItemList = {{0, 3}, {1, 1}, {2, 1}, {78, 1}, {3, 1}};
+    runtime.content.MAX_ITEM_AMOUNT = static_cast<int>(state.RItemList.size());
+    for (int item : {0, 1, 2, 3, 78})
+    {
+        state.Ritem[item] = {}; state.Ritem[item].User = -1;
+        state.Ritem[item].OnlyPracRole = -1; state.Ritem[item].NeedMPType = 2;
+    }
+    state.Ritem[0].ItemType = 3; state.Ritem[0].AddCurrentHP = 20;
+    state.Ritem[1].ItemType = 1; state.Ritem[1].EquipType = 0;
+    state.Ritem[2].ItemType = state.Ritem[78].ItemType = 2;
+    state.Ritem[3].ItemType = 0; state.Ritem[3].Unknown7 = 1;
+    const std::vector<int16_t> words{11, 0, 0, 7};
+    runtime.content.KIdx = {0, static_cast<int>(words.size() * 2)};
+    runtime.content.KDef.resize(words.size() * 2);
+    std::memcpy(runtime.content.KDef.data(), words.data(), words.size() * 2);
+    SeedGameRandom(runtime, 42);
+    const auto starting = CaptureGameSnapshot(runtime);
+    const auto choices = owned.itemChoices(0);
+    const auto party = owned.partySkillChoices(PartySkill::Medicine);
+    check(choices.availability.accepted && choices.recipients.size() == 2 && choices.recipients[1].member.slot == 3 &&
+            party.members.size() == 2 && party.members[1].role == 2 && state.CurItem == -1 &&
+            owned.saveAvailability().accepted && state.GameRandomState == 42 && !NeedsGameInput(state),
+        "Recipient queries must retain actual party slots without beginning an operation or consuming RNG");
+    check(!owned.beginAction(UseItemAction{0}).accepted && !owned.beginAction(UseItemAction{0, 1}).accepted &&
+            !owned.beginAction(UsePartySkillAction{PartySkill::Medicine, 1, 2}).accepted &&
+            !owned.beginAction(UsePartySkillAction{static_cast<PartySkill>(9), 0, 2}).accepted &&
+            state.CurItem == -1 && state.Rrole[2].CurrentHP == 30 && state.GameRandomState == 42 && OwnedItemQuantity(runtime, 0) == 3,
+        "Incomplete and invalid complete commands must reject before any item, role or RNG mutation");
+    check(owned.beginAction(UseItemAction{0, 2}).accepted && state.Rrole[2].CurrentHP == 50 && OwnedItemQuantity(runtime, 0) == 2 &&
+            !NeedsGameInput(state) && !HasAutomaticWork(state),
+        "A complete consumable command must apply immediately without a recipient continuation");
+    const auto expectedRole = state.Rrole[2];
+    const auto itemEvents = owned.advanceAutomatic({0});
+    const auto consumed = std::find_if(itemEvents.events.begin(), itemEvents.events.end(), [](const auto& event) {
+        return std::holds_alternative<RoleProgressEvent>(event); });
+    check(consumed != itemEvents.events.end() && std::get<RoleProgressEvent>(*consumed).before->CurrentHP == 30 &&
+            std::get<RoleProgressEvent>(*consumed).role.CurrentHP == 50,
+        "Consumable presentation must retain the actual before/after role values");
+    check(owned.restoreSave(starting).accepted, "The item translation fixture must restore its starting state");
+    struct MenuFrontend : GameFrontend
+    {
+        std::vector<int> replies;
+        size_t position = 0;
+        void text(const std::string&, int) override {}
+        int choose(const std::string&, const std::vector<std::string>&, bool) override
+        { if (position >= replies.size()) throw std::runtime_error("Unexpected GUI item prompt"); return replies[position++]; }
+        int number(int, int, int) override { throw std::runtime_error("Unexpected number prompt"); }
+        BattleCommand battleCommand(GameRuntime&, int) override { throw std::runtime_error("Unexpected battle prompt"); }
+        int roster(const std::vector<int>&, const std::vector<std::string>&) override { throw std::runtime_error("Unexpected roster"); }
+        bool inputText(std::string&) override { throw std::runtime_error("Unexpected text prompt"); }
+        bool aim(int, int, int, int, int&, int&) override { throw std::runtime_error("Unexpected aim prompt"); }
+        void instruction(int, int, int) override {}
+    } frontend;
+    runtime.frontend = &frontend;
+    check(SDL_Init(SDL_INIT_EVENTS), "Inventory input queue must initialize");
+    const auto inventory = state.RItemList;
+    auto queueKey = [&](uint32_t type, SDL_Keycode key) {
+        SDL_Event input{}; input.type = type; input.key.key = key;
+        check(SDL_PushEvent(&input), "Inventory input must be queued");
+    };
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    frontend.replies = {0, -1};
+    queueKey(SDL_EVENT_KEY_DOWN, SDLK_PAGEDOWN);
+    queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
+    check(SelectGuiItem(runtime) == -1 && state.CurItem == -1 && state.GameRandomState == 42 &&
+            std::memcmp(state.RItemList.data(), inventory.data(), inventory.size() * sizeof(TItemList)) == 0,
+        "Inventory paging and cancellation must preserve current item, inventory and RNG");
+    frontend.position = 0; frontend.replies = {6, 0};
+    for (int index = 0; index < 3; ++index) queueKey(SDL_EVENT_KEY_DOWN, SDLK_RIGHT);
+    queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
+    check(SelectGuiItem(runtime) == 3 && state.CurItem == -1 && state.GameRandomState == 42 &&
+            std::memcmp(state.RItemList.data(), inventory.data(), inventory.size() * sizeof(TItemList)) == 0,
+        "Inventory sorting and selection must return the displayed item without changing gameplay records");
+    frontend.position = 0;
+    frontend.replies = {-1};
+    check(UseGuiItem(runtime, 0).status == ActionStatus::Canceled && state.CurItem == -1 &&
+            OwnedItemQuantity(runtime, 0) == 3 && owned.saveAvailability().accepted && !NeedsGameInput(state),
+        "Canceling a GUI recipient menu must send no backend command and retain the idle save boundary");
+    frontend.position = 0; frontend.replies = {0, -1};
+    check(UseGuiPartySkill(runtime, PartySkill::Medicine).status == ActionStatus::Canceled && state.GameRandomState == 42 &&
+            state.Rrole[2].CurrentHP == 30 && !NeedsGameInput(state),
+        "Canceling the second party menu must leave actor, recipient and RNG unchanged");
+    frontend.position = 0; frontend.replies = {1};
+    check(UseGuiItem(runtime, 0).accepted && std::memcmp(&state.Rrole[2], &expectedRole, sizeof(TRole)) == 0 &&
+            OwnedItemQuantity(runtime, 0) == 2,
+        "GUI recipient translation across a party-slot gap must execute the same complete item command");
+    runtime.frontend = nullptr;
+    check(owned.beginAction(UseItemAction{1, 0}).accepted && state.Rrole[0].Equip[0] == 1 && state.Ritem[1].User == 0,
+        "Equipment must apply through the shared complete command");
+    check(owned.itemChoices(1).requiresReplacement && !owned.beginAction(UseItemAction{1, 2}).accepted &&
+            state.Rrole[0].Equip[0] == 1 && state.Ritem[1].User == 0,
+        "An equipment transfer must require explicit consent before clearing the old owner");
+    check(owned.beginAction(UseItemAction{1, 2, true}).accepted && state.Rrole[0].Equip[0] == -1 && state.Rrole[2].Equip[0] == 1,
+        "An accepted transfer must update old owner, new owner and item atomically");
+    check(owned.itemChoices(78).recipients[1].requiresTransformation && !owned.beginAction(UseItemAction{78, 2}).accepted &&
+            state.Rrole[2].Sexual != 2 && state.Rrole[2].PracticeBook == -1,
+        "A transformation requirement must be a queried command precondition, not a pending backend menu");
+    check(owned.beginAction(UseItemAction{78, 2, false, true}).accepted && state.Rrole[2].Sexual == 2 && state.Rrole[2].PracticeBook == 78,
+        "Explicit transformation consent must apply with book assignment in one command");
+    const auto rng = state.GameRandomState;
+    check(owned.beginAction(UsePartySkillAction{PartySkill::Medicine, 0, 2}).accepted && state.GameRandomState != rng &&
+            !NeedsGameInput(state) && owned.saveAvailability().accepted,
+        "A complete party command must use native mechanics and finish without any UI continuation");
+    const auto effects = owned.advanceAutomatic({0});
+    check(std::any_of(effects.events.begin(), effects.events.end(), [](const auto& event) { return std::holds_alternative<PartySkillEffectEvent>(event); }),
+        "Party healing must emit captured presentation without drawing or waiting");
+    check(owned.submitAndDrain(UseItemAction{3}).accepted && owned.legalActions().answerChoice && !owned.saveAvailability().accepted,
+        "A story item must start the existing owned event and block saving at its script choice");
+    const auto decision = state.scriptContinuation.decision->id;
+    check(owned.submitAndDrain(AnswerScriptChoice{decision, 0}).accepted && state.CurEvent == -1 && owned.saveAvailability().accepted,
+        "Finishing the item script must restore its event context and idle save boundary");
+}
+
 void backendSaveAvailability(GameRuntime&)
 {
     Game owned;
@@ -1800,7 +1930,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

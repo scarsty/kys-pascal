@@ -408,6 +408,28 @@ void PlayLegacyGameEvents(GameRuntime& game)
         std::visit([&](const auto& event) {
             using T = std::decay_t<decltype(event)>;
             if constexpr (std::is_same_v<T, DialogueEvent>) talk_1(game, event.text, event.head, event.mode);
+            else if constexpr (std::is_same_v<T, PartySkillEffectEvent>)
+            {
+                if (game.frontend) game.frontend->text(std::format("{} {} {:+d}",
+                    cp950toutf8(event.role.Name, sizeof(event.role.Name)), event.skill == PartySkill::Medicine ? "生命" : "解毒", event.amount));
+                else
+                {
+                    Redraw(game);
+                    DrawRectangle(game, screen, 115, 98, 155, event.skill == PartySkill::Medicine ? 76 : 51, 0, ColColor(game, 255), 30);
+                    DrawBig5ShadowText(game, event.role.Name, 120, 100, ColColor(game, 0x21), ColColor(game, 0x23));
+                    DrawShadowText(game, event.skill == PartySkill::Medicine ? "增加生命" : "減少中毒", 120, 125, ColColor(game, 5), ColColor(game, 7));
+                    DrawEngShadowText(game, std::format("{:4d}", event.amount), 220, 125, ColColor(game, 0x64), ColColor(game, 0x66));
+                    if (event.skill == PartySkill::Medicine)
+                    {
+                        DrawShadowText(game, "減少受傷", 120, 150, ColColor(game, 5), ColColor(game, 7));
+                        DrawEngShadowText(game, std::format("{:4d}", event.injury), 220, 150, ColColor(game, 0x64), ColColor(game, 0x66));
+                    }
+                    ShowSimpleStatus(game, event.role, 350, 50);
+                    UpdateAllScreen(game);
+                    WaitAnyKey(game);
+                    Redraw(game);
+                }
+            }
             else if constexpr (std::is_same_v<T, ItemChangeEvent>) PlayItemChange(game, event);
             else if constexpr (std::is_same_v<T, ScreenFadeEvent>) PlayScreenFade(game, event.out);
             else if constexpr (std::is_same_v<T, GameOverEvent>)
@@ -501,4 +523,86 @@ void PlayLegacyGameEvents(GameRuntime& game)
                 if (MMAPAMI * SCENEAMI == 0) { Redraw(game); UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight()); }
             }
         }, value);
+}
+
+namespace
+{
+void ShowGuiCommandRejection(GameRuntime& game, const ActionResult& outcome)
+{
+    if (outcome.accepted) return;
+    DrawTextWithRect(game, outcome.reason, 80, 230, 560, ColColor(game, 0x64), ColColor(game, 0x66));
+    WaitAnyKey(game);
+}
+int ChooseGuiPartyMember(GameRuntime& game, const std::vector<PartyMemberChoice>& members, const std::string& title,
+    int primary = -1, int secondary = -1, int tertiary = -1)
+{
+    if (members.empty()) return -1;
+    Redraw(game);
+    DrawTextWithRect(game, title, 80, 30, std::max(132, DrawLength(title) * 10 + 6), ColColor(game, 0x21), ColColor(game, 0x23));
+    std::vector<std::string> options;
+    for (const auto& member : members)
+    {
+        auto line = member.name;
+        for (int field : {primary, secondary, tertiary})
+            if (field >= 0) line += std::format(" {:4d}", game.state.Rrole[member.role].Data[field]);
+        options.push_back(std::move(line));
+    }
+    const int index = CommonMenu(game, 80, 65, 280, static_cast<int>(options.size()) - 1, options.data());
+    return index >= 0 && index < static_cast<int>(members.size()) ? members[index].role : -1;
+}
+bool ConfirmGuiItem(GameRuntime& game, const std::string& title)
+{
+    Redraw(game);
+    DrawTextWithRect(game, title, 80, 30, 400, ColColor(game, 5), ColColor(game, 7));
+    const std::string options[]{"取消", "繼續"};
+    return CommonMenu(game, 80, 65, 45, 1, options) == 1;
+}
+}
+ActionResult UseGuiItem(GameRuntime& game, int item)
+{
+    const auto choices = QueryItemUse(game, item);
+    if (!choices.availability.accepted) { ShowGuiCommandRejection(game, choices.availability); return choices.availability; }
+    UseItemAction action{item};
+    if (choices.requiresReplacement)
+    {
+        if (!ConfirmGuiItem(game, choices.type == 1 ? "此物品正有人裝備，是否繼續？" : "此秘笈正有人修煉，是否繼續？"))
+            return {true, ActionStatus::Canceled, {}};
+        action.replaceExisting = true;
+    }
+    if (choices.needsRecipient)
+    {
+        std::vector<PartyMemberChoice> members;
+        for (const auto& recipient : choices.recipients) if (recipient.eligibility.accepted) members.push_back(recipient.member);
+        const auto name = cp950toutf8(game.state.Ritem[item].Name, sizeof(game.state.Ritem[item].Name));
+        const auto prompt = choices.type == 1 ? "誰要裝備 " : choices.type == 2 ? "誰要修煉 " : "誰要服用 ";
+        action.recipient = ChooseGuiPartyMember(game, members, prompt + name);
+        if (action.recipient < 0) return {true, ActionStatus::Canceled, {}};
+        const auto recipient = std::find_if(choices.recipients.begin(), choices.recipients.end(),
+            [&](const auto& entry) { return entry.member.role == action.recipient; });
+        if (recipient->requiresTransformation)
+        {
+            if (!ConfirmGuiItem(game, "是否自宮？")) return {true, ActionStatus::Canceled, {}};
+            action.acceptTransformation = true;
+        }
+    }
+    const auto result = ExecuteItemUse(game, action);
+    ShowGuiCommandRejection(game, result);
+    while (HasAutomaticWork(game.state) || NeedsGameInput(game.state)) DriveLegacyGameStep(game);
+    PlayLegacyGameEvents(game);
+    return result;
+}
+ActionResult UseGuiPartySkill(GameRuntime& game, PartySkill skill)
+{
+    const auto choices = QueryPartySkill(game, skill);
+    if (!choices.availability.accepted) { ShowGuiCommandRejection(game, choices.availability); return choices.availability; }
+    const int actor = ChooseGuiPartyMember(game, choices.members, skill == PartySkill::Medicine ? "隊員醫療能力" : "隊員解毒能力",
+        skill == PartySkill::Medicine ? 46 : 48);
+    if (actor < 0) return {true, ActionStatus::Canceled, {}};
+    const int recipient = ChooseGuiPartyMember(game, choices.members, skill == PartySkill::Medicine ? "生命/受傷" : "隊員中毒程度",
+        skill == PartySkill::Medicine ? 17 : 20, skill == PartySkill::Medicine ? 18 : -1, skill == PartySkill::Medicine ? 19 : -1);
+    if (recipient < 0) return {true, ActionStatus::Canceled, {}};
+    const auto result = ExecutePartySkill(game, {skill, actor, recipient});
+    ShowGuiCommandRejection(game, result);
+    PlayLegacyGameEvents(game);
+    return result;
 }

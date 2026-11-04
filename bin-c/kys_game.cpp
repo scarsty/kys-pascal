@@ -6,6 +6,7 @@
 #include "kys_battle_control.h"
 #include "kys_script.h"
 #include "kys_main.h"
+#include "kys_effects.h"
 #include "kys_engine.h"
 #include "kys_event.h"
 #include "kys_rules.h"
@@ -187,7 +188,7 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
         if (game.state.Ritem[c.item].ItemType == 3)
         {
             const auto before = game.state.Rrole[role];
-            EatOneItem(game, role, c.item, 1, 0);
+            EatOneItem(game, role, c.item, 1);
             game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, game.state.Rrole[role], 1,
                 cp950toutf8(game.state.Ritem[c.item].Name, sizeof(game.state.Ritem[c.item].Name)), before});
             instruct_32(game, c.item, -1);
@@ -499,23 +500,6 @@ StepReport StepGame(GameRuntime& game, int direction, int count)
 FacingResult FaceGame(GameRuntime& game, int direction)
 {
     return {direction, ExecuteFacing(game, direction)};
-}
-ActionResult EvaluateItemUse(const GameRuntime& game, int item)
-{
-    if (game.state.Where != 0 && game.state.Where != 1) return RejectAction("Item use requires world/scene");
-    if (item < 0 || item >= game.state.ItemCount || OwnedItemQuantity(game, item) <= 0) return RejectAction("Item is not owned");
-    return {};
-}
-ItemResult UseGameItem(GameRuntime& game, int item)
-{
-    return {item, UseItem(game, item)};
-}
-PartyActionResult UsePartySkill(GameRuntime& game, PartySkill skill)
-{
-    PartyActionResult result{skill == PartySkill::Medicine ? "medicine" : "detox"};
-    if (game.state.Where != 0 && game.state.Where != 1) result.outcome = RejectAction("Party skills require world/scene");
-    else result.outcome = skill == PartySkill::Medicine ? MenuMedcine(game) : MenuMedPoison(game);
-    return result;
 }
 DismissResult DismissPartyMember(GameRuntime& game, int role)
 {

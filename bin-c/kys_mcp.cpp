@@ -4,6 +4,7 @@
 #include "kys_save.h"
 #include "kys_mcp_json.h"
 #include "kys_frontend.h"
+#include "kys_character.h"
 #include <condition_variable>
 #include <functional>
 #include <iostream>
@@ -407,17 +408,35 @@ class Session final : public GameFrontend
             int scene = integer(args, "scene");
             return run([=] { return toJson(TravelGame(game, scene)); });
         }
+        if (method == "item_choices") return toJson(ownedGame.itemChoices(integer(args, "item")));
+        if (method == "party_choices")
+        {
+            const auto action = string(args, "action");
+            require(action == "medicine" || action == "detox", "action must be medicine/detox");
+            return toJson(ownedGame.partySkillChoices(action == "medicine" ? PartySkill::Medicine : PartySkill::Detox));
+        }
         if (method == "use_item")
         {
-            int item = integer(args, "item");
-            return run([=] { return toJson(UseGameItem(game, item)); });
+            const UseItemAction command{integer(args, "item"), integer(args, "recipient"), jsonBoolean(args, "replace_existing"), jsonBoolean(args, "accept_transformation")};
+            return run([=] {
+                const auto result = ownedGame.beginAction(command);
+                if (result.accepted)
+                    while (HasAutomaticWork(game.state) || NeedsGameInput(game.state)) DriveLegacyGameStep(game);
+                PlayLegacyGameEvents(game);
+                return toJson(ItemResult{command.item, result});
+            });
         }
         if (method == "party_action")
         {
             auto action = string(args, "action");
             require(action == "medicine" || action == "detox", "action must be medicine/detox");
             auto skill = action == "medicine" ? PartySkill::Medicine : PartySkill::Detox;
-            return run([=] { return toJson(UsePartySkill(game, skill)); });
+            const UsePartySkillAction command{skill, integer(args, "actor"), integer(args, "recipient")};
+            return run([=] {
+                const auto result = ownedGame.beginAction(command);
+                PlayLegacyGameEvents(game);
+                return toJson(PartyActionResult{action, "shared complete party command", result});
+            });
         }
         if (method == "dismiss")
         {
@@ -442,7 +461,7 @@ JsonValue schema(std::initializer_list<std::pair<const std::string, JsonValue>> 
 
 JsonValue tools()
 {
-    JsonValue num = obj({{"type", "integer"}}), str = obj({{"type", "string"}});
+    JsonValue num = obj({{"type", "integer"}}), str = obj({{"type", "string"}}), flag = obj({{"type", "boolean"}});
     JsonArray out;
     auto add = [&](const char *n, const char *d, JsonValue s) {
         out.push_back(obj({{"name", n}, {"description", d}, {"inputSchema", s}}));
@@ -498,13 +517,12 @@ JsonValue tools()
         "adjacent cardinal direction, not a distant enemy; search magic ID exposes ranges/costs. Movement preserves remaining turn. Party "
         "selection uses choose(index=bitmask), e.g. slots 0,2 -> 5.",
         schema({{"action", str}, {"x", num}, {"y", num}, {"magic_slot", num}, {"item", num}}));
-    add("use_item",
-        "Use an owned item through native equipment/practice/medicine/plot flow; further character/menu choices suspend as needed.",
-        schema({{"item", num}}));
-    add("party_action",
-        "Use out-of-battle medicine or detox. Menus ask actor then recipient via choose. Remake rules make these skills free outside "
-        "battle; DOS medicine costs 2 stamina and requires 50. Poison or injury>33 prevents sleep recovery until treated.",
-        schema({{"action", str}}));
+    add("item_choices", "Read eligible item recipients, replacement consent and character transformation requirements without starting an action.", schema({{"item", num}}));
+    add("party_choices", "Read party members available for a complete medicine/detox command without starting an action.", schema({{"action", str}}));
+    add("use_item", "Submit a complete item command. Supply recipient role ID for equipment, books or consumables; explicit booleans confirm requirements from item_choices. Story items enter native scripts.",
+        schema({{"item", num}, {"recipient", num}, {"replace_existing", flag}, {"accept_transformation", flag}}));
+    add("party_action", "Submit a complete medicine/detox command with actor and recipient role IDs from party_choices.",
+        schema({{"action", str}, {"actor", num}, {"recipient", num}}));
     add("dismiss", "Dismiss a party member through the native mod leave event.", schema({{"role", num}}));
     add("checkpoint",
         "Save/load all mutations and RNG. Backend-approved idle world/scene only; an active event or pending answer blocks saving. Cache holds12 labels; --save-dir retains unlimited "
@@ -524,9 +542,9 @@ JsonValue tools()
         "as debug.",
         schema({{"scene", num}, {"x", num}, {"y", num}, {"role", num}, {"field", num}, {"value", num}, {"script", num}}));
     const std::map<std::string, std::vector<std::string>> required = {
-        {"battle_action", {"action"}}, {"party_action", {"action"}}, {"navigate", {"x", "y"}},
+        {"battle_action", {"action"}}, {"party_action", {"action", "actor", "recipient"}}, {"navigate", {"x", "y"}},
         {"step", {"direction"}},       {"face", {"direction"}},      {"travel", {"scene"}},
-        {"use_item", {"item"}},        {"dismiss", {"role"}},        {"checkpoint", {"action", "label"}},
+        {"item_choices", {"item"}}, {"party_choices", {"action"}}, {"use_item", {"item"}},        {"dismiss", {"role"}},        {"checkpoint", {"action", "label"}},
         {"inspect_script", {"id"}}};
     for (auto &tool : out)
     {

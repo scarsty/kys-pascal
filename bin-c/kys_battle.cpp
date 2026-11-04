@@ -8,7 +8,7 @@
 #include "kys_battle_control.h"
 #include "kys_script.h"
 #include "kys_event.h"
-#include "kys_main.h"
+#include "kys_effects.h"
 #include "kys_rules.h"
 #include "mods/mod.h"
 
@@ -554,7 +554,7 @@ void AdvanceBattleBook(GameRuntime& game, int i)
         if (times > 0)
         {
             const auto before = game.state.Rrole[rnum];
-            EatOneItem(game, rnum, inum, times, 0);
+            EatOneItem(game, rnum, inum, times);
             game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
                 game.state.Rrole[rnum], times, cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before});
         }
@@ -567,7 +567,7 @@ void AdvanceBattleBook(GameRuntime& game, int i)
         if (times > 0)
         {
             const auto before = game.state.Rrole[rnum];
-            int actual = EatOneItem(game, rnum, inum, times, 0);
+            int actual = EatOneItem(game, rnum, inum, times);
             game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
                 game.state.Rrole[rnum], actual, cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before});
             game.state.Rrole[rnum].ExpForBook -= game.state.Ritem[inum].NeedExp * ap * actual;
@@ -1140,7 +1140,7 @@ void AutoUseItem(GameRuntime& game, int bnum, int list)
     {
         int inum = (game.state.Brole[bnum].Team != 0) ? game.state.Rrole[rnum].TakingItem[p] : game.state.RItemList[p].Number;
         const auto before = game.state.Rrole[rnum];
-        EatOneItem(game, rnum, inum, 1, 0);
+        EatOneItem(game, rnum, inum, 1);
         game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, rnum, game.state.Rrole[rnum], 1,
             cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before, false});
         if (game.state.Brole[bnum].Team != 0)

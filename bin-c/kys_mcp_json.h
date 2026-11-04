@@ -46,6 +46,13 @@ inline int integer(const JsonValue &args, const std::string &key, int fallback =
     return static_cast<int>(n);
 }
 
+inline bool jsonBoolean(const JsonValue& args, const std::string& key, bool fallback = false)
+{
+    if (!args.contains(key)) return fallback;
+    if (!args[key].is_boolean()) throw std::runtime_error(key + " must be a boolean");
+    return args[key].as<bool>();
+}
+
 inline std::string string(const JsonValue &args, const std::string &key, std::string fallback = {})
 {
     if (!args.contains(key))

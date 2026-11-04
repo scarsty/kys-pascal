@@ -19,6 +19,7 @@ struct ScriptFrame
     // frame's copy, so continuation/save must retain the words themselves.
     std::vector<int16_t> words;
     std::optional<TournamentContinuation> tournament;
+    std::optional<int> returnEvent;
 };
 enum class ScriptChoiceEffect { Branch, StoreIndex, StoreKey, YesNoFlag, Shop };
 struct ScriptChoiceDecision
@@ -148,6 +149,7 @@ struct RoleProgressEvent
     std::optional<TRole> before;
     bool acknowledge = true;
 };
+struct PartySkillEffectEvent { PartySkill skill; int recipient; TRole role; int amount, injury; };
 struct DialogueEvent { std::string text; int head = -1, mode = 0; };
 struct ScriptInstructionEvent { int script, pc, opcode; };
 struct SceneRefreshEvent {};
@@ -159,7 +161,7 @@ struct GameOverEvent {};
 using PresentationEvent = std::variant<DialogueEvent, ScriptInstructionEvent, SceneRefreshEvent, SceneEnteredEvent, IntroductionEvent,
     BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent, BattleStartedEvent, BattleFinishedEvent, RoleProgressEvent,
     ItemChangeEvent, ScreenFadeEvent, GameOverEvent, BattleCaptionEvent, BattleActionAnimationEvent,
-    BattleEffectEvent, BattleNumbersEvent, BattleActorReadyEvent, BattleCommandResolvedEvent>;
+    BattleEffectEvent, BattleNumbersEvent, BattleActorReadyEvent, BattleCommandResolvedEvent, PartySkillEffectEvent>;
 
 struct InvokeScriptAction { int script; };
 struct AnswerScriptChoice { uint64_t decision; int index; };
@@ -176,7 +178,7 @@ struct BeginBattleAction { int battle = 0, getexp = 0; };
 struct AnswerBattleRoster { uint64_t decision; int mask; };
 using GameAction = std::variant<InvokeScriptAction, AnswerScriptChoice, AnswerScriptNumber, AnswerScriptKey, AnswerScriptText,
     BeginNewGameAction, AnswerCharacterName, AnswerStartingStats, SubmitBattleAction, InterruptBattleAutoAction,
-    BeginBattleAction, AnswerBattleRoster, AnswerScriptAim>;
+    BeginBattleAction, AnswerBattleRoster, AnswerScriptAim, UseItemAction, UsePartySkillAction>;
 struct WorkBudget { unsigned instructions = 256; };
 enum class WorkState { Idle, Automatic, NeedsInput };
 struct AdvanceResult
@@ -193,4 +195,5 @@ struct LegalActions
     bool battleCommand = false;
     bool beginBattle = false, answerBattleRoster = false;
     bool answerAim = false;
+    bool useItem = false, partySkill = false;
 };

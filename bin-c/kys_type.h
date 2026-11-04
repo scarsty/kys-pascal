@@ -169,9 +169,6 @@ inline int SaveNum = 0;                                  // 存档号, 未使用
 
 // 寻路
 
-// 物品列表
-inline int16_t ItemList[501] = { };    // 物品显示使用的列表
-
 // 扩展地面
 extern int16_t ExGround[64][64];    // 用来使场景边缘的显示效果改善
 inline int ImageWidth = 0, ImageHeight = 0;

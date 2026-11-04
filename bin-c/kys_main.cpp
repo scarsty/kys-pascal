@@ -1694,7 +1694,7 @@ InteractionReport ExecuteInteraction(GameRuntime& game, int item)
     if (game.state.CurEvent < 0) game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
     if (item >= 0)
     {
-        result.outcome = UseItem(game, item);
+        result.outcome = ExecuteItemUse(game, UseItemAction{item});
         result.interacted = result.outcome.accepted && result.outcome.status == ActionStatus::Completed;
     }
     else result.interacted = CheckEvent1(game);
@@ -3028,9 +3028,13 @@ void MenuEsc(GameRuntime& game)
         i = CommonMenu(game, 27, 30, 46, 6, i, menuStr);
         switch (i)
         {
-        case 0: UsePartySkill(game, PartySkill::Medicine); break;
-        case 1: UsePartySkill(game, PartySkill::Detox); break;
-        case 2: MenuItem(game); break;
+        case 0: UseGuiPartySkill(game, PartySkill::Medicine); break;
+        case 1: UseGuiPartySkill(game, PartySkill::Detox); break;
+        case 2:
+        {
+            for (int item = SelectGuiItem(game); item >= 0; item = SelectGuiItem(game)) UseGuiItem(game, item);
+            break;
+        }
         case 5:
         {
             if (game.state.Where == 0)
@@ -3126,48 +3130,9 @@ void ShowMenu(GameRuntime& game, int menu)
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
 
-ActionResult MenuMedcine(GameRuntime& game)
+int SelectGuiItem(GameRuntime& game)
 {
-    std::string str = "隊員醫療能力";
-    DrawTextWithRect(game, str, 80, 30, 132, ColColor(game, 0x21), ColColor(game, 0x23));
-    int menu = SelectOneTeamMember(game, 80, 65, "%4d", 46, 0);
-    if (menu >= 0)
-    {
-        int role1 = game.state.TeamList[menu];
-        str = "生命/受傷";
-        DrawTextWithRect(game, str, 230, 30, -1, ColColor(game, 0x21), ColColor(game, 0x23));
-        int menu2 = SelectOneTeamMember(game, 230, 65, "%4d/%4d %3d", 17, 18, 19);
-        if (menu2 >= 0)
-        {
-            int role2 = game.state.TeamList[menu2];
-            return {true, EffectMedcine(game, role1, role2) > 0 ? ActionStatus::Completed : ActionStatus::NoEffect, {}};
-        }
-    }
-    return {true, ActionStatus::Canceled, {}};
-}
-
-ActionResult MenuMedPoison(GameRuntime& game)
-{
-    std::string str = "隊員解毒能力";
-    DrawTextWithRect(game, str, 80, 30, 132, ColColor(game, 0x21), ColColor(game, 0x23));
-    int menu = SelectOneTeamMember(game, 80, 65, "%4d", 48, 0);
-    if (menu >= 0)
-    {
-        int role1 = game.state.TeamList[menu];
-        str = "隊員中毒程度";
-        DrawTextWithRect(game, str, 230, 30, 132, ColColor(game, 0x21), ColColor(game, 0x23));
-        int menu2 = SelectOneTeamMember(game, 230, 65, "%4d", 20, 0);
-        if (menu2 >= 0)
-        {
-            int role2 = game.state.TeamList[menu2];
-            return {true, EffectMedPoison(game, role1, role2) > 0 ? ActionStatus::Completed : ActionStatus::NoEffect, {}};
-        }
-    }
-    return {true, ActionStatus::Canceled, {}};
-}
-
-bool MenuItem(GameRuntime& game)
-{
+    static bool sortById = false;
     int col = 14, row = 5;
     int x = 0, y = 0, atlu = 0;
     int w = col * 42 + 8;
@@ -3198,7 +3163,7 @@ bool MenuItem(GameRuntime& game)
         ym = 150;
         break;
     default:
-        return false;
+        return -1;
     }
 
     int menu = 0;
@@ -3230,12 +3195,12 @@ bool MenuItem(GameRuntime& game)
 
         if (menu < 0)
         {
-            return false;
+            return -1;
         }
 
         if (menu == 6)
         {
-            ReArrangeItem(game, 1);
+            sortById = true;
             Redraw(game);
             continue;
         }
@@ -3244,7 +3209,15 @@ bool MenuItem(GameRuntime& game)
         {
             Redraw(game);
             RecordFreshScreen(game, 0, 0, ScreenWidth(), ScreenHeight());
-            int iamount = ReadItemList(game, itemType);
+            auto itemSlots = InventorySlots(game.state, itemType);
+            if (sortById)
+                std::stable_sort(itemSlots.begin(), itemSlots.end(), [&](int first, int second) {
+                    return game.state.RItemList[first].Number < game.state.RItemList[second].Number;
+                });
+            const int iamount = static_cast<int>(itemSlots.size());
+            auto inventorySlotAt = [&](int index) {
+                return index >= 0 && index < iamount ? itemSlots[index] : -1;
+            };
             atlu = 0;
             x = 0;
             y = 0;
@@ -3264,9 +3237,9 @@ bool MenuItem(GameRuntime& game)
                     for (int i22 = 0; i22 < col; i22++)
                     {
                         int idx = i12 * col + i22 + atlu;
-                        if (idx >= 0 && ItemList[idx] >= 0 && ItemList[idx] < game.content.MAX_ITEM_AMOUNT)
+                        if (idx >= 0 && inventorySlotAt(idx) >= 0 && inventorySlotAt(idx) < game.content.MAX_ITEM_AMOUNT)
                         {
-                            int num = game.state.RItemList[ItemList[idx]].Number;
+                            int num = game.state.RItemList[inventorySlotAt(idx)].Number;
                             if (num >= 0)
                             {
                                 if (i12 == y && i22 == x)
@@ -3282,7 +3255,7 @@ bool MenuItem(GameRuntime& game)
                     }
                 }
 
-                int listnum2 = ItemList[y * col + x + atlu];
+                int listnum2 = inventorySlotAt(y * col + x + atlu);
                 int item2 = -1;
                 if (listnum2 >= 0 && listnum2 < game.content.MAX_ITEM_AMOUNT)
                 {
@@ -3486,7 +3459,7 @@ bool MenuItem(GameRuntime& game)
             ShowMenuItem();
             UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 
-            auto RunItemMenu = [&]()
+            auto RunItemMenu = [&]() -> int
             {
                 while (SDL_WaitEvent(&event))
                 {
@@ -3503,7 +3476,7 @@ bool MenuItem(GameRuntime& game)
                             }
                             if (y >= row)
                             {
-                                if (ItemList[atlu + col * row] >= 0)
+                                if (inventorySlotAt(atlu + col * row) >= 0)
                                 {
                                     atlu += col;
                                 }
@@ -3528,12 +3501,12 @@ bool MenuItem(GameRuntime& game)
                         }
                         if (event.key.key == SDLK_PAGEDOWN)
                         {
-                            atlu += col * row;
+                            atlu = std::min(atlu + col * row, std::max(0, ((iamount - 1) / col - row + 1) * col));
                             if (y < 0)
                             {
                                 y = 0;
                             }
-                            if (ItemList[atlu + col * row] < 0 && iamount > col * row)
+                            if (inventorySlotAt(atlu + col * row) < 0 && iamount > col * row)
                             {
                                 y = y - (iamount - atlu) / col - 1 + row;
                                 atlu = (iamount / col - row + 1) * col;
@@ -3584,26 +3557,22 @@ bool MenuItem(GameRuntime& game)
                     case SDL_EVENT_KEY_UP:
                         if (event.key.key == SDLK_ESCAPE)
                         {
-                            return;
+                            return -1;
                         }
                         if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
                         {
                             int sel_idx = y * col + x + atlu;
-                            if (ItemList[sel_idx] >= 0)
+                            if (inventorySlotAt(sel_idx) >= 0)
                             {
-                                game.state.CurItem = game.state.RItemList[ItemList[sel_idx]].Number;
-                                if (game.state.Where != 2 && game.state.CurItem >= 0)
-                                {
-                                    UseItem(game, game.state.CurItem);
-                                }
+                                return game.state.RItemList[inventorySlotAt(sel_idx)].Number;
                             }
-                            return;
+                            return -1;
                         }
                         break;
                     case SDL_EVENT_MOUSE_BUTTON_UP:
                         if (event.button.button == SDL_BUTTON_RIGHT)
                         {
-                            return;
+                            return -1;
                         }
                         if (event.button.button == SDL_BUTTON_LEFT)
                         {
@@ -3614,15 +3583,11 @@ bool MenuItem(GameRuntime& game)
                             if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
                             {
                                 int sel_idx = y * col + x + atlu;
-                                if (ItemList[sel_idx] >= 0)
+                                if (inventorySlotAt(sel_idx) >= 0)
                                 {
-                                    game.state.CurItem = game.state.RItemList[ItemList[sel_idx]].Number;
-                                    if (game.state.Where != 2 && game.state.CurItem >= 0)
-                                    {
-                                        UseItem(game, game.state.CurItem);
-                                    }
+                                    return game.state.RItemList[inventorySlotAt(sel_idx)].Number;
                                 }
-                                return;
+                                return -1;
                             }
                         }
                         break;
@@ -3634,7 +3599,7 @@ bool MenuItem(GameRuntime& game)
                             y++;
                             if (y >= row)
                             {
-                                if (ItemList[atlu + col * row] >= 0)
+                                if (inventorySlotAt(atlu + col * row) >= 0)
                                 {
                                     atlu += col;
                                 }
@@ -3695,9 +3660,11 @@ bool MenuItem(GameRuntime& game)
                     }
                     }
                 }
+                return -1;
             };
 
-            RunItemMenu();
+            const int selected = RunItemMenu();
+            if (selected >= 0) return selected;
         }
         Redraw(game);
         if (game.state.Where == 2)
@@ -3706,16 +3673,7 @@ bool MenuItem(GameRuntime& game)
         }
         ShowMenu(game, 2);
     }
-    return true;
-}
-
-int ReadItemList(GameRuntime& game, int itemType)
-{
-    std::fill(std::begin(ItemList), std::end(ItemList), -1);
-    auto choices = InventorySlots(game.state, itemType);
-    const auto count = std::min(choices.size(), std::size(ItemList) - 1);
-    std::copy_n(choices.begin(), count, ItemList);
-    return static_cast<int>(count);
+    return -1;
 }
 
 void DrawItemFrame(GameRuntime& game, int x, int y)
@@ -3731,198 +3689,6 @@ void DrawItemFrame(GameRuntime& game, int x, int y)
         PutPixel(game, screen, x * d + 6 + 39 + xp, y * d + 36 + 39 - i + yp, c);
     }
 }
-
-static bool ConfirmItemRequirements(GameRuntime& game, int rnum, int inum)
-{
-    bool result = CanEquip(game, rnum, inum);
-    // 自宫确认
-    if ((inum == 78 || inum == 93) && result && game.state.Rrole[rnum].Sexual != 2)
-    {
-        Redraw(game);
-        std::string ms[] = { "取消", "繼續" };
-        DrawTextWithRect(game, "是否自宮？", 80, 30, 105, ColColor(game, 7), ColColor(game, 5));
-        if (CommonMenu(game, 80, 65, 45, 1, ms) == 1)
-        {
-            game.state.Rrole[rnum].Sexual = 2;
-        }
-        else
-        {
-            result = false;
-        }
-    }
-    return result;
-}
-
-ActionResult UseItem(GameRuntime& game, int inum)
-{
-    auto eligibility = EvaluateItemUse(game, inum);
-    if (!eligibility.accepted) return eligibility;
-    game.state.CurItem = inum;
-    Redraw(game);
-    switch (game.state.Ritem[inum].ItemType)
-    {
-    case 0:
-    {    // 剧情物品
-        if (game.state.Ritem[inum].Unknown7 > 0)
-        {
-            CallEvent(game, game.state.Ritem[inum].Unknown7);
-        }
-        else if (game.state.Where == 1)
-        {
-            int x = game.state.Sx, y = game.state.Sy;
-            switch (game.state.SFace)
-            {
-            case 0: x--; break;
-            case 1: y++; break;
-            case 2: y--; break;
-            case 3: x++; break;
-            }
-            if (x < 0 || x >= 64 || y < 0 || y >= 64)
-            {
-                break;
-            }
-            if (game.state.SData[game.state.CurScene][3][x][y] >= 0)
-            {
-                game.state.CurEvent = game.state.SData[game.state.CurScene][3][x][y];
-                if (game.state.DData[game.state.CurScene][game.state.CurEvent][3] >= 0)
-                {
-                    game.state.Cx = game.state.Sx;
-                    game.state.Cy = game.state.Sy;
-                    CallEvent(game, game.state.DData[game.state.CurScene][game.state.CurEvent][3]);
-                }
-            }
-            game.state.CurEvent = -1;
-        }
-        break;
-    }
-    case 1:
-    {    // 装备
-        int menu = 1;
-        if (game.state.Ritem[inum].User >= 0)
-        {
-            Redraw(game);
-            std::string ms[] = { "取消", "繼續" };
-            std::string str = "此物品正有人裝備，是否繼續？";
-            DrawTextWithRect(game, str, 80, 30, 285, ColColor(game, 5), ColColor(game, 7));
-            menu = CommonMenu(game, 80, 65, 45, 1, ms);
-        }
-        if (menu != 1) return {true, ActionStatus::Canceled, {}};
-        if (menu == 1)
-        {
-            Redraw(game);
-            std::string str1 = cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name));
-            DrawTextWithRect(game, "誰要裝備", 80, 30, (int)str1.size() * 11 + 80, ColColor(game, 0x21), ColColor(game, 0x23));
-            DrawShadowText(game, str1, 160, 32, ColColor(game, 0x64), ColColor(game, 0x66));
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            int sel = SelectOneTeamMember(game, 80, 65, "", 0, 0);
-            if (sel < 0) return {true, ActionStatus::Canceled, {}};
-            if (sel >= 0)
-            {
-                int rnum = game.state.TeamList[sel];
-                int p = game.state.Ritem[inum].EquipType;
-                if (p < 0 || p > 1)
-                {
-                    p = 0;
-                }
-                if (ConfirmItemRequirements(game, rnum, inum))
-                {
-                    if (game.state.Ritem[inum].User >= 0)
-                    {
-                        game.state.Rrole[game.state.Ritem[inum].User].Equip[p] = -1;
-                    }
-                    if (game.state.Rrole[rnum].Equip[p] >= 0)
-                    {
-                        game.state.Ritem[game.state.Rrole[rnum].Equip[p]].User = -1;
-                    }
-                    game.state.Rrole[rnum].Equip[p] = inum;
-                    game.state.Ritem[inum].User = rnum;
-                }
-                else
-                {
-                    DrawTextWithRect(game, "此人不適合裝備此物品", 80, 230, 205, ColColor(game, 0x64), ColColor(game, 0x66));
-                    WaitAnyKey(game);
-                    Redraw(game);
-                    return RejectAction("Role does not meet item requirements");
-                }
-            }
-        }
-        break;
-    }
-    case 2:
-    {    // 秘笈
-        int menu = 1;
-        if (game.state.Ritem[inum].User >= 0)
-        {
-            Redraw(game);
-            std::string ms[] = { "取消", "繼續" };
-            DrawTextWithRect(game, "此秘笈正有人修煉，是否繼續？", 80, 30, 285, ColColor(game, 5), ColColor(game, 7));
-            menu = CommonMenu(game, 80, 65, 45, 1, ms);
-        }
-        if (menu != 1) return {true, ActionStatus::Canceled, {}};
-        if (menu == 1)
-        {
-            Redraw(game);
-            std::string str1 = cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name));
-            DrawTextWithRect(game, "誰要修煉", 80, 30, (int)str1.size() * 11 + 80, ColColor(game, 0x21), ColColor(game, 0x23));
-            DrawShadowText(game, str1, 160, 32, ColColor(game, 0x64), ColColor(game, 0x66));
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            int sel = SelectOneTeamMember(game, 80, 65, "", 0, 0);
-            if (sel < 0) return {true, ActionStatus::Canceled, {}};
-            if (sel >= 0)
-            {
-                int rnum = game.state.TeamList[sel];
-                if (ConfirmItemRequirements(game, rnum, inum))
-                {
-                    if (game.state.Ritem[inum].User >= 0)
-                    {
-                        game.state.Rrole[game.state.Ritem[inum].User].PracticeBook = -1;
-                    }
-                    if (game.state.Rrole[rnum].PracticeBook >= 0)
-                    {
-                        game.state.Ritem[game.state.Rrole[rnum].PracticeBook].User = -1;
-                    }
-                    game.state.Rrole[rnum].PracticeBook = inum;
-                    game.state.Ritem[inum].User = rnum;
-                }
-                else
-                {
-                    DrawTextWithRect(game, "此人不適合修煉此秘笈", 80, 230, 205, ColColor(game, 0x64), ColColor(game, 0x66));
-                    WaitAnyKey(game);
-                    Redraw(game);
-                    return RejectAction("Role does not meet item requirements");
-                }
-            }
-        }
-        break;
-    }
-    case 3:
-    {    // 药品
-        int sel = -1;
-        if (game.state.Where != 2)
-        {
-            std::string str1 = cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name));
-            DrawTextWithRect(game, "誰要服用", 80, 30, (int)str1.size() * 11 + 80, ColColor(game, 0x21), ColColor(game, 0x23));
-            DrawShadowText(game, str1, 160, 32, ColColor(game, 0x64), ColColor(game, 0x66));
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            sel = SelectOneTeamMember(game, 80, 65, "", 0, 0);
-        }
-        if (sel < 0) return {true, ActionStatus::Canceled, {}};
-        if (sel >= 0)
-        {
-            Redraw(game);
-            int rnum2 = game.state.TeamList[sel];
-            EatOneItem(game, rnum2, inum);
-            instruct_32(game, inum, -1);
-            WaitAnyKey(game);
-        }
-        break;
-    }
-    case 4: return {true, ActionStatus::NoEffect, "Hidden weapons require battle"};    // 暗器
-    }
-    return {};
-}
-
-
 
 void MenuLeave(GameRuntime& game)
 {
@@ -4498,340 +4264,6 @@ void MenuQuit(GameRuntime& game)
 }
 
 // ---- 使用物品效果 ----
-
-int EffectMedcine(GameRuntime& game, int role1, int role2)
-{
-    int injury = game.state.Rrole[role2].Hurt;
-    int addlife = BattleRules(game).heal(game, game.state.Rrole[role1], game.state.Rrole[role2]);
-    int minushurt = injury - game.state.Rrole[role2].Hurt;
-
-    if (game.state.Where != 2)
-    {
-        Redraw(game);
-        DrawRectangle(game, screen, 115, 98, 155, 76, 0, ColColor(game, 255), 30);
-        DrawBig5ShadowText(game, game.state.Rrole[role2].Name, 120, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-        DrawShadowText(game, "增加生命", 120, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-        auto buf = std::format("{:4d}", addlife);
-        DrawEngShadowText(game, buf, 220, 125, ColColor(game, 0x64), ColColor(game, 0x66));
-        DrawShadowText(game, "減少受傷", 120, 150, ColColor(game, 0x05), ColColor(game, 0x07));
-        buf = std::format("{:4d}", minushurt);
-        DrawEngShadowText(game, buf, 220, 150, ColColor(game, 0x64), ColColor(game, 0x66));
-        ShowSimpleStatus(game, role2, 350, 50);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        WaitAnyKey(game);
-        Redraw(game);
-    }
-    return addlife;
-}
-
-int EffectMedPoison(GameRuntime& game, int role1, int role2)
-{
-    int minuspoi = BattleRules(game).detox(game, game.state.Rrole[role1], game.state.Rrole[role2]);
-
-    if (game.state.Where != 2)
-    {
-        Redraw(game);
-        DrawRectangle(game, screen, 115, 98, 155, 51, 0, ColColor(game, 255), 30);
-        DrawShadowText(game, "減少中毒", 120, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-        DrawBig5ShadowText(game, game.state.Rrole[role2].Name, 120, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-        auto buf = std::format("{:4d}", minuspoi);
-        DrawEngShadowText(game, buf, 220, 125, ColColor(game, 0x64), ColColor(game, 0x66));
-        ShowSimpleStatus(game, role2, 350, 50);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        WaitAnyKey(game);
-        Redraw(game);
-    }
-    return minuspoi;
-}
-
-int EatOneItem(GameRuntime& game, int rnum, int inum, int times, int display)
-{
-    if (HasLegacyFrontend(game))
-    {
-        display = 0;
-    }
-    if (inum < 0 || inum >= 725)
-    {
-        return 0;
-    }
-
-    // 24个属性的角色Data索引映射 (与Pascal一致)
-    const auto& rolelist = ItemEffectRoleFields;
-    int addvalue[24] = { };
-    for (int i = 0; i <= 22; i++)
-    {
-        if (i != 4 && i != 21)
-        {
-            addvalue[i] = game.state.Ritem[inum].Data[45 + i] * times;
-        }
-        else
-        {
-            addvalue[i] = game.state.Ritem[inum].Data[45 + i];
-        }
-    }
-    // 减少受伤
-    addvalue[23] = -(addvalue[0] / game.content.LIFE_HURT);
-    if (-addvalue[23] > game.state.Rrole[rnum].Data[19])
-    {
-        addvalue[23] = -game.state.Rrole[rnum].Data[19];
-    }
-
-    // 增加生命、内力最大值的上限处理
-    if (addvalue[1] + game.state.Rrole[rnum].Data[18] > game.content.MAX_HP)
-    {
-        addvalue[1] = game.content.MAX_HP - game.state.Rrole[rnum].Data[18];
-    }
-    if (addvalue[6] + game.state.Rrole[rnum].Data[42] > game.content.MAX_MP)
-    {
-        addvalue[6] = game.content.MAX_MP - game.state.Rrole[rnum].Data[42];
-    }
-    if (addvalue[1] + game.state.Rrole[rnum].Data[18] < 0)
-    {
-        addvalue[1] = -game.state.Rrole[rnum].Data[18];
-    }
-    if (addvalue[6] + game.state.Rrole[rnum].Data[42] < 0)
-    {
-        addvalue[6] = -game.state.Rrole[rnum].Data[42];
-    }
-
-    // 属性上限检查 (索引7-22)
-    for (int i = 7; i <= 22; i++)
-    {
-        if (addvalue[i] != 0)
-        {
-            int idx = rolelist[i] - 43;    // MaxProList以43为偏移
-            if (idx >= 0 && idx < 16)
-            {
-                if (addvalue[i] + game.state.Rrole[rnum].Data[rolelist[i]] > game.content.MaxProList[idx])
-                {
-                    addvalue[i] = game.content.MaxProList[idx] - game.state.Rrole[rnum].Data[rolelist[i]];
-                }
-            }
-            if (addvalue[i] + game.state.Rrole[rnum].Data[rolelist[i]] < 0)
-            {
-                addvalue[i] = -game.state.Rrole[rnum].Data[rolelist[i]];
-            }
-        }
-    }
-    // 生命不能超过最大值
-    if (addvalue[0] + game.state.Rrole[rnum].Data[17] > addvalue[1] + game.state.Rrole[rnum].Data[18])
-    {
-        addvalue[0] = addvalue[1] + game.state.Rrole[rnum].Data[18] - game.state.Rrole[rnum].Data[17];
-    }
-    // 中毒不能小于0
-    if (addvalue[2] + game.state.Rrole[rnum].Data[20] < 0)
-    {
-        addvalue[2] = -game.state.Rrole[rnum].Data[20];
-    }
-    // 体力不能超过上限
-    if (addvalue[3] + game.state.Rrole[rnum].Data[21] > game.content.MAX_PHYSICAL_POWER)
-    {
-        addvalue[3] = game.content.MAX_PHYSICAL_POWER - game.state.Rrole[rnum].Data[21];
-    }
-    // 内力不能超过最大值
-    if (addvalue[5] + game.state.Rrole[rnum].Data[41] > addvalue[6] + game.state.Rrole[rnum].Data[42])
-    {
-        addvalue[5] = addvalue[6] + game.state.Rrole[rnum].Data[42] - game.state.Rrole[rnum].Data[41];
-    }
-
-    // 统计有效属性个数
-    int p = 0;
-    for (int i = 0; i <= 23; i++)
-    {
-        if (i != 4 && i != 21 && addvalue[i] != 0)
-        {
-            p++;
-        }
-    }
-    // 内力属性
-    if (addvalue[4] == 2 && game.state.Rrole[rnum].Data[40] != 2)
-    {
-        p++;
-    }
-    // 左右互搏
-    if (addvalue[21] == 1 && game.state.Rrole[rnum].Data[58] != 1)
-    {
-        p++;
-    }
-
-    // 计算实际使用次数 (修炼物品)
-    int Result;
-    if (game.state.Ritem[inum].ItemType == 2 && game.state.Ritem[inum].Magic <= 0)
-    {
-        Result = 0;
-        for (int i = 0; i <= 22; i++)
-        {
-            if (game.state.Ritem[inum].Data[45 + i] != 0 && i != 4 && i != 21)
-            {
-                int v = (addvalue[i] == 0) ? 0 : (int)ceil(fabs((double)addvalue[i] / game.state.Ritem[inum].Data[45 + i]));
-                if (v > Result)
-                {
-                    Result = v;
-                }
-            }
-        }
-        Result = std::min(times, Result);
-        if (p == 0)
-        {
-            Result = 0;
-        }
-    }
-    else
-    {
-        Result = times;
-    }
-
-    std::array<bool, 24> changed{};
-    for (int i = 0; i <= 23; ++i)
-    {
-        auto& value = game.state.Rrole[rnum].Data[rolelist[i]];
-        if (i == 4 || i == 21)
-        {
-            int target = i == 4 ? 2 : 1;
-            changed[i] = addvalue[i] == target && value != target;
-            if (changed[i]) value = target;
-        }
-        else
-        {
-            changed[i] = addvalue[i] != 0;
-            value += addvalue[i];
-        }
-    }
-
-    if (display != 0)
-    {
-        // 属性名称
-        std::string word[24] = {
-            "增加生命",
-            "增加生命最大值",
-            "中毒程度",
-            "增加體力",
-            "內力門路陰陽合一",
-            "增加內力",
-            "增加內力最大值",
-            "增加攻擊力",
-            "增加輕功",
-            "增加防禦力",
-            "增加醫療能力",
-            "增加用毒能力",
-            "增加解毒能力",
-            "增加抗毒能力",
-            "增加拳掌能力",
-            "增加御劍能力",
-            "增加耍刀能力",
-            "增加特殊兵器",
-            "增加暗器技巧",
-            "增加武學常識",
-            "增加品德指數",
-            "習得左右互搏",
-            "增加攻擊帶毒",
-            "受傷程度"
-        };
-
-        // 显示"服用"或"練成N次"
-        std::string itemName = cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name));
-        int nameW = 100 + DrawLength(itemName) * 10;
-        DrawRectangle(game, screen, 100, 70, nameW, 25, 0, ColColor(game, 255), 50);
-        std::string headerStr;
-        if (game.state.Ritem[inum].ItemType == 2)
-        {
-            headerStr = std::format("練成{}次", Result);
-        }
-        else
-        {
-            headerStr = "服用";
-        }
-        DrawShadowText(game, headerStr, 103, 72, ColColor(game, 0x21), ColColor(game, 0x23));
-        DrawBig5ShadowText(game, game.state.Ritem[inum].Name, 193, 72, ColColor(game, 0x64), ColColor(game, 0x66));
-
-        // 绘制属性面板
-        int l, twoline, x2;
-        if (p < 11)
-        {
-            l = p;
-            twoline = 0;
-            DrawRectangle(game, screen, 100, 100, 200, 22 * l + 25, 0, ColColor(game, 0xFF), 50);
-        }
-        else
-        {
-            l = p / 2 + p % 2;
-            twoline = 1;
-            DrawRectangle(game, screen, 20, 100, 400, 22 * l + 25, 0, ColColor(game, 0xFF), 50);
-        }
-        if (twoline == 0)
-        {
-            x2 = 83;
-        }
-        else
-        {
-            x2 = 3;
-        }
-        DrawBig5ShadowText(game, (const char*)&game.state.Rrole[rnum].Data[4], x2 + 20, 102, ColColor(game, 0x21), ColColor(game, 0x23));
-        if (p == 0)
-        {
-            DrawShadowText(game, "未增加屬性", 183, 102, ColColor(game, 5), ColColor(game, 7));
-        }
-
-        // 显示已应用的属性变化
-        p = 0;
-        for (int i = 0; i <= 23; i++)
-        {
-            int xoff, yoff;
-            if (twoline == 0)
-            {
-                xoff = 0;
-                yoff = 0;
-            }
-            else
-            {
-                if (p < l)
-                {
-                    xoff = -80;
-                    yoff = 0;
-                }
-                else
-                {
-                    xoff = 120;
-                    yoff = -l * 22;
-                }
-            }
-            if (i != 4 && i != 21 && addvalue[i] != 0)
-            {
-                DrawShadowText(game, word[i], 103 + xoff, 124 + yoff + p * 22, ColColor(game, 5), ColColor(game, 7));
-                auto vbuf = std::format("{:4d}", addvalue[i]);
-                DrawEngShadowText(game, vbuf, 243 + xoff, 124 + yoff + p * 22, ColColor(game, 0x64), ColColor(game, 0x66));
-                p++;
-            }
-            // 内力性质特殊处理
-            if (i == 4 && addvalue[i] == 2)
-            {
-                if (changed[i])
-                {
-                    DrawShadowText(game, word[i], 103 + xoff, 124 + yoff + p * 22, ColColor(game, 5), ColColor(game, 7));
-                    p++;
-                }
-            }
-            // 左右互搏特殊处理
-            if (i == 21 && addvalue[i] == 1)
-            {
-                if (changed[i])
-                {
-                    DrawShadowText(game, word[i], 103 + xoff, 124 + yoff + p * 22, ColColor(game, 5), ColColor(game, 7));
-                    p++;
-                }
-            }
-        }
-
-        int sx = 350;
-        if (twoline == 1)
-        {
-            sx = 440;
-        }
-        ShowSimpleStatus(game, rnum, sx, 50);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    }
-    return Result;
-}
 
 // ---- 事件调用 ----
 

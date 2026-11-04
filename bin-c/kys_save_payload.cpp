@@ -101,6 +101,8 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
         const int length = game.content.KIdx[frame.script] - offset;
         if (length < 0 || length % 2 || frame.words.size() != length / 2 + 1 || frame.words.back() != 0)
             return RejectAction("Invalid saved script words");
+        if (frame.returnEvent && (*frame.returnEvent < -1 || *frame.returnEvent >= 200))
+            return RejectAction("Invalid saved script return event");
         if (const auto& tournament = frame.tournament)
             if (frame.pc < 0 || frame.pc >= static_cast<int>(frame.words.size()) || frame.words[frame.pc] != 58 ||
                 tournament->stage < TournamentStage::Challenge || tournament->stage > TournamentStage::Reward ||

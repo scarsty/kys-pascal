@@ -145,9 +145,41 @@ enum class PartySkill
     Medicine,
     Detox
 };
+struct UseItemAction
+{
+    int item = -1, recipient = -1;
+    bool replaceExisting = false, acceptTransformation = false;
+};
+struct UsePartySkillAction { PartySkill skill = PartySkill::Medicine; int actor = -1, recipient = -1; };
+struct PartyMemberChoice { int slot, role; std::string name; };
+struct ItemRecipientChoice
+{
+    PartyMemberChoice member;
+    ActionResult eligibility;
+    bool requiresTransformation = false;
+};
+struct ItemUseChoices
+{
+    int item = -1, type = -1, script = -1, event = -1;
+    ActionResult availability;
+    bool needsRecipient = false, requiresReplacement = false;
+    std::vector<ItemRecipientChoice> recipients;
+};
+struct PartySkillChoices
+{
+    ActionResult availability;
+    std::vector<PartyMemberChoice> members;
+};
+ItemUseChoices QueryItemUse(const GameRuntime& game, int item);
+PartySkillChoices QueryPartySkill(const GameRuntime& game, PartySkill skill);
+ActionResult EvaluateItemUse(const GameRuntime& game, const UseItemAction& action);
+ActionResult EvaluatePartySkill(const GameRuntime& game, const UsePartySkillAction& action);
+ActionResult ExecuteItemUse(GameRuntime& game, const UseItemAction& action);
+ActionResult ExecutePartySkill(GameRuntime& game, const UsePartySkillAction& action);
+
 struct PartyActionResult
 {
-    std::string party_skill, mode = "native out-of-battle menu and effects";
+    std::string party_skill, mode = "shared complete party command";
     ActionResult outcome;
 };
 struct DismissResult
@@ -175,8 +207,6 @@ FacingResult FaceGame(GameRuntime& game, int direction);
 InteractionReport ExecuteInteraction(GameRuntime& game, int item = -1);
 InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item);
 ActionResult EvaluateItemUse(const GameRuntime& game, int item);
-ItemResult UseGameItem(GameRuntime& game, int item);
-PartyActionResult UsePartySkill(GameRuntime& game, PartySkill skill);
 DismissResult DismissPartyMember(GameRuntime& game, int role);
 DebugResult ExecuteDebugCommand(GameRuntime& game, const DebugCommand& command);
 bool ValidAimTarget(const GameRuntime& game, int x, int y, int range);

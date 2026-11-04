@@ -50,12 +50,8 @@ bool EnterString(GameRuntime& game, std::string& str, int x, int y, int w, int h
 
 void MenuEsc(GameRuntime& game);
 void ShowMenu(GameRuntime& game, int menu);
-ActionResult MenuMedcine(GameRuntime& game);
-ActionResult MenuMedPoison(GameRuntime& game);
-bool MenuItem(GameRuntime& game);
-int ReadItemList(GameRuntime& game, int ItemType);
+int SelectGuiItem(GameRuntime& game);
 void DrawItemFrame(GameRuntime& game, int x, int y);
-ActionResult UseItem(GameRuntime& game, int inum);
 bool CanEquip(const GameRuntime& game, int rnum, int inum);
 void MenuStatus(GameRuntime& game);
 void ShowStatusByTeam(GameRuntime& game, int tnum);
@@ -71,10 +67,7 @@ int MenuLoadAtBeginning(GameRuntime& game);
 void MenuSave(GameRuntime& game);
 void MenuQuit(GameRuntime& game);
 
-// 效果
-int EffectMedcine(GameRuntime& game, int role1, int role2);
-int EffectMedPoison(GameRuntime& game, int role1, int role2);
-int EatOneItem(GameRuntime& game, int rnum, int inum, int times = 1, int display = 1);
+#include "kys_effects.h"
 
 // 事件
 void CallEvent(GameRuntime& game, int num);

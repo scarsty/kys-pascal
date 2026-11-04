@@ -4,7 +4,7 @@ Status: implementation in progress. The live owner, explicit procedural context,
 read-only query scratch, returned script frames and several input forms, returned
 character creation, returned battle scheduling/partial-movement cancellation, and
 a versioned owned-state JSON save contract are implemented.
-The final GUI/MCP cutover, remaining battle/item continuations, complete script presentation
+The final GUI/MCP cutover, remaining exploration command cutover, complete script presentation
 separation, SDL-free library boundary and browser verification remain open.
 
 Native GUI/MCP builds and Dragon regressions currently pass, including ownership
@@ -37,7 +37,14 @@ opens a GUI target selector. Battle roster/menu/target/magic/auto-mode input now
 lives in a GUI source file. Target and status cursors use local selection/effect
 masks without changing Ax/Ay, script flags or BField layers; auto-mode browsing
 retains local choices until one validated command applies them.
-The real seeded MCP opening/movement/save smoke also passes.
+Ordinary item and party operations now accept complete commands with explicit
+recipient/actor and required consent. GUI menus collect these arguments locally;
+read-only queries supply eligibility and confirmations. Inventory browsing,
+selection and display sorting no longer write CurItem or reorder live inventory.
+Canceling a menu leaves gameplay and RNG unchanged. Story items enter the existing
+owned script frames and retain the same backend save restriction.
+The real seeded MCP opening/movement/save smoke and complete item/party protocol
+smoke also pass, including rejected incomplete commands and exactly-once consumption.
 These are intermediate results; they do not satisfy the final acceptance below.
 
 Baseline: `17d9a5b` — `Share gameplay execution and typed observations across GUI and MCP`.
@@ -164,7 +171,7 @@ Primary areas: `kys_script.cpp`, input-producing instructions in `kys_event.cpp`
 - Replace the interpreter's hidden native call-stack progress with an explicit script frame stack: script identity, instruction pointer, locals/context, child-return destination and any modified instruction words.
 - Preserve opcode 50's ability to modify the current script buffer. Saving just a script id and program counter is insufficient.
 - Make input-producing instructions yield a typed pending decision. A submitted reply resumes the instruction, including its branch result, then advances the same interpreter.
-- Represent multi-stage game operations with small, specific continuation structs for actual workflows: character creation, item use, party skills and battle entry/return. Avoid a generic continuation framework.
+- Retain continuation only for gameplay that has already begun and must suspend, such as character creation, scripts and battle entry/return. Ordinary item/party menus collect arguments locally and submit a complete command; selecting a recipient or confirmation is not backend progression. Avoid a generic continuation framework.
 - Preserve nested event calls, legacy input codes, `x50` writes, script dispatch order and event-exit cleanup. Audit drawing instructions for script-visible side effects before moving their presentation work.
 - Treat dialogue content as backend output. Ordinary page advancement stays local to the GUI; input that affects script flow becomes a backend decision. Delays become presentation cues unless a game rule explicitly depends on them.
 
@@ -177,12 +184,12 @@ Completion: the converted path can return to its caller, expose its pending deci
 Primary areas: world/scene loops in `kys_main.cpp`, the exploration commands in `kys_game.cpp`, event handlers, `MenuItem`, `UseItem`, `MenuMedcine` and `MenuMedPoison`.
 
 - Keep step, interaction, scene-entry/exit/jump ordering and script effects in backend operations.
-- Convert the remaining input-bearing item and party flows to the shared decisions and operation continuations.
+- Convert ordinary item and party effects to complete typed commands containing item/actor/recipient and any required consent. Shared read-only queries supply eligible choices and required confirmations. GUI menus collect those arguments locally; MCP supplies them directly. Cancellation before submission sends no gameplay command. An item that starts an event enters the existing owned script execution path.
 - Move game mutations out of walking animations and menu handlers. Emit movement, transition, dialogue and effect events for presentation.
 - Keep navigation/travel as convenience planners that issue ordinary backend steps and stop when a decision, event or transition requires attention.
 - Leave inventory browsing, sorting for display and status screens in the GUI where they do not change gameplay.
 
-Completion: GUI and MCP can perform an exploration interaction, use an item, select or cancel a recipient, and change scene through the same backend operations. Their adapters contain no position-writing or effect-application alternatives.
+Completion: GUI and MCP can perform an exploration interaction, use an item and change scene through the same backend operations. The GUI collects or cancels recipient selection locally; both frontends submit the same complete item/party commands. Their adapters contain no position-writing or effect-application alternatives.
 
 ### 5. Cut battle over to owned progression and presentation results
 

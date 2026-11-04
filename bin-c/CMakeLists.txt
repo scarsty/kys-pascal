@@ -32,6 +32,8 @@ add_library(kys_core STATIC
     kys_character.cpp
     kys_frontend.cpp
     kys_game.cpp
+    kys_party.cpp
+    kys_effects.cpp
     kys_queries.cpp
     kys_observation.cpp
     kys_save.cpp
