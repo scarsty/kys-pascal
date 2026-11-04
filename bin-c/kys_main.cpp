@@ -3501,7 +3501,9 @@ void MenuLeave(GameRuntime& game)
     int menu = SelectOneTeamMember(game, 80, 65, "%3d", 15, 0);
     if (menu >= 0)
     {
-        DismissPartyMember(game, game.state.TeamList[menu]);
+        const auto result = DismissPartyMember(game, game.state.TeamList[menu]);
+        if (result.outcome.accepted) DriveGuiGameOperation(game);
+        PlayLegacyGameEvents(game);
     }
     Redraw(game);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());

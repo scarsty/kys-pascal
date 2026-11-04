@@ -61,8 +61,13 @@ standing events return their decisions through scene-entry state. Busy/invalid
 exploration commands reject before mutation, and convenience navigation stops
 when an event or transition begins. Native regressions cover an event on an exit,
 internal continuation restore, talk cleanup and a linked destination event without
-frontend callbacks. The GUI and current MCP worker still provide temporary draining
-adapters; deleting that MCP worker and remaining direct GUI writes is outstanding.
+frontend callbacks. MCP now submits synchronously and drains bounded backend work;
+its worker, prompt condition variable and adapter-owned pending choices have been
+removed. Protocol replies identify both the decision type and backend ID, and stale
+replies reject without mutation. A paused event or battle can be replaced immediately
+by loading an idle save. The GUI still has a temporary draining adapter, and both
+adapters still need the remaining legacy presentation calls removed. Fresh content
+initialization establishes inventory capacity before beginning-screen save validation.
 These are intermediate results; they do not satisfy the final acceptance below.
 
 Baseline: `17d9a5b` — `Share gameplay execution and typed observations across GUI and MCP`.

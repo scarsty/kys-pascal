@@ -131,6 +131,11 @@ void ReadGameplayContent(GameRuntime& game)
     game.content.NOVEL_BOOK = ini.getInt("constant", "NOVEL_BOOK", 144);
     game.content.MAX_ADD_PRO = ini.getInt("constant", "MAX_ADD_PRO", 0);
     game.content.MAX_ITEM_AMOUNT = ini.getInt("constant", "MAX_ITEM_AMOUNT", 200);
+    if (game.content.MAX_ITEM_AMOUNT < 0) throw std::runtime_error("MAX_ITEM_AMOUNT must be nonnegative");
+    // A beginning-screen load has no campaign records yet. Establish the
+    // content's inventory layout before validating an incoming save.
+    if (game.state.RItemList.empty())
+        game.state.RItemList.assign(game.content.MAX_ITEM_AMOUNT, TItemList{-1, 0});
 
     game.state.SEMIREAL = ini.getInt("system", "SEMIREAL", 0);
     game.state.EXP_RATE = ini.getReal("system", "EXP_RATE", 1.0);

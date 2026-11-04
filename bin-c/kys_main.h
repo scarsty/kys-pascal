@@ -18,6 +18,8 @@ void ReadFiles(GameRuntime& game);
 
 // 游戏流程
 void Start(GameRuntime& game);
+bool StartNewGame(GameRuntime& game);
+void BeginScene(GameRuntime& game, bool opening = false);
 void ShowIntroduction(GameRuntime& game, const std::string& text);
 int WaitAnyKey(GameRuntime& game);
 

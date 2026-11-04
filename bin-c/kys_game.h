@@ -94,8 +94,6 @@ struct FaceAction { int direction; };
 struct InteractAction { int item = -1; };
 
 void RebuildWorldEntrances(GameRuntime& game);
-bool StartNewGame(GameRuntime& game);
-void BeginScene(GameRuntime& game, bool opening = false);
 bool ResolveSceneTransition(GameRuntime& game);
 bool CheckEntrance(GameRuntime& game);
 ActionResult EvaluateExplorationAction(const GameRuntime& game);
@@ -112,12 +110,6 @@ int GameRandom(GameRuntime& game);
 int VisualRandom();
 void SeedGameRandom(GameRuntime& game, uint32_t seed);
 
-struct StartResult
-{
-    bool started = false;
-    int mod = 0;
-    ActionResult outcome;
-};
 struct NavigationResult
 {
     bool reached = false;
@@ -207,11 +199,9 @@ struct DebugResult
 
 // Initialization and convenience commands call the same procedural game paths.
 void InitializeGameFiles(GameRuntime& game, const std::filesystem::path& mod);
-StartResult CreateGame(GameRuntime& game, uint32_t seed);
 NavigationResult NavigateGame(GameRuntime& game, int x, int y);
 NavigationResult TravelGame(GameRuntime& game, int scene);
 StepReport StepGame(GameRuntime& game, int direction, int count);
-FacingResult FaceGame(GameRuntime& game, int direction);
 InteractionReport ExecuteInteraction(GameRuntime& game, int item = -1);
 InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item);
 ActionResult EvaluateItemUse(const GameRuntime& game, int item);

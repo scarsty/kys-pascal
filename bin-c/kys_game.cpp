@@ -5,12 +5,10 @@
 #include "kys_battle.h"
 #include "kys_battle_control.h"
 #include "kys_script.h"
-#include "kys_main.h"
 #include "kys_effects.h"
-#include "kys_engine.h"
+#include "kys_text.h"
 #include "kys_event.h"
 #include "kys_rules.h"
-#include "kys_frontend.h"
 #include "mods/mod.h"
 #include <algorithm>
 #include <array>
@@ -467,12 +465,6 @@ void InitializeGameFiles(GameRuntime& game, const std::filesystem::path& mod)
     game.content.AppPathCommon = game.content.AppPath;
     ReadGameplayContent(game);
 }
-StartResult CreateGame(GameRuntime& game, uint32_t seed)
-{
-    SeedGameRandom(game, seed);
-    if (!StartNewGame(game)) return {false, game.content.MODVersion, {true, ActionStatus::Canceled, "Character creation canceled"}};
-    return {true, game.content.MODVersion};
-}
 NavigationResult NavigateGame(GameRuntime& game, int x, int y)
 {
     return game.state.Where == 0 ? NavigateWorld(game, x, y) : NavigateScene(game, x, y);
@@ -503,13 +495,11 @@ StepReport StepGame(GameRuntime& game, int direction, int count)
     }
     return result;
 }
-FacingResult FaceGame(GameRuntime& game, int direction)
-{
-    return {direction, ExecuteFacing(game, direction)};
-}
 DismissResult DismissPartyMember(GameRuntime& game, int role)
 {
     DismissResult result{role};
+    result.outcome = EvaluateExplorationAction(game);
+    if (!result.outcome.accepted) return result;
     if ((game.state.Where != 0 && game.state.Where != 1) || role <= 0 || role >= game.state.RoleCount || instruct_16(game, role, 1, 0) != 1)
     {
         result.outcome = RejectAction("Choose a non-protagonist party member outside battle");
@@ -517,11 +507,18 @@ DismissResult DismissPartyMember(GameRuntime& game, int role)
     }
     auto leave = std::find(std::begin(game.content.LeaveList), std::end(game.content.LeaveList), role);
     if (leave == std::end(game.content.LeaveList)) result.outcome = RejectAction("Role has no native leave event");
-    else CallEvent(game, game.content.BEGIN_LEAVE_EVENT + static_cast<int>(leave - std::begin(game.content.LeaveList)) * 2);
+    else
+    {
+        PushScriptFrame(game, game.content.BEGIN_LEAVE_EVENT + static_cast<int>(leave - std::begin(game.content.LeaveList)) * 2);
+        game.state.scriptContinuation.frames.back().returnEvent = -1;
+        game.state.scriptContinuation.frames.back().checkSceneTransition = true;
+    }
     return result;
 }
 DebugResult ExecuteDebugCommand(GameRuntime& game, const DebugCommand &command)
 {
+    const auto availability = EvaluateExplorationAction(game);
+    if (!availability.accepted) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", availability};
     int scene = command.scene == -1 ? game.state.CurScene : command.scene;
     if (!(scene >= 0 && scene < game.state.SceneAmount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", RejectAction("Invalid scene")};
     int x = command.x == -1 ? game.state.Rscene[scene].EntranceX : command.x;
@@ -539,7 +536,7 @@ DebugResult ExecuteDebugCommand(GameRuntime& game, const DebugCommand &command)
     game.state.Cy = y;
     game.state.SceneJumpGuardX = game.state.SceneJumpGuardY = -1;
     if (command.field >= 0) game.state.Rrole[command.role].Data[command.field] = command.value;
-    if (command.script >= 0) CallEvent(game, command.script);
+    if (command.script >= 0) PushScriptFrame(game, command.script);
     return {};
 }
 bool ValidAimTarget(const GameRuntime& game, int x, int y, int range)

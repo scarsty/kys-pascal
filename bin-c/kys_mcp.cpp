@@ -1,15 +1,14 @@
 #include "kys_failure_reporting.h"
 #include "kys_runtime.h"
-// Native stdio MCP frontend: protocol, input decisions, and worker coordination.
+// Native stdio MCP frontend: typed requests, returned decisions and presentation output.
 #include "kys_save.h"
 #include "kys_mcp_json.h"
 #include "kys_frontend.h"
 #include "kys_character.h"
-#include <condition_variable>
-#include <functional>
+#include "kys_text.h"
+#include <format>
+#include <type_traits>
 #include <iostream>
-#include <mutex>
-#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -88,43 +87,88 @@ class Session final : public GameFrontend
     GameRuntime& game = GameAccess::runtime(ownedGame);
     GameSaveStore saves;
     fs::path mod;
-    bool loaded = false, debug = false, executionFailed = false;
+    bool contentLoaded = false, debug = false, executionFailed = false;
     ChangeBaseline before;
-    std::mutex mutex;
-    std::condition_variable changed;
-    std::thread worker;
-    bool paused = false, done = true, stopping = false, answering = false;
-    int answer = 0, instructions = 0;
-    std::string answerText, error, menuContext;
-    int answerX = -1, answerY = -1;
-    BattleCommand command;
-    PendingDecision pending;
+    std::string error;
     JsonValue result;
     std::vector<std::array<int, 3>> trace;
     std::vector<TextMessage> messages;
     std::vector<BattleEffect> actionEffects;
 
-    int waitPrompt(PendingDecision value)
+    PendingDecision decision() const
     {
-        std::unique_lock lock(mutex);
-        pending = std::move(value);
-        paused = true;
-        answering = false;
-        changed.notify_all();
-        changed.wait(lock, [&] { return answering || stopping; });
-        if (stopping) throw std::runtime_error("Session stopped");
-        paused = false;
-        pending = std::monostate{};
-        return answer;
+        const auto& state = ownedGame.state();
+        const auto& script = state.scriptContinuation;
+        if (script.decision)
+            return ChoiceDecision{"choice", script.decision->title, script.decision->options, script.decision->cancelAllowed};
+        if (script.number) return NumberDecision{"number", script.number->minimum, script.number->maximum, script.number->initial};
+        if (script.text) return TextDecision{"text", script.text->title, script.text->initial};
+        if (script.aim) return TargetDecision{"target", script.aim->actor, script.aim->range, 0, 0};
+        if (state.characterCreation)
+        {
+            const auto& creation = *state.characterCreation;
+            if (creation.stage == CharacterCreationStage::Name) return TextDecision{"text", "請輸入主角之姓名", creation.name};
+            if (creation.stage == CharacterCreationStage::Stats)
+                return ChoiceDecision{"choice", "Accept starting stats", creation.fixedStats ? std::vector<std::string>{"Accept"}
+                    : std::vector<std::string>{"Reroll", "Accept"}, false};
+        }
+        if (const auto roster = ownedGame.battleRoster())
+        {
+            RosterDecision result;
+            for (const auto& entry : roster->entries)
+            {
+                result.available_mask |= 1 << entry.slot;
+                result.available.push_back({entry.slot, 1 << entry.slot, entry.role, entry.name});
+            }
+            result.maximum = result.available_mask;
+            return result;
+        }
+        if (state.battleControl && state.battleControl->stage == BattleControlStage::Command)
+            return InspectBattleTurn(game, state.battleControl->actor);
+        return std::monostate{};
     }
-
-    JsonValue state()
+    uint64_t backendDecisionId() const
     {
-        auto value = toJson(ObserveGame(game, loaded, debug, game.legacySaveLineage));
-        value["pending"] = toJson(pending);
+        const auto& state = ownedGame.state();
+        const auto& script = state.scriptContinuation;
+        if (script.decision) return script.decision->id;
+        if (script.number) return script.number->id;
+        if (script.text) return script.text->id;
+        if (script.aim) return script.aim->id;
+        if (state.characterCreation && (state.characterCreation->stage == CharacterCreationStage::Name ||
+            state.characterCreation->stage == CharacterCreationStage::Stats)) return state.characterCreation->decision;
+        if (const auto roster = ownedGame.battleRoster()) return roster->id;
+        if (state.battleControl && state.battleControl->stage == BattleControlStage::Command) return state.battleControl->decision;
+        return 0;
+    }
+    uint64_t decisionId() const
+    {
+        const auto& state = ownedGame.state();
+        const auto& script = state.scriptContinuation;
+        const uint64_t kind = script.decision ? 1 : script.number ? 2 : script.text ? 3 : script.aim ? 4 :
+            state.characterCreation && state.characterCreation->stage == CharacterCreationStage::Name ? 5 :
+            state.characterCreation && state.characterCreation->stage == CharacterCreationStage::Stats ? 6 :
+            ownedGame.battleRoster() ? 7 : state.battleControl && state.battleControl->stage == BattleControlStage::Command ? 8 : 0;
+        // Correlate the wire reply with both its typed decision and backend ID.
+        // This projection owns no pending state; Game still validates the reply.
+        return kind ? backendDecisionId() * 16 + kind : 0;
+    }
+    uint64_t answerId(const JsonValue& args) const
+    {
+        if (args.contains("decision_id") && static_cast<uint64_t>(integer(args, "decision_id")) != decisionId()) return 0;
+        return backendDecisionId();
+    }
+    JsonValue state() const
+    {
+        auto observation = ownedGame.observe();
+        observation.debug_enabled = debug;
+        auto value = toJson(observation);
+        auto prompt = toJson(decision());
+        if (!prompt.is_null()) prompt["decision_id"] = decisionId();
+        value["pending"] = std::move(prompt);
+        value["automatic_work"] = HasAutomaticWork(ownedGame.state());
         return value;
     }
-
     JsonValue response()
     {
         ActionResponse response{state(), std::move(messages), std::move(actionEffects), InspectChanges(game, before), std::move(trace)};
@@ -132,290 +176,161 @@ class Session final : public GameFrontend
         if (!error.empty()) response.error = error;
         if (executionFailed) response.execution_failed = true;
         auto out = toJson(response);
-        messages.clear();
-        trace.clear();
-        actionEffects.clear();
-        if (loaded) before = ObserveChangeBaseline(game);
+        messages.clear(); trace.clear(); actionEffects.clear();
+        before = ObserveChangeBaseline(game);
         return out;
     }
-
     JsonValue refuse(const std::string& reason)
     {
         result = toJson(RejectAction(reason));
         return response();
     }
-
-    template<class Result> JsonValue finishExploration(Result outcome)
+    void collect(std::vector<PresentationEvent> events)
     {
-        if (outcome.outcome.accepted)
-            while (HasAutomaticWork(game.state) || NeedsGameInput(game.state)) DriveLegacyGameStep(game);
-        PlayLegacyGameEvents(game);
-        return toJson(outcome);
+        for (const auto& value : events)
+            std::visit([&](const auto& event) {
+                using T = std::decay_t<decltype(event)>;
+                if constexpr (std::is_same_v<T, DialogueEvent>) text(event.text, event.head);
+                else if constexpr (std::is_same_v<T, IntroductionEvent>) text(event.text);
+                else if constexpr (std::is_same_v<T, ScriptInstructionEvent>) instruction(event.script, event.pc, event.opcode);
+                else if constexpr (std::is_same_v<T, BattleCommandResolvedEvent>) actionEffects.push_back(InspectBattleEffect(game, event));
+                else if constexpr (std::is_same_v<T, ItemChangeEvent>) text(std::format("item {} {} {:+d}", event.item, event.name, event.amount));
+                else if constexpr (std::is_same_v<T, PartySkillEffectEvent>)
+                    text(std::format("{} {} {:+d}", cp950toutf8(event.role.Name, sizeof(event.role.Name)),
+                        event.skill == PartySkill::Medicine ? "生命" : "解毒", event.amount));
+                else if constexpr (std::is_same_v<T, RoleProgressEvent>)
+                    text(std::format("role {} progress {} {} {}", event.roleId, static_cast<int>(event.kind), event.amount, event.item));
+                else if constexpr (std::is_same_v<T, GameOverEvent>) text("勝敗乃兵家常事，但是…… 地球上又多了一失蹤人口");
+            }, value);
     }
-
-    JsonValue run(std::function<JsonValue()> operation)
+    void drain(unsigned budget = 250000)
     {
-        if (!done) return refuse("A native event is waiting. Complete its pending decision first.");
-        if (worker.joinable()) worker.join();
+        collect(ownedGame.advanceAutomatic({0}).events);
+        while (budget && HasAutomaticWork(ownedGame.state()))
+        {
+            auto advanced = ownedGame.advanceAutomatic({std::min(budget, 256u)});
+            collect(std::move(advanced.events));
+            if (!advanced.work) break;
+            budget -= advanced.work;
+        }
+    }
+    template<class Operation> JsonValue perform(Operation operation, unsigned budget = 250000)
+    {
+        if (executionFailed) return refuse("Native execution failed; load an explicit save or restart");
         before = ObserveChangeBaseline(game);
-        instructions = 0;
-        messages.clear();
-        trace.clear();
-        actionEffects.clear();
-        error.clear();
-        result = JsonValue{};
+        error.clear(); result = JsonValue{};
+        messages.clear(); trace.clear(); actionEffects.clear();
+        try
         {
-            std::lock_guard lock(mutex);
-            done = false;
-            paused = false;
+            auto outcome = operation();
+            const bool accepted = [&] {
+                if constexpr (requires { outcome.outcome; }) return outcome.outcome.accepted;
+                else return outcome.accepted;
+            }();
+            if (accepted) drain(budget);
+            result = toJson(outcome);
         }
-        worker = std::thread([this, operation = std::move(operation)] {
-            try
-            {
-                result = operation();
-            }
-            catch (const std::exception &e)
-            {
-                error = e.what();
-                executionFailed = true;
-            }
-            std::lock_guard lock(mutex);
-            done = true;
-            paused = false;
-            pending = std::monostate{};
-            changed.notify_all();
-        });
-        std::unique_lock lock(mutex);
-        changed.wait(lock, [&] { return done || paused; });
+        catch (const std::exception& failure)
+        {
+            error = failure.what();
+            executionFailed = true;
+        }
         return response();
     }
-
-    JsonValue resume(const JsonValue &args, bool manual = false)
+    JsonValue submit(const GameAction& action)
     {
-        std::unique_lock lock(mutex);
-        if (!paused) return refuse("No pending choice");
-        auto prompt = toJson(pending);
-        auto kind = string(prompt, "kind");
-        int selection = integer(args, "index", 0);
-        if (manual)
+        return perform([&] { return ownedGame.beginAction(action); });
+    }
+    JsonValue resume(const JsonValue& args)
+    {
+        const auto& state = ownedGame.state();
+        const auto& script = state.scriptContinuation;
+        const auto id = answerId(args);
+        if (script.decision)
+            return args.contains("key") ? submit(AnswerScriptKey{id, integer(args, "key")})
+                : submit(AnswerScriptChoice{id, integer(args, "index")});
+        if (script.number) return submit(AnswerScriptNumber{id, integer(args, "index")});
+        if (script.aim) return submit(AnswerScriptAim{id, integer(args, "x"), integer(args, "y"), integer(args, "index", 0) == -1});
+        if (script.text || (state.characterCreation && state.characterCreation->stage == CharacterCreationStage::Name))
         {
-            if (kind != "battle_turn") return refuse("Wait for a player battle turn");
-            selection = 3;
-        }
-        else if (kind == "text")
-        {
+            const int selection = integer(args, "index", 0);
             require(selection == -1 || args.contains("text") || args.contains("index"),
-                    "Provide text or explicitly accept the initial text with index=0");
-            answerText = string(args, "text", string(prompt, "initial"));
+                "Provide text or explicitly accept the initial text with index=0");
+            const auto initial = script.text ? script.text->initial : state.characterCreation->name;
+            const auto name = string(args, "text", initial);
+            return script.text ? submit(AnswerScriptText{id, name, selection == -1}) : submit(AnswerCharacterName{id, name, selection == -1});
         }
-        else if (kind == "target")
+        if (state.characterCreation && state.characterCreation->stage == CharacterCreationStage::Stats)
         {
-            answerX = integer(args, "x");
-            answerY = integer(args, "y");
-            if (selection != -1 && !ValidAimTarget(game, answerX, answerY, integer(prompt, "range"))) return refuse("Invalid native aim target");
+            const int index = integer(args, "index");
+            const bool fixed = state.characterCreation->fixedStats;
+            if (index < 0 || index > (fixed ? 0 : 1)) return refuse("Invalid starting stats option");
+            return submit(AnswerStartingStats{id, fixed || index == 1});
         }
-        else if (kind == "number" || kind == "party")
+        if (ownedGame.battleRoster()) return submit(AnswerBattleRoster{id, integer(args, "index")});
+        if (state.battleControl && state.battleControl->stage == BattleControlStage::Command)
         {
-            selection = integer(args, "index");
-            if (selection < integer(prompt, "minimum") || selection > integer(prompt, "maximum")) return refuse("Number outside allowed range");
-            if (kind == "party" && (selection & integer(prompt, "available_mask")) != selection) return refuse("Selected empty party slots");
+            const int index = integer(args, "index");
+            if (index < 0 || index > 2) return refuse("Invalid battle option");
+            const BattleAction actions[]{BattleAction::AiTurn, BattleAction::Rest, BattleAction::AiBattle};
+            return submit(SubmitBattleAction{id, BattleCommand{actions[index]}});
         }
-        else
-        {
-            selection = integer(args, "index");
-            auto size = prompt["options"].get_array().size();
-            bool cancel = prompt.contains("cancel_allowed") && prompt["cancel_allowed"].get<bool>();
-            if (selection < (cancel ? -1 : 0) || selection >= static_cast<int>(size)) return refuse("Invalid option index");
-        }
-        answer = selection;
-        answering = true;
-        paused = false;
-        changed.notify_all();
-        changed.wait(lock, [&] { return paused || done; });
-        return response();
+        return refuse("No pending choice");
     }
 
   public:
-    Session(const fs::path &modPath, bool allowDebug, const fs::path &savePath, bool allowLegacy)
+    Session(const fs::path& modPath, bool allowDebug, const fs::path& savePath, bool allowLegacy)
         : saves(savePath, allowLegacy), mod(modPath), debug(allowDebug)
     {
+        // Temporary sink while legacy presentation calls are extracted. No input
+        // callback keeps gameplay alive; all choices are returned by Game.
         game.frontend = this;
     }
-    ~Session()
-    {
-        {
-            std::lock_guard lock(mutex);
-            stopping = answering = true;
-            changed.notify_all();
-        }
-        if (worker.joinable()) worker.join();
-        game.frontend = nullptr;
-    }
-    void text(const std::string &value, int head = -1) override { messages.push_back({head, value}); }
-    void context(const std::string &value) override { menuContext = value; }
+    ~Session() { game.frontend = nullptr; }
+    void text(const std::string& value, int head = -1) override { messages.push_back({head, value}); }
     void instruction(int script, int pc, int opcode) override
     {
-        if (++instructions > 250000)
-            throw std::runtime_error("Event instruction budget exceeded: script=" + std::to_string(script) + " pc=" + std::to_string(pc));
         if (trace.size() >= 160) trace.erase(trace.begin());
         trace.push_back({script, pc, opcode});
     }
-    int choose(const std::string &title, const std::vector<std::string> &options, bool cancel = true) override
-    {
-        return waitPrompt(ChoiceDecision{"choice", title == "menu" ? menuContext : title, options, cancel});
-    }
-    int number(int minimum, int maximum, int initial) override { return waitPrompt(NumberDecision{"number", minimum, maximum, initial}); }
-    bool inputText(std::string &value) override
-    {
-        int selection = waitPrompt(TextDecision{"text", menuContext, value});
-        if (selection == -1) return false;
-        value = answerText;
-        return true;
-    }
-    bool aim(int actor, int step, int area, int range, int &x, int &y) override
-    {
-        int selection = waitPrompt(TargetDecision{"target", actor, step, area, range});
-        if (selection == -1) return false;
-        x = answerX;
-        y = answerY;
-        return true;
-    }
-    int roster(const std::vector<int> &roles, const std::vector<std::string> &names) override
-    {
-        RosterDecision decision;
-        for (int i = 0; i < static_cast<int>(roles.size()); ++i)
-            if (roles[i] >= 0)
-            {
-                decision.available_mask |= 1 << i;
-                decision.available.push_back({i, 1 << i, roles[i], names[i]});
-            }
-        decision.maximum = decision.available_mask;
-        return waitPrompt(std::move(decision));
-    }
-    BattleCommand battleCommand(GameRuntime&, int actor) override
-    {
-        switch (waitPrompt(InspectBattleTurn(game, actor)))
-        {
-        case 0:
-            return {BattleAction::AiTurn};
-        case 1:
-            return {BattleAction::Rest};
-        case 2:
-            return {BattleAction::AiBattle};
-        default:
-            return command;
-        }
-    }
-    void battleEffect(const BattleCommandResolvedEvent& event) override
-    {
-        actionEffects.push_back(InspectBattleEffect(game, event));
-    }
-    void commandResult(const ActionResult& outcome) override { result = toJson(outcome); }
+    int choose(const std::string&, const std::vector<std::string>&, bool) override { throw std::runtime_error("Unexpected legacy choice input"); }
+    int number(int, int, int) override { throw std::runtime_error("Unexpected legacy number input"); }
+    bool inputText(std::string&) override { throw std::runtime_error("Unexpected legacy text input"); }
+    bool aim(int, int, int, int, int&, int&) override { throw std::runtime_error("Unexpected legacy aim input"); }
+    int roster(const std::vector<int>&, const std::vector<std::string>&) override { throw std::runtime_error("Unexpected legacy roster input"); }
+    BattleCommand battleCommand(GameRuntime&, int) override { throw std::runtime_error("Unexpected legacy battle input"); }
 
-    JsonValue call(const std::string &method, const JsonValue &args)
+    JsonValue call(const std::string& method, const JsonValue& args)
     {
-        auto prompt = toJson(pending);
-        if (method == "choose") return resume(args);
-        if (method == "battle_action")
-        {
-            if (!paused || string(prompt, "kind") != "battle_turn") return refuse("Wait for a player battle turn");
-            static const std::map<std::string, BattleAction> actions = {
-                {"move", BattleAction::Move},          {"attack", BattleAction::Attack},  {"poison", BattleAction::Poison},
-                {"medicine", BattleAction::Medicine},  {"detox", BattleAction::Detox},    {"consume", BattleAction::Item},
-                {"hidden_weapon", BattleAction::Item}, {"wait", BattleAction::Wait},      {"rest", BattleAction::Rest},
-                {"cancel", BattleAction::Cancel},      {"special", BattleAction::Special}};
-            auto action = string(args, "action");
-            require(actions.contains(action), "Unknown battle action");
-            BattleCommand proposed{actions.at(action), integer(args, "x"), integer(args, "y"), integer(args, "magic_slot"),
-                                   integer(args, "item")};
-            auto info = EvaluateBattleAction(game, integer(prompt, "actor"), proposed);
-            if (!info.available) return refuse(info.reason);
-            command = proposed;
-            return resume(args, true);
-        }
         if (method == "state") return state();
         if (method == "new_game")
         {
-            auto seed = static_cast<uint32_t>(integer(args, "seed", 1));
-            if (loaded) return refuse("A game is already loaded; load a save or restart the process");
-            InitializeGameFiles(game, mod);
-            loaded = true;
-            return run([this, seed] {
-                auto created = CreateGame(game, seed);
-                loaded = created.started;
-                return toJson(created);
-            });
+            const auto seed = static_cast<uint32_t>(integer(args, "seed", 1));
+            if (ownedGame.state().campaignStarted || HasAutomaticWork(ownedGame.state()) || NeedsGameInput(ownedGame.state()))
+                return refuse("A game is already loaded; load a save or restart the process");
+            if (!contentLoaded) { InitializeGameFiles(game, mod); contentLoaded = true; }
+            return submit(BeginNewGameAction{seed});
         }
-        if (!loaded) return refuse("Call new_game first");
+        if (!contentLoaded) return refuse("Call new_game first");
+        if (method == "choose") return resume(args);
         if (method == "rules") return toJson(InspectRules(game));
         if (method == "search")
         {
             static const std::map<std::string, RecordKind> kinds{
                 {"item", RecordKind::Item}, {"scene", RecordKind::Scene}, {"role", RecordKind::Role}, {"magic", RecordKind::Magic}};
-            auto kind = string(args, "kind", "item");
+            const auto kind = string(args, "kind", "item");
             require(kinds.contains(kind), "kind must be item/scene/role/magic");
-            return toJson(SearchRecords(game,
-                {kinds.at(kind), string(args, "query"), integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 30)}));
+            return toJson(SearchRecords(game, {kinds.at(kind), string(args, "query"), integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 30)}));
         }
         if (method == "inspect_battle")
-            return toJson(InspectBattle(game, integer(args, "actor", integer(prompt, "actor", 0)), integer(args, "x"), integer(args, "y"),
-                                        integer(args, "radius", 5)));
-        if (method == "inspect_scene")
-            return toJson(
-                InspectScene(game, integer(args, "scene"), integer(args, "include_inactive", 0) != 0, integer(args, "x"), integer(args, "y")));
+        {
+            const int actor = ownedGame.state().battleControl ? ownedGame.state().battleControl->actor : 0;
+            return toJson(InspectBattle(game, integer(args, "actor", actor), integer(args, "x"), integer(args, "y"), integer(args, "radius", 5)));
+        }
+        if (method == "inspect_scene") return toJson(InspectScene(game, integer(args, "scene"), integer(args, "include_inactive", 0) != 0, integer(args, "x"), integer(args, "y")));
         if (method == "inspect_world") return toJson(InspectWorld(game, integer(args, "x"), integer(args, "y"), integer(args, "radius", 1)));
         if (method == "audit") return toJson(AuditGameData(game));
-        if (method == "inspect_script")
-            return toJson(InspectScript(game, integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 20),
-                                        integer(args, "include_text", 0) != 0));
-        if (method == "checkpoint")
-        {
-            if (!done)
-            {
-                const auto availability = EvaluateGameSave(game.state);
-                return refuse(availability.accepted ? "Finish the active native operation first" : availability.reason);
-            }
-            auto action = string(args, "action");
-            require(action == "save" || action == "load", "action must be save/load");
-            if (executionFailed && action != "load") return refuse("Native execution failed; load an explicit save or restart");
-            auto checkpoint = saves.checkpoint(game, string(args, "label"), action == "load");
-            checkpoint.state.debug_enabled = debug;
-            if (action == "load" && checkpoint.outcome.accepted)
-            {
-                executionFailed = false;
-                error.clear();
-                before = ObserveChangeBaseline(game);
-            }
-            return toJson(checkpoint);
-        }
-        if (executionFailed) return refuse("Native execution failed; load an explicit save or restart");
-        // Parse protocol arguments before entering native execution. Bad JSON
-        // arguments must not fault an otherwise healthy game.
-        if (method == "navigate")
-        {
-            int x = integer(args, "x"), y = integer(args, "y");
-            return run([=] { return finishExploration(NavigateGame(game, x, y)); });
-        }
-        if (method == "step")
-        {
-            int direction = integer(args, "direction"), count = integer(args, "count", 1);
-            return run([=] { return finishExploration(StepGame(game, direction, count)); });
-        }
-        if (method == "face")
-        {
-            int direction = integer(args, "direction");
-            return run([=] { return finishExploration(FaceGame(game, direction)); });
-        }
-        if (method == "interact")
-        {
-            int slot = integer(args, "slot"), item = integer(args, "item");
-            return run([=] { return finishExploration(InteractWithEvent(game, slot, item)); });
-        }
-        if (method == "travel")
-        {
-            int scene = integer(args, "scene");
-            return run([=] { return finishExploration(TravelGame(game, scene)); });
-        }
+        if (method == "inspect_script") return toJson(InspectScript(game, integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 20), integer(args, "include_text", 0) != 0));
         if (method == "item_choices") return toJson(ownedGame.itemChoices(integer(args, "item")));
         if (method == "party_choices")
         {
@@ -423,40 +338,88 @@ class Session final : public GameFrontend
             require(action == "medicine" || action == "detox", "action must be medicine/detox");
             return toJson(ownedGame.partySkillChoices(action == "medicine" ? PartySkill::Medicine : PartySkill::Detox));
         }
+        if (method == "checkpoint")
+        {
+            const auto action = string(args, "action");
+            require(action == "save" || action == "load", "action must be save/load");
+            if (executionFailed && action != "load") return refuse("Native execution failed; load an explicit save or restart");
+            if (action == "save" && !ownedGame.saveAvailability().accepted) return refuse(ownedGame.saveAvailability().reason);
+            auto checkpoint = saves.checkpoint(game, string(args, "label"), action == "load");
+            checkpoint.state.debug_enabled = debug;
+            if (action == "load" && checkpoint.outcome.accepted)
+            {
+                executionFailed = false; error.clear();
+                collect(ownedGame.advanceAutomatic({0}).events);
+                before = ObserveChangeBaseline(game);
+            }
+            return toJson(checkpoint);
+        }
+        if (method == "battle_action")
+        {
+            if (!ownedGame.state().battleControl || ownedGame.state().battleControl->stage != BattleControlStage::Command)
+                return refuse("Wait for a player battle turn");
+            static const std::map<std::string, BattleAction> actions = {
+                {"move", BattleAction::Move}, {"attack", BattleAction::Attack}, {"poison", BattleAction::Poison},
+                {"medicine", BattleAction::Medicine}, {"detox", BattleAction::Detox}, {"consume", BattleAction::Item},
+                {"hidden_weapon", BattleAction::Item}, {"wait", BattleAction::Wait}, {"rest", BattleAction::Rest},
+                {"cancel", BattleAction::Cancel}, {"special", BattleAction::Special}};
+            const auto action = string(args, "action");
+            require(actions.contains(action), "Unknown battle action");
+            return submit(SubmitBattleAction{answerId(args), BattleCommand{actions.at(action), integer(args, "x"), integer(args, "y"), integer(args, "magic_slot"), integer(args, "item")}});
+        }
+        if (method == "advance")
+        {
+            const int budget = integer(args, "instructions", 2048);
+            require(budget >= 1 && budget <= 250000, "instructions must be 1..250000");
+            return perform([] { return ActionResult{}; }, static_cast<unsigned>(budget));
+        }
+        if (method == "navigate")
+        {
+            const int x = integer(args, "x"), y = integer(args, "y");
+            return perform([&] { return NavigateGame(game, x, y); });
+        }
+        if (method == "step")
+        {
+            const int direction = integer(args, "direction"), count = integer(args, "count", 1);
+            return perform([&] { return StepGame(game, direction, count); });
+        }
+        if (method == "face")
+        {
+            const int direction = integer(args, "direction");
+            return perform([&] { return FacingResult{direction, ownedGame.beginAction(FaceAction{direction})}; });
+        }
+        if (method == "interact")
+        {
+            const int slot = integer(args, "slot"), item = integer(args, "item");
+            return perform([&] { return InteractWithEvent(game, slot, item); });
+        }
+        if (method == "travel")
+        {
+            const int scene = integer(args, "scene");
+            return perform([&] { return TravelGame(game, scene); });
+        }
         if (method == "use_item")
         {
-            const UseItemAction command{integer(args, "item"), integer(args, "recipient"), jsonBoolean(args, "replace_existing"), jsonBoolean(args, "accept_transformation")};
-            return run([=] {
-                const auto result = ownedGame.beginAction(command);
-                if (result.accepted)
-                    while (HasAutomaticWork(game.state) || NeedsGameInput(game.state)) DriveLegacyGameStep(game);
-                PlayLegacyGameEvents(game);
-                return toJson(ItemResult{command.item, result});
-            });
+            const UseItemAction action{integer(args, "item"), integer(args, "recipient"), jsonBoolean(args, "replace_existing"), jsonBoolean(args, "accept_transformation")};
+            return perform([&] { return ItemResult{action.item, ownedGame.beginAction(action)}; });
         }
         if (method == "party_action")
         {
-            auto action = string(args, "action");
+            const auto action = string(args, "action");
             require(action == "medicine" || action == "detox", "action must be medicine/detox");
-            auto skill = action == "medicine" ? PartySkill::Medicine : PartySkill::Detox;
-            const UsePartySkillAction command{skill, integer(args, "actor"), integer(args, "recipient")};
-            return run([=] {
-                const auto result = ownedGame.beginAction(command);
-                PlayLegacyGameEvents(game);
-                return toJson(PartyActionResult{action, "shared complete party command", result});
-            });
+            const UsePartySkillAction command{action == "medicine" ? PartySkill::Medicine : PartySkill::Detox, integer(args, "actor"), integer(args, "recipient")};
+            return perform([&] { return PartyActionResult{action, "shared complete party command", ownedGame.beginAction(command)}; });
         }
         if (method == "dismiss")
         {
-            int role = integer(args, "role");
-            return run([=] { return toJson(DismissPartyMember(game, role)); });
+            const int role = integer(args, "role");
+            return perform([&] { return DismissPartyMember(game, role); });
         }
         if (method == "debug")
         {
             if (!debug) return refuse("Restart with --debug to enable explicit shortcuts");
-            DebugCommand command{integer(args, "scene"), integer(args, "x"), integer(args, "y"), integer(args, "role", 0),
-                                 integer(args, "field"), integer(args, "value", 0), integer(args, "script")};
-            return run([=] { return toJson(ExecuteDebugCommand(game, command)); });
+            const DebugCommand command{integer(args, "scene"), integer(args, "x"), integer(args, "y"), integer(args, "role", 0), integer(args, "field"), integer(args, "value", 0), integer(args, "script")};
+            return perform([&] { return ExecuteDebugCommand(game, command); });
         }
         throw std::runtime_error("Unknown tool: " + method);
     }
@@ -477,6 +440,7 @@ JsonValue tools()
     add("new_game", "Start native character generation and opening event. Deterministic seed; mod directory is supplied on command line.",
         schema({{"seed", num}}));
     add("state", "Compact native state, party stats, inventory, pending decision and battle roster.", schema({}));
+    add("advance", "Advance bounded automatic backend work without choosing an answer. Use when state.automatic_work is true.", schema({{"instructions", num}}));
     add("rules",
         "Read active progression/combat profiles, caps, XP thresholds and growth rules. Configuration is in mod kysmod.ini [rules].",
         schema({}));
@@ -518,13 +482,13 @@ JsonValue tools()
     add("choose",
         "Resume suspended native input: index for menus/numbers/roster bitmasks, text for name entry, x/y for targets. index=-1 cancels "
         "where allowed. Battle offers native AI turn/rest/whole battle; combat, losses, experience and books use native calculations.",
-        schema({{"index", num}, {"text", str}, {"x", num}, {"y", num}}));
+        schema({{"index", num}, {"text", str}, {"x", num}, {"y", num}, {"key", num}, {"decision_id", num}}));
     add("battle_action",
         "Act at a pending battle_turn using native move/attack/medicine/detox/poison/consume/hidden_weapon/wait/rest/cancel/special. "
         "Internal x,y target; magic_slot from party.magic[].slot for attack, item ID for consume/hidden_weapon. For area_type=1 aim at an "
         "adjacent cardinal direction, not a distant enemy; search magic ID exposes ranges/costs. Movement preserves remaining turn. Party "
         "selection uses choose(index=bitmask), e.g. slots 0,2 -> 5.",
-        schema({{"action", str}, {"x", num}, {"y", num}, {"magic_slot", num}, {"item", num}}));
+        schema({{"action", str}, {"x", num}, {"y", num}, {"magic_slot", num}, {"item", num}, {"decision_id", num}}));
     add("item_choices", "Read eligible item recipients, replacement consent and character transformation requirements without starting an action.", schema({{"item", num}}));
     add("party_choices", "Read party members available for a complete medicine/detox command without starting an action.", schema({{"action", str}}));
     add("use_item", "Submit a complete item command. Supply recipient role ID for equipment, books or consumables; explicit booleans confirm requirements from item_choices. Story items enter native scripts.",
