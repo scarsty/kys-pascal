@@ -842,7 +842,6 @@ void DrawScene()
     if (CurEvent < 0)
     {
         DrawSceneWithoutRole(Sx, Sy);
-        SceneRolePic = BEGIN_WALKPIC + SFace * 7 + SStep;
         DrawRoleOnScene(Sx, Sy);
     }
     else
@@ -902,7 +901,7 @@ void DrawRoleOnScene(int cx, int cy)
         return;
     }
     TPosition pos = GetPositionOnScreen(Sx, Sy, cx, cy);
-    int pic = SceneRolePic;
+    int pic = CurEvent < 0 ? BEGIN_WALKPIC + SFace * 7 + SStep : SceneRolePic;
     if (pic <= 0)
     {
         pic = BEGIN_WALKPIC + SFace * 7 + SStep;
@@ -1673,11 +1672,11 @@ void DrawBFieldWithEft(int Epicnum, int beginpic, int endpic, int curlevel, int 
                 // 行动人物保持最后一帧
                 if (bnum == k && Brole[bnum].Pic > 0)
                 {
-                    DrawFPic(Rrole[Brole[bnum].rnum].HeadNum, Brole[bnum].Pic, pos.x, pos.y, 0, 75, CalBlock(i1, i2), mixColor, curflash * (10 + rand() % 40));
+                    DrawFPic(Rrole[Brole[bnum].rnum].HeadNum, Brole[bnum].Pic, pos.x, pos.y, 0, 75, CalBlock(i1, i2), mixColor, curflash * (10 + VisualRandom() % 40));
                 }
                 else
                 {
-                    DrawRoleOnBfield(i1, i2, mixColor, curflash * (10 + rand() % 40));
+                    DrawRoleOnBfield(i1, i2, mixColor, curflash * (10 + VisualRandom() % 40));
                 }
             }
             if (BField[4][i1][i2] > 0)

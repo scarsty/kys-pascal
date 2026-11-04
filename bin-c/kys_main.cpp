@@ -30,6 +30,9 @@
 #include <cstring>
 #include <ctime>
 #include <format>
+#include <array>
+#include <fstream>
+#include <filesystem>
 #include <memory>
 #include <random>
 #include <stdexcept>
@@ -693,6 +696,7 @@ void Run()
     MIX_Init();
 
     // 初始化视频
+    SeedGameRandom(static_cast<uint32_t>(time(nullptr)));
     srand((unsigned)time(nullptr));
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
@@ -820,8 +824,38 @@ void SetMODVersion()
     mods::Active().applyPresentationDefaults();
 }
 
+static void ValidateGameplayFiles()
+{
+    auto checkCondition = [](bool ok, const std::string& reason)
+    { if (!ok) throw std::runtime_error(reason); };
+    auto check = [&](const char* file, uintmax_t minimum, bool exact = false)
+    {
+        auto path = std::filesystem::path(AppPath) / file;
+        checkCondition(std::filesystem::is_regular_file(path), std::string("Missing gameplay file: ") + file);
+        auto size = std::filesystem::file_size(path);
+        checkCondition(size >= minimum && (!exact || size == minimum), std::string("Unexpected gameplay file size: ") + file);
+    };
+    INIReaderNormal ini;
+    ini.loadFile(AppPath + "kysmod.ini");
+    int matches = ini.getInt("constant", "MAX_WEAPON_MATCH", 7);
+    checkCondition(matches >= 0 && matches <= 100, "MAX_WEAPON_MATCH must be 0..100");
+    check("list/leave.bin", sizeof(LeaveList));
+    check("list/levelup.bin", sizeof(LevelUpList));
+    // The supplied mod deliberately has only 64 effect entries (128 bytes).
+    check("list/effect.bin", 2);
+    checkCondition(std::filesystem::file_size(std::filesystem::path(AppPath) / "list/effect.bin") % 2 == 0, "Effect list has an incomplete entry");
+    check("list/match.bin", static_cast<uintmax_t>(matches) * 6);
+    for (const char* file : { "resource/earth.002", "resource/surface.002", "resource/building.002", "resource/buildx.002", "resource/buildy.002" })
+    {
+        check(file, 480 * 480 * 2, true);
+    }
+}
+
+
+
 void ReadFiles()
 {
+    ValidateGameplayFiles();
     std::string filename = AppPath + "kysmod.ini";
 
     // INI解析
@@ -945,7 +979,7 @@ void Start()
     Redraw();
     UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
 
-    BeginTime = GameRandom() % 1440;
+    BeginTime = VisualRandom() % 1440;
     NowTime = BeginTime;
     for (int i = 0; i < 480; i++)
     {
@@ -1050,24 +1084,16 @@ void Start()
                     CurEvent = -1;
                     if (Where == 1)
                     {
-                        WalkInScene(0);
+                        BeginScene();
+                        WalkInScene();
                     }
                     Walk();
                 }
                 break;
             case 0:    // 新游戏
-                if (InitialRole())
+                if (StartNewGame())
                 {
-                    CurScene = BEGIN_SCENE;
-                    CurEvent = -1;
-                    if (CurScene >= 0)
-                    {
-                        WalkInScene(1);
-                    }
-                    else
-                    {
-                        Where = 0;
-                    }
+                    if (Where == 1) WalkInScene();
                     Walk();
                 }
                 break;
@@ -1084,8 +1110,8 @@ void Start()
 // Show explicit actions so both keyboard and touch users can finish character creation.
 static bool AcceptStartingStats(bool fixed)
 {
-    if (Headless())
-        return true;
+    if (Frontend)
+        return Frontend->choose("Accept starting stats", fixed ? std::vector<std::string>{ "Accept" } : std::vector<std::string>{ "Reroll", "Accept" }, false) == (fixed ? 0 : 1);
     const int width = 170, height = 30, gap = 16;
     const int y = ScreenHeight() - height - 10;
     const int left = (ScreenWidth() - (fixed ? width : 2 * width + gap)) / 2;
@@ -1194,37 +1220,34 @@ bool InitialRole()
 // ---- 存读档 ----
 // 严格按照Pascal版: 使用save/ranger.idx获取偏移, save/r<num>.grp单文件格式
 
+std::array<int, 6> ReadNativeRecordLayout()
+{
+    std::array<int, 6> offsets{};
+    std::ifstream input(AppPath + "save/ranger.idx", std::ios::binary);
+    input.read(reinterpret_cast<char*>(offsets.data()), sizeof(offsets));
+    if (!input || offsets[0] != 36 + MAX_ITEM_AMOUNT * sizeof(TItemList))
+        throw std::runtime_error("Invalid ranger.idx inventory header");
+    for (int i = 0; i < 5; ++i)
+    {
+        int length = offsets[i + 1] - offsets[i];
+        if (length < 0 || length % RecordStrides[i] || length / RecordStrides[i] > RecordCapacities[i])
+            throw std::runtime_error("Invalid ranger.idx section sizes");
+    }
+    RoleCount = (offsets[1] - offsets[0]) / sizeof(TRole);
+    ItemCount = (offsets[2] - offsets[1]) / sizeof(TItem);
+    SceneAmount = (offsets[3] - offsets[2]) / sizeof(TScene);
+    MagicCount = (offsets[4] - offsets[3]) / sizeof(TMagic);
+    return offsets;
+}
+
 void LoadR(int num)
 {
     SaveNum = num;
     std::string filename = (num == 0) ? "ranger" : ("r" + std::to_string(num));
-
-    std::string idxpath = AppPath + "save/ranger.idx";
-    std::string grppath = AppPath + "save/" + filename + ".grp";
-
-    FILE* idx = fopen(idxpath.c_str(), "rb");
-    FILE* grp = fopen(grppath.c_str(), "rb");
-    if (!idx || !grp)
-    {
-        if (idx)
-        {
-            fclose(idx);
-        }
-        if (grp)
-        {
-            fclose(grp);
-        }
-        return;
-    }
-
-    int RoleOffset, ItemOffset, SceneOffset, MagicOffset, WeiShopOffset, length;
-    fread(&RoleOffset, 4, 1, idx);
-    fread(&ItemOffset, 4, 1, idx);
-    fread(&SceneOffset, 4, 1, idx);
-    fread(&MagicOffset, 4, 1, idx);
-    fread(&WeiShopOffset, 4, 1, idx);
-    fread(&length, 4, 1, idx);
-    fclose(idx);
+    auto offsets = ReadNativeRecordLayout();
+    auto [RoleOffset, ItemOffset, SceneOffset, MagicOffset, WeiShopOffset, length] = offsets;
+    FILE* grp = fopen((AppPath + "save/" + filename + ".grp").c_str(), "rb");
+    if (!grp) throw std::runtime_error("Cannot open native save: " + filename);
 
     fseek(grp, 0, SEEK_SET);
 
@@ -1263,25 +1286,7 @@ void LoadR(int num)
     // 初始化世界地图入口
     rules::growth::PrepareLoadedRoles({ Rrole, size_t(ItemOffset - RoleOffset) / sizeof(TRole) });
     SceneAmount = (MagicOffset - SceneOffset) / sizeof(TScene);
-    for (int i = 0; i < 480; i++)
-    {
-        for (int j = 0; j < 480; j++)
-        {
-            Entrance[i][j] = -1;
-        }
-    }
-
-    for (int i = 0; i < SceneAmount; i++)
-    {
-        if (Rscene[i].MainEntranceX1 >= 0 && Rscene[i].MainEntranceX1 < 480 && Rscene[i].MainEntranceY1 >= 0 && Rscene[i].MainEntranceY1 < 480)
-        {
-            Entrance[Rscene[i].MainEntranceX1][Rscene[i].MainEntranceY1] = i;
-        }
-        if (Rscene[i].MainEntranceX2 >= 0 && Rscene[i].MainEntranceX2 < 480 && Rscene[i].MainEntranceY2 >= 0 && Rscene[i].MainEntranceY2 < 480)
-        {
-            Entrance[Rscene[i].MainEntranceX2][Rscene[i].MainEntranceY2] = i;
-        }
-    }
+    RebuildWorldEntrances();
 
     // 恢复游戏状态
     if (SavedSceneIndex > 0)
@@ -1698,26 +1703,14 @@ void Walk()
             case 1:
             {
                 Speed++;
-                int Mx1 = Mx, My1 = My;
                 if (Speed == 1 || Speed >= 5)
                 {
-                    switch (MFace)
-                    {
-                    case 0: Mx1 = Mx1 - 1; break;
-                    case 1: My1 = My1 + 1; break;
-                    case 2: My1 = My1 - 1; break;
-                    case 3: Mx1 = Mx1 + 1; break;
-                    }
                     MainMapStep++;
                     if (MainMapStep >= 7)
                     {
                         MainMapStep = 1;
                     }
-                    if (CanWalk(Mx1, My1))
-                    {
-                        Mx = Mx1;
-                        My = My1;
-                    }
+                    ExecuteStep(MFace);
                 }
                 break;
             }
@@ -1728,7 +1721,8 @@ void Walk()
                     walking = 0;
                     if (gotoEntrance >= 0)
                     {
-                        MFace = gotoEntrance;
+                        ExecuteFacing(gotoEntrance);
+                        CheckEntrance();
                     }
                 }
                 else
@@ -1755,15 +1749,8 @@ void Walk()
                     {
                         MainMapStep = 1;
                     }
-                    if (abs(Mx - linex[nowstep]) + abs(My - liney[nowstep]) == 1 && CanWalk(linex[nowstep], liney[nowstep]))
-                    {
-                        Mx = linex[nowstep];
-                        My = liney[nowstep];
-                    }
-                    else
-                    {
+                    if (abs(Mx - linex[nowstep]) + abs(My - liney[nowstep]) != 1 || !ExecuteStep(MFace, StepMode::Path).moved)
                         walking = 0;
-                    }
                     nowstep--;
                 }
                 break;
@@ -1771,7 +1758,7 @@ void Walk()
             }
             Redraw();
             UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-            if (CheckEntrance())
+            if (Where == 1)
             {
                 walking = 0;
                 MainMapStep = 0;
@@ -1789,7 +1776,7 @@ void Walk()
         // 进入场景后行走
         if (Where == 1)
         {
-            WalkInScene(0);
+            WalkInScene();
         }
 
         if (releaseAfterStep && walking == 1)
@@ -1871,19 +1858,8 @@ bool CheckEntrance()
         SStep = 0;
         Sx = Rscene[CurScene].EntranceX;
         Sy = Rscene[CurScene].EntranceY;
-        if (Headless())
-        {
-            Where = 1;
-            Cx = Sx;
-            Cy = Sy;
-            HeadlessJumpGuardX = HeadlessJumpGuardY = -1;
-            CheckEvent3();
-            return true;
-        }
-        SaveR(11);
-        WalkInScene(0);
-        event.key.key = 0;
-        event.button.button = 0;
+        SceneJumpGuardX = SceneJumpGuardY = -1;
+        BeginScene();
         return true;
     }
     return false;
@@ -1923,21 +1899,48 @@ uint32_t UpdateSceneAmi(void* param, SDL_TimerID timerid, uint32_t interval)
 
 // ---- 场景行走（严格按Pascal版: 连续按键+出口/跳转+NPC动画+鼠标寻路） ----
 
-int WalkInScene(int Open)
+void RebuildWorldEntrances()
 {
-    uint32_t next_time = SDL_GetTicks();
-    Where = 1;
-    int walking = 0;
+    for (int i = 0; i < 480; i++)
+    {
+        for (int j = 0; j < 480; j++)
+        {
+            Entrance[i][j] = -1;
+        }
+    }
+
+    for (int i = 0; i < SceneAmount; i++)
+    {
+        if (Rscene[i].MainEntranceX1 >= 0 && Rscene[i].MainEntranceX1 < 480 && Rscene[i].MainEntranceY1 >= 0 && Rscene[i].MainEntranceY1 < 480)
+        {
+            Entrance[Rscene[i].MainEntranceX1][Rscene[i].MainEntranceY1] = i;
+        }
+        if (Rscene[i].MainEntranceX2 >= 0 && Rscene[i].MainEntranceX2 < 480 && Rscene[i].MainEntranceY2 >= 0 && Rscene[i].MainEntranceY2 < 480)
+        {
+            Entrance[Rscene[i].MainEntranceX2][Rscene[i].MainEntranceY2] = i;
+        }
+    }
+
+}
+
+bool StartNewGame()
+{
+    if (!InitialRole()) return false;
+    CurScene = BEGIN_SCENE;
     CurEvent = -1;
-    int AmiCount = 0;
-    int Speed = 0;
-    int localStillcount = 0;
-    int gotoevent_local = -1;
-    int exitscenemusicnum = Rscene[CurScene].ExitMusic;
-    int noTeleportX = -1, noTeleportY = -1;
+    SceneJumpGuardX = SceneJumpGuardY = -1;
+    if (CurScene >= 0) BeginScene(true);
+    else Where = 0;
+    return true;
+}
 
+void BeginScene(bool opening)
+{
+    Where = 1;
+    CurEvent = -1;
+    Cx = Sx;
+    Cy = Sy;
     InitialScene();
-
     // 初始化NPC动画帧
     for (int i = 0; i < 200; i++)
     {
@@ -1947,7 +1950,7 @@ int WalkInScene(int Open)
         }
     }
 
-    if (Open == 1)
+    if (opening)
     {
         Sx = BEGIN_Sx;
         Sy = BEGIN_Sy;
@@ -1961,9 +1964,133 @@ int WalkInScene(int Open)
     }
 
     SStep = 0;
+    SceneRolePic = BEGIN_WALKPIC + SFace * 7;
     DrawScene();
     ShowSceneName(CurScene);
     CheckEvent3();
+}
+
+bool ResolveSceneTransition()
+{
+    if (Where != 1) return false;
+    const auto& scene = Rscene[CurScene];
+    for (int i = 0; i < 3; ++i)
+    {
+        if (Sx == scene.ExitX[i] && Sy == scene.ExitY[i])
+        {
+            instruct_14();
+            Where = 0;
+            if (scene.ExitMusic > 0) PlayMP3(scene.ExitMusic, -1);
+            return true;
+        }
+    }
+    if (Sx != SceneJumpGuardX || Sy != SceneJumpGuardY)
+        SceneJumpGuardX = SceneJumpGuardY = -1;
+    if (SceneJumpGuardX >= 0 || Sx != scene.JumpX1 || Sy != scene.JumpY1 || scene.JumpScene < 0)
+        return false;
+    if (scene.JumpScene >= SceneAmount) throw std::runtime_error("Invalid jump scene");
+    instruct_14();
+    bool worldEntrance = scene.MainEntranceX1 != 0;
+    CurScene = scene.JumpScene;
+    const auto& to = Rscene[CurScene];
+    Sx = worldEntrance ? to.EntranceX : to.JumpX2;
+    Sy = worldEntrance ? to.EntranceY : to.JumpY2;
+    SceneJumpGuardX = Sx;
+    SceneJumpGuardY = Sy;
+    BeginScene();
+    return true;
+}
+
+ActionResult ExecuteFacing(int direction)
+{
+    if ((Where != 0 && Where != 1) || direction < 0 || direction >= 4)
+        return RejectAction("Facing requires world/scene and direction 0..3");
+    if (Where == 0) MFace = direction;
+    else SFace = direction;
+    return {};
+}
+
+bool WorldTilePassable(int x, int y)
+{
+    int ship = InShip;
+    bool passable = CanWalk(x, y);
+    InShip = ship;
+    return passable;
+}
+
+StepResult ExecuteStep(int direction, StepMode mode)
+{
+    auto facing = ExecuteFacing(direction);
+    if (!facing.accepted) return {false, false, false, facing};
+    constexpr int dx[] = { -1, 0, 0, 1 }, dy[] = { 0, 1, -1, 0 };
+    StepResult result;
+    if (Where == 0)
+    {
+        int x = Mx + dx[direction], y = My + dy[direction];
+        result.moved = CanWalk(x, y);
+        if (result.moved) { Mx = x; My = y; }
+        result.transition = CheckEntrance();
+        if (result.transition) result.outcome.status = ActionStatus::Interrupted;
+        else if (!result.moved) result.outcome.status = ActionStatus::Blocked;
+        return result;
+    }
+    if (++SStep >= 7) SStep = 1;
+    int x = Sx + dx[direction], y = Sy + dy[direction];
+    result.moved = mode == StepMode::Path ? CanWalkInScene(Sx, Sy, x, y) : CanWalkInScene(x, y);
+    if (result.moved) { Sx = x; Sy = y; }
+    Cx = Sx;
+    Cy = Sy;
+    if (CurEvent < 0) SceneRolePic = BEGIN_WALKPIC + SFace * 7 + SStep;
+    int event = SData[CurScene][3][Sx][Sy];
+    result.event = event >= 0 && DData[CurScene][event][4] > 0;
+    CheckEvent3();
+    result.transition = ResolveSceneTransition();
+    if (result.event || result.transition) result.outcome.status = ActionStatus::Interrupted;
+    else if (!result.moved) result.outcome.status = ActionStatus::Blocked;
+    return result;
+}
+
+InteractionReport ExecuteInteraction(int item)
+{
+    InteractionReport result;
+    result.item = item;
+    if (Where != 1)
+    {
+        result.outcome = RejectAction("Interaction requires a scene");
+        return result;
+    }
+    if (item >= 0)
+    {
+        result.outcome = EvaluateItemUse(item);
+        if (!result.outcome.accepted) return result;
+    }
+    if (CurEvent < 0) SceneRolePic = BEGIN_WALKPIC + SFace * 7 + SStep;
+    if (item >= 0)
+    {
+        result.outcome = UseItem(item);
+        result.interacted = result.outcome.accepted && result.outcome.status == ActionStatus::Completed;
+    }
+    else result.interacted = CheckEvent1();
+    if (!result.interacted && result.outcome.status == ActionStatus::Completed)
+        result.outcome = {true, ActionStatus::NoEffect, "Facing tile has no talk trigger"};
+    if (ResolveSceneTransition()) result.outcome.status = ActionStatus::Interrupted;
+    return result;
+}
+
+int WalkInScene()
+{
+    uint32_t next_time = SDL_GetTicks();
+    Where = 1;
+    int walking = 0;
+    CurEvent = -1;
+    int AmiCount = 0;
+    int Speed = 0;
+    int localStillcount = 0;
+    int gotoevent_local = -1;
+
+    InitialScene();
+    DrawScene();
+    ShowSceneName(CurScene);
 
     while (true)
     {
@@ -2030,42 +2157,10 @@ int WalkInScene(int Open)
             ChangeCol();
         }
 
-        // 检查出口 (3个出口点)
-        if ((Sx == Rscene[CurScene].ExitX[0] && Sy == Rscene[CurScene].ExitY[0]) || (Sx == Rscene[CurScene].ExitX[1] && Sy == Rscene[CurScene].ExitY[1]) || (Sx == Rscene[CurScene].ExitX[2] && Sy == Rscene[CurScene].ExitY[2]))
+        if (ResolveSceneTransition())
         {
-            Where = 0;
-            break;
-        }
-        // 检查跳转场景
-        if (Sx != noTeleportX || Sy != noTeleportY)
-        {
-            noTeleportX = -1;
-            noTeleportY = -1;
-        }
-        if (noTeleportX == -1 && Sx == Rscene[CurScene].JumpX1 && Sy == Rscene[CurScene].JumpY1 && Rscene[CurScene].JumpScene >= 0)
-        {
-            instruct_14();
-            int Prescene = CurScene;
-            CurScene = Rscene[CurScene].JumpScene;
-            if (Rscene[Prescene].MainEntranceX1 != 0)
-            {
-                Sx = Rscene[CurScene].EntranceX;
-                Sy = Rscene[CurScene].EntranceY;
-            }
-            else
-            {
-                Sx = Rscene[CurScene].JumpX2;
-                Sy = Rscene[CurScene].JumpY2;
-            }
-            noTeleportX = Sx;
-            noTeleportY = Sy;
-            InitialScene();
-            walking = 0;
-            Speed = 0;
-            SStep = 0;
-            DrawScene();
-            ShowSceneName(CurScene);
-            CheckEvent3();
+            walking = Speed = 0;
+            if (Where != 1) break;
         }
 
         // Drain input before rendering; a quick press/release still takes one step.
@@ -2098,7 +2193,7 @@ int WalkInScene(int Open)
                 }
                 if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
                 {
-                    CheckEvent1();
+                    ExecuteInteraction();
                 }
                 break;
             }
@@ -2172,7 +2267,7 @@ int WalkInScene(int Open)
                 }
                 if (event.button.button == SDL_BUTTON_MIDDLE)
                 {
-                    CheckEvent1();
+                    ExecuteInteraction();
                 }
                 if (event.button.button == SDL_BUTTON_LEFT && TouchWalk)
                 {
@@ -2206,7 +2301,7 @@ int WalkInScene(int Open)
                                     {
                                         SFace = 1;
                                     }
-                                    if (CheckEvent1())
+                                    if (ExecuteInteraction().interacted)
                                     {
                                         walking = 0;
                                     }
@@ -2279,24 +2374,8 @@ int WalkInScene(int Open)
                 localStillcount = 0;
                 if (Speed == 1 || Speed >= 5)
                 {
-                    int Sx1 = Sx, Sy1 = Sy;
-                    switch (SFace)
-                    {
-                    case 0: Sx1 = Sx1 - 1; break;
-                    case 1: Sy1 = Sy1 + 1; break;
-                    case 2: Sy1 = Sy1 - 1; break;
-                    case 3: Sx1 = Sx1 + 1; break;
-                    }
-                    SStep++;
-                    if (SStep >= 7)
-                    {
-                        SStep = 1;
-                    }
-                    if (CanWalkInScene(Sx1, Sy1))
-                    {
-                        Sx = Sx1;
-                        Sy = Sy1;
-                    }
+                    auto step = ExecuteStep(SFace);
+                    if (step.event || step.transition) walking = Speed = 0;
                 }
                 break;
             }
@@ -2320,19 +2399,12 @@ int WalkInScene(int Open)
                     {
                         SFace = 0;
                     }
-                    SStep++;
-                    if (SStep >= 7)
-                    {
-                        SStep = 1;
-                    }
-                    if (abs(Sx - linex[nowstep]) + abs(Sy - liney[nowstep]) == 1)
-                    {
-                        Sx = linex[nowstep];
-                        Sy = liney[nowstep];
-                    }
+                    if (abs(Sx - linex[nowstep]) + abs(Sy - liney[nowstep]) != 1)
+                        walking = 0;
                     else
                     {
-                        walking = 0;
+                        auto step = ExecuteStep(SFace, StepMode::Path);
+                        if (!step.moved || step.event || step.transition) walking = Speed = 0;
                     }
                     nowstep--;
                 }
@@ -2343,7 +2415,7 @@ int WalkInScene(int Open)
                     {
                         SFace = gotoevent_local;
                         Redraw();
-                        CheckEvent1();
+                        ExecuteInteraction();
                     }
                 }
                 break;
@@ -2351,7 +2423,6 @@ int WalkInScene(int Open)
             }
             Redraw();
             UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-            CheckEvent3();
         }
 
         if (releaseAfterStep && walking == 1)
@@ -2388,12 +2459,6 @@ int WalkInScene(int Open)
         }
     }
 
-    instruct_14();
-    if (exitscenemusicnum > 0)
-    {
-        StopMP3();
-        PlayMP3(exitscenemusicnum, -1);
-    }
     return 0;
 }
 
@@ -2421,7 +2486,7 @@ bool CanWalkInScene(int x, int y)
 
 bool CanWalkInScene(int x1, int y1, int x, int y)
 {
-    return (abs(SData[CurScene][4][x][y] - SData[CurScene][4][x1][y1]) <= 10) && CanWalkInScene(x, y);
+    return CanWalkInScene(x, y) && (abs(SData[CurScene][4][x][y] - SData[CurScene][4][x1][y1]) <= 10);
 }
 
 // 严格按Pascal版: 面向方向 0=x-1, 1=y+1, 2=y-1, 3=x+1
@@ -3356,8 +3421,8 @@ void MenuEsc()
         i = CommonMenu(27, 30, 46, 6, i, menuStr);
         switch (i)
         {
-        case 0: MenuMedcine(); break;
-        case 1: MenuMedPoison(); break;
+        case 0: UsePartySkill(PartySkill::Medicine); break;
+        case 1: UsePartySkill(PartySkill::Detox); break;
         case 2: MenuItem(); break;
         case 5:
         {
@@ -3454,7 +3519,7 @@ void ShowMenu(int menu)
     UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
 
-void MenuMedcine()
+ActionResult MenuMedcine()
 {
     std::string str = "隊員醫療能力";
     DrawTextWithRect(str, 80, 30, 132, ColColor(0x21), ColColor(0x23));
@@ -3468,12 +3533,13 @@ void MenuMedcine()
         if (menu2 >= 0)
         {
             int role2 = TeamList[menu2];
-            EffectMedcine(role1, role2);
+            return {true, EffectMedcine(role1, role2) > 0 ? ActionStatus::Completed : ActionStatus::NoEffect, {}};
         }
     }
+    return {true, ActionStatus::Canceled, {}};
 }
 
-void MenuMedPoison()
+ActionResult MenuMedPoison()
 {
     std::string str = "隊員解毒能力";
     DrawTextWithRect(str, 80, 30, 132, ColColor(0x21), ColColor(0x23));
@@ -3487,9 +3553,10 @@ void MenuMedPoison()
         if (menu2 >= 0)
         {
             int role2 = TeamList[menu2];
-            EffectMedPoison(role1, role2);
+            return {true, EffectMedPoison(role1, role2) > 0 ? ActionStatus::Completed : ActionStatus::NoEffect, {}};
         }
     }
+    return {true, ActionStatus::Canceled, {}};
 }
 
 bool MenuItem()
@@ -4070,8 +4137,10 @@ void DrawItemFrame(int x, int y)
     }
 }
 
-void UseItem(int inum)
+ActionResult UseItem(int inum)
 {
+    auto eligibility = EvaluateItemUse(inum);
+    if (!eligibility.accepted) return eligibility;
     CurItem = inum;
     Redraw();
     switch (Ritem[inum].ItemType)
@@ -4121,6 +4190,7 @@ void UseItem(int inum)
             DrawTextWithRect(str, 80, 30, 285, ColColor(5), ColColor(7));
             menu = CommonMenu(80, 65, 45, 1, ms);
         }
+        if (menu != 1) return {true, ActionStatus::Canceled, {}};
         if (menu == 1)
         {
             Redraw();
@@ -4129,6 +4199,7 @@ void UseItem(int inum)
             DrawShadowText(str1, 160, 32, ColColor(0x64), ColColor(0x66));
             UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
             int sel = SelectOneTeamMember(80, 65, "", 0, 0);
+            if (sel < 0) return {true, ActionStatus::Canceled, {}};
             if (sel >= 0)
             {
                 int rnum = TeamList[sel];
@@ -4155,6 +4226,7 @@ void UseItem(int inum)
                     DrawTextWithRect("此人不適合裝備此物品", 80, 230, 205, ColColor(0x64), ColColor(0x66));
                     WaitAnyKey();
                     Redraw();
+                    return RejectAction("Role does not meet item requirements");
                 }
             }
         }
@@ -4170,6 +4242,7 @@ void UseItem(int inum)
             DrawTextWithRect("此秘笈正有人修煉，是否繼續？", 80, 30, 285, ColColor(5), ColColor(7));
             menu = CommonMenu(80, 65, 45, 1, ms);
         }
+        if (menu != 1) return {true, ActionStatus::Canceled, {}};
         if (menu == 1)
         {
             Redraw();
@@ -4178,6 +4251,7 @@ void UseItem(int inum)
             DrawShadowText(str1, 160, 32, ColColor(0x64), ColColor(0x66));
             UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
             int sel = SelectOneTeamMember(80, 65, "", 0, 0);
+            if (sel < 0) return {true, ActionStatus::Canceled, {}};
             if (sel >= 0)
             {
                 int rnum = TeamList[sel];
@@ -4199,6 +4273,7 @@ void UseItem(int inum)
                     DrawTextWithRect("此人不適合修煉此秘笈", 80, 230, 205, ColColor(0x64), ColColor(0x66));
                     WaitAnyKey();
                     Redraw();
+                    return RejectAction("Role does not meet item requirements");
                 }
             }
         }
@@ -4215,6 +4290,7 @@ void UseItem(int inum)
             UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
             sel = SelectOneTeamMember(80, 65, "", 0, 0);
         }
+        if (sel < 0) return {true, ActionStatus::Canceled, {}};
         if (sel >= 0)
         {
             Redraw();
@@ -4225,8 +4301,9 @@ void UseItem(int inum)
         }
         break;
     }
-    case 4: break;    // 暗器
+    case 4: return {true, ActionStatus::NoEffect, "Hidden weapons require battle"};    // 暗器
     }
+    return {};
 }
 
 bool CanEquip(int rnum, int inum)
@@ -4340,16 +4417,7 @@ void MenuLeave()
     int menu = SelectOneTeamMember(80, 65, "%3d", 15, 0);
     if (menu >= 0)
     {
-        for (int i = 0; i < 100; i++)
-        {
-            if (LeaveList[i] == TeamList[menu])
-            {
-                Redraw();
-                CallEvent(BEGIN_LEAVE_EVENT + i * 2);
-                UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-                break;
-            }
-        }
+        DismissPartyMember(TeamList[menu]);
     }
     Redraw();
     UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
@@ -4964,12 +5032,7 @@ int EatOneItem(int rnum, int inum, int times, int display)
     }
 
     // 24个属性的角色Data索引映射 (与Pascal一致)
-    int rolelist[24] = {
-        17, 18, 20, 21, 40, 41, 42,    // 0-6: 生命/最大生命/中毒/体力/内力性质/当前内力/最大内力
-        43, 44, 45, 46, 47, 48, 49,    // 7-13: 攻击/轻功/防御/医疗/用毒/解毒/抗毒
-        50, 51, 52, 53, 54, 55, 56,    // 14-20: 拳掌/御剑/耍刀/特殊/暗器/知识/品德
-        58, 57, 19                     // 21: 左右互搏, 22: 攻击带毒, 23: 受伤
-    };
+    const auto& rolelist = ItemEffectRoleFields;
     int addvalue[24] = { };
     for (int i = 0; i <= 22; i++)
     {
@@ -5094,6 +5157,23 @@ int EatOneItem(int rnum, int inum, int times, int display)
         Result = times;
     }
 
+    std::array<bool, 24> changed{};
+    for (int i = 0; i <= 23; ++i)
+    {
+        auto& value = Rrole[rnum].Data[rolelist[i]];
+        if (i == 4 || i == 21)
+        {
+            int target = i == 4 ? 2 : 1;
+            changed[i] = addvalue[i] == target && value != target;
+            if (changed[i]) value = target;
+        }
+        else
+        {
+            changed[i] = addvalue[i] != 0;
+            value += addvalue[i];
+        }
+    }
+
     if (display != 0)
     {
         // 属性名称
@@ -5168,7 +5248,7 @@ int EatOneItem(int rnum, int inum, int times, int display)
             DrawShadowText("未增加屬性", 183, 102, ColColor(5), ColColor(7));
         }
 
-        // 逐一应用并显示属性
+        // 显示已应用的属性变化
         p = 0;
         for (int i = 0; i <= 23; i++)
         {
@@ -5193,7 +5273,6 @@ int EatOneItem(int rnum, int inum, int times, int display)
             }
             if (i != 4 && i != 21 && addvalue[i] != 0)
             {
-                Rrole[rnum].Data[rolelist[i]] += addvalue[i];
                 DrawShadowText(word[i], 103 + xoff, 124 + yoff + p * 22, ColColor(5), ColColor(7));
                 auto vbuf = std::format("{:4d}", addvalue[i]);
                 DrawEngShadowText(vbuf, 243 + xoff, 124 + yoff + p * 22, ColColor(0x64), ColColor(0x66));
@@ -5202,9 +5281,8 @@ int EatOneItem(int rnum, int inum, int times, int display)
             // 内力性质特殊处理
             if (i == 4 && addvalue[i] == 2)
             {
-                if (Rrole[rnum].Data[rolelist[i]] != 2)
+                if (changed[i])
                 {
-                    Rrole[rnum].Data[rolelist[i]] = 2;
                     DrawShadowText(word[i], 103 + xoff, 124 + yoff + p * 22, ColColor(5), ColColor(7));
                     p++;
                 }
@@ -5212,9 +5290,8 @@ int EatOneItem(int rnum, int inum, int times, int display)
             // 左右互搏特殊处理
             if (i == 21 && addvalue[i] == 1)
             {
-                if (Rrole[rnum].Data[rolelist[i]] != 1)
+                if (changed[i])
                 {
-                    Rrole[rnum].Data[rolelist[i]] = 1;
                     DrawShadowText(word[i], 103 + xoff, 124 + yoff + p * 22, ColColor(5), ColColor(7));
                     p++;
                 }
@@ -5228,25 +5305,6 @@ int EatOneItem(int rnum, int inum, int times, int display)
         }
         ShowSimpleStatus(rnum, sx, 50);
         UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-    }
-    else
-    {
-        // display==0时仅应用属性
-        for (int i = 0; i <= 23; i++)
-        {
-            if (i != 4 && i != 21 && addvalue[i] != 0)
-            {
-                Rrole[rnum].Data[rolelist[i]] += addvalue[i];
-            }
-            if (i == 4 && addvalue[i] == 2 && Rrole[rnum].Data[rolelist[i]] != 2)
-            {
-                Rrole[rnum].Data[rolelist[i]] = 2;
-            }
-            if (i == 21 && addvalue[i] == 1 && Rrole[rnum].Data[rolelist[i]] != 1)
-            {
-                Rrole[rnum].Data[rolelist[i]] = 1;
-            }
-        }
     }
     return Result;
 }
@@ -5266,15 +5324,15 @@ void CloudCreateOnSide(int num)
     {
         Cloud.resize(num + 1);
     }
-    Cloud[num].Picnum = GameRandom() % std::max(1, CPicAmount);
+    Cloud[num].Picnum = VisualRandom() % std::max(1, CPicAmount);
     Cloud[num].Shadow = 0;
-    Cloud[num].Alpha = 10 + GameRandom() % 50;
-    Cloud[num].mixColor = (uint32_t)(GameRandom() % 256) + ((uint32_t)(GameRandom() % 256) << 8)
-        + ((uint32_t)(GameRandom() % 256) << 16) + ((uint32_t)(GameRandom() % 256) << 24);
-    Cloud[num].mixAlpha = 10 + GameRandom() % 50;
+    Cloud[num].Alpha = 10 + VisualRandom() % 50;
+    Cloud[num].mixColor = (uint32_t)(VisualRandom() % 256) + ((uint32_t)(VisualRandom() % 256) << 8)
+        + ((uint32_t)(VisualRandom() % 256) << 16) + ((uint32_t)(VisualRandom() % 256) << 24);
+    Cloud[num].mixAlpha = 10 + VisualRandom() % 50;
     Cloud[num].Positionx = 0;
-    Cloud[num].Positiony = GameRandom() % 8640;
-    Cloud[num].Speedx = 1 + GameRandom() % 3;
+    Cloud[num].Positiony = VisualRandom() % 8640;
+    Cloud[num].Speedx = 1 + VisualRandom() % 3;
     Cloud[num].Speedy = 0;
 }
 
@@ -5283,7 +5341,7 @@ void CloudCreate(int num)
     CloudCreateOnSide(num);
     if (num >= 0 && num < (int)Cloud.size())
     {
-        Cloud[num].Positionx = GameRandom() % 17280;
+        Cloud[num].Positionx = VisualRandom() % 17280;
     }
 }
 
@@ -5401,8 +5459,9 @@ int teleport()
                             SStep = 0;
                             Sx = Rscene[CurScene].EntranceX;
                             Sy = Rscene[CurScene].EntranceY;
+                            BeginScene();
                             SaveR(11);
-                            WalkInScene(0);
+                            WalkInScene();
                         }
                         event.key.key = 0;
                         event.button.button = 0;
@@ -5528,8 +5587,9 @@ int TeleportByList()
         Mx = Rscene[scene].MainEntranceX1;
         My = Rscene[scene].MainEntranceY1;
     }
+    BeginScene();
     SaveR(11);
-    WalkInScene(0);
+    WalkInScene();
     return 1;
 }
 
@@ -5581,10 +5641,7 @@ void StartAmi()
 // EnterString (from event system, moved here for accessibility)
 bool EnterString(std::string& str, int x, int y, int w, int h)
 {
-    if (Headless())
-    {
-        return true;
-    }
+    if (Frontend) return Frontend->inputText(str);
 #ifdef __EMSCRIPTEN__
     return WebEnterString(str);
 #endif

@@ -17,7 +17,6 @@ void CalMoveAbility();
 void ReArrangeBRole();
 int BattleStatus();
 int BattleMenu(int bnum);
-void MoveRole(int bnum);
 bool MoveAnimation(int bnum);
 bool SelectAim(int bnum, int step, int AreaType = 0, int AreaRange = 0);
 bool SelectDirector(int bnum, int step);
@@ -25,7 +24,6 @@ void SeekPath2(int x, int y, int step, int myteam, int mode);
 void CalCanSelect(int bnum, int mode, int step);
 
 // 攻击系统
-void Attack(int bnum);
 void AttackAction(int bnum, int i, int mnum, int level);
 void AttackAction(int bnum, int mnum, int level);
 void AttackActionAll(int bnum, int mnum, int level);
@@ -53,12 +51,11 @@ void CheckBook();
 int CalRNum(int team);
 
 // 战斗物品/武功使用
-void BattleMenuItem(int bnum);
-void UsePoison(int bnum);
+void UsePoison(int bnum, bool targeted = false);
 void PlayActionAnimation(int bnum, int mode, int mnum = -1);
-void Medicine(int bnum);
-void MedPoison(int bnum);
-void UseHiddenWeapon(int bnum, int inum);
+void Medicine(int bnum, bool targeted = false);
+void MedPoison(int bnum, bool targeted = false);
+void UseHiddenWeapon(int bnum, int inum, bool targeted = false);
 void Rest(int bnum);
 bool TeamModeMenu(int bnum);
 

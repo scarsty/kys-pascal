@@ -476,12 +476,9 @@ void instruct_12()
 
 void instruct_13()
 {
-    if (Headless())
-    {
-        return;
-    }
     InitialScene(0);
     NeedRefreshScene = 0;
+    if (Headless()) return;
     for (int i = 0; i <= 5; i++)
     {
         Redraw();
@@ -604,12 +601,6 @@ void instruct_24() { }
 
 void instruct_25(int x1, int y1, int x2, int y2)
 {
-    if (Headless())
-    {
-        Cx = y2;
-        Cy = x2;
-        return;
-    }
     if (NeedRefreshScene == 1)
     {
         InitialScene(0);
@@ -618,7 +609,7 @@ void instruct_25(int x1, int y1, int x2, int y2)
     int s = (x2 > x1) ? 1 : (x2 < x1) ? -1 :
                                         0;
     int i = x1 + s;
-    if (s != 0)
+    if (!Headless() && s != 0)
     {
         while (true)
         {
@@ -637,7 +628,7 @@ void instruct_25(int x1, int y1, int x2, int y2)
     s = (y2 > y1) ? 1 : (y2 < y1) ? -1 :
                                     0;
     i = y1 + s;
-    if (s != 0)
+    if (!Headless() && s != 0)
     {
         while (true)
         {
@@ -675,54 +666,45 @@ void instruct_26(int snum, int en, int add1, int add2, int add3)
 
 void instruct_27(int en, int beginpic, int endpic)
 {
-    if (Headless())
+    if (!Headless())
     {
         if (en == -1)
         {
-            SceneRolePic = (endpic + 1) / 2;
+            for (int i = beginpic;; i++)
+            {
+                CheckBasicEvent();
+                SceneRolePic = i / 2;
+                SDL_Delay(20);
+                DrawScene();
+                UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+                if (i > endpic)
+                {
+                    break;
+                }
+            }
         }
         else
         {
-            for (int i = 5; i <= 7; ++i)
+            for (int i = beginpic;; i++)
             {
-                DData[CurScene][en][i] = endpic + 1;
-            }
-        }
-        return;
-    }
-    if (en == -1)
-    {
-        for (int i = beginpic;; i++)
-        {
-            CheckBasicEvent();
-            SceneRolePic = i / 2;
-            SDL_Delay(20);
-            DrawScene();
-            UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-            if (i > endpic)
-            {
-                break;
+                CheckBasicEvent();
+                DData[CurScene][en][5] = i;
+                DData[CurScene][en][6] = i;
+                DData[CurScene][en][7] = i;
+                InitialScene(1);
+                SDL_Delay(20);
+                DrawScene();
+                UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
+                if (i > endpic)
+                {
+                    break;
+                }
             }
         }
     }
-    else
-    {
-        for (int i = beginpic;; i++)
-        {
-            CheckBasicEvent();
-            DData[CurScene][en][5] = i;
-            DData[CurScene][en][6] = i;
-            DData[CurScene][en][7] = i;
-            InitialScene(1);
-            SDL_Delay(20);
-            DrawScene();
-            UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-            if (i > endpic)
-            {
-                break;
-            }
-        }
-    }
+    int finalPicture = std::max(beginpic, endpic + 1);
+    if (en == -1) SceneRolePic = finalPicture / 2;
+    else for (int i = 5; i <= 7; ++i) DData[CurScene][en][i] = finalPicture;
 }
 
 int instruct_28(int rnum, int e1, int e2, int jump1, int jump2)
@@ -737,22 +719,6 @@ int instruct_29(int rnum, int r1, int r2, int jump1, int jump2)
 
 void instruct_30(int x1, int y1, int x2, int y2)
 {
-    if (Headless())
-    {
-        Sx = y2;
-        Sy = x2;
-        Cx = Sx;
-        Cy = Sy;
-        if (y2 != y1)
-        {
-            SFace = y2 > y1 ? 3 : 0;
-        }
-        else if (x2 != x1)
-        {
-            SFace = x2 > x1 ? 1 : 2;
-        }
-        return;
-    }
     if (NeedRefreshScene == 1)
     {
         InitialScene(0);
@@ -773,7 +739,7 @@ void instruct_30(int x1, int y1, int x2, int y2)
     {
         SFace = 2;
     }
-    if (s != 0)
+    if (!Headless() && s != 0)
     {
         while (true)
         {
@@ -805,7 +771,7 @@ void instruct_30(int x1, int y1, int x2, int y2)
     {
         SFace = 0;
     }
-    if (s != 0)
+    if (!Headless() && s != 0)
     {
         while (true)
         {
@@ -1086,13 +1052,7 @@ void instruct_44(int enum1, int beginpic1, int endpic1, int enum2, int beginpic2
     }
     SData[CurScene][3][DData[CurScene][enum1][10]][DData[CurScene][enum1][9]] = enum1;
     SData[CurScene][3][DData[CurScene][enum2][10]][DData[CurScene][enum2][9]] = enum2;
-    if (Headless())
-    {
-        DData[CurScene][enum1][5] = beginpic1 + (endpic1 - beginpic1 + 1);
-        DData[CurScene][enum2][5] = beginpic2 + (endpic1 - beginpic1 + 1);
-        return;
-    }
-    for (int i = 0;; i++)
+    for (int i = 0; !Headless(); i++)
     {
         CheckBasicEvent();
         DData[CurScene][enum1][5] = beginpic1 + i;
@@ -1106,6 +1066,9 @@ void instruct_44(int enum1, int beginpic1, int endpic1, int enum2, int beginpic2
             break;
         }
     }
+    int count = std::max(0, endpic1 - beginpic1 + 1);
+    DData[CurScene][enum1][5] = beginpic1 + count;
+    DData[CurScene][enum2][5] = beginpic2 + count;
 }
 
 void instruct_44e(int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int enum3, int beginpic3)
@@ -1113,15 +1076,7 @@ void instruct_44e(int enum1, int beginpic1, int endpic1, int enum2, int beginpic
     SData[CurScene][3][DData[CurScene][enum1][10]][DData[CurScene][enum1][9]] = enum1;
     SData[CurScene][3][DData[CurScene][enum2][10]][DData[CurScene][enum2][9]] = enum2;
     SData[CurScene][3][DData[CurScene][enum3][10]][DData[CurScene][enum3][9]] = enum3;
-    if (Headless())
-    {
-        int count = endpic1 - beginpic1 + 1;
-        DData[CurScene][enum1][5] = beginpic1 + count;
-        DData[CurScene][enum2][5] = beginpic2 + count;
-        DData[CurScene][enum3][5] = beginpic3 + count;
-        return;
-    }
-    for (int i = 0;; i++)
+    for (int i = 0; !Headless(); i++)
     {
         CheckBasicEvent();
         DData[CurScene][enum1][5] = beginpic1 + i;
@@ -1136,6 +1091,10 @@ void instruct_44e(int enum1, int beginpic1, int endpic1, int enum2, int beginpic
             break;
         }
     }
+    int count = std::max(0, endpic1 - beginpic1 + 1);
+    DData[CurScene][enum1][5] = beginpic1 + count;
+    DData[CurScene][enum2][5] = beginpic2 + count;
+    DData[CurScene][enum3][5] = beginpic3 + count;
 }
 
 void instruct_45(int rnum, int speed)
@@ -2743,7 +2702,7 @@ int EnterNumber(int MinValue, int MaxValue, int x, int y, int Default)
             if (menu >= 0 && menu <= highButton)
             {
                 DrawRectangle(screen, Button[menu].x, Button[menu].y, Button[menu].w, Button[menu].h,
-                    ColColor(GameRandom() % 20), ColColor(255), 50);
+                    ColColor(VisualRandom() % 20), ColColor(255), 50);
             }
             for (int i = 0; i <= highButton; i++)
             {

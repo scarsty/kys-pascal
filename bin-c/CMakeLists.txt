@@ -29,6 +29,9 @@ message(STATUS "Using mlcc from: ${MLCC_DIR}")
 # --- 源文件 ---
 add_library(kys_core STATIC
     kys_frontend.cpp
+    kys_game.cpp
+    kys_observation.cpp
+    kys_save.cpp
     kys_script.cpp
     kys_type.cpp
     kys_engine.cpp

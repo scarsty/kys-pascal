@@ -60,7 +60,7 @@ public:
     void finishCharacterCreation(const std::string&) const override
     {
         // Growth has its own seed and does not consume battle randomness.
-        uint32_t seed = Headless() ? HeadlessRandomState : std::random_device{}();
+        uint32_t seed = GameRandomState;
         rules::growth::StartCampaign(Rrole, seed);
     }
 };

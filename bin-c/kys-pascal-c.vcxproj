@@ -160,6 +160,9 @@
     <ClCompile Include="kys_event.cpp" />
     <ClCompile Include="kys_main.cpp" />
     <ClCompile Include="kys_frontend.cpp" />
+    <ClCompile Include="kys_game.cpp" />
+    <ClCompile Include="kys_observation.cpp" />
+    <ClCompile Include="kys_save.cpp" />
     <ClCompile Include="kys_script.cpp" />
     <ClCompile Include="kys_type.cpp" />
     <ClCompile Include="main.cpp" />
@@ -182,6 +185,8 @@
     <ClInclude Include="kys_event.h" />
     <ClInclude Include="kys_main.h" />
     <ClInclude Include="kys_frontend.h" />
+    <ClInclude Include="kys_game.h" />
+    <ClInclude Include="kys_state.h" />
     <ClInclude Include="kys_script.h" />
     <ClInclude Include="kys_type.h" />
   </ItemGroup>

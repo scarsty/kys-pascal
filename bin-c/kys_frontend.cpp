@@ -4,13 +4,13 @@
 
 int GameRandom()
 {
-    if (!Headless())
-    {
-        return std::rand();
-    }
-    HeadlessRandomState = HeadlessRandomState * 1664525u + 1013904223u;
-    return static_cast<int>(HeadlessRandomState >> 1);
+    GameRandomState = GameRandomState * 1664525u + 1013904223u;
+    return static_cast<int>(GameRandomState >> 1);
 }
+
+void SeedGameRandom(uint32_t seed) { GameRandomState = seed; }
+
+int VisualRandom() { return std::rand(); }
 
 int ScreenWidth() { return screen ? screen->w : CENTER_X * 2; }
 

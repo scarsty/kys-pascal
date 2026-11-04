@@ -20,6 +20,7 @@
 #include <format>
 #include <string>
 #include <vector>
+#include <stdexcept>
 
 // 辅助：将战场格子坐标转为屏幕像素坐标
 static int GetPositionOnBField(int gridX, int gridY, int coord)
@@ -31,14 +32,11 @@ static int GetPositionOnBField(int gridX, int gridY, int coord)
 static std::vector<TPosition> movetable;
 static int maxdelaypicnum;
 
+
 // ---- 战斗主控制----
 
 bool Battle(int battlenum, int getexp)
 {
-    if (Headless())
-    {
-        return Frontend->battle(battlenum, getexp);
-    }
     BattleResult = 0;
     CurrentBattle = battlenum;
     BattleRound = 1;
@@ -79,7 +77,7 @@ bool Battle(int battlenum, int getexp)
     }
 
     // 载入战斗所需的额外贴图
-    if (SEMIREAL == 1)
+    if (!Headless() && SEMIREAL == 1)
     {
         BHead.resize(BRoleAmount);
         for (int i = 0; i < BRoleAmount; i++)
@@ -102,13 +100,14 @@ bool Battle(int battlenum, int getexp)
         }
     }
 
-    for (int i = 0; i < BRoleAmount; i++)
+    for (int i = 0; !Headless() && i < BRoleAmount; i++)
     {
         int hn = Rrole[Brole[i].rnum].HeadNum;
         auto sp = std::format("{}fight/fight{:03d}", AppPath, hn);
         FPicAmount = LoadIdxGrp(sp + ".idx", sp + ".grp", FIdx[hn], FPic[hn]);
     }
 
+    if (BRoleAmount == 0) throw std::runtime_error("Battle has no participants");
     BattleMainControl();
     RestoreRoleStatus();
     event.key.key = 0;
@@ -144,6 +143,14 @@ bool Battle(int battlenum, int getexp)
 bool InitialBField()
 {
     FILE* sta = fopen((AppPath + "resource/war.sta").c_str(), "rb");
+    if (!sta) throw std::runtime_error("Cannot open war.sta");
+    std::fseek(sta, 0, SEEK_END);
+    auto length = std::ftell(sta);
+    if (CurrentBattle < 0 || (CurrentBattle + 1) * sizeof(TWarData) > length)
+    {
+        std::fclose(sta);
+        throw std::runtime_error("Invalid battle record");
+    }
     int offset = CurrentBattle * (int)sizeof(TWarData);
     fseek(sta, offset, SEEK_SET);
     fread(&WarSta, sizeof(TWarData), 1, sta);
@@ -221,6 +228,13 @@ void InitialBRole(int i, int rnum, int team, int x, int y)
 
 int SelectTeamMembers()
 {
+    if (Frontend)
+    {
+        std::vector<int> roles(std::begin(TeamList), std::end(TeamList));
+        std::vector<std::string> names;
+        for (int role : roles) names.push_back(role >= 0 ? cp950toutf8(Rrole[role].Name) : "");
+        return Frontend->roster(roles, names);
+    }
     int result = 0, max = 1, menu = 0;
     std::string menuStr[9];
     for (int i = 0; i < 6; i++)
@@ -399,7 +413,7 @@ void BattleMainControl()
                 LoadFreshScreen(0, 0, ScreenWidth(), ScreenHeight());
                 DrawProgress();
                 UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-                SDL_Delay(delaytime);
+                if (!Headless()) SDL_Delay(delaytime);
                 CheckBasicEvent();
             }
         }
@@ -435,53 +449,23 @@ void BattleMainControl()
                     {
                         tempBrole = Brole[i];
                     }
-                    int menuResult = BattleMenu(i);
-                    switch (menuResult)
+                    auto command = Frontend ? Frontend->battleCommand(i) : SelectGuiBattleCommand(i);
+                    ActionResult result;
+                    if (command.action == BattleAction::Cancel)
                     {
-                    case 0: MoveRole(i); break;
-                    case 1: Attack(i); break;
-                    case 2: UsePoison(i); break;
-                    case 3: MedPoison(i); break;
-                    case 4: Medicine(i); break;
-                    case 5: BattleMenuItem(i); break;
-                    case 6: Wait(i); break;
-                    case 7: MenuStatus(); break;
-                    case 8: Rest(i); break;
-                    case 9:
-                        if (int specialEvent = mods::Active().battleSpecialEvent(); specialEvent >= 0)
-                        {
-                            CallEvent(specialEvent);
-                        }
-                        else
-                        {
-                            if (TeamModeMenu(i))
-                            {
-                                for (int j = 0; j < BRoleAmount; j++)
-                                {
-                                    if (Brole[j].Team == 0 && Brole[j].Dead == 0)
-                                    {
-                                        Brole[j].Auto = (Brole[j].AutoMode > 0) ? 1 : (Brole[j].AutoMode < 0) ? -1 :
-                                                                                                                0;
-                                    }
-                                }
-                            }
-                        }
-                        break;
-                    default:
                         if (tempBrole.rnum == Brole[i].rnum)
                         {
-                            if (tempBrole.X >= 0 && tempBrole.X <= 63 && tempBrole.Y >= 0 && tempBrole.Y <= 63)
-                            {
-                                BField[2][tempBrole.X][tempBrole.Y] = i;
-                            }
-                            if ((Brole[i].X != tempBrole.X || Brole[i].Y != tempBrole.Y) && Brole[i].X >= 0 && Brole[i].X <= 63 && Brole[i].Y >= 0 && Brole[i].Y <= 63)
-                            {
-                                BField[2][Brole[i].X][Brole[i].Y] = -1;
-                            }
+                            BField[2][Brole[i].X][Brole[i].Y] = -1;
                             Brole[i] = tempBrole;
+                            BField[2][Brole[i].X][Brole[i].Y] = i;
                         }
-                        break;
+                        result.status = ActionStatus::Canceled;
                     }
+                    else
+                    {
+                        result = ExecuteBattleCommand(i, command);
+                    }
+                    if (Frontend) Frontend->commandResult(result);
                 }
                 else
                 {
@@ -509,6 +493,63 @@ void BattleMainControl()
         BattleRound++;
         CalPoiHurtLife();
     }
+}
+
+BattleCommand SelectGuiBattleCommand(int actor)
+{
+    int menu = BattleMenu(actor);
+    BattleCommand command;
+    if (menu < 0) return command;
+    command.action = static_cast<BattleAction>(menu);
+    int role = Brole[actor].rnum;
+    if (command.action == BattleAction::Auto)
+    {
+        if (mods::Active().battleSpecialEvent() >= 0)
+            command.action = BattleAction::Special;
+        else if (!TeamModeMenu(actor))
+            command.action = BattleAction::None;
+        return command;
+    }
+    if (command.action == BattleAction::Attack)
+    {
+        int magic = SelectMagic(role);
+        if (magic < 0) return { BattleAction::None };
+        for (int slot = 0; slot < 10; ++slot)
+            if (Rrole[role].Magic[slot] == magic) { command.magicSlot = slot; break; }
+    }
+    if (command.action == BattleAction::Item)
+    {
+        CurItem = -1;
+        if (!MenuItem()) return { BattleAction::None };
+        command.item = CurItem;
+    }
+    auto info = EvaluateBattleAction(actor, command, false);
+    if (!info.available) return { BattleAction::None };
+    if (info.needsTarget)
+    {
+        bool selected;
+        if (command.action == BattleAction::Attack && info.area == 1)
+            selected = SelectDirector(actor, info.range);
+        else
+        {
+            CalCanSelect(actor, command.action == BattleAction::Move ? 0 : 1, info.range);
+            selected = SelectAim(actor, info.range, info.area, info.radius);
+        }
+        if (!selected) return { BattleAction::None };
+        command.x = Ax;
+        command.y = Ay;
+    }
+    else if (command.action == BattleAction::Attack && info.area == 2)
+    {
+        SetAnimationPosition(info.area, info.range, info.radius);
+        DrawBFieldWithCursor(-1);
+        UpdateAllScreen();
+        int key;
+        do { key = WaitAnyKey(); } while (key != SDLK_RETURN && key != SDLK_SPACE && key != SDLK_ESCAPE);
+        if (key == SDLK_ESCAPE) return { BattleAction::None };
+    }
+    if (!EvaluateBattleAction(actor, command).available) return { BattleAction::None };
+    return command;
 }
 
 void CalMoveAbility()
@@ -598,48 +639,16 @@ int BattleStatus()
 int BattleMenu(int bnum)
 {
     static const char* word[] = { "移動", "攻擊", "用毒", "解毒", "醫療", "物品", "等待", "狀態", "休息", "自動" };
-    int MenuStat = 0x3E0, max = 4, rnum = Brole[bnum].rnum;
-    if (Brole[bnum].Step > 0)
+    int MenuStat = 0, max = -1;
+    for (int action = 0; action < 10; ++action)
     {
-        MenuStat |= 1;
-        max++;
-    }
-    if (Rrole[rnum].PhyPower >= 10)
-    {
-        int p = 0;
-        for (int i = 0; i < 10; i++)
+        BattleCommand command;
+        command.action = static_cast<BattleAction>(action);
+        if (EvaluateBattleAction(bnum, command, false).available)
         {
-            if (Rrole[rnum].Magic[i] > 0)
-            {
-                p = 1;
-                break;
-            }
+            MenuStat |= 1 << action;
+            ++max;
         }
-        if (p)
-        {
-            MenuStat |= 2;
-            max++;
-        }
-    }
-    if (Rrole[rnum].UsePoi > 0 && Rrole[rnum].PhyPower >= 30)
-    {
-        MenuStat |= 4;
-        max++;
-    }
-    if (Rrole[rnum].MedPoi > 0 && Rrole[rnum].PhyPower >= 50)
-    {
-        MenuStat |= 8;
-        max++;
-    }
-    if (Rrole[rnum].Medicine > 0 && Rrole[rnum].PhyPower >= 50)
-    {
-        MenuStat |= 16;
-        max++;
-    }
-    if (SEMIREAL == 1)
-    {
-        MenuStat &= ~64;
-        max--;
     }
 
     int menu = 0;
@@ -761,15 +770,6 @@ int BattleMenu(int bnum)
     return idx;
 }
 
-void MoveRole(int bnum)
-{
-    CalCanSelect(bnum, 0, Brole[bnum].Step);
-    if (SelectAim(bnum, Brole[bnum].Step))
-    {
-        MoveAnimation(bnum);
-    }
-}
-
 bool MoveAnimation(int bnum)
 {
     bool result = abs(Ax - Bx) + abs(Ay - By) > 0;
@@ -863,7 +863,9 @@ bool SelectAim(int bnum, int step, int AreaType, int AreaRange)
 {
     if (Headless())
     {
-        return Frontend->aim(bnum, step, AreaType, AreaRange);
+        if (!Frontend->aim(bnum, step, AreaType, AreaRange, Ax, Ay)) return false;
+        SetAnimationPosition(AreaType, step, AreaRange);
+        return true;
     }
     Ax = Bx;
     Ay = By;
@@ -879,7 +881,7 @@ bool SelectAim(int bnum, int step, int AreaType, int AreaRange)
         {
             if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
             {
-                if (Ax >= 0 && Ax <= 63 && Ay >= 0 && Ay <= 63 && abs(Ax - Bx) + abs(Ay - By) <= step && BField[3][Ax][Ay] >= 0)
+                if (ValidAimTarget(Ax, Ay, step))
                 {
                     x50[28927] = 1;
                     BattleSelecting = false;
@@ -912,7 +914,7 @@ bool SelectAim(int bnum, int step, int AreaType, int AreaRange)
             {
                 Ax--;
             }
-            if (Ax < 0 || Ax > 63 || Ay < 0 || Ay > 63 || abs(Ax - Bx) + abs(Ay - By) > step || BField[3][Ax][Ay] < 0)
+            if (!ValidAimTarget(Ax, Ay, step))
             {
                 Ax = px;
                 Ay = py;
@@ -939,7 +941,7 @@ bool SelectAim(int bnum, int step, int AreaType, int AreaRange)
             {
                 int axp = (int)(-(event.button.x / (RESOLUTIONX / (float)ScreenWidth())) + CENTER_X + 2 * (event.button.y / (RESOLUTIONY / (float)ScreenHeight())) - 2 * CENTER_Y + 18) / 36 + Bx;
                 int ayp = (int)((event.button.x / (RESOLUTIONX / (float)ScreenWidth())) - CENTER_X + 2 * (event.button.y / (RESOLUTIONY / (float)ScreenHeight())) - 2 * CENTER_Y + 18) / 36 + By;
-                if (axp >= 0 && axp <= 63 && ayp >= 0 && ayp <= 63 && abs(axp - Bx) + abs(ayp - By) <= step && BField[3][axp][ayp] >= 0)
+                if (ValidAimTarget(axp, ayp, step))
                 {
                     Ax = axp;
                     Ay = ayp;
@@ -960,6 +962,11 @@ bool SelectAim(int bnum, int step, int AreaType, int AreaRange)
 
 bool SelectDirector(int bnum, int step)
 {
+    if (Frontend)
+    {
+        CalCanSelect(bnum, 1, 1);
+        return SelectAim(bnum, step, 1, 0);
+    }
     Ax = Bx;
     Ay = By;
     BattleSelecting = true;
@@ -1207,76 +1214,6 @@ void CalCanSelect(int bnum, int mode, int step)
     }
 }
 
-void Attack(int bnum)
-{
-    int rnum = Brole[bnum].rnum;
-
-    while (true)
-    {
-        int mnum = SelectMagic(rnum);
-        if (mnum < 0)
-        {
-            break;
-        }
-
-        // 找到mnum对应的索引i
-        int magIdx = 0;
-        for (int i = 0; i < 10; i++)
-        {
-            if (Rrole[rnum].Magic[i] == mnum)
-            {
-                magIdx = i;
-                break;
-            }
-        }
-        int level = Rrole[rnum].MagLevel[magIdx] / 100 + 1;
-
-        int AreaType = Rmagic[mnum].AttAreaType;
-        int step = Rmagic[mnum].MoveDistance[level - 1];
-        bool selected = false;
-
-        switch (AreaType)
-        {
-        case 0:
-        case 3:
-            CalCanSelect(bnum, 1, step);
-            if (SelectAim(bnum, step, AreaType, Rmagic[mnum].AttDistance[level - 1]))
-            {
-                Brole[bnum].Acted = 1;
-            }
-            break;
-        case 1:
-            if (SelectDirector(bnum, Rmagic[mnum].MoveDistance[level - 1]))
-            {
-                Brole[bnum].Acted = 1;
-            }
-            break;
-        case 2:
-            SetAnimationPosition(AreaType, Rmagic[mnum].MoveDistance[level - 1], Rmagic[mnum].AttDistance[level - 1]);
-            DrawBFieldWithCursor(-1);
-            UpdateScreen(screen, 0, 0, ScreenWidth(), ScreenHeight());
-            {
-                int key = 0;
-                while (key != SDLK_RETURN && key != SDLK_SPACE && key != SDLK_ESCAPE)
-                {
-                    key = WaitAnyKey();
-                }
-                if (key != SDLK_ESCAPE)
-                {
-                    Brole[bnum].Acted = 1;
-                }
-            }
-            break;
-        }
-
-        if (Brole[bnum].Acted == 1)
-        {
-            AttackAction(bnum, magIdx, mnum, level);
-            break;
-        }
-    }
-}
-
 void AttackAction(int bnum, int i, int mnum, int level)
 {
     int rnum = Brole[bnum].rnum;
@@ -1508,7 +1445,7 @@ void SetAnimationPosition2(int bx1, int by1, int ax1, int ay1, int mode, int ste
         {
             for (int i2 = std::max(ay1 - range, 0); i2 <= std::min(ay1 + range, 63); i2++)
             {
-                BField[4][i1][i2] = (abs(i1 - bx1) + abs(i2 - by1)) * 1 + GameRandom() % 24 + 1;
+                BField[4][i1][i2] = (abs(i1 - bx1) + abs(i2 - by1)) * 1 + VisualRandom() % 24 + 1;
             }
         }
         break;
@@ -1568,6 +1505,7 @@ void SetAnimationPosition2(int bx1, int by1, int ax1, int ay1, int mode, int ste
 
 void PlayMagicAnimation(int bnum, int enumv, int ForTeam, int mode)
 {
+    Brole[bnum].Pic = 0;
     if (Headless())
     {
         return;
@@ -1694,17 +1632,13 @@ void SelectModeColor(int mode, uint32_t& color1, uint32_t& color2, std::string& 
 
 void ShowHurtValue(int mode)
 {
-    if (Headless())
-    {
-        return;
-    }
     uint32_t color1, color2;
     std::string str;
-    SelectModeColor(mode, color1, color2, str);
+    if (!Headless()) SelectModeColor(mode, color1, color2, str);
     std::vector<std::string> word(BRoleAmount);
     for (int i = 0; i < BRoleAmount; i++)
     {
-        if (Brole[i].ShowNumber > 0)
+        if (!Headless() && Brole[i].ShowNumber > 0)
         {
             char buf[32];
             snprintf(buf, sizeof(buf), str.c_str(), Brole[i].ShowNumber);
@@ -1712,6 +1646,7 @@ void ShowHurtValue(int mode)
         }
         Brole[i].ShowNumber = -1;
     }
+    if (Headless()) return;
     int i1 = 0;
     while (SDL_PollEvent(&event) || true)
     {
@@ -2075,35 +2010,8 @@ int CalRNum(int team)
     return cnt;
 }
 
-void BattleMenuItem(int bnum)
-{
-    // Pascal: call MenuItem() UI, then handle CurItem for ItemType 3 (food) and ItemType 4 (hidden weapon)
-    if (MenuItem())
-    {
-        int inum = CurItem;
-        int rnum = Brole[bnum].rnum;
-        int mode = Ritem[inum].ItemType;
-        switch (mode)
-        {
-        case 3:
-            EatOneItem(rnum, inum);
-            instruct_32(inum, -1);
-            Brole[bnum].Acted = 1;
-            WaitAnyKey();
-            break;
-        case 4:
-            UseHiddenWeapon(bnum, inum);
-            break;
-        }
-    }
-}
-
 void PlayActionAnimation(int bnum, int mode, int mnum)
 {
-    if (Headless())
-    {
-        return;
-    }
     int rnum = Brole[bnum].rnum;
 
     // 方向至少朝向一个将被打中的敌人
@@ -2165,6 +2073,9 @@ void PlayActionAnimation(int bnum, int mode, int mnum)
             endPic = 0;
         }
 
+        Brole[bnum].Pic = endPic;
+        if (Headless()) return;
+
         int spic = beginPic + Rrole[rnum].SoundDelay[mode] - 1;
 
         int p = beginPic;
@@ -2191,7 +2102,7 @@ void PlayActionAnimation(int bnum, int mode, int mnum)
     }
 }
 
-void UsePoison(int bnum)
+void UsePoison(int bnum, bool targeted)
 {
     int rnum = Brole[bnum].rnum;
     int poi = Rrole[rnum].UsePoi;
@@ -2201,12 +2112,12 @@ void UsePoison(int bnum)
         step = 15;
     }
     CalCanSelect(bnum, 1, step);
-    bool select = false;
-    if (Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
+    bool select = targeted;
+    if (!targeted && Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
     {
         select = SelectAim(bnum, step);
     }
-    else
+    else if (!targeted)
     {
         // AI选择: 选防毒最低且未满毒的敌人
         int minDefPoi = 99;
@@ -2243,7 +2154,7 @@ void UsePoison(int bnum)
     }
 }
 
-void Medicine(int bnum)
+void Medicine(int bnum, bool targeted)
 {
     int rnum = Brole[bnum].rnum;
     int med = Rrole[rnum].Medicine;
@@ -2253,8 +2164,8 @@ void Medicine(int bnum)
         step = 15;
     }
     CalCanSelect(bnum, 1, step);
-    bool select = false;
-    if (Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
+    bool select = targeted;
+    if (!targeted && Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
     {
         select = SelectAim(bnum, step);
     }
@@ -2284,7 +2195,7 @@ void Medicine(int bnum)
     }
 }
 
-void MedPoison(int bnum)
+void MedPoison(int bnum, bool targeted)
 {
     int rnum = Brole[bnum].rnum;
     int medpoi = Rrole[rnum].MedPoi;
@@ -2294,8 +2205,8 @@ void MedPoison(int bnum)
         step = 15;
     }
     CalCanSelect(bnum, 1, step);
-    bool select = false;
-    if (Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
+    bool select = targeted;
+    if (!targeted && Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
     {
         select = SelectAim(bnum, step);
     }
@@ -2325,13 +2236,13 @@ void MedPoison(int bnum)
     }
 }
 
-void UseHiddenWeapon(int bnum, int inum)
+void UseHiddenWeapon(int bnum, int inum, bool targeted)
 {
     int rnum = Brole[bnum].rnum;
     int hidden = Rrole[rnum].HidWeapon;
     int step = hidden / 15 + 1;
     CalCanSelect(bnum, 1, step);
-    bool select = false;
+    bool select = targeted;
     int eventnum = (inum < 0) ? -1 : Ritem[inum].Unknown7;
     if (eventnum > 0)
     {
@@ -2339,7 +2250,7 @@ void UseHiddenWeapon(int bnum, int inum)
         return;
     }
 
-    if (Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
+    if (!targeted && Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
     {
         select = SelectAim(bnum, step);
     }

@@ -3,8 +3,10 @@
 // 对应 kys_main.pas
 
 #include "kys_type.h"
+#include "kys_game.h"
 #include <functional>
 #include <string>
+#include <array>
 
 // 程序入口
 extern "C" void Run();
@@ -17,6 +19,7 @@ void Start();
 void StartAmi();
 bool InitialRole();
 void LoadR(int num);
+std::array<int, 6> ReadNativeRecordLayout();
 void SaveR(int num);
 int WaitAnyKey();
 
@@ -26,7 +29,7 @@ bool CanWalk(int x, int y);
 bool CheckEntrance();
 bool CheckCanEnter(int snum);
 uint32_t UpdateSceneAmi(void* param, SDL_TimerID timerid, uint32_t interval);
-int WalkInScene(int Open);
+int WalkInScene();
 void FindWay(int x1, int y1);
 void Moveman(int x1, int y1, int x2, int y2);
 void ShowSceneName(int snum);
@@ -47,12 +50,12 @@ bool EnterString(std::string& str, int x, int y, int w, int h);
 
 void MenuEsc();
 void ShowMenu(int menu);
-void MenuMedcine();
-void MenuMedPoison();
+ActionResult MenuMedcine();
+ActionResult MenuMedPoison();
 bool MenuItem();
 int ReadItemList(int ItemType);
 void DrawItemFrame(int x, int y);
-void UseItem(int inum);
+ActionResult UseItem(int inum);
 bool CanEquip(int rnum, int inum);
 void MenuStatus();
 void ShowStatusByTeam(int tnum);

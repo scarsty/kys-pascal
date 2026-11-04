@@ -5,6 +5,8 @@
 #include "kys_event.h"
 #include "kys_main.h"
 #include "kys_frontend.h"
+#include "kys_battle.h"
+#include "kys_state.h"
 #include "mods/mod.h"
 #include <array>
 #include <chrono>
@@ -226,8 +228,10 @@ void scriptMutationBounds()
         void text(const std::string&, int) override { }
         int choose(const std::string&, const std::vector<std::string>&, bool) override { return 0; }
         int number(int minimum, int, int) override { return minimum; }
-        bool battle(int, int) override { return false; }
-        bool aim(int, int, int, int) override { return false; }
+        BattleCommand battleCommand(int) override { return { BattleAction::Rest }; }
+        int roster(const std::vector<int>&, const std::vector<std::string>&) override { return 1; }
+        bool inputText(std::string&) override { return true; }
+        bool aim(int, int, int, int, int&, int&) override { return false; }
         void instruction(int, int, int opcode) override { lastOpcode = opcode; }
     } frontend;
     struct Restore
@@ -252,6 +256,143 @@ void scriptMutationBounds()
     rejects([&] { run(1); }, "Script mutation must not write into the synthetic terminator");
     run(0);
     check(frontend.lastOpcode == 7, "A valid mutation must replace and execute the next opcode");
+}
+
+// Exercise the shared execution boundary, using native menu events for translation.
+void sharedCommands()
+{
+    GameState original;
+    struct Restore
+    {
+        const GameState& state;
+        GameFrontend* frontend = Frontend;
+        int maximumSpeed = MaxProList[1];
+        ~Restore() { state.restore(); Frontend = frontend; MaxProList[1] = maximumSpeed; }
+    } restore{original};
+    struct DecisionFrontend : GameFrontend
+    {
+        int decisions = 0, rejections = 0;
+        uint32_t turnRng = 0;
+        void text(const std::string&, int) override {}
+        int choose(const std::string&, const std::vector<std::string>&, bool) override { return 0; }
+        int number(int minimum, int, int) override { return minimum; }
+        int roster(const std::vector<int>&, const std::vector<std::string>&) override { return 1; }
+        bool inputText(std::string&) override { return true; }
+        bool aim(int, int, int, int, int& x, int& y) override { x = 11; y = 10; return true; }
+        void instruction(int, int, int) override {}
+        void commandResult(const ActionResult& result) override { if (!result.accepted) ++rejections; }
+        BattleCommand battleCommand(int actor) override
+        {
+            check(Brole[actor].rnum == 0, "Both schedulers must request the ready player's decision");
+            if (decisions++ == 0)
+            {
+                turnRng = GameRandomState;
+                return {BattleAction::Move, 20, 10}; // Occupied by the enemy.
+            }
+            if (decisions == 2)
+            {
+                check(Brole[actor].X == 10 && Brole[actor].Step == 6 && GameRandomState == turnRng,
+                    "Rejected commands must preserve the current turn and RNG without rollback");
+                return {BattleAction::Move, 11, 10};
+            }
+            if (decisions == 3)
+            {
+                check(Brole[actor].X == 11 && Brole[actor].Step == 5, "Partial movement must preserve the remaining turn");
+                return {BattleAction::Cancel};
+            }
+            check(Brole[actor].X == 10 && Brole[actor].Y == 10 && Brole[actor].Step == 6,
+                "Cancel must restore turn-start position and movement in both schedulers");
+            throw std::runtime_error("scenario complete");
+        }
+    } frontend;
+    Frontend = &frontend;
+    selectMod(12);
+    RoleCount = 2; MagicCount = 2; ItemCount = 1; MaxProList[1] = 200;
+    auto setup = [&]
+    {
+        Where = 2; BattleResult = 0; BattleRound = 1; BRoleAmount = 2;
+        std::memset(BField, 0, sizeof(BField));
+        std::fill(&BField[2][0][0], &BField[2][0][0] + 4096, -1);
+        for (int i = 0; i < 2; ++i)
+        {
+            Rrole[i] = role(); Rrole[i].Speed = i == 0 ? 90 : 15;
+            Brole[i] = {}; Brole[i].rnum = i; Brole[i].Team = i;
+            Brole[i].X = 10 + i * 10; Brole[i].Y = 10;
+            Brole[i].Step = i == 0 ? 6 : 1;
+            Brole[i].RealSpeed = i == 0 ? 10000 : 1;
+            BField[2][Brole[i].X][10] = i;
+        }
+        SeedGameRandom(123);
+    };
+    for (int scheduler : {0, 1})
+    {
+        setup(); SEMIREAL = scheduler;
+        check(EvaluateBattleAction(0, {BattleAction::Wait}).available == (scheduler == 0),
+            "Waiting must be enabled only by the round scheduler");
+        for (auto [action, minimum] : {std::pair{BattleAction::Poison, 30}, {BattleAction::Medicine, 50}, {BattleAction::Detox, 50}})
+        {
+            Rrole[0].UsePoi = Rrole[0].Medicine = Rrole[0].MedPoi = 30;
+            Rrole[0].PhyPower = minimum - 1;
+            check(!EvaluateBattleAction(0, {action}, false).available, "Skill must reject stamina below its boundary");
+            Rrole[0].PhyPower = minimum;
+            check(EvaluateBattleAction(0, {action}, false).available, "Skill must accept stamina at its boundary");
+        }
+        Rrole[0].PhyPower = 100;
+        const auto field = std::vector<int16_t>(&BField[0][0][0], &BField[0][0][0] + sizeof(BField) / sizeof(int16_t));
+        auto tiles = ReachableBattleTiles(0);
+        check(!tiles.empty() && GameRandomState == 123 && !std::memcmp(field.data(), BField, sizeof(BField)),
+            "Reachability inspection must preserve scratch fields and RNG");
+        frontend.decisions = frontend.rejections = 0;
+        try { BattleMainControl(); }
+        catch (const std::runtime_error& error) { check(std::string(error.what()) == "scenario complete", error.what()); }
+        check(frontend.decisions == 4 && frontend.rejections == 1, "Both schedulers must preserve the manual turn after movement and cancel");
+    }
+    setup(); SEMIREAL = 0;
+    check(SDL_Init(SDL_INIT_EVENTS), "Native input event queue must initialize");
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    SDL_Event input{}; input.type = SDL_EVENT_KEY_UP; input.key.key = SDLK_RETURN;
+    check(SDL_PushEvent(&input), "Native menu event must be queued");
+    auto command = SelectGuiBattleCommand(0);
+    check(command.action == BattleAction::Move && command.x == 11 && command.y == 10,
+        "GUI menu and target translation must produce the same shared move command");
+    ExecuteBattleCommand(0, command);
+    check(Brole[0].X == 11 && Brole[0].Step == 5, "Translated GUI command must execute through the shared move path");
+
+    Where = 1; CurScene = 0; SceneAmount = 2; CurEvent = -1;
+    std::memset(&Rscene[0], -1, sizeof(TScene) * 2);
+    std::memset(&SData[0], 0, sizeof(SData[0]) * 2);
+    for (int scene = 0; scene < 2; ++scene)
+        std::fill(&SData[scene][3][0][0], &SData[scene][3][0][0] + 4096, -1);
+    Sx = Sy = 10; SStep = 0;
+    int face = SFace;
+    check(!ExecuteStep(99).outcome.accepted && SFace == face && SStep == 0,
+        "Invalid direction must be rejected before any movement fields change");
+    auto empty = ExecuteInteraction();
+    check(!empty.interacted && empty.outcome.accepted && empty.outcome.status == ActionStatus::NoEffect,
+        "Talking to an empty tile must be an ordinary no-effect result");
+    auto unreachable = NavigateGame(-1, 10);
+    check(!unreachable.outcome.accepted && Sx == 10 && Sy == 10,
+        "Unreachable navigation must reject before moving");
+    SData[0][4][11][10] = 20;
+    auto blocked = ExecuteStep(3, StepMode::Path);
+    check(!blocked.moved && blocked.outcome.status == ActionStatus::Blocked && Sx == 10, "Path movement must enforce native height restrictions");
+    check(ExecuteStep(3).moved && Sx == 11, "Keyboard movement must retain its distinct native height semantics");
+    Sx = 0;
+    check(!ExecuteStep(0, StepMode::Path).moved, "Path movement at the map edge must remain in bounds");
+    Sx = 11; Rscene[0].MainEntranceX1 = 1; Rscene[0].JumpScene = 1;
+    Rscene[0].JumpX1 = 12; Rscene[0].JumpY1 = 10;
+    Rscene[1].EntranceX = 20; Rscene[1].EntranceY = 21;
+    auto jumped = ExecuteStep(3);
+    check(jumped.transition && CurScene == 1 && Sx == 20 && Sy == 21 && SceneJumpGuardX == 20,
+        "Shared stepping must resolve jumps and initialize the destination before returning");
+    Rscene[1].ExitX[0] = 21; Rscene[1].ExitY[0] = 21;
+    check(ExecuteStep(3).transition && Where == 0, "Shared stepping must resolve scene exits");
+    GameState checkpoint;
+    auto expected = GameRandom();
+    Rrole[0].CurrentHP = 1; Sx = 1;
+    checkpoint.restore();
+    check(GameRandom() == expected && Rrole[0].CurrentHP == checkpoint.roles[0].CurrentHP && Sx == checkpoint.location.sceneX,
+        "State restoration must restore native records, location and deterministic RNG continuation");
 }
 
 void originalGrowth()
@@ -690,11 +831,11 @@ void nonDragonIsolation()
                 auto r = role();
                 r.Exp = 750;
                 g::StoreHalf(r, true);
-                std::srand(12345);
+                SeedGameRandom(12345);
                 check(AdvanceRoleLevels(r) == 1 && r.Exp == 700 && g::HasHalf(r),
                     "Remake progression must retain one-level XP deduction and leave reserved words unchanged");
                 check(!fixed || r.Attack == 35, "Remake MAX_ADD_PRO must retain its aptitude-based stat increase");
-                int nextRandom = std::rand();
+                int nextRandom = GameRandom();
                 if (mode == GrowthMode::Original) { expected = r; expectedRandom = nextRandom; }
                 check(std::memcmp(&r, &expected, sizeof(r)) == 0 && nextRandom == expectedRandom,
                     "Dragon modes must not change remake growth or RNG consumption with either MAX_ADD_PRO setting");
@@ -758,7 +899,7 @@ void setupBattle()
         Rmagic[0].AddMP[i] = 30;
         Rmagic[0].HurtMP[i] = 20;
     }
-    std::srand(123);
+    SeedGameRandom(123);
 }
 
 void magicCosts()
@@ -976,7 +1117,7 @@ int main(int argc, char** argv)
                  { "native R save round trip", saveRoundTrip }, { "growth INI options", configOptions },
                  { "non-Dragon growth isolation", nonDragonIsolation },
                  { "preserved DOS drain benefits", dosDrainBenefits }, { "per-cast MP costs", magicCosts },
-                 { "resource bounds and zero-tier absorption", resourceBounds }, { "script mutation bounds", scriptMutationBounds },
+                 { "resource bounds and zero-tier absorption", resourceBounds }, { "script mutation bounds", scriptMutationBounds }, { "shared gameplay commands", sharedCommands },
                  { "hidden weapon poison", hiddenPoison }, { "knockout experience", knockoutExperience },
                  { "nonlethal round damage", roundDamage }, { "preserved DOS damage", dosDamage } })
         {

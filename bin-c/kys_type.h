@@ -161,6 +161,16 @@ struct TShop
     };
 };
 
+inline constexpr int ItemEffectRoleFields[] = {
+    17, 18, 20, 21, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+    50, 51, 52, 53, 54, 55, 56, 58, 57, 19
+};
+inline constexpr const char* ItemEffectNames[] = {
+    "hp", "max_hp", "poison", "stamina", "mp_type", "mp", "max_mp", "attack", "speed", "defence",
+    "medicine", "use_poison", "detox", "poison_resistance", "fist", "sword", "knife", "unusual",
+    "hidden_weapon", "knowledge", "ethics", "attack_twice", "attack_poison", "injury"
+};
+
 struct TBattleRole
 {
     union
@@ -279,6 +289,11 @@ extern TScene Rscene[201];
 extern TMagic Rmagic[999];
 extern TShop RShop[11];
 inline int SceneAmount = 0;
+inline int RoleCount = 2032, ItemCount = 725, MagicCount = 999;
+
+// Native file sections follow these packed records, in this order.
+inline constexpr size_t RecordStrides[] = { sizeof(TRole), sizeof(TItem), sizeof(TScene), sizeof(TMagic), sizeof(TShop) };
+inline constexpr size_t RecordCapacities[] = { std::size(Rrole), std::size(Ritem), std::size(Rscene), std::size(Rmagic), std::size(RShop) };
 
 // 场景/事件数据 (extern - 巨大数组)
 // SData[scene][layer][x][y]: 0-地面, 1-建筑, 2-物品, 3-事件, 4-建筑高度, 5-物品高度
