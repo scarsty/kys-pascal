@@ -6,6 +6,7 @@
 
 #include "kys_battle.h"
 #include "kys_battle_control.h"
+#include "kys_script.h"
 #include "kys_draw.h"
 #include "kys_engine.h"
 #include "kys_event.h"
@@ -817,28 +818,16 @@ void CalCanSelect(GameRuntime& game, int bnum, int mode, int step)
     }
 }
 
-void AttackAction(GameRuntime& game, int bnum, int i, int mnum, int level)
+void BeginBattleAttack(GameRuntime& game, int bnum, int i, int mnum, int level)
 {
     int rnum = game.state.Brole[bnum].rnum;
     if (i < 0 || i >= 10 || game.state.Brole[bnum].Acted != 1)
     {
         return;
     }
-    const auto& rules = BattleRules(game);
-    for (int strike = 0; strike < rules.strikeCount(game.state.Rrole[rnum]); ++strike)
-    {
-        int tier = rules.beginStrike(game, game.state.Rrole[rnum], i, level);
-        if (game.state.Rmagic[mnum].Unknown[4] > 0)
-        {
-            CallEvent(game, game.state.Rmagic[mnum].Unknown[4]);
-        }
-        else
-        {
-            AttackAction(game, bnum, mnum, tier);
-        }
-        rules.finishStrike(game, game.state.Rrole[rnum], i);
-    }
-    rules.finishAttack(game.state.Rrole[rnum]);
+    if (game.state.battleAttack) throw std::runtime_error("A battle attack is already executing");
+    game.state.battleAttack = BattleAttackContinuation{bnum, i, mnum, level, 0,
+        game.state.scriptContinuation.frames.size(), BattleAttackStage::Strike};
 }
 
 void AttackAction(GameRuntime& game, int bnum, int mnum, int level)
@@ -848,18 +837,6 @@ void AttackAction(GameRuntime& game, int bnum, int mnum, int level)
     EmitBattleEffect(game, bnum, game.state.Rmagic[mnum].AmiNum);
     CalHurtRole(game, bnum, mnum, level);
     EmitBattleNumbers(game, game.state.Rmagic[mnum].HurtType);
-}
-
-void AttackActionAll(GameRuntime& game, int bnum, int mnum, int level)
-{
-    EmitBattleEffect(game, bnum, game.state.Rmagic[mnum].AmiNum);
-    for (int i = 0; i < game.state.BRoleAmount; i++)
-    {
-        if (game.state.Brole[i].Dead == 0 && game.state.BField[4][game.state.Brole[i].X][game.state.Brole[i].Y] > 0)
-        {
-            AttackAction(game, bnum, i, mnum, level);
-        }
-    }
 }
 
 void EmitBattleCaption(GameRuntime& game, int record, int mode)
@@ -1613,7 +1590,7 @@ void UseHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
     int eventnum = (inum < 0) ? -1 : game.state.Ritem[inum].Unknown7;
     if (eventnum > 0)
     {
-        CallEvent(game, eventnum);
+        PushScriptFrame(game, eventnum);
         return;
     }
 
@@ -2058,7 +2035,7 @@ void AutoBattle(GameRuntime& game, int bnum)
             game.state.Ay = curAy1;
             SetAnimationPosition(game, game.state.Rmagic[curMnum].AttAreaType, game.state.Rmagic[curMnum].MoveDistance[curlevel - 1], game.state.Rmagic[curMnum].AttDistance[curlevel - 1]);
             game.state.Brole[bnum].Acted = 1;
-            AttackAction(game, bnum, chosenMagicIndex, curMnum, curlevel);
+            BeginBattleAttack(game, bnum, chosenMagicIndex, curMnum, curlevel);
         }
     }
 

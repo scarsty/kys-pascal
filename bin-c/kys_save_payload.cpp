@@ -47,7 +47,7 @@ template <> struct glz::meta<GameState>
         "EXP_RATE", &T::EXP_RATE, "scriptContinuation", &T::scriptContinuation,
         "characterCreation", &T::characterCreation, "sceneEntry", &T::sceneEntry, "campaignStarted", &T::campaignStarted,
         "battleControl", &T::battleControl,
-        "battleOperation", &T::battleOperation,
+        "battleOperation", &T::battleOperation, "battleAttack", &T::battleAttack,
         "nextBattleDecision", &T::nextBattleDecision,
         "ruleRuntime", &T::ruleRuntime, "ruleConfig", &T::ruleConfig);
 };
@@ -149,6 +149,16 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
     if (s.sceneEntry && (s.sceneEntry->stage < SceneEntryStage::Opening || s.sceneEntry->stage > SceneEntryStage::Complete))
         return RejectAction("Invalid saved scene entry");
     if (!s.nextBattleDecision) return RejectAction("Invalid saved battle decision counter");
+    if (const auto& attack = s.battleAttack)
+    {
+        if (!s.battleControl || s.battleControl->stage != BattleControlStage::AfterAction ||
+            s.battleControl->actor != attack->actor || !s.battleControl->command ||
+            s.Where != 2 || attack->actor < 0 || attack->actor >= s.BRoleAmount || attack->slot < 0 || attack->slot >= 10 ||
+            attack->magic <= 0 || attack->magic >= s.MagicCount || attack->level < 1 || attack->level > 10 ||
+            attack->strike < 0 || attack->strike > 2 || attack->scriptDepth > continuation.frames.size() ||
+            attack->stage < BattleAttackStage::Strike || attack->stage > BattleAttackStage::Finish)
+            return RejectAction("Invalid saved battle attack");
+    }
     if (const auto& operation = s.battleOperation)
     {
         if (operation->stage < BattleOperationStage::Initialize || operation->stage > BattleOperationStage::Finish ||
@@ -180,8 +190,21 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
     if (const auto& control = s.battleControl)
     {
         if (s.Where != 2 || control->stage < BattleControlStage::Cycle || control->stage > BattleControlStage::RoundEnd ||
-            control->actor < 0 || control->actor > s.BRoleAmount || control->decision >= s.nextBattleDecision)
+            control->actor < 0 || control->actor > s.BRoleAmount || control->decision >= s.nextBattleDecision ||
+            (control->stage == BattleControlStage::AfterAction && control->actor >= s.BRoleAmount))
             return RejectAction("Invalid saved battle controller");
+        if (control->command)
+        {
+            if (control->stage != BattleControlStage::AfterAction || control->before.size() > 200 ||
+                control->before.size() <= static_cast<size_t>(control->actor) ||
+                control->command->action < BattleAction::Move || control->command->action > BattleAction::None ||
+                control->command->item < -1 || control->command->item >= s.ItemCount)
+                return RejectAction("Invalid saved battle command continuation");
+            for (const auto& image : control->before)
+                if (image.actor.rnum < 0 || image.actor.rnum >= s.RoleCount ||
+                    image.actor.X < 0 || image.actor.X >= 64 || image.actor.Y < 0 || image.actor.Y >= 64)
+                    return RejectAction("Invalid saved battle command participant");
+        }
         if (control->stage == BattleControlStage::Command)
         {
             if (!control->decision || control->actor >= s.BRoleAmount || s.Brole[control->actor].Dead ||
@@ -190,7 +213,7 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
                 return RejectAction("Invalid saved manual battle turn");
         }
     }
-    if (s.battleControl || s.battleOperation)
+    if (s.battleControl || s.battleOperation || s.battleAttack)
     {
         for (int actor = 0; actor < s.BRoleAmount; ++actor)
             if (s.Brole[actor].rnum < 0 || s.Brole[actor].rnum >= s.RoleCount ||

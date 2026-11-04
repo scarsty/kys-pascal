@@ -44,7 +44,11 @@ const char *Targeting(int area)
 RoleObservation InspectRole(const GameRuntime& game, int id, bool raw)
 {
     Require(id >= 0 && id < game.state.RoleCount, "Invalid role ID");
-    const auto &role = game.state.Rrole[id];
+    return InspectRole(game, id, game.state.Rrole[id], raw);
+}
+
+RoleObservation InspectRole(const GameRuntime& game, int id, const TRole& role, bool raw)
+{
     RoleObservation result{id,
                            Name(role.Name),
                            role.Level,
@@ -66,8 +70,8 @@ RoleObservation InspectRole(const GameRuntime& game, int id, bool raw)
                            role.ExpForBook,
                            {role.Medicine, role.MedPoi, role.UsePoi, role.DefPoi, role.Fist, role.Sword, role.Knife, role.Unusual,
                             role.HidWeapon, role.Knowledge}};
-    for (int slot : LearnedMagicSlots(game.state, id))
-            result.magic.push_back(
+    for (int slot = 0; slot < 10; ++slot)
+        if (role.Magic[slot] > 0 && role.Magic[slot] < game.state.MagicCount) result.magic.push_back(
                 {slot, role.Magic[slot], Name(game.state.Rmagic[role.Magic[slot]].Name), role.MagLevel[slot] / 100 + 1, role.MagLevel[slot]});
     if (raw) result.data = Fields(role.Data);
     return result;
@@ -470,37 +474,36 @@ StateChanges InspectChanges(const GameRuntime& game, const ChangeBaseline& befor
         }
     return result;
 }
-BattleEffectBaseline ObserveBattleEffect(const GameRuntime& game, int actor, const BattleCommand& command)
+BattleEffect InspectBattleEffect(const GameRuntime& game, const BattleCommandResolvedEvent& event)
 {
-    int target = command.x >= 0 && command.y >= 0 ? game.state.BField[2][command.x][command.y] : -1;
-    BattleEffectBaseline result{game.state.Brole[actor].rnum, target >= 0 ? game.state.Brole[target].rnum : -1};
-    for (int index = 0; index < game.state.BRoleAmount; ++index) result.roles.push_back(InspectRole(game, game.state.Brole[index].rnum, true));
-    if (result.target >= 0) result.targetBefore = InspectRole(game, result.target);
-    return result;
-}
-BattleEffect InspectBattleEffect(const GameRuntime& game, const BattleEffectBaseline& baseline, const BattleCommand& command)
-{
-    auto before = std::find_if(baseline.roles.begin(), baseline.roles.end(),
-                               [&](const auto &role) { return role.id == baseline.role; });
-    static constexpr const char *actions[] = {"move", "attack", "poison", "detox",   "medicine",  "item",    "wait", "status",
-                                              "rest", "auto",   "cancel", "ai_turn", "ai_battle", "special", "none"};
-    BattleEffect effect{
-        actions[static_cast<int>(command.action)], command.item, baseline.role, *before, InspectRole(game, baseline.role), baseline.targetBefore};
-    effect.before.data.reset();
-    if (command.action == BattleAction::Item) effect.action = game.state.Ritem[command.item].ItemType == 3 ? "consume" : "hidden_weapon";
-    if (baseline.target >= 0) effect.target_after = InspectRole(game, baseline.target);
-    for (int index = 0; index < game.state.BRoleAmount; ++index)
+    Require(event.actor >= 0 && event.actor < static_cast<int>(event.before.size()), "Invalid resolved battle actor");
+    const auto& beforeActor = event.before[event.actor];
+    const auto afterActor = std::find_if(event.after.begin(), event.after.end(),
+        [&](const auto& image) { return image.actor.rnum == beforeActor.actor.rnum; });
+    Require(afterActor != event.after.end(), "Resolved battle lost its actor");
+    static constexpr const char* actions[]{"move", "attack", "poison", "detox", "medicine", "item", "wait", "status",
+        "rest", "auto", "cancel", "ai_turn", "ai_battle", "special", "none"};
+    const auto& command = event.command;
+    BattleEffect effect{actions[static_cast<int>(command.action)], command.item, beforeActor.actor.rnum,
+        InspectRole(game, beforeActor.actor.rnum, beforeActor.role), InspectRole(game, afterActor->actor.rnum, afterActor->role)};
+    if (command.action == BattleAction::Item) effect.action = event.consumable ? "consume" : "hidden_weapon";
+    const auto target = std::find_if(event.before.begin(), event.before.end(), [&](const auto& image) {
+        return !image.actor.Dead && image.actor.X == command.x && image.actor.Y == command.y; });
+    if (target != event.before.end())
     {
-        auto old = std::find_if(baseline.roles.begin(), baseline.roles.end(),
-                                [&](const auto &role) { return role.id == game.state.Brole[index].rnum; });
-        auto now = InspectRole(game, game.state.Brole[index].rnum, true);
-        if (old != baseline.roles.end() && old->data != now.data)
-        {
-            auto previous = *old;
-            previous.data.reset();
-            now.data.reset();
-            effect.affected.push_back({index, now.id, std::move(previous), std::move(now)});
-        }
+        effect.target_before = InspectRole(game, target->actor.rnum, target->role);
+        const auto afterTarget = std::find_if(event.after.begin(), event.after.end(),
+            [&](const auto& image) { return image.actor.rnum == target->actor.rnum; });
+        if (afterTarget != event.after.end()) effect.target_after = InspectRole(game, afterTarget->actor.rnum, afterTarget->role);
+    }
+    for (int index = 0; index < static_cast<int>(event.after.size()); ++index)
+    {
+        const auto& image = event.after[index];
+        const auto old = std::find_if(event.before.begin(), event.before.end(),
+            [&](const auto& previous) { return previous.actor.rnum == image.actor.rnum; });
+        if (old != event.before.end() && std::memcmp(old->role.Data, image.role.Data, sizeof(TRole)) != 0)
+            effect.affected.push_back({index, image.actor.rnum,
+                InspectRole(game, old->actor.rnum, old->role), InspectRole(game, image.actor.rnum, image.role)});
     }
     return effect;
 }

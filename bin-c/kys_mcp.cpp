@@ -88,7 +88,6 @@ class Session final : public GameFrontend
     fs::path mod;
     bool loaded = false, debug = false, executionFailed = false;
     ChangeBaseline before;
-    std::optional<BattleEffectBaseline> battleBefore;
     std::mutex mutex;
     std::condition_variable changed;
     std::thread worker;
@@ -297,14 +296,9 @@ class Session final : public GameFrontend
             return command;
         }
     }
-    void battleAction(int actor, const BattleCommand &command, bool finished) override
+    void battleEffect(const BattleCommandResolvedEvent& event) override
     {
-        if (!finished) battleBefore = ObserveBattleEffect(game, actor, command);
-        else
-        {
-            actionEffects.push_back(InspectBattleEffect(game, *battleBefore, command));
-            battleBefore.reset();
-        }
+        actionEffects.push_back(InspectBattleEffect(game, event));
     }
     void commandResult(const ActionResult& outcome) override { result = toJson(outcome); }
 

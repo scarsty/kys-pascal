@@ -4,6 +4,7 @@
 #include "kys_game.h"
 #include "kys_battle.h"
 #include "kys_battle_control.h"
+#include "kys_script.h"
 #include "kys_main.h"
 #include "kys_engine.h"
 #include "kys_event.h"
@@ -42,6 +43,7 @@ BattleActionInfo EvaluateBattleAction(const GameRuntime& game, int actor, const 
         info.reason = reason;
         return info;
     };
+    if (c.action < BattleAction::Move || c.action > BattleAction::None) return reject("Unknown battle action");
     if (actor < 0 || actor >= game.state.BRoleAmount || game.state.Brole[actor].Dead) return reject("Choose a living battle actor");
     if (c.x < -1 || c.x >= 64 || c.y < -1 || c.y >= 64) return reject("Battle coordinates must be 0..63");
     const auto &b = game.state.Brole[actor];
@@ -142,7 +144,6 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
 {
     auto info = EvaluateBattleAction(game, actor, c);
     if (!info.available) return RejectAction(info.reason);
-    if (game.frontend) game.frontend->battleAction(actor, c, false);
     auto &b = game.state.Brole[actor];
     int role = b.rnum;
     game.state.Bx = b.X;
@@ -158,7 +159,7 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
     case BattleAction::Attack:
         SetAnimationPosition(game, info.area, info.range, info.radius);
         b.Acted = 1;
-        AttackAction(game, actor, c.magicSlot, game.state.Rrole[role].Magic[c.magicSlot], game.state.Rrole[role].MagLevel[c.magicSlot] / 100 + 1);
+        BeginBattleAttack(game, actor, c.magicSlot, game.state.Rrole[role].Magic[c.magicSlot], game.state.Rrole[role].MagLevel[c.magicSlot] / 100 + 1);
         break;
     case BattleAction::Poison:
         UsePoison(game, actor, true);
@@ -192,12 +193,13 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
         MenuStatus(game);
         break;
     case BattleAction::Special:
-        CallEvent(game, mods::Active(game).battleSpecialEvent());
+        PushScriptFrame(game, mods::Active(game).battleSpecialEvent());
         break;
     case BattleAction::AiTurn:
         b.Auto = 1;
         AutoBattle(game, actor);
-        b.Auto = 0;
+        if (game.state.battleControl) game.state.battleControl->restoreAutoAfterAction = true;
+        else b.Auto = 0;
         b.Acted = 1;
         break;
     case BattleAction::Auto:
@@ -211,7 +213,6 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
     case BattleAction::None:
         break;
     }
-    if (game.frontend) game.frontend->battleAction(actor, c, true);
     return {true, c.action == BattleAction::Cancel || c.action == BattleAction::None ? ActionStatus::Canceled : ActionStatus::Completed, {}};
 }
 

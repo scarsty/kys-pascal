@@ -1,6 +1,7 @@
 #pragma once
 
 struct GameRuntime;
+struct BattleCommandResolvedEvent;
 
 #include <string>
 #include <vector>
@@ -18,7 +19,7 @@ struct GameFrontend
     virtual int choose(const std::string& title, const std::vector<std::string>& options, bool cancel = true) = 0;
     virtual int number(int minimum, int maximum, int initial) = 0;
     virtual BattleCommand battleCommand(GameRuntime& game, int actor) = 0;
-    virtual void battleAction(int, const BattleCommand&, bool) { }
+    virtual void battleEffect(const BattleCommandResolvedEvent&) { }
     virtual void commandResult(const ActionResult&) { }
     virtual int roster(const std::vector<int>& roles, const std::vector<std::string>& names) = 0;
     virtual bool inputText(std::string& value) = 0;

@@ -3,6 +3,8 @@
 #include "kys_battle.h"
 #include "kys_event.h"
 #include "kys_text.h"
+#include "kys_rules.h"
+#include "kys_script.h"
 #include <cstring>
 #include <stdexcept>
 
@@ -202,6 +204,8 @@ ActionResult SubmitBattleCommand(GameRuntime& game, const SubmitBattleAction& ac
     if (!validation.accepted) return validation;
     auto& control = *game.state.battleControl;
     auto& actor = game.state.Brole[control.actor];
+    control.command = action.command;
+    control.before = CaptureBattleImages(game.state);
     ActionResult result;
     if (action.command.action == BattleAction::Cancel)
     {
@@ -264,11 +268,27 @@ bool AdvanceBattleControl(GameRuntime& game)
             control.decision = s.nextBattleDecision++;
             control.stage = BattleControlStage::Command;
         }
-        else { AutoBattle(game, control.actor); actor.Acted = 1; control.stage = BattleControlStage::AfterAction; }
+        else
+        {
+            control.command = BattleCommand{BattleAction::AiTurn};
+            control.before = CaptureBattleImages(s);
+            AutoBattle(game, control.actor);
+            actor.Acted = 1;
+            control.stage = BattleControlStage::AfterAction;
+        }
         return true;
     }
     case BattleControlStage::Command: return false;
     case BattleControlStage::AfterAction:
+        if (control.restoreAutoAfterAction) { s.Brole[control.actor].Auto = 0; control.restoreAutoAfterAction = false; }
+        if (control.command)
+        {
+            const auto command = *control.command;
+            game.presentationEvents.emplace_back(BattleCommandResolvedEvent{control.actor, command,
+                command.item >= 0 && command.item < s.ItemCount && s.Ritem[command.item].ItemType == 3,
+                std::move(control.before), CaptureBattleImages(s)});
+            control.command.reset();
+        }
         ClearDeadRolePic(game);
         s.BattleResult = BattleStatus(game);
         if (s.Brole[control.actor].Acted == 1)
@@ -283,6 +303,37 @@ bool AdvanceBattleControl(GameRuntime& game)
         CalPoiHurtLife(game);
         if (s.BattleResult == 0) control.stage = BattleControlStage::Cycle;
         else s.battleControl.reset();
+        return true;
+    }
+    return false;
+}
+
+bool AdvanceBattleAttack(GameRuntime& game)
+{
+    auto& s = game.state;
+    if (!s.battleAttack || s.scriptContinuation.frames.size() > s.battleAttack->scriptDepth) return false;
+    auto& attack = *s.battleAttack;
+    auto& role = s.Rrole[s.Brole[attack.actor].rnum];
+    const auto& rules = BattleRules(game);
+    switch (attack.stage)
+    {
+    case BattleAttackStage::Strike:
+        if (attack.strike >= rules.strikeCount(role)) { attack.stage = BattleAttackStage::Finish; return true; }
+        {
+            const int tier = rules.beginStrike(game, role, attack.slot, attack.level);
+            if (s.Rmagic[attack.magic].Unknown[4] > 0) PushScriptFrame(game, s.Rmagic[attack.magic].Unknown[4]);
+            else AttackAction(game, attack.actor, attack.magic, tier);
+            attack.stage = BattleAttackStage::Return;
+        }
+        return true;
+    case BattleAttackStage::Return:
+        rules.finishStrike(game, role, attack.slot);
+        ++attack.strike;
+        attack.stage = BattleAttackStage::Strike;
+        return true;
+    case BattleAttackStage::Finish:
+        rules.finishAttack(role);
+        s.battleAttack.reset();
         return true;
     }
     return false;

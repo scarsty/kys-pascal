@@ -166,12 +166,14 @@ bool NeedsGameInput(const GameState& state)
 }
 bool HasAutomaticWork(const GameState& state)
 {
-    return !NeedsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation || state.battleControl || state.battleOperation);
+    return !NeedsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation ||
+        state.battleControl || state.battleOperation || state.battleAttack);
 }
 bool AdvanceGameOperation(GameRuntime& game)
 {
     if (NeedsGameInput(game.state)) return false;
     if (AdvanceScriptInstruction(game)) return true;
+    if (AdvanceBattleAttack(game)) return true;
     if (AdvanceBattleOperation(game)) return true;
     if (AdvanceBattleControl(game)) return true;
     if (AdvanceSceneEntry(game)) return true;

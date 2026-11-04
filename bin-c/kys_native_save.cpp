@@ -29,6 +29,7 @@ void LoadR(GameRuntime& game, int num)
     game.state.sceneEntry.reset();
     game.state.battleControl.reset();
     game.state.battleOperation.reset();
+    game.state.battleAttack.reset();
     game.state.campaignStarted = num != 0;
     std::string filename = (num == 0) ? "ranger" : ("r" + std::to_string(num));
     auto offsets = ReadNativeRecordLayout(game);

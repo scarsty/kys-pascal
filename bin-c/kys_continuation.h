@@ -63,6 +63,7 @@ struct CharacterCreationContinuation
 enum class SceneEntryStage { Opening, StandingEvent, Complete };
 struct SceneEntryContinuation { SceneEntryStage stage = SceneEntryStage::Opening; };
 enum class BattleControlStage { Cycle, Progress, Actor, Command, AfterAction, RoundEnd };
+struct BattleActorImage { TBattleRole actor; TRole role; };
 struct BattleControlContinuation
 {
     BattleControlStage stage = BattleControlStage::Cycle;
@@ -70,6 +71,16 @@ struct BattleControlContinuation
     TBattleRole turnStart{};
     uint64_t decision = 0;
     bool interruptAuto = false;
+    bool restoreAutoAfterAction = false;
+    std::optional<BattleCommand> command;
+    std::vector<BattleActorImage> before;
+};
+enum class BattleAttackStage { Strike, Return, Finish };
+struct BattleAttackContinuation
+{
+    int actor = 0, slot = 0, magic = 0, level = 1, strike = 0;
+    size_t scriptDepth = 0;
+    BattleAttackStage stage = BattleAttackStage::Strike;
 };
 enum class BattleOperationStage { Initialize, Roster, Enter, Combat, Restore, Experience, Levels, Books, Finish };
 struct BattleOperationContinuation
@@ -83,7 +94,13 @@ struct BattleOperationContinuation
 };
 struct BattleRosterEntry { int slot, role; std::string name; };
 struct BattleRosterDecision { uint64_t id; std::vector<BattleRosterEntry> entries; };
-struct BattleActorImage { TBattleRole actor; TRole role; };
+struct BattleCommandResolvedEvent
+{
+    int actor;
+    BattleCommand command;
+    bool consumable = false;
+    std::vector<BattleActorImage> before, after;
+};
 struct BattleSceneImage
 {
     int cameraX = 0, cameraY = 0, aimX = 0, aimY = 0;
@@ -136,7 +153,7 @@ struct GameOverEvent {};
 using PresentationEvent = std::variant<DialogueEvent, ScriptInstructionEvent, SceneRefreshEvent, SceneEnteredEvent, IntroductionEvent,
     BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent, BattleStartedEvent, BattleFinishedEvent, RoleProgressEvent,
     ItemChangeEvent, ScreenFadeEvent, GameOverEvent, BattleCaptionEvent, BattleActionAnimationEvent,
-    BattleEffectEvent, BattleNumbersEvent, BattleActorReadyEvent>;
+    BattleEffectEvent, BattleNumbersEvent, BattleActorReadyEvent, BattleCommandResolvedEvent>;
 
 struct InvokeScriptAction { int script; };
 struct AnswerScriptChoice { uint64_t decision; int index; };

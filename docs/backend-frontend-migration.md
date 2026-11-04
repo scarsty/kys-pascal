@@ -22,8 +22,11 @@ funds and save/resume use the same submission path. The blocking battle controll
 and opcode-6/58/64 handlers have been deleted. Standard battle action/effect/name/
 number presentation is now emitted with frozen actors, roles, targets and cells;
 animation playback retains no gameplay writes. A normal attack runs and settles
-through the native backend without frontend callbacks. Scripted magic/item/special
-dispatch still requires explicit action continuation.
+through the native backend without frontend callbacks. Scripted magic retains its
+strike/return/cost stages while child choices return to the caller; scripted items
+and special events also push owned frames. Saving a choice inside a double strike
+resumes the same RNG draws and applies the final attack cost once. Command result
+events retain before/after participants for protocol output after simulation advances.
 The real seeded MCP opening/movement/save smoke also passes.
 These are intermediate results; they do not satisfy the final acceptance below.
 

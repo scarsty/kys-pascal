@@ -421,6 +421,10 @@ void PlayLegacyGameEvents(GameRuntime& game)
             else if constexpr (std::is_same_v<T, BattleActionAnimationEvent>) PlayBattleAction(game, event);
             else if constexpr (std::is_same_v<T, BattleEffectEvent>) PlayBattleEffect(game, event);
             else if constexpr (std::is_same_v<T, BattleNumbersEvent>) PlayBattleNumbers(game, event);
+            else if constexpr (std::is_same_v<T, BattleCommandResolvedEvent>)
+            {
+                if (game.frontend) game.frontend->battleEffect(event);
+            }
             else if constexpr (std::is_same_v<T, BattleCaptionEvent>)
             {
                 if (!game.frontend)

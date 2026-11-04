@@ -329,6 +329,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
     auto& continuation = game.state.scriptContinuation;
     if (continuation.frames.empty() || continuation.decision || continuation.number || continuation.text) return false;
     if (game.state.battleOperation && continuation.frames.size() <= game.state.battleOperation->scriptDepth) return false;
+    if (game.state.battleAttack && continuation.frames.size() <= game.state.battleAttack->scriptDepth) return false;
     auto& frame = continuation.frames.back();
     if (frame.tournament) return AdvanceTournament(game, frame);
     auto& e = frame.words;

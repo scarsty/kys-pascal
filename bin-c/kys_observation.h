@@ -1,6 +1,8 @@
 #pragma once
 
 struct GameRuntime;
+struct BattleCommandResolvedEvent;
+struct TRole;
 
 #include "kys_game.h"
 #include <array>
@@ -316,6 +318,7 @@ struct BattleTurnDecision
 };
 
 RoleObservation InspectRole(const GameRuntime& game, int id, bool raw = false);
+RoleObservation InspectRole(const GameRuntime& game, int id, const TRole& role, bool raw = false);
 RulesObservation InspectRules(const GameRuntime& game);
 ActiveRulesObservation InspectActiveRules(const GameRuntime& game);
 std::vector<InventoryEntry> InspectInventory(const GameRuntime& game);
@@ -337,11 +340,4 @@ struct ChangeBaseline
 };
 ChangeBaseline ObserveChangeBaseline(const GameRuntime& game);
 StateChanges InspectChanges(const GameRuntime& game, const ChangeBaseline& before);
-struct BattleEffectBaseline
-{
-    int role, target;
-    std::vector<RoleObservation> roles;
-    std::optional<RoleObservation> targetBefore;
-};
-BattleEffectBaseline ObserveBattleEffect(const GameRuntime& game, int actor, const BattleCommand& command);
-BattleEffect InspectBattleEffect(const GameRuntime& game, const BattleEffectBaseline& before, const BattleCommand& command);
+BattleEffect InspectBattleEffect(const GameRuntime& game, const BattleCommandResolvedEvent& event);

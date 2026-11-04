@@ -47,6 +47,7 @@ struct GameState
     bool campaignStarted = false;
     std::optional<BattleControlContinuation> battleControl;
     std::optional<BattleOperationContinuation> battleOperation;
+    std::optional<BattleAttackContinuation> battleAttack;
     uint64_t nextBattleDecision = 1;
     RuleRuntimeState ruleRuntime;
     rules::Configuration ruleConfig;

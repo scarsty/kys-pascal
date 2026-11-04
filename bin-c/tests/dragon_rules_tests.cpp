@@ -1269,8 +1269,8 @@ void returnedScriptBattle(GameRuntime&)
         check(owned.beginAction(SubmitBattleAction{turn, command}).accepted,
             "The returned combat action must use shared validation and execution");
         if (!victory) game.state.Rrole[0].CurrentHP = 0;
-        const int expectedExperience = victory ? 100 + game.state.Brole[actor].ExpGot : 0;
         auto settled = owned.advanceAutomatic({256});
+        const int expectedExperience = victory ? 100 + game.state.Brole[actor].ExpGot : 0;
         check(settled.state == WorkState::Idle && !owned.state().battleOperation && !owned.state().battleControl &&
                 owned.state().Where == 1 && owned.state().BattleResult == (victory ? 1 : 2) &&
                 owned.state().scriptContinuation.frames.empty() && owned.state().x50[1] == (victory ? 111 : 222),
@@ -1298,6 +1298,78 @@ void returnedScriptBattle(GameRuntime&)
                 !owned.beginAction(AnswerBattleRoster{roster.id, 1}).accepted,
             "A previous battle's roster reply must remain stale after starting another battle");
     }
+}
+
+void returnedScriptedAttack(GameRuntime&)
+{
+    Game owned;
+    auto& game = GameAccess::runtime(owned);
+    TemporaryIni ini;
+    ini.load(game, "[system]\nMODVersion=12\n");
+    game.state.Where = 2;
+    game.state.RoleCount = 2;
+    game.state.BRoleAmount = 2;
+    game.state.BattleRound = 1;
+    std::fill(&game.state.BField[2][0][0], &game.state.BField[2][0][0] + 4096, -1);
+    for (int actor = 0; actor < 2; ++actor)
+    {
+        game.state.Rrole[actor] = role();
+        game.state.Rrole[actor].Speed = actor ? 15 : 90;
+        game.state.Brole[actor] = {};
+        game.state.Brole[actor].rnum = game.state.Brole[actor].Team = actor;
+        game.state.Brole[actor].X = 10 + actor * 10;
+        game.state.Brole[actor].Y = 10;
+        game.state.BField[2][10 + actor * 10][10] = actor;
+    }
+    game.state.Rrole[0].Magic[0] = 1;
+    game.state.Rrole[0].AttTwice = 1;
+    game.state.Rmagic[1].MoveDistance[0] = 20;
+    game.state.Rmagic[1].Unknown[4] = 1;
+    const std::vector<int16_t> scripts{7, 11, 0, 0,
+        50, 3, 0, 0, 10, 10, 1, 0,
+        50, 16, 0, 0, 1, 34, 0, 0, 7};
+    game.content.KIdx = {2, static_cast<int>(scripts.size() * 2)};
+    game.content.KDef.resize(scripts.size() * 2);
+    std::memcpy(game.content.KDef.data(), scripts.data(), scripts.size() * 2);
+    SeedGameRandom(game, 42);
+    BeginBattleControl(game);
+    owned.advanceAutomatic({256});
+    const auto turn = owned.state().battleControl->decision;
+    check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Attack, 20, 10, 0}}).accepted &&
+            owned.legalActions().answerChoice && owned.state().battleAttack->strike == 0 &&
+            owned.state().battleAttack->stage == BattleAttackStage::Return && owned.state().Rrole[0].MagLevel[0] == 0,
+        "A scripted strike must return at its child decision before paying post-strike proficiency or stamina");
+    const auto first = owned.state().scriptContinuation.decision->id;
+    const auto path = std::filesystem::temp_directory_path() / "kys-scripted-attack-test.json";
+    WriteGameSave(owned.captureSave(), path);
+    auto saved = ReadGameSave(path);
+    std::filesystem::remove(path);
+    check(owned.submitAndDrain(AnswerScriptChoice{first, 1}).accepted && owned.state().x50[10] == 1 &&
+            owned.state().battleAttack->strike == 1 && owned.state().Rrole[0].PhyPower == 100,
+        "A returned child script must finish one strike and return at the second strike's decision");
+    const auto expectedRng = owned.state().GameRandomState;
+    check(owned.restoreSave(saved).accepted && owned.submitAndDrain(AnswerScriptChoice{first, 1}).accepted &&
+            owned.state().GameRandomState == expectedRng && owned.state().x50[10] == 1,
+        "Restoring a scripted strike must reproduce exactly one proficiency draw and the next pending child");
+    const auto second = owned.state().scriptContinuation.decision->id;
+    check(!owned.beginAction(AnswerScriptChoice{first, 1}).accepted && second != first,
+        "A first strike's reply must remain stale at the next child decision");
+    check(owned.beginAction(AnswerScriptChoice{second, 1}).accepted, "The second scripted strike must accept its current answer");
+    const auto completed = owned.advanceAutomatic({256});
+    check(completed.state == WorkState::Idle && !owned.state().battleAttack && !owned.state().battleControl &&
+            owned.state().scriptContinuation.frames.empty() && owned.state().x50[10] == 2 &&
+            owned.state().Rrole[0].PhyPower == 97 && owned.state().BattleResult == 1,
+        "Both returned strikes must finish once, pay the final attack cost once and reach battle completion");
+    bool resolved = false;
+    game.state.Rrole[1].CurrentHP = 77;
+    for (const auto& event : completed.events)
+        if (const auto* result = std::get_if<BattleCommandResolvedEvent>(&event))
+        {
+            const auto effect = InspectBattleEffect(game, *result);
+            resolved = effect.before.stamina == 100 && effect.after.stamina == 97 &&
+                effect.target_before->hp[0] == 100 && effect.target_after->hp[0] == 0;
+        }
+    check(resolved, "Resolved battle effects must retain before/after values independently of later live-state changes");
 }
 
 void returnedBattleControl(GameRuntime&)
@@ -1618,7 +1690,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

@@ -23,9 +23,8 @@ bool SelectDirector(GameRuntime& game, int bnum, int step);
 void CalCanSelect(GameRuntime& game, int bnum, int mode, int step);
 
 // 攻击系统
-void AttackAction(GameRuntime& game, int bnum, int i, int mnum, int level);
+void BeginBattleAttack(GameRuntime& game, int bnum, int i, int mnum, int level);
 void AttackAction(GameRuntime& game, int bnum, int mnum, int level);
-void AttackActionAll(GameRuntime& game, int bnum, int mnum, int level);
 void EmitBattleCaption(GameRuntime& game, int mnum, int mode = 0);
 int SelectMagic(GameRuntime& game, int rnum);
 void SetAnimationPosition(GameRuntime& game, int mode, int step, int range = 0);
