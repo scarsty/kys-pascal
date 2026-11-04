@@ -97,10 +97,12 @@ void BeginScriptShop(GameRuntime& game)
 void FinishScriptFrame(GameRuntime& game)
 {
     const auto returnEvent = game.state.scriptContinuation.frames.back().returnEvent;
+    const bool checkTransition = game.state.scriptContinuation.frames.back().checkSceneTransition;
     game.state.scriptContinuation.frames.pop_back();
     if (returnEvent) game.state.CurEvent = *returnEvent;
     game.state.NeedRefreshScene = 1;
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
+    if (checkTransition) ResolveSceneTransition(game);
 }
 char* ScriptName(GameState& state, int kind, int record)
 {

@@ -411,6 +411,7 @@ void sharedCommands(GameRuntime& game)
     game.state.Rscene[0].JumpX1 = 12; game.state.Rscene[0].JumpY1 = 10;
     game.state.Rscene[1].EntranceX = 20; game.state.Rscene[1].EntranceY = 21;
     auto jumped = ExecuteStep(game, 3);
+    while (HasAutomaticWork(game.state)) AdvanceGameOperation(game);
     check(jumped.transition && game.state.CurScene == 1 && game.state.Sx == 20 && game.state.Sy == 21 && game.state.SceneJumpGuardX == 20,
         "Shared stepping must resolve jumps and initialize the destination before returning");
     game.state.Rscene[1].ExitX[0] = 21; game.state.Rscene[1].ExitY[0] = 21;
@@ -1491,13 +1492,81 @@ void returnedBattleControl(GameRuntime&)
     }
 }
 
+void ownedExploration(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    auto& state = runtime.state;
+    state.Where = 1; state.CurScene = 0; state.SceneAmount = 2; state.campaignStarted = true;
+    state.Sx = state.Sy = 10; state.SFace = 3;
+    for (int scene = 0; scene < 2; ++scene)
+    {
+        auto& record = state.Rscene[scene];
+        std::fill(std::begin(record.ExitX), std::end(record.ExitX), -1);
+        std::fill(std::begin(record.ExitY), std::end(record.ExitY), -1);
+        record.JumpScene = record.JumpX1 = record.JumpY1 = -1;
+        record.MainEntranceX1 = record.MainEntranceY1 = record.MainEntranceX2 = record.MainEntranceY2 = -1;
+        std::fill(&state.SData[scene][3][0][0], &state.SData[scene][3][0][0] + 4096, -1);
+    }
+    const std::vector<int16_t> words{7, 11, 0, 0, 7};
+    runtime.content.KIdx = {2, static_cast<int>(words.size() * 2)};
+    runtime.content.KDef.resize(words.size() * 2);
+    std::memcpy(runtime.content.KDef.data(), words.data(), words.size() * 2);
+    state.SData[0][3][11][10] = 0;
+    state.DData[0][0][2] = state.DData[0][0][4] = 1;
+    state.Rscene[0].ExitX[0] = 11; state.Rscene[0].ExitY[0] = 10;
+    SeedGameRandom(runtime, 42);
+    const auto start = CaptureGameSnapshot(runtime);
+    check(!owned.beginAction(StepAction{3, static_cast<StepMode>(9)}).accepted && state.Sx == 10 && state.SStep == 0 &&
+            !owned.beginAction(FaceAction{9}).accepted && state.SFace == 3 && state.GameRandomState == 42,
+        "Invalid exploration commands must reject before facing, position, animation or RNG changes");
+    check(owned.beginAction(StepAction{3}).accepted && state.Sx == 11 && state.Where == 1 && state.CurEvent == 0 &&
+            HasAutomaticWork(state) && !NeedsGameInput(state) && !owned.saveAvailability().accepted && runtime.frontend == nullptr,
+        "Stepping on an event and exit must return owned work before script execution or scene exit");
+    check(owned.advanceAutomatic().state == WorkState::NeedsInput && state.Where == 1 && state.CurEvent == 0,
+        "An exploration script must return its real decision before resolving the same-tile exit");
+    const auto pending = CaptureGameSnapshot(runtime);
+    const auto decision = state.scriptContinuation.decision->id;
+    check(!owned.beginAction(StepAction{2}).accepted && !owned.beginAction(FaceAction{0}).accepted &&
+            !owned.beginAction(InteractAction{}).accepted && state.SFace == 3 && state.Sx == 11 && state.GameRandomState == 42,
+        "A pending event must reject exploration commands without changing its event context or location");
+    check(owned.submitAndDrain(AnswerScriptChoice{decision, 0}).accepted && state.Where == 0 && state.CurEvent == -1 &&
+            owned.saveAvailability().accepted,
+        "Completing the owned step event must clear context and then resolve its exit exactly once");
+    check(owned.restoreSave(pending).accepted && owned.submitAndDrain(AnswerScriptChoice{decision, 0}).accepted &&
+            state.Where == 0 && state.GameRandomState == 42,
+        "An internal exploration snapshot must retain the deferred transition without granting player-save permission");
+    check(owned.restoreSave(start).accepted && owned.submitAndDrain(InteractAction{}).accepted &&
+            state.Sx == 10 && state.CurEvent == 0 && owned.legalActions().answerChoice,
+        "Talking must enter the same owned interpreter without moving or opening a frontend callback");
+    check(owned.submitAndDrain(AnswerScriptChoice{state.scriptContinuation.decision->id, 0}).accepted && state.Where == 1 &&
+            state.CurEvent == -1 && owned.saveAvailability().accepted,
+        "Talk return must restore idle event context without triggering the adjacent exit");
+    state.Rscene[0].ExitX[0] = -1;
+    state.Rscene[0].MainEntranceX1 = 1;
+    state.Rscene[0].JumpScene = 1; state.Rscene[0].JumpX1 = 11; state.Rscene[0].JumpY1 = 10;
+    state.Rscene[1].EntranceX = 20; state.Rscene[1].EntranceY = 21;
+    state.SData[1][3][20][21] = 1; state.DData[1][1][4] = 1;
+    check(owned.submitAndDrain(StepAction{3}).accepted && state.CurScene == 0 && owned.legalActions().answerChoice,
+        "The source event must precede a linked-scene transition");
+    check(owned.submitAndDrain(AnswerScriptChoice{state.scriptContinuation.decision->id, 0}).accepted &&
+            state.CurScene == 1 && state.Sx == 20 && state.Sy == 21 && state.CurEvent == 1 && state.sceneEntry &&
+            owned.legalActions().answerChoice && !owned.saveAvailability().accepted,
+        "A linked scene must own its standing event and return its decision after the source event finishes");
+    check(owned.submitAndDrain(AnswerScriptChoice{state.scriptContinuation.decision->id, 0}).accepted &&
+            state.CurEvent == -1 && !state.sceneEntry && state.SceneJumpGuardX == 20 && owned.saveAvailability().accepted,
+        "Completing the destination event must finish scene entry and retain the landing jump guard");
+    check(owned.submitAndDrain(StepAction{3}).accepted && state.Sx == 21 && state.SceneJumpGuardX == -1,
+        "Leaving the landing tile must clear the jump guard through normal stepping");
+}
+
 void completeItemPartyCommands(GameRuntime&)
 {
     Game owned;
     auto& runtime = GameAccess::runtime(owned);
     selectMod(runtime, 12);
     auto& state = runtime.state;
-    state.Where = 1; state.CurScene = 0; state.campaignStarted = true;
+    state.Where = 1; state.CurScene = 0; state.SceneAmount = 1; state.campaignStarted = true;
     state.RoleCount = 3; state.ItemCount = 100;
     std::fill(std::begin(state.TeamList), std::end(state.TeamList), -1);
     state.TeamList[0] = 0; state.TeamList[3] = 2;
@@ -2006,7 +2075,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

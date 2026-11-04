@@ -89,11 +89,19 @@ struct StepResult
     bool moved = false, event = false, transition = false;
     ActionResult outcome;
 };
+struct StepAction { int direction; StepMode mode = StepMode::Keyboard; };
+struct FaceAction { int direction; };
+struct InteractAction { int item = -1; };
 
 void RebuildWorldEntrances(GameRuntime& game);
 bool StartNewGame(GameRuntime& game);
 void BeginScene(GameRuntime& game, bool opening = false);
 bool ResolveSceneTransition(GameRuntime& game);
+bool CheckEntrance(GameRuntime& game);
+ActionResult EvaluateExplorationAction(const GameRuntime& game);
+ActionResult EvaluateFacing(const GameRuntime& game, int direction);
+ActionResult EvaluateStep(const GameRuntime& game, int direction, StepMode mode);
+ActionResult EvaluateInteraction(const GameRuntime& game, int item = -1);
 StepResult ExecuteStep(GameRuntime& game, int direction, StepMode mode = StepMode::Keyboard);
 ActionResult ExecuteFacing(GameRuntime& game, int direction);
 bool WorldTilePassable(const GameRuntime& game, int x, int y);

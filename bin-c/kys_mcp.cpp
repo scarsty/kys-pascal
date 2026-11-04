@@ -145,6 +145,14 @@ class Session final : public GameFrontend
         return response();
     }
 
+    template<class Result> JsonValue finishExploration(Result outcome)
+    {
+        if (outcome.outcome.accepted)
+            while (HasAutomaticWork(game.state) || NeedsGameInput(game.state)) DriveLegacyGameStep(game);
+        PlayLegacyGameEvents(game);
+        return toJson(outcome);
+    }
+
     JsonValue run(std::function<JsonValue()> operation)
     {
         if (!done) return refuse("A native event is waiting. Complete its pending decision first.");
@@ -386,27 +394,27 @@ class Session final : public GameFrontend
         if (method == "navigate")
         {
             int x = integer(args, "x"), y = integer(args, "y");
-            return run([=] { return toJson(NavigateGame(game, x, y)); });
+            return run([=] { return finishExploration(NavigateGame(game, x, y)); });
         }
         if (method == "step")
         {
             int direction = integer(args, "direction"), count = integer(args, "count", 1);
-            return run([=] { return toJson(StepGame(game, direction, count)); });
+            return run([=] { return finishExploration(StepGame(game, direction, count)); });
         }
         if (method == "face")
         {
             int direction = integer(args, "direction");
-            return run([=] { return toJson(FaceGame(game, direction)); });
+            return run([=] { return finishExploration(FaceGame(game, direction)); });
         }
         if (method == "interact")
         {
             int slot = integer(args, "slot"), item = integer(args, "item");
-            return run([=] { return toJson(InteractWithEvent(game, slot, item)); });
+            return run([=] { return finishExploration(InteractWithEvent(game, slot, item)); });
         }
         if (method == "travel")
         {
             int scene = integer(args, "scene");
-            return run([=] { return toJson(TravelGame(game, scene)); });
+            return run([=] { return finishExploration(TravelGame(game, scene)); });
         }
         if (method == "item_choices") return toJson(ownedGame.itemChoices(integer(args, "item")));
         if (method == "party_choices")

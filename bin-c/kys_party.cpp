@@ -10,14 +10,6 @@
 
 namespace
 {
-ActionResult ExplorationAvailability(const GameRuntime& game)
-{
-    const auto& s = game.state;
-    if (s.Where != 0 && s.Where != 1) return RejectAction("Action requires a world or scene");
-    if (s.CurEvent >= 0 || HasAutomaticWork(s) || NeedsGameInput(s))
-        return RejectAction("Finish the active event or game operation first");
-    return {};
-}
 std::vector<PartyMemberChoice> PartyMembers(const GameRuntime& game)
 {
     std::vector<PartyMemberChoice> result;
@@ -32,7 +24,7 @@ std::vector<PartyMemberChoice> PartyMembers(const GameRuntime& game)
 }
 ActionResult EvaluateItemUse(const GameRuntime& game, int item)
 {
-    auto availability = ExplorationAvailability(game);
+    auto availability = EvaluateExplorationAction(game);
     if (!availability.accepted) return availability;
     if (item < 0 || item >= game.state.ItemCount || OwnedItemQuantity(game, item) <= 0) return RejectAction("Item is not owned");
     return {};
@@ -121,6 +113,7 @@ ActionResult ExecuteItemUse(GameRuntime& game, const UseItemAction& action)
             if (choices.event >= 0) { s.CurEvent = choices.event; s.Cx = s.Sx; s.Cy = s.Sy; }
             PushScriptFrame(game, choices.script);
             s.scriptContinuation.frames.back().returnEvent = -1;
+            s.scriptContinuation.frames.back().checkSceneTransition = true;
         }
         return {};
     }
@@ -154,7 +147,7 @@ ActionResult ExecuteItemUse(GameRuntime& game, const UseItemAction& action)
 }
 PartySkillChoices QueryPartySkill(const GameRuntime& game, PartySkill skill)
 {
-    PartySkillChoices result{ExplorationAvailability(game)};
+    PartySkillChoices result{EvaluateExplorationAction(game)};
     if (skill < PartySkill::Medicine || skill > PartySkill::Detox) result.availability = RejectAction("Unknown party skill");
     if (result.availability.accepted) result.members = PartyMembers(game);
     return result;

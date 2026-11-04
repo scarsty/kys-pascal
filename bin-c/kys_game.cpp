@@ -233,6 +233,8 @@ namespace
 {
 NavigationResult NavigateScene(GameRuntime& game, int tx, int ty)
 {
+    const auto availability = EvaluateExplorationAction(game);
+    if (!availability.accepted) return {false, {}, {}, {}, availability};
     if (game.state.Where != 1) return {false, {}, {}, {}, RejectAction("Scene navigation requires a scene")};
     if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) return {false, {}, {}, {}, RejectAction("Coordinates must be 0..63")};
     int previous[4096];
@@ -281,6 +283,8 @@ NavigationResult NavigateScene(GameRuntime& game, int tx, int ty)
 
 NavigationResult NavigateWorld(GameRuntime& game, int tx, int ty, int destinationScene = -1)
 {
+    const auto availability = EvaluateExplorationAction(game);
+    if (!availability.accepted) return {false, {}, {}, {}, availability};
     if (game.state.Where != 0) return {false, {}, {}, {}, RejectAction("World navigation requires the world map")};
     if (tx < 0 || tx >= 480 || ty < 0 || ty >= 480) return {false, {}, {}, {}, RejectAction("World coordinates must be 0..479")};
     constexpr int dx[] = {-1, 0, 0, 1}, dy[] = {0, 1, -1, 0};
@@ -379,11 +383,13 @@ NavigationResult NavigateWorld(GameRuntime& game, int tx, int ty, int destinatio
 
 InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item)
 {
+    const auto availability = EvaluateInteraction(game, item);
+    if (!availability.accepted) return {false, slot, item, "approach event", availability};
     if (game.state.Where != 1) return {false, slot, item, "approach event", RejectAction("Interaction requires a scene")};
     if (slot < -1 || slot >= 200) return {false, slot, item, "approach event", RejectAction("Invalid event slot")};
     if (item >= 0)
     {
-        auto eligibility = EvaluateItemUse(game, item);
+        auto eligibility = EvaluateItemUse(game, UseItemAction{item});
         if (!eligibility.accepted) return {false, slot, item, "approach event", eligibility};
     }
     if (slot < 0)

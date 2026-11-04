@@ -475,6 +475,7 @@ void PlayLegacyGameEvents(GameRuntime& game)
             }
             else if constexpr (std::is_same_v<T, ItemChangeEvent>) PlayItemChange(game, event);
             else if constexpr (std::is_same_v<T, ScreenFadeEvent>) PlayScreenFade(game, event.out);
+            else if constexpr (std::is_same_v<T, MusicEvent>) PlayMP3(game, event.track, -1);
             else if constexpr (std::is_same_v<T, GameOverEvent>)
             {
                 if (game.frontend) game.frontend->text("勝敗乃兵家常事，但是…… 地球上又多了一失蹤人口");

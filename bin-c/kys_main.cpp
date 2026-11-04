@@ -1097,6 +1097,28 @@ static void DriveGuiGameOperation(GameRuntime& game)
     }
 }
 
+static StepResult StepGuiGame(GameRuntime& game, int direction, StepMode mode = StepMode::Keyboard)
+{
+    auto result = ExecuteStep(game, direction, mode);
+    if (result.outcome.accepted) DriveGuiGameOperation(game);
+    PlayLegacyGameEvents(game);
+    return result;
+}
+static InteractionReport InteractGuiGame(GameRuntime& game)
+{
+    auto result = ExecuteInteraction(game);
+    if (result.outcome.accepted) DriveGuiGameOperation(game);
+    PlayLegacyGameEvents(game);
+    return result;
+}
+static bool ResolveGuiSceneTransition(GameRuntime& game)
+{
+    const bool transitioned = ResolveSceneTransition(game);
+    if (transitioned) DriveGuiGameOperation(game);
+    PlayLegacyGameEvents(game);
+    return transitioned;
+}
+
 // ---- 存读档 ----
 // 严格按照Pascal版: 使用save/ranger.idx获取偏移, save/r<num>.grp单文件格式
 
@@ -1407,7 +1429,7 @@ void Walk(GameRuntime& game)
                     {
                         game.state.MainMapStep = 1;
                     }
-                    ExecuteStep(game, game.state.MFace);
+                    StepGuiGame(game, game.state.MFace);
                 }
                 break;
             }
@@ -1419,7 +1441,8 @@ void Walk(GameRuntime& game)
                     if (gotoEntrance >= 0)
                     {
                         ExecuteFacing(game, gotoEntrance);
-                        CheckEntrance(game);
+                        if (CheckEntrance(game)) DriveGuiGameOperation(game);
+                        PlayLegacyGameEvents(game);
                     }
                 }
                 else
@@ -1446,7 +1469,7 @@ void Walk(GameRuntime& game)
                     {
                         game.state.MainMapStep = 1;
                     }
-                    if (abs(game.state.Mx - game.linex[game.nowstep]) + abs(game.state.My - game.liney[game.nowstep]) != 1 || !ExecuteStep(game, game.state.MFace, StepMode::Path).moved)
+                    if (abs(game.state.Mx - game.linex[game.nowstep]) + abs(game.state.My - game.liney[game.nowstep]) != 1 || !StepGuiGame(game, game.state.MFace, StepMode::Path).moved)
                         walking = 0;
                     game.nowstep--;
                 }
@@ -1505,50 +1528,6 @@ void Walk(GameRuntime& game)
     }
 }
 
-bool CanWalk(GameRuntime& game, int x, int y)
-{
-    const auto evaluation = EvaluateWorldStep(game, x, y);
-    game.state.InShip = evaluation.inShip;
-    return evaluation.passable;
-}
-
-bool CheckEntrance(GameRuntime& game)
-{
-    int x = game.state.Mx, y = game.state.My;
-    switch (game.state.MFace)
-    {
-    case 0: x = x - 1; break;
-    case 1: y = y + 1; break;
-    case 2: y = y - 1; break;
-    case 3: x = x + 1; break;
-    }
-    if (x < 0 || x >= 480 || y < 0 || y >= 480)
-    {
-        return false;
-    }
-    if (game.content.Entrance[x][y] >= 0)
-    {
-        int snum = game.content.Entrance[x][y];
-        if (!CheckCanEnter(game, snum))
-        {
-            return false;
-        }
-        instruct_14(game);
-        game.state.CurScene = game.content.Entrance[x][y];
-        game.state.SFace = game.state.MFace;
-        game.state.MFace = 3 - game.state.MFace;
-        game.state.SStep = 0;
-        game.state.Sx = game.state.Rscene[game.state.CurScene].EntranceX;
-        game.state.Sy = game.state.Rscene[game.state.CurScene].EntranceY;
-        game.state.SceneJumpGuardX = game.state.SceneJumpGuardY = -1;
-        BeginScene(game);
-        return true;
-    }
-    return false;
-}
-
-
-
 uint32_t UpdateSceneAmi(void* param, SDL_TimerID timerid, uint32_t interval)
 {
     auto& game = *static_cast<GameRuntime*>(param);
@@ -1561,30 +1540,6 @@ uint32_t UpdateSceneAmi(void* param, SDL_TimerID timerid, uint32_t interval)
 
 // ---- 场景行走（严格按Pascal版: 连续按键+出口/跳转+NPC动画+鼠标寻路） ----
 
-void RebuildWorldEntrances(GameRuntime& game)
-{
-    for (int i = 0; i < 480; i++)
-    {
-        for (int j = 0; j < 480; j++)
-        {
-            game.content.Entrance[i][j] = -1;
-        }
-    }
-
-    for (int i = 0; i < game.state.SceneAmount; i++)
-    {
-        if (game.state.Rscene[i].MainEntranceX1 >= 0 && game.state.Rscene[i].MainEntranceX1 < 480 && game.state.Rscene[i].MainEntranceY1 >= 0 && game.state.Rscene[i].MainEntranceY1 < 480)
-        {
-            game.content.Entrance[game.state.Rscene[i].MainEntranceX1][game.state.Rscene[i].MainEntranceY1] = i;
-        }
-        if (game.state.Rscene[i].MainEntranceX2 >= 0 && game.state.Rscene[i].MainEntranceX2 < 480 && game.state.Rscene[i].MainEntranceY2 >= 0 && game.state.Rscene[i].MainEntranceY2 < 480)
-        {
-            game.content.Entrance[game.state.Rscene[i].MainEntranceX2][game.state.Rscene[i].MainEntranceY2] = i;
-        }
-    }
-
-}
-
 bool StartNewGame(GameRuntime& game)
 {
     BeginCharacterCreation(game, game.state.GameRandomState);
@@ -1596,110 +1551,6 @@ void BeginScene(GameRuntime& game, bool opening)
 {
     BeginSceneEntry(game, opening);
     DriveGuiGameOperation(game);
-}
-
-bool ResolveSceneTransition(GameRuntime& game)
-{
-    if (game.state.Where != 1) return false;
-    const auto& scene = game.state.Rscene[game.state.CurScene];
-    for (int i = 0; i < 3; ++i)
-    {
-        if (game.state.Sx == scene.ExitX[i] && game.state.Sy == scene.ExitY[i])
-        {
-            instruct_14(game);
-            game.state.Where = 0;
-            if (scene.ExitMusic > 0) PlayMP3(game, scene.ExitMusic, -1);
-            return true;
-        }
-    }
-    if (game.state.Sx != game.state.SceneJumpGuardX || game.state.Sy != game.state.SceneJumpGuardY)
-        game.state.SceneJumpGuardX = game.state.SceneJumpGuardY = -1;
-    if (game.state.SceneJumpGuardX >= 0 || game.state.Sx != scene.JumpX1 || game.state.Sy != scene.JumpY1 || scene.JumpScene < 0)
-        return false;
-    if (scene.JumpScene >= game.state.SceneAmount) throw std::runtime_error("Invalid jump scene");
-    instruct_14(game);
-    bool worldEntrance = scene.MainEntranceX1 != 0;
-    game.state.CurScene = scene.JumpScene;
-    const auto& to = game.state.Rscene[game.state.CurScene];
-    game.state.Sx = worldEntrance ? to.EntranceX : to.JumpX2;
-    game.state.Sy = worldEntrance ? to.EntranceY : to.JumpY2;
-    game.state.SceneJumpGuardX = game.state.Sx;
-    game.state.SceneJumpGuardY = game.state.Sy;
-    BeginScene(game);
-    return true;
-}
-
-ActionResult ExecuteFacing(GameRuntime& game, int direction)
-{
-    if ((game.state.Where != 0 && game.state.Where != 1) || direction < 0 || direction >= 4)
-        return RejectAction("Facing requires world/scene and direction 0..3");
-    if (game.state.Where == 0) game.state.MFace = direction;
-    else game.state.SFace = direction;
-    return {};
-}
-
-bool WorldTilePassable(const GameRuntime& game, int x, int y)
-{
-    return EvaluateWorldStep(game, x, y).passable;
-}
-
-StepResult ExecuteStep(GameRuntime& game, int direction, StepMode mode)
-{
-    auto facing = ExecuteFacing(game, direction);
-    if (!facing.accepted) return {false, false, false, facing};
-    constexpr int dx[] = { -1, 0, 0, 1 }, dy[] = { 0, 1, -1, 0 };
-    StepResult result;
-    if (game.state.Where == 0)
-    {
-        int x = game.state.Mx + dx[direction], y = game.state.My + dy[direction];
-        result.moved = CanWalk(game, x, y);
-        if (result.moved) { game.state.Mx = x; game.state.My = y; }
-        result.transition = CheckEntrance(game);
-        if (result.transition) result.outcome.status = ActionStatus::Interrupted;
-        else if (!result.moved) result.outcome.status = ActionStatus::Blocked;
-        return result;
-    }
-    if (++game.state.SStep >= 7) game.state.SStep = 1;
-    int x = game.state.Sx + dx[direction], y = game.state.Sy + dy[direction];
-    result.moved = mode == StepMode::Path ? CanWalkInScene(game, game.state.Sx, game.state.Sy, x, y) : CanWalkInScene(game, x, y);
-    if (result.moved) { game.state.Sx = x; game.state.Sy = y; }
-    game.state.Cx = game.state.Sx;
-    game.state.Cy = game.state.Sy;
-    if (game.state.CurEvent < 0) game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
-    int event = game.state.SData[game.state.CurScene][3][game.state.Sx][game.state.Sy];
-    result.event = event >= 0 && game.state.DData[game.state.CurScene][event][4] > 0;
-    CheckEvent3(game);
-    result.transition = ResolveSceneTransition(game);
-    if (result.event || result.transition) result.outcome.status = ActionStatus::Interrupted;
-    else if (!result.moved) result.outcome.status = ActionStatus::Blocked;
-    return result;
-}
-
-InteractionReport ExecuteInteraction(GameRuntime& game, int item)
-{
-    InteractionReport result;
-    result.item = item;
-    if (game.state.Where != 1)
-    {
-        result.outcome = RejectAction("Interaction requires a scene");
-        return result;
-    }
-    if (item >= 0)
-    {
-        result.outcome = EvaluateItemUse(game, item);
-        if (!result.outcome.accepted) return result;
-    }
-    if (game.state.CurEvent < 0) game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
-    if (item >= 0)
-    {
-        result.outcome = ExecuteItemUse(game, UseItemAction{item});
-        result.interacted = result.outcome.accepted && result.outcome.status == ActionStatus::Completed;
-    }
-    else result.interacted = CheckEvent1(game);
-    if (!result.interacted && result.outcome.status == ActionStatus::Completed)
-        result.outcome = {true, ActionStatus::NoEffect, "Facing tile has no talk trigger"};
-    if (ResolveSceneTransition(game)) result.outcome.status = ActionStatus::Interrupted;
-    return result;
 }
 
 int WalkInScene(GameRuntime& game)
@@ -1782,7 +1633,7 @@ int WalkInScene(GameRuntime& game)
             ChangeCol(game);
         }
 
-        if (ResolveSceneTransition(game))
+        if (ResolveGuiSceneTransition(game))
         {
             walking = Speed = 0;
             if (game.state.Where != 1) break;
@@ -1818,7 +1669,7 @@ int WalkInScene(GameRuntime& game)
                 }
                 if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
                 {
-                    ExecuteInteraction(game);
+                    InteractGuiGame(game);
                 }
                 break;
             }
@@ -1892,7 +1743,7 @@ int WalkInScene(GameRuntime& game)
                 }
                 if (event.button.button == SDL_BUTTON_MIDDLE)
                 {
-                    ExecuteInteraction(game);
+                    InteractGuiGame(game);
                 }
                 if (event.button.button == SDL_BUTTON_LEFT && TouchWalk)
                 {
@@ -1926,7 +1777,7 @@ int WalkInScene(GameRuntime& game)
                                     {
                                         game.state.SFace = 1;
                                     }
-                                    if (ExecuteInteraction(game).interacted)
+                                    if (InteractGuiGame(game).interacted)
                                     {
                                         walking = 0;
                                     }
@@ -1999,7 +1850,7 @@ int WalkInScene(GameRuntime& game)
                 localStillcount = 0;
                 if (Speed == 1 || Speed >= 5)
                 {
-                    auto step = ExecuteStep(game, game.state.SFace);
+                    auto step = StepGuiGame(game, game.state.SFace);
                     if (step.event || step.transition) walking = Speed = 0;
                 }
                 break;
@@ -2028,7 +1879,7 @@ int WalkInScene(GameRuntime& game)
                         walking = 0;
                     else
                     {
-                        auto step = ExecuteStep(game, game.state.SFace, StepMode::Path);
+                        auto step = StepGuiGame(game, game.state.SFace, StepMode::Path);
                         if (!step.moved || step.event || step.transition) walking = Speed = 0;
                     }
                     game.nowstep--;
@@ -2040,7 +1891,7 @@ int WalkInScene(GameRuntime& game)
                     {
                         game.state.SFace = gotoevent_local;
                         Redraw(game);
-                        ExecuteInteraction(game);
+                        InteractGuiGame(game);
                     }
                 }
                 break;
@@ -2093,51 +1944,6 @@ int WalkInScene(GameRuntime& game)
 
 
 
-
-// 严格按Pascal版: 面向方向 0=x-1, 1=y+1, 2=y-1, 3=x+1
-bool CheckEvent1(GameRuntime& game)
-{
-    int x = game.state.Sx, y = game.state.Sy;
-    switch (game.state.SFace)
-    {
-    case 0: x = x - 1; break;
-    case 1: y = y + 1; break;
-    case 2: y = y - 1; break;
-    case 3: x = x + 1; break;
-    }
-    if (x < 0 || x >= 64 || y < 0 || y >= 64)
-    {
-        return false;
-    }
-    if (game.state.SData[game.state.CurScene][3][x][y] >= 0)
-    {
-        game.state.CurEvent = game.state.SData[game.state.CurScene][3][x][y];
-        if (game.state.DData[game.state.CurScene][game.state.CurEvent][2] >= 0)
-        {
-            game.state.Cx = game.state.Sx;
-            game.state.Cy = game.state.Sy;
-            CallEvent(game, game.state.DData[game.state.CurScene][game.state.SData[game.state.CurScene][3][x][y]][2]);
-            game.state.CurEvent = -1;
-            return true;
-        }
-    }
-    game.state.CurEvent = -1;
-    return false;
-}
-
-// 严格按Pascal版: 使用DData索引4作为自动触发
-void CheckEvent3(GameRuntime& game)
-{
-    int enumIdx = game.state.SData[game.state.CurScene][3][game.state.Sx][game.state.Sy];
-    if (enumIdx >= 0 && game.state.DData[game.state.CurScene][enumIdx][4] > 0)
-    {
-        game.state.CurEvent = enumIdx;
-        game.state.Cx = game.state.Sx;
-        game.state.Cy = game.state.Sy;
-        CallEvent(game, game.state.DData[game.state.CurScene][enumIdx][4]);
-        game.state.CurEvent = -1;
-    }
-}
 
 // 严格按Pascal版: BFS寻路
 void FindWay(GameRuntime& game, int x1, int y1)

@@ -20,6 +20,7 @@ struct ScriptFrame
     std::vector<int16_t> words;
     std::optional<TournamentContinuation> tournament;
     std::optional<int> returnEvent;
+    bool checkSceneTransition = false;
 };
 enum class ScriptChoiceEffect { Branch, StoreIndex, StoreKey, YesNoFlag, Shop };
 struct ScriptChoiceDecision
@@ -157,11 +158,12 @@ struct SceneEnteredEvent { int scene; };
 struct IntroductionEvent { std::string text; };
 struct ItemChangeEvent { int item, amount; std::string name; bool inBattle; };
 struct ScreenFadeEvent { bool out; };
+struct MusicEvent { int track; };
 struct GameOverEvent {};
 using PresentationEvent = std::variant<DialogueEvent, ScriptInstructionEvent, SceneRefreshEvent, SceneEnteredEvent, IntroductionEvent,
     BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent, BattleStartedEvent, BattleFinishedEvent, RoleProgressEvent,
     ItemChangeEvent, ScreenFadeEvent, GameOverEvent, BattleCaptionEvent, BattleActionAnimationEvent,
-    BattleEffectEvent, BattleNumbersEvent, BattleActorReadyEvent, BattleCommandResolvedEvent, PartySkillEffectEvent>;
+    BattleEffectEvent, BattleNumbersEvent, BattleActorReadyEvent, BattleCommandResolvedEvent, PartySkillEffectEvent, MusicEvent>;
 
 struct InvokeScriptAction { int script; };
 struct AnswerScriptChoice { uint64_t decision; int index; };
@@ -178,7 +180,7 @@ struct BeginBattleAction { int battle = 0, getexp = 0; };
 struct AnswerBattleRoster { uint64_t decision; int mask; };
 using GameAction = std::variant<InvokeScriptAction, AnswerScriptChoice, AnswerScriptNumber, AnswerScriptKey, AnswerScriptText,
     BeginNewGameAction, AnswerCharacterName, AnswerStartingStats, SubmitBattleAction, InterruptBattleAutoAction,
-    BeginBattleAction, AnswerBattleRoster, AnswerScriptAim, UseItemAction, UsePartySkillAction>;
+    BeginBattleAction, AnswerBattleRoster, AnswerScriptAim, UseItemAction, UsePartySkillAction, StepAction, FaceAction, InteractAction>;
 struct WorkBudget { unsigned instructions = 256; };
 enum class WorkState { Idle, Automatic, NeedsInput };
 struct AdvanceResult
@@ -196,4 +198,5 @@ struct LegalActions
     bool beginBattle = false, answerBattleRoster = false;
     bool answerAim = false;
     bool useItem = false, partySkill = false;
+    bool step = false, face = false, interact = false;
 };

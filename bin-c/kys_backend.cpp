@@ -22,14 +22,14 @@ LegalActions Game::legalActions() const
 {
     const auto& s = state();
     const bool idle = !HasAutomaticWork(s) && !NeedsGameInput(s);
-    const bool exploration = idle && s.CurEvent < 0 && (s.Where == 0 || s.Where == 1);
+    const bool exploration = EvaluateExplorationAction(*runtime_).accepted;
     return {idle, s.scriptContinuation.decision.has_value(), idle && !s.campaignStarted,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
         s.scriptContinuation.number.has_value(), s.scriptContinuation.text.has_value(),
         s.battleControl && s.battleControl->stage == BattleControlStage::Command,
         idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster, s.scriptContinuation.aim.has_value(),
-        exploration, exploration};
+        exploration, exploration, exploration, exploration, exploration && s.Where == 1};
 }
 ActionResult Game::validateAction(const GameAction& action) const
 {
@@ -39,6 +39,9 @@ ActionResult Game::validateAction(const GameAction& action) const
             return ValidateScriptAnswer(*runtime_, value);
         else if constexpr (std::is_same_v<T, UseItemAction>) return EvaluateItemUse(*runtime_, value);
         else if constexpr (std::is_same_v<T, UsePartySkillAction>) return EvaluatePartySkill(*runtime_, value);
+        else if constexpr (std::is_same_v<T, StepAction>) return EvaluateStep(*runtime_, value.direction, value.mode);
+        else if constexpr (std::is_same_v<T, FaceAction>) return EvaluateFacing(*runtime_, value.direction);
+        else if constexpr (std::is_same_v<T, InteractAction>) return EvaluateInteraction(*runtime_, value.item);
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return ValidateCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return ValidateStartingStats(*runtime_, value);
         else if constexpr (std::is_same_v<T, SubmitBattleAction>) return ValidateBattleCommand(*runtime_, value);
@@ -68,6 +71,9 @@ ActionResult Game::beginAction(const GameAction& action)
             return SubmitScriptAnswer(*runtime_, value);
         else if constexpr (std::is_same_v<T, UseItemAction>) return ExecuteItemUse(*runtime_, value);
         else if constexpr (std::is_same_v<T, UsePartySkillAction>) return ExecutePartySkill(*runtime_, value);
+        else if constexpr (std::is_same_v<T, StepAction>) return ExecuteStep(*runtime_, value.direction, value.mode).outcome;
+        else if constexpr (std::is_same_v<T, FaceAction>) return ExecuteFacing(*runtime_, value.direction);
+        else if constexpr (std::is_same_v<T, InteractAction>) return ExecuteInteraction(*runtime_, value.item).outcome;
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return SubmitCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return SubmitStartingStats(*runtime_, value);
         else if constexpr (std::is_same_v<T, SubmitBattleAction>) return SubmitBattleCommand(*runtime_, value);

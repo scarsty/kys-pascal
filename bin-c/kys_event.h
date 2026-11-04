@@ -4,7 +4,6 @@
 #pragma once
 
 struct GameRuntime;
-#include "kys_type.h"
 #include <string>
 #include <vector>
 

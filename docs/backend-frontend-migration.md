@@ -4,7 +4,7 @@ Status: implementation in progress. The live owner, explicit procedural context,
 read-only query scratch, returned script frames and several input forms, returned
 character creation, returned battle scheduling/partial-movement cancellation, and
 a versioned owned-state JSON save contract are implemented.
-The final GUI/MCP cutover, remaining exploration command cutover, complete script presentation
+The final GUI/MCP cutover, remaining GUI exploration writes, complete script presentation
 separation, SDL-free library boundary and browser verification remain open.
 
 Native GUI/MCP builds and Dragon regressions currently pass, including ownership
@@ -53,6 +53,16 @@ omitted transient state starts empty, gameplay RNG starts at seed 1, and growth
 metadata is preserved. Import provenance is retained by the game through subsequent
 saves. Loading a current save no longer replays scene-entry events. Native cross-adapter
 save/load, pending-event rejection, corrupt-file rejection and legacy-import regressions pass.
+Step, facing and talk commands now enter owned backend operations. World entrances,
+scene exits and linked jumps no longer invoke a GUI driver inside their mechanics.
+Step/talk scripts retain event cleanup and post-script transition checks on their
+owned frame, so a same-tile event finishes before an exit or jump. Destination
+standing events return their decisions through scene-entry state. Busy/invalid
+exploration commands reject before mutation, and convenience navigation stops
+when an event or transition begins. Native regressions cover an event on an exit,
+internal continuation restore, talk cleanup and a linked destination event without
+frontend callbacks. The GUI and current MCP worker still provide temporary draining
+adapters; deleting that MCP worker and remaining direct GUI writes is outstanding.
 These are intermediate results; they do not satisfy the final acceptance below.
 
 Baseline: `17d9a5b` — `Share gameplay execution and typed observations across GUI and MCP`.

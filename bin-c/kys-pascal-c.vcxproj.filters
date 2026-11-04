@@ -36,6 +36,9 @@
     <ClCompile Include="kys_party.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="kys_exploration.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="kys_effects.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

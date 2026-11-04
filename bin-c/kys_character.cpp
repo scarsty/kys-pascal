@@ -112,7 +112,7 @@ bool AdvanceSceneEntry(GameRuntime& game)
             PushScriptFrame(game, s.DData[s.CurScene][event][4]);
         }
     }
-    else { s.CurEvent = -1; s.sceneEntry.reset(); }
+    else { s.CurEvent = -1; s.sceneEntry.reset(); ResolveSceneTransition(game); }
     return true;
 }
 

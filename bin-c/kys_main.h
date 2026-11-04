@@ -23,8 +23,6 @@ int WaitAnyKey(GameRuntime& game);
 
 // 行走
 void Walk(GameRuntime& game);
-bool CanWalk(GameRuntime& game, int x, int y);
-bool CheckEntrance(GameRuntime& game);
 bool CheckCanEnter(const GameRuntime& game, int snum);
 uint32_t UpdateSceneAmi(void* param, SDL_TimerID timerid, uint32_t interval);
 int WalkInScene(GameRuntime& game);
@@ -34,8 +32,6 @@ void ShowSceneName(GameRuntime& game, int snum);
 bool SceneTilePassable(const GameRuntime& game, int scene, int x, int y);
 bool CanWalkInScene(const GameRuntime& game, int x, int y);
 bool CanWalkInScene(const GameRuntime& game, int x1, int y1, int x, int y);
-bool CheckEvent1(GameRuntime& game);
-void CheckEvent3(GameRuntime& game);
 
 // 菜单
 int CommonMenu(GameRuntime& game, int x, int y, int w, int max, const std::string menuString[], int count = 0);
