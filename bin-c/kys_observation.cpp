@@ -1,3 +1,4 @@
+#include "kys_save_payload.h"
 #include "kys_queries.h"
 #include "kys_runtime.h"
 #include "kys_observation.h"
@@ -408,6 +409,7 @@ StateObservation ObserveGame(const GameRuntime& game, bool loaded, bool debug, b
 {
     StateObservation result;
     result.loaded = loaded;
+    result.save_availability = EvaluateGameSave(game.state);
     result.debug_enabled = debug;
     result.legacy_checkpoint_lineage = legacyLineage;
     if (!result.loaded) return result;

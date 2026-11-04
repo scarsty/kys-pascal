@@ -23,7 +23,8 @@ public:
     ActionResult beginAction(const GameAction& action);
     AdvanceResult advanceAutomatic(WorkBudget budget = {});
     ActionResult submitAndDrain(const GameAction& action);
-    GameSavePayload captureSave() const;
+    ActionResult saveAvailability() const;
+    GameSaveCapture captureSave() const;
     ActionResult restoreSave(const GameSavePayload& save);
 private:
     std::unique_ptr<GameRuntime> runtime_;

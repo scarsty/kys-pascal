@@ -1,7 +1,9 @@
 #include "kys_runtime.h"
 #include "kys_save_payload.h"
 #include "kys_battle_control.h"
+#include "kys_character.h"
 #include <glaze/glaze.hpp>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <stdexcept>
@@ -52,7 +54,22 @@ template <> struct glz::meta<GameState>
         "ruleRuntime", &T::ruleRuntime, "ruleConfig", &T::ruleConfig);
 };
 
-GameSavePayload CaptureGameSave(const GameRuntime& game, bool legacyLineage)
+ActionResult EvaluateGameSave(const GameState& state)
+{
+    if (!state.campaignStarted) return RejectAction("Start a campaign before saving");
+    if (state.Where != 0 && state.Where != 1) return RejectAction("Saving requires an idle world or scene");
+    if (state.CurEvent >= 0 || HasAutomaticWork(state) || NeedsGameInput(state))
+        return RejectAction("Finish the active event or game operation before saving");
+    return {};
+}
+GameSaveCapture CaptureGameSave(const GameRuntime& game, bool legacyLineage)
+{
+    auto availability = EvaluateGameSave(game.state);
+    if (!availability.accepted) return {std::move(availability), {}};
+    return {{}, CaptureGameSnapshot(game, legacyLineage)};
+}
+
+GameSavePayload CaptureGameSnapshot(const GameRuntime& game, bool legacyLineage)
 {
     return {6, game.content.identity, legacyLineage, std::make_unique<GameState>(game.state)};
 }

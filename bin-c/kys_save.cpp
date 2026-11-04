@@ -29,10 +29,10 @@ CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string 
 {
     auto &runtime = *impl;
     CheckpointReport rejected{label, load ? "load" : "save", 0, runtime.legacyCheckpointLineage, {}, {}};
-    if ((game.state.Where != 0 && game.state.Where != 1) && !NeedsGameInput(game.state))
+    if (!load)
     {
-        rejected.outcome = RejectAction("Checkpoints require an idle scene/world state");
-        return rejected;
+        rejected.outcome = EvaluateGameSave(game.state);
+        if (!rejected.outcome.accepted) return rejected;
     }
     if (label.empty() || label.size() > 64 ||
         label.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
@@ -40,7 +40,6 @@ CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string 
         rejected.outcome = RejectAction("Checkpoint label must be 1..64 ASCII letters/digits/underscore/hyphen");
         return rejected;
     }
-    if (!runtime.legacyContentIdentity) runtime.legacyContentIdentity = FingerprintGameContent(game).legacy;
     if (!load)
     {
         if (runtime.checkpoints.size() >= 12 && !runtime.checkpoints.contains(label) && runtime.saveDirectory.empty())
@@ -48,7 +47,9 @@ CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string 
             rejected.outcome = RejectAction("At most 12 memory-only checkpoints; use --save-dir for campaign branches");
             return rejected;
         }
-        auto snapshot = std::make_unique<GameSavePayload>(CaptureGameSave(game, runtime.legacyCheckpointLineage));
+        auto captured = CaptureGameSave(game, runtime.legacyCheckpointLineage);
+        if (!captured.outcome.accepted) { rejected.outcome = captured.outcome; return rejected; }
+        auto snapshot = std::make_unique<GameSavePayload>(std::move(*captured.save));
         if (!runtime.saveDirectory.empty())
         {
             fs::create_directories(runtime.saveDirectory);
@@ -73,6 +74,7 @@ CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string 
             if (input.peek() == '{') snapshot = std::make_unique<GameSavePayload>(ReadGameSave(path));
             else
             {
+                if (!runtime.legacyContentIdentity) runtime.legacyContentIdentity = FingerprintGameContent(game).legacy;
                 // Import old checkpoint files in isolation, then apply the same
                 // validation and restore contract as a current save.
                 snapshot = std::make_unique<GameSavePayload>(ReadLegacyGameSave(game, path,

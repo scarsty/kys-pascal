@@ -10,11 +10,12 @@ separation, SDL-free library boundary and browser verification remain open.
 Native GUI/MCP builds and Dragon regressions currently pass, including ownership
 isolation, both schedulers, script-word mutation, invalid/stale answers, nested
 choice JSON save/load, character reroll/opening continuation, and extended script
-input continuation. Battle turns in both schedulers now return without a blocking
+input continuation. Backend save-availability regressions reject automatic and
+pending event states without creating or overwriting storage slots. Battle turns in both schedulers now return without a blocking
 input callback, retain turn-start cancellation across JSON save/load, and accept
 an explicit auto-battle interruption. Movement/death playback consumes captured
 events. Battle initialization, roster selection, opcode-6 return branches and
-settlement now use owned stages; pending roster/combat saves resume their waiting
+settlement now use owned stages; internal roster/combat snapshots resume their waiting
 script in both schedulers. Experience, level and book/crafting presentation is
 emitted as captured events. Tournament progression is retained on its script frame
 and shop decisions retain the sampled shop and stocked slots; cancel, insufficient
@@ -24,11 +25,14 @@ number presentation is now emitted with frozen actors, roles, targets and cells;
 animation playback retains no gameplay writes. A normal attack runs and settles
 through the native backend without frontend callbacks. Scripted magic retains its
 strike/return/cost stages while child choices return to the caller; scripted items
-and special events also push owned frames. Saving a choice inside a double strike
-resumes the same RNG draws and applies the final attack cost once. Command result
+and special events also push owned frames. Internal continuation snapshot tests inside a double strike reproduce the same
+RNG draws and apply the final attack cost once. Player saves remain restricted
+to backend-approved idle world/scene boundaries; an active event, battle, creation
+or transition blocks saving even when it has returned for input. Command result
 events retain before/after participants for protocol output after simulation advances.
 Opcode-50 aim now returns a typed, validated and JSON-saveable decision, including
-legacy result/acceptance writes and cancellation. Battle skill execution no longer
+legacy result/acceptance writes and cancellation. This continuation snapshot
+capability does not make the middle of an event a player-save boundary. Battle skill execution no longer
 opens a GUI target selector. Battle roster/menu/target/magic/auto-mode input now
 lives in a GUI source file. Target and status cursors use local selection/effect
 masks without changing Ax/Ay, script flags or BField layers; auto-mode browsing
@@ -198,8 +202,8 @@ Completion: manual GUI commands, MCP battle commands and automatic battle reach 
 Primary areas: `kys_save.h/.cpp`, the current checkpoint code in `kys_state.h`, `LoadR`/`SaveR`, and frontend save controls.
 
 - Define one versioned typed save payload from backend state, RNG, rule state and continuation. Both frontends call the same capture/load operations.
-- Support saving at returned backend decision boundaries, including pending script or battle decisions once converted. Do not attempt to serialize arbitrary C++ call stacks or partially executing instructions.
-- Keep ordinary GUI save availability consistent with existing game rules. The save implementation owns completeness; callers do not select which internal arrays or snapshots matter.
+- Make save availability a backend rule shared by GUI and MCP. Player saves require an idle world or scene with no active event, battle, creation, transition or other operation; a returned input decision does not grant permission to save. Retain complete explicit continuation in the state payload for internal snapshot/restore coverage and future use, without exposing mid-event player saves. Do not serialize arbitrary C++ call stacks or partially executing instructions.
+- Keep ordinary save availability consistent with existing game rules in both frontends. The backend supplies the availability result and rechecks it when capturing a player save; adapters only select storage labels/slots. The save implementation owns completeness; callers do not select which internal arrays or snapshots matter.
 - Keep legacy native files as import/export codecs. Import converts into current owned state. Legacy files cannot preserve fields they never stored, such as complete gameplay RNG or a pending script; define that import behavior explicitly.
 - Preserve the existing growth RNG metadata and loading semantics. Keep visual randomness separate.
 - Use Glaze for new JSON serialization of typed data. Preserve native binary record codecs where format compatibility requires them; do not hand-assemble JSON or replace packed records solely to serialize them.
@@ -234,7 +238,7 @@ Use the existing native rules tests and extend them only where the changed bound
 
 1. Build native game, GUI and MCP/CLI; run the existing Dragon rules regressions, including both battle schedulers.
 2. Use a compact scripted native scenario covering character creation, a nested script choice, movement/transition, an item/party selection with cancellation, and a battle. Include partial movement cancellation, a normal action and settlement. Add a small targeted fixture for mutable script words if the scenario does not exercise them.
-3. At a few decision boundaries, confirm that querying choices leaves state/RNG unchanged, that displayed choices validate, and that an invalid submission leaves them unchanged. Save/load one pending script choice and one battle decision, then continue them through the shared backend.
+3. At a few decision boundaries, confirm that querying choices leaves state/RNG unchanged, that displayed choices validate, and that an invalid submission leaves them unchanged. Confirm player save requests reject during a script choice and a battle decision, leaving previous slots intact. Use internal snapshot fixtures to verify continuation restore at those states; exercise ordinary player save/load at an idle scene/world boundary.
 4. Exercise the real MCP dispatch and GUI command translation with equivalent choices at representative boundaries. Reuse scenario data rather than duplicating rule assertions for each adapter.
 5. After native behavior works, build WebAssembly and use Browser Use for the UI smoke: new game or load, dialogue/choice, movement, item cancellation and a battle action. Check that presentation follows backend results and controls expose its choices.
 

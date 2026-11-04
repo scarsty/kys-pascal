@@ -13,6 +13,7 @@
 #include "kys_battle_control.h"
 #include "kys_script.h"
 #include "kys_save_payload.h"
+#include "kys_save.h"
 #include "mods/mod.h"
 #include <array>
 #include <chrono>
@@ -269,7 +270,7 @@ void scriptMutationBounds(GameRuntime& game)
 // Exercise the shared execution boundary, using native menu events for translation.
 void sharedCommands(GameRuntime& game)
 {
-    auto original = CaptureGameSave(game);
+    auto original = CaptureGameSnapshot(game);
     struct Restore
     {
         GameRuntime& game;
@@ -410,7 +411,7 @@ void sharedCommands(GameRuntime& game)
         "Shared stepping must resolve jumps and initialize the destination before returning");
     game.state.Rscene[1].ExitX[0] = 21; game.state.Rscene[1].ExitY[0] = 21;
     check(ExecuteStep(game, 3).transition && game.state.Where == 0, "Shared stepping must resolve scene exits");
-    auto checkpoint = CaptureGameSave(game);
+    auto checkpoint = CaptureGameSnapshot(game);
     auto expected = GameRandom(game);
     game.state.Rrole[0].CurrentHP = 1; game.state.Sx = 1;
     RestoreGameSave(game, checkpoint);
@@ -1140,7 +1141,7 @@ void returnedCompoundScripts(GameRuntime&)
         check(choice.effect == ScriptChoiceEffect::Shop && choice.values == std::vector<int>{1, 4} &&
                 choice.options[0].find("Medicine") != std::string::npos,
             "The shop decision must retain its sampled shop and actual stocked slots");
-        auto saved = owned.captureSave();
+        auto saved = CaptureGameSnapshot(game);
         const auto rng = owned.state().GameRandomState;
         check(!owned.beginAction(AnswerScriptChoice{choice.id, 2}).accepted && owned.state().GameRandomState == rng &&
                 owned.submitAndDrain(AnswerScriptChoice{choice.id, -1}).accepted && OwnedItemQuantity(game, 0) == 10,
@@ -1196,7 +1197,7 @@ void returnedCompoundScripts(GameRuntime&)
                 "Each tournament battle must use the owned roster and manual scheduler");
             if (round == 0)
             {
-                auto save = owned.captureSave();
+                auto save = CaptureGameSnapshot(game);
                 check(owned.restoreSave(save).accepted && owned.state().scriptContinuation.frames.back().tournament->round == 0,
                     "Saving a tournament battle must preserve its compound script continuation");
             }
@@ -1264,14 +1265,14 @@ void returnedScriptBattle(GameRuntime&)
                 !owned.beginAction(AnswerBattleRoster{roster.id, 0}).accepted &&
                 !owned.beginAction(AnswerBattleRoster{roster.id, 2}).accepted && owned.state().GameRandomState == rng,
             "Roster choices must preserve actual party slots and reject empty or unavailable selections before mutation");
-        auto rosterSave = owned.captureSave();
+        auto rosterSave = CaptureGameSnapshot(game);
         check(owned.restoreSave(rosterSave).accepted && owned.submitAndDrain(AnswerBattleRoster{roster.id, 1}).accepted &&
                 owned.legalActions().battleCommand && owned.state().x50[1] == 0,
             "A restored roster answer must enter combat without resuming the script early");
         const auto actor = owned.state().battleControl->actor;
         check(owned.state().Brole[actor].rnum == 0, "The faster party member must receive the first returned turn in both schedulers");
         const auto path = std::filesystem::temp_directory_path() / "kys-script-battle-test.json";
-        WriteGameSave(owned.captureSave(), path);
+        WriteGameSave(CaptureGameSnapshot(game), path);
         auto saved = ReadGameSave(path);
         std::filesystem::remove(path);
         check(owned.restoreSave(saved).accepted && owned.state().battleOperation->returnToScript &&
@@ -1354,7 +1355,7 @@ void returnedScriptedAttack(GameRuntime&)
         "A scripted strike must return at its child decision before paying post-strike proficiency or stamina");
     const auto first = owned.state().scriptContinuation.decision->id;
     const auto path = std::filesystem::temp_directory_path() / "kys-scripted-attack-test.json";
-    WriteGameSave(owned.captureSave(), path);
+    WriteGameSave(CaptureGameSnapshot(game), path);
     auto saved = ReadGameSave(path);
     std::filesystem::remove(path);
     check(owned.submitAndDrain(AnswerScriptChoice{first, 1}).accepted && owned.state().x50[10] == 1 &&
@@ -1442,7 +1443,7 @@ void returnedBattleControl(GameRuntime&)
             return std::holds_alternative<BattleMovementEvent>(event); }),
             "Battle movement must return a captured presentation path after applying its effects");
         const auto path = std::filesystem::temp_directory_path() / "kys-owned-battle-test.json";
-        WriteGameSave(owned.captureSave(), path);
+        WriteGameSave(CaptureGameSnapshot(runtime), path);
         auto save = ReadGameSave(path);
         std::filesystem::remove(path);
         turn = owned.state().battleControl->decision;
@@ -1462,6 +1463,48 @@ void returnedBattleControl(GameRuntime&)
                 !owned.state().battleControl && owned.state().BattleResult == 1 && owned.state().BattleRound == 2,
             "Battle completion must pass through the original end-of-round status processing");
     }
+}
+
+void backendSaveAvailability(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    auto& state = runtime.state;
+    GameSaveStore store({}, false);
+    check(!owned.saveAvailability().accepted && !owned.captureSave().save,
+        "An unstarted game must not offer or capture a player save");
+    state.campaignStarted = true; state.Where = 1; state.CurScene = 0;
+    state.Rrole[0].CurrentHP = 100;
+    const std::array<int16_t, 4> script{11, 0, 0, 7};
+    runtime.content.KIdx = {sizeof(script)}; runtime.content.KDef.resize(sizeof(script));
+    std::memcpy(runtime.content.KDef.data(), script.data(), sizeof(script));
+    auto captured = owned.captureSave();
+    check(owned.saveAvailability().accepted && captured.outcome.accepted && captured.save &&
+            store.checkpoint(runtime, "ordinary", false).outcome.accepted,
+        "An idle scene must expose the same backend save permission to capture and storage");
+    check(owned.beginAction(InvokeScriptAction{0}).accepted && !owned.saveAvailability().accepted,
+        "An event must block saving before its first automatic instruction");
+    owned.advanceAutomatic();
+    const auto decision = state.scriptContinuation.decision->id;
+    state.Rrole[0].CurrentHP = 1;
+    auto blocked = owned.captureSave();
+    check(!owned.saveAvailability().accepted && !blocked.outcome.accepted && !blocked.save &&
+            !ObserveGame(runtime, true, false, false).save_availability.accepted &&
+            !store.checkpoint(runtime, "ordinary", false).outcome.accepted &&
+            !store.checkpoint(runtime, "middle", false).outcome.accepted && state.scriptContinuation.decision->id == decision,
+        "A pending event answer must not grant a save boundary, create a slot or overwrite an existing slot");
+    check(owned.submitAndDrain(AnswerScriptChoice{decision, 0}).accepted && owned.saveAvailability().accepted,
+        "Saving must become available only after the event finishes");
+    check(store.checkpoint(runtime, "ordinary", true).outcome.accepted && state.Rrole[0].CurrentHP == 100 &&
+            !store.checkpoint(runtime, "middle", true).outcome.accepted,
+        "A refused mid-event save must retain the previous complete save and leave no new label");
+    state.CurEvent = 0;
+    check(!owned.saveAvailability().accepted, "An event still held by a procedural operation must block player saves");
+    state.CurEvent = -1;
+    state.sceneEntry = SceneEntryContinuation{};
+    check(!owned.captureSave().outcome.accepted, "An unfinished scene transition must block player saves");
+    state.sceneEntry.reset(); state.Where = 2;
+    check(!owned.saveAvailability().accepted, "A battle must not become saveable merely because it returns for input");
 }
 
 void returnedScriptAim(GameRuntime&)
@@ -1490,7 +1533,7 @@ void returnedScriptAim(GameRuntime&)
             !owned.beginAction(AnswerScriptAim{aim.id, 10, 11}).accepted && state.GameRandomState == rng && state.x50[90] == 0,
         "Script aim choices must share pure geometry and mask validation with submission");
     auto path = std::filesystem::temp_directory_path() / "kys-script-aim-test.json";
-    WriteGameSave(owned.captureSave(), path);
+    WriteGameSave(CaptureGameSnapshot(runtime), path);
     auto save = ReadGameSave(path);
     std::filesystem::remove(path);
     check(owned.restoreSave(save).accepted && owned.submitAndDrain(AnswerScriptAim{aim.id, 11, 10}).accepted &&
@@ -1530,7 +1573,7 @@ void returnedExtendedScriptInputs(GameRuntime&)
     auto number = owned.state().scriptContinuation.number->id;
     check(!owned.beginAction(AnswerScriptNumber{number, -1}).accepted && owned.state().x50[5] == 0,
         "Number replies must validate before writing script variables");
-    auto numberSave = owned.captureSave();
+    auto numberSave = CaptureGameSnapshot(runtime);
     check(owned.restoreSave(numberSave).accepted && owned.submitAndDrain(AnswerScriptNumber{number, 123}).accepted &&
             owned.state().x50[5] == 123 && owned.legalActions().answerText,
         "A restored numeric decision must resume exactly at the following instruction");
@@ -1542,7 +1585,7 @@ void returnedExtendedScriptInputs(GameRuntime&)
     check(menu.options == std::vector<std::string>{"One", "Two"} &&
             !owned.beginAction(AnswerScriptChoice{menu.id, 2}).accepted && owned.state().x50[6] == 0,
         "Script menus must expose their actual x50 strings and reject an invalid option");
-    auto menuSave = owned.captureSave();
+    auto menuSave = CaptureGameSnapshot(runtime);
     check(owned.restoreSave(menuSave).accepted && owned.submitAndDrain(AnswerScriptChoice{menu.id, 1}).accepted && owned.state().x50[6] == 2,
         "A restored menu reply must preserve one-based legacy option storage");
     const auto& yesNo = *owned.state().scriptContinuation.decision;
@@ -1597,7 +1640,7 @@ void returnedCharacterCreation(GameRuntime&)
         "A displayed reroll must be accepted through the same backend action path");
     check(owned.state().GameRandomState == 3630673804u,
         "Seeded backend creation must match the native Dragon name/reroll scenario");
-    auto statsSave = owned.captureSave();
+    auto statsSave = CaptureGameSnapshot(runtime);
     const auto statsDecision = owned.state().characterCreation->decision;
     check(!owned.beginAction(AnswerStartingStats{firstDecision, true}).accepted &&
             owned.state().characterCreation->decision == statsDecision,
@@ -1660,7 +1703,7 @@ void returnedScriptContinuation(GameRuntime&)
     runtime.state.ruleConfig.growthMode = GrowthMode::Average;
     runtime.state.Rrole[0].Data[90] = 231;
     const auto path = std::filesystem::temp_directory_path() / "kys-owned-continuation-test.json";
-    auto save = owned.captureSave();
+    auto save = CaptureGameSnapshot(runtime);
     WriteGameSave(save, path);
     auto loaded = ReadGameSave(path);
     std::filesystem::remove(path);
@@ -1754,7 +1797,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

@@ -15,7 +15,16 @@ struct GameSavePayload
     std::unique_ptr<GameState> state;
 };
 
-GameSavePayload CaptureGameSave(const GameRuntime& game, bool legacyLineage = false);
+struct GameSaveCapture
+{
+    ActionResult outcome;
+    std::optional<GameSavePayload> save;
+};
+ActionResult EvaluateGameSave(const GameState& state);
+GameSaveCapture CaptureGameSave(const GameRuntime& game, bool legacyLineage = false);
+// Internal full-state snapshot for import conversion and continuation regression
+// fixtures. This does not grant a player save boundary.
+GameSavePayload CaptureGameSnapshot(const GameRuntime& game, bool legacyLineage = false);
 ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& save);
 ActionResult RestoreGameSave(GameRuntime& game, const GameSavePayload& save);
 void WriteGameSave(const GameSavePayload& save, const std::filesystem::path& path);

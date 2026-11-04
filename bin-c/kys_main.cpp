@@ -4461,6 +4461,13 @@ int MenuLoadAtBeginning(GameRuntime& game)
 
 void MenuSave(GameRuntime& game)
 {
+    const auto availability = EvaluateGameSave(game.state);
+    if (!availability.accepted)
+    {
+        DrawTextWithRect(game, "請先完成事件後再存檔", 133, 30, 240, ColColor(game, 0x21), ColColor(game, 0x23));
+        WaitAnyKey(game);
+        return;
+    }
     const char* names[] = { "進度一", "進度二", "進度三", "進度四", "進度五",
         "進度六", "進度七", "進度八", "進度九", "進度十" };
     std::string menuStr[10];
@@ -4470,7 +4477,7 @@ void MenuSave(GameRuntime& game)
         menuStr[i] = std::string(names[i]) + " " + GetFileDateStr(filename);
     }
     int sel = CommonMenu(game, 133, 30, 267, 9, menuStr);
-    if (sel >= 0)
+    if (sel >= 0 && EvaluateGameSave(game.state).accepted)
     {
         SaveR(game, sel + 1);
     }

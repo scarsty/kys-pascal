@@ -360,7 +360,11 @@ class Session final : public GameFrontend
                                         integer(args, "include_text", 0) != 0));
         if (method == "checkpoint")
         {
-            if (!done) return refuse("Checkpoints require idle state; complete the pending decision first");
+            if (!done)
+            {
+                const auto availability = EvaluateGameSave(game.state);
+                return refuse(availability.accepted ? "Finish the active native operation first" : availability.reason);
+            }
             auto action = string(args, "action");
             require(action == "save" || action == "load", "action must be save/load");
             if (executionFailed && action != "load") return refuse("Native execution failed; load an explicit save or restart");
@@ -502,8 +506,8 @@ JsonValue tools()
         schema({{"action", str}}));
     add("dismiss", "Dismiss a party member through the native mod leave event.", schema({{"role", num}}));
     add("checkpoint",
-        "Save/load all mutations and RNG. Idle only: save BEFORE one-shot interactions. Cache holds12 labels; --save-dir retains unlimited "
-        "labels. V5 verifies world/list/mod fingerprints and checksum. V3 loads in remake mode; V1/V2 require --allow-legacy-checkpoints. "
+        "Save/load all mutations and RNG. Backend-approved idle world/scene only; an active event or pending answer blocks saving. Cache holds12 labels; --save-dir retains unlimited "
+        "labels. Current saves retain owned state and RNG; V1/V2 imports require --allow-legacy-checkpoints. "
         "Label uses ASCII letters/digits/underscore/hyphen.",
         schema({{"action", str}, {"label", str}}));
     add("audit",

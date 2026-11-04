@@ -97,5 +97,5 @@ GameSavePayload ReadLegacyGameSave(const GameRuntime& game, const std::filesyste
     bytes(&stored, sizeof(stored));
     require(checksum == stored && input.peek() == std::char_traits<char>::eof(), "Legacy checkpoint checksum or length differs");
     if (HasConfigurableGrowth(*imported)) rules::growth::PrepareLoadedRoles(*imported, {s.Rrole, std::size(s.Rrole)});
-    return CaptureGameSave(*imported, legacyLineage);
+    return CaptureGameSnapshot(*imported, legacyLineage);
 }

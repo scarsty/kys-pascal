@@ -92,6 +92,7 @@ struct StateObservation
     std::vector<InventoryEntry> inventory;
     uint32_t rng_state = 0;
     bool debug_enabled = false, legacy_checkpoint_lineage = false;
+    ActionResult save_availability;
     ActiveRulesObservation active_rules;
     std::optional<BattleObservation> battle;
 };

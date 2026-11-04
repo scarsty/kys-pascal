@@ -10,7 +10,8 @@ Game::Game(const std::filesystem::path& contentDirectory) : Game() { InitializeG
 Game::~Game() = default;
 const GameState& Game::state() const { return runtime_->state; }
 StateObservation Game::observe() const { return ObserveGame(*runtime_, state().campaignStarted || state().characterCreation.has_value(), false, false); }
-GameSavePayload Game::captureSave() const { return CaptureGameSave(*runtime_); }
+ActionResult Game::saveAvailability() const { return EvaluateGameSave(state()); }
+GameSaveCapture Game::captureSave() const { return CaptureGameSave(*runtime_); }
 ActionResult Game::restoreSave(const GameSavePayload& save) { return RestoreGameSave(*runtime_, save); }
 std::optional<BattleRosterDecision> Game::battleRoster() const { return QueryBattleRoster(*runtime_); }
 
