@@ -27,6 +27,9 @@ strike/return/cost stages while child choices return to the caller; scripted ite
 and special events also push owned frames. Saving a choice inside a double strike
 resumes the same RNG draws and applies the final attack cost once. Command result
 events retain before/after participants for protocol output after simulation advances.
+Opcode-50 aim now returns a typed, validated and JSON-saveable decision, including
+legacy result/acceptance writes and cancellation. Battle skill execution no longer
+opens a GUI target selector.
 The real seeded MCP opening/movement/save smoke also passes.
 These are intermediate results; they do not satisfy the final acceptance below.
 

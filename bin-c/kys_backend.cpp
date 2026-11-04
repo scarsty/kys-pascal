@@ -23,13 +23,13 @@ LegalActions Game::legalActions() const
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
         s.scriptContinuation.number.has_value(), s.scriptContinuation.text.has_value(),
         s.battleControl && s.battleControl->stage == BattleControlStage::Command,
-        idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster};
+        idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster, s.scriptContinuation.aim.has_value()};
 }
 ActionResult Game::validateAction(const GameAction& action) const
 {
     return std::visit([&](const auto& value) -> ActionResult {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText>)
+        if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
             return ValidateScriptAnswer(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return ValidateCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return ValidateStartingStats(*runtime_, value);
@@ -56,7 +56,7 @@ ActionResult Game::beginAction(const GameAction& action)
     if (!validation.accepted) return validation;
     return std::visit([&](const auto& value) -> ActionResult {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText>)
+        if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
             return SubmitScriptAnswer(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return SubmitCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return SubmitStartingStats(*runtime_, value);

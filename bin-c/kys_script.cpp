@@ -5,6 +5,7 @@
 #include "kys_event.h"
 #include "kys_frontend.h"
 #include "kys_battle_control.h"
+#include "kys_battle.h"
 #include "kys_character.h"
 #include "kys_main.h"
 #include "mods/mod.h"
@@ -121,6 +122,17 @@ bool YieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
     auto value = [&](int argument, int bit) { return e_GetValue(game, bit, args[1], args[argument]); };
     switch (args[0])
     {
+    case 29:
+    {
+        if (args[5] != 0) return false;
+        const int actor = value(2, 0), range = value(3, 1);
+        RequireVariable(args[4]);
+        if (actor < 0 || actor >= game.state.BRoleAmount || range < 0 ||
+            game.state.Bx < 0 || game.state.Bx >= 64 || game.state.By < 0 || game.state.By >= 64)
+            throw std::runtime_error("Invalid script aim request");
+        continuation.aim = ScriptAimDecision{continuation.nextDecision++, actor, range, args[4], game.state.Bx, game.state.By};
+        return true;
+    }
     case 35:
         RequireVariable(args[1]);
         continuation.decision = ScriptChoiceDecision{continuation.nextDecision++, "Script key input",
@@ -324,10 +336,38 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply
     return {};
 }
 
+bool ValidScriptAimTarget(const GameRuntime& game, const ScriptAimDecision& decision, int x, int y)
+{
+    return x >= 0 && x < 64 && y >= 0 && y < 64 &&
+        std::abs(x - decision.originX) + std::abs(y - decision.originY) <= decision.range && game.state.BField[3][x][y] >= 0;
+}
+ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptAim& reply)
+{
+    const auto& decision = game.state.scriptContinuation.aim;
+    if (!decision || decision->id != reply.decision) return RejectAction("No matching script aim decision");
+    if (reply.cancel && ((reply.x == -1 && reply.y == -1) ||
+        (reply.x == decision->originX && reply.y == decision->originY))) return {};
+    return ValidScriptAimTarget(game, *decision, reply.x, reply.y) ? ActionResult{} : RejectAction("Invalid script aim target");
+}
+ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptAim& reply)
+{
+    const auto validation = ValidateScriptAnswer(game, reply);
+    if (!validation.accepted) return validation;
+    const auto decision = *game.state.scriptContinuation.aim;
+    game.state.Ax = reply.x < 0 ? decision.originX : reply.x;
+    game.state.Ay = reply.y < 0 ? decision.originY : reply.y;
+    game.state.x50[28927] = reply.cancel ? 0 : 1;
+    SetAnimationPosition(game, 0, decision.range);
+    game.state.x50[decision.destination] = game.state.BField[2][game.state.Ax][game.state.Ay];
+    game.state.scriptContinuation.frames.back().pc += 8;
+    game.state.scriptContinuation.aim.reset();
+    return {true, reply.cancel ? ActionStatus::Canceled : ActionStatus::Completed, {}};
+}
+
 bool AdvanceScriptInstruction(GameRuntime& game)
 {
     auto& continuation = game.state.scriptContinuation;
-    if (continuation.frames.empty() || continuation.decision || continuation.number || continuation.text) return false;
+    if (continuation.frames.empty() || continuation.decision || continuation.number || continuation.text || continuation.aim) return false;
     if (game.state.battleOperation && continuation.frames.size() <= game.state.battleOperation->scriptDepth) return false;
     if (game.state.battleAttack && continuation.frames.size() <= game.state.battleAttack->scriptDepth) return false;
     auto& frame = continuation.frames.back();

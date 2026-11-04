@@ -92,7 +92,7 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
                 tournament->rewardLine < 0 || tournament->rewardLine > 6)
                 return RejectAction("Invalid saved tournament stage");
     }
-    const int decisions = continuation.decision.has_value() + continuation.number.has_value() + continuation.text.has_value();
+    const int decisions = continuation.decision.has_value() + continuation.number.has_value() + continuation.text.has_value() + continuation.aim.has_value();
     if (decisions > 1) return RejectAction("Save has conflicting script decisions");
     auto validInputFrame = [&](uint64_t id, int width, int opcode) {
         if (continuation.frames.empty() || !id || id >= continuation.nextDecision) return false;
@@ -142,6 +142,11 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
             text->record < 0 || text->record >= counts[text->recordKind] || text->maximumBytes < 0 ||
             text->maximumBytes > (text->recordKind == 1 ? 20 : 10)) return RejectAction("Invalid saved text decision");
     }
+    if (const auto& aim = continuation.aim)
+        if (!validInputFrame(aim->id, 8, 50) || continuation.frames.back().words[continuation.frames.back().pc + 1] != 29 ||
+            aim->actor < 0 || aim->actor >= s.BRoleAmount || aim->range < 0 || aim->range > 32767 ||
+            aim->destination < 0 || aim->destination >= 0x8000 || aim->originX < 0 || aim->originX >= 64 ||
+            aim->originY < 0 || aim->originY >= 64) return RejectAction("Invalid saved script aim decision");
     if (const auto& creation = s.characterCreation)
         if (creation->stage < CharacterCreationStage::Name || creation->stage > CharacterCreationStage::Opening ||
             !creation->decision || creation->decision >= creation->nextDecision || creation->name.size() > 1024 || s.campaignStarted)

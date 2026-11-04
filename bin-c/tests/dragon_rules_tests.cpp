@@ -10,6 +10,7 @@
 #include "kys_frontend.h"
 #include "kys_battle.h"
 #include "kys_battle_control.h"
+#include "kys_script.h"
 #include "kys_save_payload.h"
 #include "mods/mod.h"
 #include <array>
@@ -1440,6 +1441,46 @@ void returnedBattleControl(GameRuntime&)
     }
 }
 
+void returnedScriptAim(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    auto& state = runtime.state;
+    const std::vector<int16_t> words{50, 29, 0, 0, 2, 90, 0, 0, 50, 29, 0, 0, 2, 91, 0, 0, 7};
+    runtime.content.KIdx = {static_cast<int>(words.size() * 2)};
+    runtime.content.KDef.resize(words.size() * 2);
+    std::memcpy(runtime.content.KDef.data(), words.data(), words.size() * 2);
+    state.Where = 2;
+    state.BRoleAmount = 2;
+    state.Brole[0].rnum = 0; state.Brole[0].X = 10; state.Brole[0].Y = 10;
+    state.Brole[1].rnum = 1; state.Brole[1].X = 11; state.Brole[1].Y = 10;
+    state.Bx = 10; state.By = 10; state.Ax = 5; state.Ay = 5;
+    std::fill(&state.BField[2][0][0], &state.BField[2][0][0] + 4096, -1);
+    std::fill(&state.BField[3][0][0], &state.BField[3][0][0] + 4096, -1);
+    state.BField[2][10][10] = 0; state.BField[2][11][10] = 1;
+    state.BField[3][11][10] = 0;
+    check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.legalActions().answerAim && state.Ax == 5,
+        "A script aim request must yield without moving a GUI cursor or changing gameplay coordinates");
+    auto aim = *state.scriptContinuation.aim;
+    const auto rng = state.GameRandomState;
+    check(ValidScriptAimTarget(runtime, aim, 11, 10) && !ValidScriptAimTarget(runtime, aim, 10, 11) &&
+            !owned.beginAction(AnswerScriptAim{aim.id, 10, 11}).accepted && state.GameRandomState == rng && state.x50[90] == 0,
+        "Script aim choices must share pure geometry and mask validation with submission");
+    auto path = std::filesystem::temp_directory_path() / "kys-script-aim-test.json";
+    WriteGameSave(owned.captureSave(), path);
+    auto save = ReadGameSave(path);
+    std::filesystem::remove(path);
+    check(owned.restoreSave(save).accepted && owned.submitAndDrain(AnswerScriptAim{aim.id, 11, 10}).accepted &&
+            state.x50[90] == 1 && state.x50[28927] == 1 && state.Ax == 11 && state.BField[4][11][10] > 0,
+        "A JSON-restored aim reply must retain the selected actor, legacy flag, coordinates and effect mask");
+    const auto second = *state.scriptContinuation.aim;
+    check(second.id != aim.id && !owned.beginAction(AnswerScriptAim{aim.id, 11, 10}).accepted,
+        "An aim reply from an earlier instruction must not answer a later aim request");
+    check(owned.submitAndDrain(AnswerScriptAim{second.id, -1, -1, true}).accepted && state.x50[28927] == 0 &&
+            state.x50[91] == 0 && state.Ax == 10 && state.Ay == 10 && state.scriptContinuation.frames.empty(),
+        "Canceling aim must return at the initial cell, write its occupant and clear the legacy acceptance flag");
+}
+
 void returnedExtendedScriptInputs(GameRuntime&)
 {
     Game owned;
@@ -1690,7 +1731,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

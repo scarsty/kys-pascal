@@ -1624,10 +1624,6 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     {    // Select aim
         e2 = e_GetValue(game, 0, e1, e2);
         e3 = e_GetValue(game, 1, e1, e3);
-        if (e5 == 0)
-        {
-            SelectAim(game, e2, e3);
-        }
         game.state.x50[e4] = game.state.BField[2][game.state.Ax][game.state.Ay];
     }
     break;

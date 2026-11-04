@@ -382,6 +382,12 @@ bool AnswerLegacyScriptInput(GameRuntime& game)
         bool accepted = EnterString(game, text, CENTER_X - 43, CENTER_Y + 10, 86, 20);
         SubmitScriptAnswer(game, AnswerScriptText{decision->id, text, !accepted});
     }
+    else if (const auto& decision = continuation.aim)
+    {
+        const auto request = *decision;
+        const bool accepted = SelectAim(game, request.actor, request.range);
+        SubmitScriptAnswer(game, AnswerScriptAim{request.id, game.state.Ax, game.state.Ay, !accepted});
+    }
     else return false;
     return true;
 }

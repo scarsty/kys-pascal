@@ -1457,11 +1457,7 @@ void UsePoison(GameRuntime& game, int bnum, bool targeted)
     }
     CalCanSelect(game, bnum, 1, step);
     bool select = targeted;
-    if (!targeted && game.state.Brole[bnum].Team == 0 && game.state.Brole[bnum].Auto == 0)
-    {
-        select = SelectAim(game, bnum, step);
-    }
-    else if (!targeted)
+    if (!targeted)
     {
         // AI选择: 选防毒最低且未满毒的敌人
         int minDefPoi = 99;
@@ -1509,11 +1505,7 @@ void Medicine(GameRuntime& game, int bnum, bool targeted)
     }
     CalCanSelect(game, bnum, 1, step);
     bool select = targeted;
-    if (!targeted && game.state.Brole[bnum].Team == 0 && game.state.Brole[bnum].Auto == 0)
-    {
-        select = SelectAim(game, bnum, step);
-    }
-    else
+    if (!targeted)
     {
         if (game.state.BField[3][game.state.Ax][game.state.Ay] >= 0)
         {
@@ -1550,11 +1542,7 @@ void MedPoison(GameRuntime& game, int bnum, bool targeted)
     }
     CalCanSelect(game, bnum, 1, step);
     bool select = targeted;
-    if (!targeted && game.state.Brole[bnum].Team == 0 && game.state.Brole[bnum].Auto == 0)
-    {
-        select = SelectAim(game, bnum, step);
-    }
-    else
+    if (!targeted)
     {
         if (game.state.BField[3][game.state.Ax][game.state.Ay] >= 0)
         {
@@ -1594,11 +1582,7 @@ void UseHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
         return;
     }
 
-    if (!targeted && game.state.Brole[bnum].Team == 0 && game.state.Brole[bnum].Auto == 0)
-    {
-        select = SelectAim(game, bnum, step);
-    }
-    else if (game.state.BField[3][game.state.Ax][game.state.Ay] >= 0)
+    if (!targeted && game.state.BField[3][game.state.Ax][game.state.Ay] >= 0)
     {
         select = true;
     }
