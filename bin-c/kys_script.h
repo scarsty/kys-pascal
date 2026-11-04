@@ -1,4 +1,6 @@
 #pragma once
+
+struct GameView;
 #include <array>
 
 // Instruction lengths in int16 words, shared by execution and inspection.
@@ -9,14 +11,14 @@ inline constexpr std::array EventWidths = { 1, 4, 3, 14, 4, 3, 5, 1, 2, 3, 2, 3,
 struct GameRuntime;
 void PushScriptFrame(GameRuntime& game, int script);
 bool AdvanceScriptInstruction(GameRuntime& game);
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptChoice& reply);
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptChoice& reply);
 ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& reply);
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptNumber& reply);
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptKey& reply);
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptText& reply);
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptNumber& reply);
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptKey& reply);
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptText& reply);
 ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptNumber& reply);
 ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptKey& reply);
 ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply);
-bool ValidScriptAimTarget(const GameRuntime& game, const ScriptAimDecision& decision, int x, int y);
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptAim& reply);
+bool ValidScriptAimTarget(const GameView& game, const ScriptAimDecision& decision, int x, int y);
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptAim& reply);
 ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptAim& reply);

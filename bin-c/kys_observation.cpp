@@ -40,13 +40,13 @@ const char *Targeting(int area)
 }
 } // namespace
 
-RoleObservation InspectRole(const GameRuntime& game, int id, bool raw)
+RoleObservation InspectRole(const GameView& game, int id, bool raw)
 {
     Require(id >= 0 && id < game.state.RoleCount, "Invalid role ID");
     return InspectRole(game, id, game.state.Rrole[id], raw);
 }
 
-RoleObservation InspectRole(const GameRuntime& game, int id, const TRole& role, bool raw)
+RoleObservation InspectRole(const GameView& game, int id, const TRole& role, bool raw)
 {
     RoleObservation result{id,
                            Name(role.Name),
@@ -76,13 +76,13 @@ RoleObservation InspectRole(const GameRuntime& game, int id, const TRole& role, 
     return result;
 }
 
-ActiveRulesObservation InspectActiveRules(const GameRuntime& game)
+ActiveRulesObservation InspectActiveRules(const GameView& game)
 {
     auto info = DescribeGameRules(game);
     return {info.profile, info.progression, info.combat, info.growthMode, info.growthMaxPriority};
 }
 
-RulesObservation InspectRules(const GameRuntime& game)
+RulesObservation InspectRules(const GameView& game)
 {
     auto info = DescribeGameRules(game);
     RulesObservation result{info.profile,
@@ -116,7 +116,7 @@ RulesObservation InspectRules(const GameRuntime& game)
     return result;
 }
 
-std::vector<InventoryEntry> InspectInventory(const GameRuntime& game)
+std::vector<InventoryEntry> InspectInventory(const GameView& game)
 {
     std::vector<InventoryEntry> result;
     for (const auto &entry : game.state.RItemList)
@@ -124,7 +124,7 @@ std::vector<InventoryEntry> InspectInventory(const GameRuntime& game)
     return result;
 }
 
-BattleObservation InspectBattleState(const GameRuntime& game)
+BattleObservation InspectBattleState(const GameView& game)
 {
     BattleObservation result{game.state.CurrentBattle, Name(game.state.WarSta.Name), game.state.BattleRound, game.state.BattleResult, game.state.WarSta.ExpGot};
     for (int index = 0; index < game.state.BRoleAmount; ++index)
@@ -148,7 +148,7 @@ BattleObservation InspectBattleState(const GameRuntime& game)
     return result;
 }
 
-BattleInspection InspectBattle(const GameRuntime& game, int actor, int x, int y, int radius)
+BattleInspection InspectBattle(const GameView& game, int actor, int x, int y, int radius)
 {
     Require(game.state.Where == 2, "Battle inspection requires an active battle");
     Require(actor >= 0 && actor < game.state.BRoleAmount && !game.state.Brole[actor].Dead, "Choose a living battle actor index");
@@ -195,7 +195,7 @@ BattleInspection InspectBattle(const GameRuntime& game, int actor, int x, int y,
     return result;
 }
 
-SceneObservation InspectScene(const GameRuntime& game, int id, bool inactive, int x, int y)
+SceneObservation InspectScene(const GameView& game, int id, bool inactive, int x, int y)
 {
     if (id == -1) id = game.state.CurScene;
     Require(id >= 0 && id < game.state.SceneAmount, "Invalid scene ID");
@@ -235,7 +235,7 @@ SceneObservation InspectScene(const GameRuntime& game, int id, bool inactive, in
     return result;
 }
 
-WorldObservation InspectWorld(const GameRuntime& game, int x, int y, int radius)
+WorldObservation InspectWorld(const GameView& game, int x, int y, int radius)
 {
     if (x == -1) x = game.state.Mx;
     if (y == -1) y = game.state.My;
@@ -253,7 +253,7 @@ WorldObservation InspectWorld(const GameRuntime& game, int x, int y, int radius)
     return result;
 }
 
-SearchObservation SearchRecords(const GameRuntime& game, const RecordQuery &query)
+SearchObservation SearchRecords(const GameView& game, const RecordQuery &query)
 {
     Require(query.offset >= 0 && query.limit > 0 && query.limit <= 100, "Use offset >= 0 and limit 1..100");
     SearchObservation result{{}, 0, query.offset, query.limit};
@@ -328,7 +328,7 @@ SearchObservation SearchRecords(const GameRuntime& game, const RecordQuery &quer
     return result;
 }
 
-AuditObservation AuditGameData(const GameRuntime& game)
+AuditObservation AuditGameData(const GameView& game)
 {
     AuditObservation result;
     for (int id = 0; id < game.state.ItemCount; ++id)
@@ -356,7 +356,7 @@ AuditObservation AuditGameData(const GameRuntime& game)
     return result;
 }
 
-ScriptObservation InspectScript(GameRuntime& game, int id, int offset, int limit, bool includeText)
+ScriptObservation InspectScript(const GameView& game, int id, int offset, int limit, bool includeText)
 {
     Require(id >= 0 && id < static_cast<int>(game.content.KIdx.size()), "Invalid script ID");
     Require(offset >= 0 && limit > 0 && limit <= 100, "offset >= 0; limit 1..100");
@@ -380,7 +380,7 @@ ScriptObservation InspectScript(GameRuntime& game, int id, int offset, int limit
     return result;
 }
 
-BattleTurnDecision InspectBattleTurn(const GameRuntime& game, int actor)
+BattleTurnDecision InspectBattleTurn(const GameView& game, int actor)
 {
     BattleTurnDecision result{};
     result.actor = actor;
@@ -403,7 +403,7 @@ BattleTurnDecision InspectBattleTurn(const GameRuntime& game, int actor)
     return result;
 }
 
-StateObservation ObserveGame(const GameRuntime& game, bool loaded, bool debug, bool legacyLineage)
+StateObservation ObserveGame(const GameView& game, bool loaded, bool debug, bool legacyLineage)
 {
     StateObservation result;
     result.loaded = loaded;
@@ -435,7 +435,7 @@ StateObservation ObserveGame(const GameRuntime& game, bool loaded, bool debug, b
     return result;
 }
 
-ChangeBaseline ObserveChangeBaseline(const GameRuntime& game)
+ChangeBaseline ObserveChangeBaseline(const GameView& game)
 {
     ChangeBaseline result;
     for (int id = 0; id < game.state.RoleCount; ++id)
@@ -450,7 +450,7 @@ ChangeBaseline ObserveChangeBaseline(const GameRuntime& game)
         }
     return result;
 }
-StateChanges InspectChanges(const GameRuntime& game, const ChangeBaseline& before)
+StateChanges InspectChanges(const GameView& game, const ChangeBaseline& before)
 {
     StateChanges result;
     for (int id = 0; id < game.state.ItemCount && id < static_cast<int>(before.quantities.size()); ++id)
@@ -474,7 +474,7 @@ StateChanges InspectChanges(const GameRuntime& game, const ChangeBaseline& befor
         }
     return result;
 }
-BattleEffect InspectBattleEffect(const GameRuntime& game, const BattleCommandResolvedEvent& event)
+BattleEffect InspectBattleEffect(const GameView& game, const BattleCommandResolvedEvent& event)
 {
     Require(event.actor >= 0 && event.actor < static_cast<int>(event.before.size()), "Invalid resolved battle actor");
     const auto& beforeActor = event.before[event.actor];

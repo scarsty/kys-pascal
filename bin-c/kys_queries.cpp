@@ -147,7 +147,7 @@ std::vector<int> LearnedMagicSlots(const GameState& state, int role)
         if (state.Rrole[role].Magic[slot] > 0 && state.Rrole[role].Magic[slot] < state.MagicCount) result.push_back(slot);
     return result;
 }
-WorldStepEvaluation EvaluateWorldStep(const GameRuntime& game, int x, int y)
+WorldStepEvaluation EvaluateWorldStep(const GameView& game, int x, int y)
 {
     if (x <= 0 || x >= 479 || y <= 0 || y >= 479)
     {
@@ -171,7 +171,7 @@ WorldStepEvaluation EvaluateWorldStep(const GameRuntime& game, int x, int y)
 }
 
 
-bool CheckCanEnter(const GameRuntime& game, int snum)
+bool CheckCanEnter(const GameView& game, int snum)
 {
     if (snum < 0 || snum >= 201)
     {
@@ -194,7 +194,7 @@ bool CheckCanEnter(const GameRuntime& game, int snum)
     return false;
 }
 
-bool SceneTilePassable(const GameRuntime& game, int scene, int x, int y)
+bool SceneTilePassable(const GameView& game, int scene, int x, int y)
 {
     if (scene < 0 || scene >= game.state.SceneAmount || x < 0 || y < 0 || x >= 64 || y >= 64)
     {
@@ -215,17 +215,17 @@ bool SceneTilePassable(const GameRuntime& game, int scene, int x, int y)
     return mods::Active(game).sceneTilePassable(game.state.SData[scene][1][x][y], result);
 }
 
-bool CanWalkInScene(const GameRuntime& game, int x, int y)
+bool CanWalkInScene(const GameView& game, int x, int y)
 {
     return SceneTilePassable(game, game.state.CurScene, x, y);
 }
 
-bool CanWalkInScene(const GameRuntime& game, int x1, int y1, int x, int y)
+bool CanWalkInScene(const GameView& game, int x1, int y1, int x, int y)
 {
     return CanWalkInScene(game, x, y) && (abs(game.state.SData[game.state.CurScene][4][x][y] - game.state.SData[game.state.CurScene][4][x1][y1]) <= 10);
 }
 
-bool CanEquip(const GameRuntime& game, int rnum, int inum)
+bool CanEquip(const GameView& game, int rnum, int inum)
 {
     if (rnum < 0 || rnum >= game.state.RoleCount || inum < 0 || inum >= game.state.ItemCount) return false;
     bool result = true;

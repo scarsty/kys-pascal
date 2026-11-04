@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameView;
+
 #include "kys_records.h"
 
 struct GameRuntime;
@@ -35,7 +37,7 @@ class CombatRules
 public:
     virtual ~CombatRules() = default;
     virtual const char* name() const = 0;
-    virtual CombatDefaults defaults(const GameRuntime& game) const = 0;
+    virtual CombatDefaults defaults(const GameView& game) const = 0;
     virtual int strikeCount(const TRole&) const = 0;
     virtual int beginStrike(GameRuntime& game, TRole&, int slot, int selectedLevel) const = 0;
     virtual void finishStrike(GameRuntime& game, TRole&, int slot) const = 0;
@@ -54,7 +56,7 @@ public:
     virtual int minimumCheckpointVersion() const = 0;
 };
 
-const CombatRules& BattleRules(const GameRuntime& game);
+const CombatRules& BattleRules(const GameView& game);
 
 struct LevelGrowth
 {
@@ -64,9 +66,9 @@ struct LevelGrowth
 enum class GrowthMode { Original, FixedRandom, Average, Maximum };
 enum class GrowthMaxPriority { Stats, Mp };
 
-bool HasConfigurableGrowth(const GameRuntime& game);
-GrowthMode GetGrowthMode(const GameRuntime& game);
-GrowthMaxPriority GetGrowthMaxPriority(const GameRuntime& game);
+bool HasConfigurableGrowth(const GameView& game);
+GrowthMode GetGrowthMode(const GameView& game);
+GrowthMaxPriority GetGrowthMaxPriority(const GameView& game);
 void SetGrowthMode(GameRuntime& game, GrowthMode mode);
 void SetGrowthMaxPriority(GameRuntime& game, GrowthMaxPriority priority);
 const char* GrowthModeName(GrowthMode mode);
@@ -91,9 +93,9 @@ struct RuleRuntimeState
 
 RuleRuntimeState CaptureRuleState(GameRuntime& game);
 void RestoreRuleState(GameRuntime& game, RuleRuntimeState state);
-GameRuleDescription DescribeGameRules(const GameRuntime& game);
+GameRuleDescription DescribeGameRules(const GameView& game);
 void LoadGameRules(GameRuntime& game, const std::string& iniPath);
-int NextLevelExperience(const GameRuntime& game, const TRole& role);    // -1 at cap
+int NextLevelExperience(const GameView& game, const TRole& role);    // -1 at cap
 int AdvanceRoleLevels(GameRuntime& game, TRole& role);            // one settlement; zero when no level is due
 
 using RulesRandom = std::function<int(int)>;

@@ -1,5 +1,6 @@
 #include "kys_failure_reporting.h"
-#include "kys_runtime.h"
+#include "kys_backend.h"
+#include "kys_content.h"
 // Native stdio MCP frontend: typed requests, returned decisions and presentation output.
 #include "kys_save.h"
 #include "kys_mcp_json.h"
@@ -83,7 +84,7 @@ template <> struct glz::meta<SearchObservation>
 class Session final
 {
     Game ownedGame;
-    GameRuntime& game = GameAccess::runtime(ownedGame);
+    GameView game = ownedGame.view();
     GameSaveStore saves;
     fs::path mod;
     bool contentLoaded = false, debug = false, executionFailed = false;
@@ -284,7 +285,7 @@ class Session final
 
   public:
     Session(const fs::path& modPath, bool allowDebug, const fs::path& savePath, bool allowLegacy)
-        : saves(savePath, allowLegacy), mod(modPath), debug(allowDebug)
+        : ownedGame(modPath), saves(savePath, allowLegacy), mod(modPath), debug(allowDebug)
     {}
     void text(const std::string& value, int head = -1) { messages.push_back({head, value}); }
     void instruction(int script, int pc, int opcode)
@@ -300,7 +301,7 @@ class Session final
             const auto seed = static_cast<uint32_t>(integer(args, "seed", 1));
             if (ownedGame.state().campaignStarted || HasAutomaticWork(ownedGame.state()) || NeedsGameInput(ownedGame.state()))
                 return refuse("A game is already loaded; load a save or restart the process");
-            if (!contentLoaded) { InitializeGameFiles(game, mod); contentLoaded = true; }
+            contentLoaded = true;
             return submit(BeginNewGameAction{seed});
         }
         if (!contentLoaded) return refuse("Call new_game first");
@@ -336,7 +337,7 @@ class Session final
             require(action == "save" || action == "load", "action must be save/load");
             if (executionFailed && action != "load") return refuse("Native execution failed; load an explicit save or restart");
             if (action == "save" && !ownedGame.saveAvailability().accepted) return refuse(ownedGame.saveAvailability().reason);
-            auto checkpoint = saves.checkpoint(game, string(args, "label"), action == "load");
+            auto checkpoint = saves.checkpoint(ownedGame, string(args, "label"), action == "load");
             checkpoint.state.debug_enabled = debug;
             if (action == "load" && checkpoint.outcome.accepted)
             {
@@ -368,12 +369,12 @@ class Session final
         if (method == "navigate")
         {
             const int x = integer(args, "x"), y = integer(args, "y");
-            return perform([&] { return NavigateGame(game, x, y); });
+            return perform([&] { return ownedGame.navigate(x, y); });
         }
         if (method == "step")
         {
             const int direction = integer(args, "direction"), count = integer(args, "count", 1);
-            return perform([&] { return StepGame(game, direction, count); });
+            return perform([&] { return ownedGame.step(direction, count); });
         }
         if (method == "face")
         {
@@ -383,12 +384,12 @@ class Session final
         if (method == "interact")
         {
             const int slot = integer(args, "slot"), item = integer(args, "item");
-            return perform([&] { return InteractWithEvent(game, slot, item); });
+            return perform([&] { return ownedGame.interact(slot, item); });
         }
         if (method == "travel")
         {
             const int scene = integer(args, "scene");
-            return perform([&] { return TravelGame(game, scene); });
+            return perform([&] { return ownedGame.travel(scene); });
         }
         if (method == "use_item")
         {
@@ -405,13 +406,13 @@ class Session final
         if (method == "dismiss")
         {
             const int role = integer(args, "role");
-            return perform([&] { return DismissPartyMember(game, role); });
+            return perform([&] { return ownedGame.dismiss(role); });
         }
         if (method == "debug")
         {
             if (!debug) return refuse("Restart with --debug to enable explicit shortcuts");
             const DebugCommand command{integer(args, "scene"), integer(args, "x"), integer(args, "y"), integer(args, "role", 0), integer(args, "field"), integer(args, "value", 0), integer(args, "script")};
-            return perform([&] { return ExecuteDebugCommand(game, command); });
+            return perform([&] { return ownedGame.debug(command); });
         }
         throw std::runtime_error("Unknown tool: " + method);
     }

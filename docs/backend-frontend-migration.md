@@ -83,6 +83,10 @@ SDL discovery and vcpkg dependencies are conditional on `KYS_BUILD_GUI`. A fresh
 native configuration with GUI disabled and SDL package discovery explicitly
 disabled builds MCP and the regression executable; its regressions pass.
 Mod presentation defaults are returned values applied by the GUI.
+Read-only queries now borrow a `GameView` containing const state and content.
+MCP holds that view and submits all mutations through `Game`; it no longer imports
+the mutable procedural runtime or access bridge. Native GUI-enabled and SDL-free
+regressions and the real MCP save/item/battle probes pass this boundary.
 These are intermediate results; they do not satisfy the final acceptance below.
 
 Baseline: `17d9a5b` — `Share gameplay execution and typed observations across GUI and MCP`.

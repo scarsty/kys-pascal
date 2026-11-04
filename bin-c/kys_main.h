@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameView;
+
 struct GameRuntime;
 // kys_main.h - 游戏主流程：启动、行走、菜单、存读档、事件系统
 // 对应 kys_main.pas
@@ -25,15 +27,15 @@ int WaitAnyKey(GameRuntime& game);
 
 // 行走
 void Walk(GameRuntime& game);
-bool CheckCanEnter(const GameRuntime& game, int snum);
+bool CheckCanEnter(const GameView& game, int snum);
 uint32_t UpdateSceneAmi(void* param, SDL_TimerID timerid, uint32_t interval);
 int WalkInScene(GameRuntime& game);
 void FindWay(GameRuntime& game, int x1, int y1);
 void Moveman(GameRuntime& game, int x1, int y1, int x2, int y2);
 void ShowSceneName(GameRuntime& game, int snum);
-bool SceneTilePassable(const GameRuntime& game, int scene, int x, int y);
-bool CanWalkInScene(const GameRuntime& game, int x, int y);
-bool CanWalkInScene(const GameRuntime& game, int x1, int y1, int x, int y);
+bool SceneTilePassable(const GameView& game, int scene, int x, int y);
+bool CanWalkInScene(const GameView& game, int x, int y);
+bool CanWalkInScene(const GameView& game, int x1, int y1, int x, int y);
 
 // 菜单
 int CommonMenu(GameRuntime& game, int x, int y, int w, int max, const std::string menuString[], int count = 0);
@@ -49,7 +51,7 @@ void MenuEsc(GameRuntime& game);
 void ShowMenu(GameRuntime& game, int menu);
 int SelectGuiItem(GameRuntime& game);
 void DrawItemFrame(GameRuntime& game, int x, int y);
-bool CanEquip(const GameRuntime& game, int rnum, int inum);
+bool CanEquip(const GameView& game, int rnum, int inum);
 void MenuStatus(GameRuntime& game);
 void ShowStatusByTeam(GameRuntime& game, int tnum);
 void ShowStatus(GameRuntime& game, int rnum);

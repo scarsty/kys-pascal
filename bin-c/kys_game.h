@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameView;
+
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -74,9 +76,9 @@ struct BattleTile
     int x, y, cost;
 };
 
-int OwnedItemQuantity(const GameRuntime& game, int item);
-BattleActionInfo EvaluateBattleAction(const GameRuntime& game, int actor, const BattleCommand &command, bool validateTarget = true);
-std::vector<BattleTile> ReachableBattleTiles(const GameRuntime& game, int actor);
+int OwnedItemQuantity(const GameView& game, int item);
+BattleActionInfo EvaluateBattleAction(const GameView& game, int actor, const BattleCommand &command, bool validateTarget = true);
+std::vector<BattleTile> ReachableBattleTiles(const GameView& game, int actor);
 ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleCommand &command);
 
 enum class StepMode
@@ -96,13 +98,13 @@ struct InteractAction { int item = -1; };
 void RebuildWorldEntrances(GameRuntime& game);
 bool ResolveSceneTransition(GameRuntime& game);
 bool CheckEntrance(GameRuntime& game);
-ActionResult EvaluateExplorationAction(const GameRuntime& game);
-ActionResult EvaluateFacing(const GameRuntime& game, int direction);
-ActionResult EvaluateStep(const GameRuntime& game, int direction, StepMode mode);
-ActionResult EvaluateInteraction(const GameRuntime& game, int item = -1);
+ActionResult EvaluateExplorationAction(const GameView& game);
+ActionResult EvaluateFacing(const GameView& game, int direction);
+ActionResult EvaluateStep(const GameView& game, int direction, StepMode mode);
+ActionResult EvaluateInteraction(const GameView& game, int item = -1);
 StepResult ExecuteStep(GameRuntime& game, int direction, StepMode mode = StepMode::Keyboard);
 ActionResult ExecuteFacing(GameRuntime& game, int direction);
-bool WorldTilePassable(const GameRuntime& game, int x, int y);
+bool WorldTilePassable(const GameView& game, int x, int y);
 
 // Gameplay and presentation have independent random streams. Growth retains
 // its own campaign seed stored in the role records.
@@ -170,10 +172,10 @@ struct PartySkillChoices
     ActionResult availability;
     std::vector<PartyMemberChoice> members;
 };
-ItemUseChoices QueryItemUse(const GameRuntime& game, int item);
-PartySkillChoices QueryPartySkill(const GameRuntime& game, PartySkill skill);
-ActionResult EvaluateItemUse(const GameRuntime& game, const UseItemAction& action);
-ActionResult EvaluatePartySkill(const GameRuntime& game, const UsePartySkillAction& action);
+ItemUseChoices QueryItemUse(const GameView& game, int item);
+PartySkillChoices QueryPartySkill(const GameView& game, PartySkill skill);
+ActionResult EvaluateItemUse(const GameView& game, const UseItemAction& action);
+ActionResult EvaluatePartySkill(const GameView& game, const UsePartySkillAction& action);
 ActionResult ExecuteItemUse(GameRuntime& game, const UseItemAction& action);
 ActionResult ExecutePartySkill(GameRuntime& game, const UsePartySkillAction& action);
 
@@ -204,7 +206,7 @@ NavigationResult TravelGame(GameRuntime& game, int scene);
 StepReport StepGame(GameRuntime& game, int direction, int count);
 InteractionReport ExecuteInteraction(GameRuntime& game, int item = -1);
 InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item);
-ActionResult EvaluateItemUse(const GameRuntime& game, int item);
+ActionResult EvaluateItemUse(const GameView& game, int item);
 DismissResult DismissPartyMember(GameRuntime& game, int role);
 DebugResult ExecuteDebugCommand(GameRuntime& game, const DebugCommand& command);
-bool ValidAimTarget(const GameRuntime& game, int x, int y, int range);
+bool ValidAimTarget(const GameView& game, int x, int y, int range);

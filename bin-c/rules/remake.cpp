@@ -11,9 +11,9 @@ class RemakeProgressionRules final : public ProgressionRules
 public:
     const char* name() const override { return "remake"; }
 
-    ProgressionDefaults defaults(const GameRuntime& game) const override { return { game.content.MAX_LEVEL, game.content.MAX_HP, game.content.MAX_MP, std::nullopt, { } }; }
+    ProgressionDefaults defaults(const GameView& game) const override { return { game.content.MAX_LEVEL, game.content.MAX_HP, game.content.MAX_MP, std::nullopt, { } }; }
 
-    int nextExperience(const GameRuntime& game, const TRole& role) const override { return static_cast<uint16_t>(game.content.LevelUpList[role.Level - 1]); }
+    int nextExperience(const GameView& game, const TRole& role) const override { return static_cast<uint16_t>(game.content.LevelUpList[role.Level - 1]); }
 
     int advance(GameRuntime& game, TRole& role) const override
     {
@@ -61,7 +61,7 @@ public:
         return 1;
     }
 
-    void describe(const GameRuntime& game, GameRuleDescription&) const override { }
+    void describe(const GameView& game, GameRuleDescription&) const override { }
 };
 
 class RemakeCombatRules final : public CombatRules
@@ -69,7 +69,7 @@ class RemakeCombatRules final : public CombatRules
 public:
     const char* name() const override { return "remake"; }
 
-    CombatDefaults defaults(const GameRuntime& game) const override { return { std::nullopt, game.content.MIN_KNOWLEDGE, game.content.LIFE_HURT, game.content.POISON_HURT }; }
+    CombatDefaults defaults(const GameView& game) const override { return { std::nullopt, game.content.MIN_KNOWLEDGE, game.content.LIFE_HURT, game.content.POISON_HURT }; }
 
     int strikeCount(const TRole& role) const override { return role.AttTwice > 0 ? 2 : 1; }
 

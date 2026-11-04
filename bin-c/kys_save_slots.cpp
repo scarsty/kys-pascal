@@ -4,7 +4,7 @@
 #include "kys_native_save.h"
 #include <stdexcept>
 
-std::filesystem::path GuiGameSlotPath(const GameRuntime& game, int slot)
+std::filesystem::path GuiGameSlotPath(const GameView& game, int slot)
 {
 #ifdef __EMSCRIPTEN__
     const std::filesystem::path directory = "/persist";
@@ -13,7 +13,7 @@ std::filesystem::path GuiGameSlotPath(const GameRuntime& game, int slot)
 #endif
     return directory / ("r" + std::to_string(slot) + ".kys-save");
 }
-std::filesystem::path GuiGameSlotDisplayPath(const GameRuntime& game, int slot)
+std::filesystem::path GuiGameSlotDisplayPath(const GameView& game, int slot)
 {
     const auto current = GuiGameSlotPath(game, slot);
     return std::filesystem::exists(current) ? current : std::filesystem::path(game.content.AppPath) / "save" / ("r" + std::to_string(slot) + ".grp");

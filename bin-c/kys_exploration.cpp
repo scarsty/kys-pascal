@@ -23,7 +23,7 @@ bool BeginExplorationEvent(GameRuntime& game, int event, int column, bool allowZ
 }
 }
 
-ActionResult EvaluateExplorationAction(const GameRuntime& game)
+ActionResult EvaluateExplorationAction(const GameView& game)
 {
     const auto& state = game.state;
     if (state.Where != 0 && state.Where != 1) return RejectAction("Action requires a world or scene");
@@ -33,17 +33,17 @@ ActionResult EvaluateExplorationAction(const GameRuntime& game)
         return RejectAction("Invalid current scene");
     return {};
 }
-ActionResult EvaluateFacing(const GameRuntime& game, int direction)
+ActionResult EvaluateFacing(const GameView& game, int direction)
 {
     if (direction < 0 || direction > 3) return RejectAction("Direction must be 0..3");
     return EvaluateExplorationAction(game);
 }
-ActionResult EvaluateStep(const GameRuntime& game, int direction, StepMode mode)
+ActionResult EvaluateStep(const GameView& game, int direction, StepMode mode)
 {
     if (mode != StepMode::Keyboard && mode != StepMode::Path) return RejectAction("Unknown step mode");
     return EvaluateFacing(game, direction);
 }
-ActionResult EvaluateInteraction(const GameRuntime& game, int item)
+ActionResult EvaluateInteraction(const GameView& game, int item)
 {
     const auto evaluation = EvaluateExplorationAction(game);
     if (!evaluation.accepted) return evaluation;
@@ -153,7 +153,7 @@ ActionResult ExecuteFacing(GameRuntime& game, int direction)
     return {};
 }
 
-bool WorldTilePassable(const GameRuntime& game, int x, int y)
+bool WorldTilePassable(const GameView& game, int x, int y)
 {
     return EvaluateWorldStep(game, x, y).passable;
 }

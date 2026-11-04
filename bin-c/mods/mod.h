@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameView;
+
 struct GameRuntime;
 
 #include "kys_rules.h"
@@ -57,7 +59,7 @@ public:
     virtual bool eventRequestsNumber(int event) const { return false; }
 };
 
-const Definition& Active(const GameRuntime& game);
+const Definition& Active(const GameView& game);
 const Definition& Find(int version);
 void LoadDefinition(GameRuntime& game, const std::string& iniPath);
 }    //namespace mods

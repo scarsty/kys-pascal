@@ -23,6 +23,10 @@ GameSaveStore::GameSaveStore(const fs::path& directory, bool allowLegacy) : impl
     impl->allowLegacyCheckpoints = allowLegacy;
 }
 GameSaveStore::~GameSaveStore() = default;
+CheckpointReport GameSaveStore::checkpoint(Game& game, const std::string& label, bool load)
+{
+    return checkpoint(*game.runtime_, label, load);
+}
 
 CheckpointReport GameSaveStore::checkpoint(GameRuntime& game, const std::string &label, bool load)
 {

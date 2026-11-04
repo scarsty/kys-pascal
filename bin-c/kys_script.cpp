@@ -228,7 +228,7 @@ void PushScriptFrame(GameRuntime& game, int num)
     game.state.NeedRefreshScene = 0;
 }
 
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptChoice& reply)
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptChoice& reply)
 {
     const auto& decision = game.state.scriptContinuation.decision;
     if (!decision || decision->id != reply.decision) return RejectAction("No matching pending script decision");
@@ -276,14 +276,14 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& rep
     continuation.decision.reset();
     return {};
 }
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptNumber& reply)
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptNumber& reply)
 {
     const auto& decision = game.state.scriptContinuation.number;
     if (!decision || decision->id != reply.decision) return RejectAction("No matching script number decision");
     if (reply.value < decision->minimum || reply.value > decision->maximum) return RejectAction("Number is outside the allowed range");
     return {};
 }
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptKey& reply)
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptKey& reply)
 {
     const auto& decision = game.state.scriptContinuation.decision;
     if (!decision || decision->id != reply.decision || decision->effect != ScriptChoiceEffect::StoreKey)
@@ -291,7 +291,7 @@ ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptKey
     if (reply.value < -32768 || reply.value > 32767) return RejectAction("Script key is outside the legacy key range");
     return {};
 }
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptText& reply)
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptText& reply)
 {
     const auto& decision = game.state.scriptContinuation.text;
     if (!decision || decision->id != reply.decision) return RejectAction("No matching script text decision");
@@ -337,12 +337,12 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply
     return {};
 }
 
-bool ValidScriptAimTarget(const GameRuntime& game, const ScriptAimDecision& decision, int x, int y)
+bool ValidScriptAimTarget(const GameView& game, const ScriptAimDecision& decision, int x, int y)
 {
     return x >= 0 && x < 64 && y >= 0 && y < 64 &&
         std::abs(x - decision.originX) + std::abs(y - decision.originY) <= decision.range && game.state.BField[3][x][y] >= 0;
 }
-ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptAim& reply)
+ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptAim& reply)
 {
     const auto& decision = game.state.scriptContinuation.aim;
     if (!decision || decision->id != reply.decision) return RejectAction("No matching script aim decision");

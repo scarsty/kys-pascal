@@ -99,18 +99,18 @@ void LoadGameRules(GameRuntime& game, const std::string& iniPath)
     }
 }
 
-const CombatRules& BattleRules(const GameRuntime& game) { return mods::Active(game).combat(); }
+const CombatRules& BattleRules(const GameView& game) { return mods::Active(game).combat(); }
 
-int NextLevelExperience(const GameRuntime& game, const TRole& role)
+int NextLevelExperience(const GameView& game, const TRole& role)
 {
     return role.Level < 1 || role.Level >= game.content.MAX_LEVEL ? -1 : mods::Active(game).progression().nextExperience(game, role);
 }
 
 int AdvanceRoleLevels(GameRuntime& game, TRole& role) { return mods::Active(game).progression().advance(game, role); }
 
-bool HasConfigurableGrowth(const GameRuntime& game) { return mods::Active(game).configurableGrowth(); }
-GrowthMode GetGrowthMode(const GameRuntime& game) { return game.state.ruleConfig.growthMode; }
-GrowthMaxPriority GetGrowthMaxPriority(const GameRuntime& game) { return game.state.ruleConfig.growthMaxPriority; }
+bool HasConfigurableGrowth(const GameView& game) { return mods::Active(game).configurableGrowth(); }
+GrowthMode GetGrowthMode(const GameView& game) { return game.state.ruleConfig.growthMode; }
+GrowthMaxPriority GetGrowthMaxPriority(const GameView& game) { return game.state.ruleConfig.growthMaxPriority; }
 void SetGrowthMode(GameRuntime& game, GrowthMode mode) { GrowthModeName(mode); game.state.ruleConfig.growthMode = mode; }
 void SetGrowthMaxPriority(GameRuntime& game, GrowthMaxPriority priority) { GrowthMaxPriorityName(priority); game.state.ruleConfig.growthMaxPriority = priority; }
 
@@ -136,7 +136,7 @@ const char* GrowthMaxPriorityName(GrowthMaxPriority priority)
     throw std::runtime_error("Invalid growth maximum priority");
 }
 
-GameRuleDescription DescribeGameRules(const GameRuntime& game)
+GameRuleDescription DescribeGameRules(const GameView& game)
 {
     GameRuleDescription out;
     out.profile = mods::Active(game).ruleProfile();

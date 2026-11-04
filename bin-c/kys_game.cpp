@@ -16,14 +16,14 @@
 #include <stdexcept>
 #include <queue>
 
-int OwnedItemQuantity(const GameRuntime& game, int item)
+int OwnedItemQuantity(const GameView& game, int item)
 {
     for (const auto& entry : game.state.RItemList)
         if (entry.Number == item) return entry.Amount;
     return 0;
 }
 
-std::vector<BattleTile> ReachableBattleTiles(const GameRuntime& game, int actor)
+std::vector<BattleTile> ReachableBattleTiles(const GameView& game, int actor)
 {
     if (actor < 0 || actor >= game.state.BRoleAmount || game.state.Brole[actor].Dead) return {};
     const auto selection = BuildBattleSelection(game.state, actor, 0, game.state.Brole[actor].Step);
@@ -34,7 +34,7 @@ std::vector<BattleTile> ReachableBattleTiles(const GameRuntime& game, int actor)
     return out;
 }
 
-BattleActionInfo EvaluateBattleAction(const GameRuntime& game, int actor, const BattleCommand &c, bool validateTarget)
+BattleActionInfo EvaluateBattleAction(const GameView& game, int actor, const BattleCommand &c, bool validateTarget)
 {
     BattleActionInfo info;
     auto reject = [&](const char *reason) {
@@ -539,7 +539,7 @@ DebugResult ExecuteDebugCommand(GameRuntime& game, const DebugCommand &command)
     if (command.script >= 0) PushScriptFrame(game, command.script);
     return {};
 }
-bool ValidAimTarget(const GameRuntime& game, int x, int y, int range)
+bool ValidAimTarget(const GameView& game, int x, int y, int range)
 {
     return x >= 0 && x < 64 && y >= 0 && y < 64 && std::abs(x - game.state.Bx) + std::abs(y - game.state.By) <= range && game.state.BField[3][x][y] >= 0;
 }

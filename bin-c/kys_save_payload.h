@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameView;
+
 #include "kys_state.h"
 #include "kys_game.h"
 #include <filesystem>
@@ -21,13 +23,13 @@ struct GameSaveCapture
     std::optional<GameSavePayload> save;
 };
 ActionResult EvaluateGameSave(const GameState& state);
-GameSaveCapture CaptureGameSave(const GameRuntime& game, bool legacyLineage = false);
+GameSaveCapture CaptureGameSave(const GameView& game, bool legacyLineage = false);
 // Internal full-state snapshot for import conversion and continuation regression
 // fixtures. This does not grant a player save boundary.
-GameSavePayload CaptureGameSnapshot(const GameRuntime& game, bool legacyLineage = false);
-ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& save);
+GameSavePayload CaptureGameSnapshot(const GameView& game, bool legacyLineage = false);
+ActionResult ValidateGameSave(const GameView& game, const GameSavePayload& save);
 ActionResult RestoreGameSave(GameRuntime& game, const GameSavePayload& save);
 void WriteGameSave(const GameSavePayload& save, const std::filesystem::path& path);
 GameSavePayload ReadGameSave(const std::filesystem::path& path);
-GameSavePayload ReadLegacyGameSave(const GameRuntime& game, const std::filesystem::path& path,
+GameSavePayload ReadLegacyGameSave(const GameView& game, const std::filesystem::path& path,
     uint64_t legacyIdentity, bool allowLegacy);

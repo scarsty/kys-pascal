@@ -8,7 +8,7 @@
 #include <cstring>
 #include <stdexcept>
 
-ActionResult ValidateBattleEntry(const GameRuntime& game, int battle)
+ActionResult ValidateBattleEntry(const GameView& game, int battle)
 {
     const auto& content = game.content;
     if (battle < 0 || battle >= static_cast<int>(content.battles.size())) return RejectAction("Invalid battle record");
@@ -64,7 +64,7 @@ void BeginBattleOperation(GameRuntime& game, int battle, int getexp, bool return
     game.state.battleOperation = operation;
 }
 
-std::optional<BattleRosterDecision> QueryBattleRoster(const GameRuntime& game)
+std::optional<BattleRosterDecision> QueryBattleRoster(const GameView& game)
 {
     const auto& operation = game.state.battleOperation;
     if (!operation || operation->stage != BattleOperationStage::Roster) return std::nullopt;
@@ -77,7 +77,7 @@ std::optional<BattleRosterDecision> QueryBattleRoster(const GameRuntime& game)
     }
     return result;
 }
-ActionResult ValidateBattleRoster(const GameRuntime& game, const AnswerBattleRoster& answer)
+ActionResult ValidateBattleRoster(const GameView& game, const AnswerBattleRoster& answer)
 {
     const auto roster = QueryBattleRoster(game);
     if (!roster || roster->id != answer.decision) return RejectAction("No matching battle roster decision");
@@ -199,7 +199,7 @@ ActionResult InterruptBattleAuto(GameRuntime& game)
     game.state.battleControl->interruptAuto = true;
     return {};
 }
-ActionResult ValidateBattleCommand(const GameRuntime& game, const SubmitBattleAction& action)
+ActionResult ValidateBattleCommand(const GameView& game, const SubmitBattleAction& action)
 {
     const auto& control = game.state.battleControl;
     if (!control || control->stage != BattleControlStage::Command || control->decision != action.decision)

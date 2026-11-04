@@ -7,7 +7,7 @@
 #include <fstream>
 #include <stdexcept>
 
-GameSavePayload ReadNativeGameSave(const GameRuntime& game, int slot)
+GameSavePayload ReadNativeGameSave(const GameView& game, int slot)
 {
     if (slot < 1 || slot > 20) throw std::runtime_error("Invalid native save slot");
     const auto offsets = ReadNativeRecordLayout(game);
@@ -42,7 +42,7 @@ GameSavePayload ReadNativeGameSave(const GameRuntime& game, int slot)
     return CaptureGameSnapshot(*imported, true);
 }
 
-std::array<int, 6> ReadNativeRecordLayout(const GameRuntime& game)
+std::array<int, 6> ReadNativeRecordLayout(const GameView& game)
 {
     std::array<int, 6> offsets{};
     std::ifstream input(game.content.AppPath + "save/ranger.idx", std::ios::binary);

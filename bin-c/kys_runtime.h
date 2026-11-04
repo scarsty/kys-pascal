@@ -2,6 +2,7 @@
 
 #include "kys_state.h"
 #include "kys_content.h"
+#include "kys_view.h"
 #include "SimpleCC.h"
 #include <chrono>
 
@@ -22,6 +23,7 @@ struct GameRuntime
     std::chrono::steady_clock::time_point clockOrigin = std::chrono::steady_clock::now();
     GameState state;
     GameContent content;
+    operator GameView() const { return {state, content, legacySaveLineage}; }
 };
 
 

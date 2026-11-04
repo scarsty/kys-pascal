@@ -9,6 +9,13 @@ Game::Game() : runtime_(std::make_unique<GameRuntime>()) {}
 Game::Game(const std::filesystem::path& contentDirectory) : Game() { InitializeGameFiles(*runtime_, contentDirectory); }
 Game::~Game() = default;
 const GameState& Game::state() const { return runtime_->state; }
+GameView Game::view() const { return *runtime_; }
+NavigationResult Game::navigate(int x, int y) { return NavigateGame(*runtime_, x, y); }
+NavigationResult Game::travel(int scene) { return TravelGame(*runtime_, scene); }
+StepReport Game::step(int direction, int count) { return StepGame(*runtime_, direction, count); }
+InteractionReport Game::interact(int slot, int item) { return InteractWithEvent(*runtime_, slot, item); }
+DismissResult Game::dismiss(int role) { return DismissPartyMember(*runtime_, role); }
+DebugResult Game::debug(const DebugCommand& command) { return ExecuteDebugCommand(*runtime_, command); }
 StateObservation Game::observe() const { return ObserveGame(*runtime_, state().campaignStarted || state().characterCreation.has_value(), false, runtime_->legacySaveLineage); }
 ActionResult Game::saveAvailability() const { return EvaluateGameSave(state()); }
 GameSaveCapture Game::captureSave() const { return CaptureGameSave(*runtime_); }

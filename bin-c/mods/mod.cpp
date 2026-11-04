@@ -13,7 +13,7 @@ namespace mods
 
 const rules::ProgressionRules& Definition::progression() const { return rules::RemakeProgression(); }
 const CombatRules& Definition::combat() const { return rules::RemakeCombat(); }
-const Definition& Active(const GameRuntime& game) { return Find(game.content.MODVersion); }
+const Definition& Active(const GameView& game) { return Find(game.content.MODVersion); }
 
 StartingStatsResult Definition::createStartingStats(TRole& role, const std::string&, const RulesRandom& random) const
 {

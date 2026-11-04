@@ -184,7 +184,7 @@ void Require(bool condition, const std::string& reason)
     if (!condition) throw std::runtime_error(reason);
 }
 }
-ContentFingerprint FingerprintGameContent(const GameRuntime& game)
+ContentFingerprint FingerprintGameContent(const GameView& game)
 {
     ContentFingerprint result;
         auto offsets = ReadNativeRecordLayout(game);

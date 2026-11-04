@@ -10,7 +10,7 @@
 
 namespace
 {
-std::vector<PartyMemberChoice> PartyMembers(const GameRuntime& game)
+std::vector<PartyMemberChoice> PartyMembers(const GameView& game)
 {
     std::vector<PartyMemberChoice> result;
     for (int slot = 0; slot < 6; ++slot)
@@ -22,14 +22,14 @@ std::vector<PartyMemberChoice> PartyMembers(const GameRuntime& game)
     return result;
 }
 }
-ActionResult EvaluateItemUse(const GameRuntime& game, int item)
+ActionResult EvaluateItemUse(const GameView& game, int item)
 {
     auto availability = EvaluateExplorationAction(game);
     if (!availability.accepted) return availability;
     if (item < 0 || item >= game.state.ItemCount || OwnedItemQuantity(game, item) <= 0) return RejectAction("Item is not owned");
     return {};
 }
-ItemUseChoices QueryItemUse(const GameRuntime& game, int item)
+ItemUseChoices QueryItemUse(const GameView& game, int item)
 {
     ItemUseChoices result;
     result.item = item;
@@ -85,7 +85,7 @@ ItemUseChoices QueryItemUse(const GameRuntime& game, int item)
     }
     return result;
 }
-ActionResult EvaluateItemUse(const GameRuntime& game, const UseItemAction& action)
+ActionResult EvaluateItemUse(const GameView& game, const UseItemAction& action)
 {
     const auto choices = QueryItemUse(game, action.item);
     if (!choices.availability.accepted) return choices.availability;
@@ -145,14 +145,14 @@ ActionResult ExecuteItemUse(GameRuntime& game, const UseItemAction& action)
     item.User = action.recipient;
     return {};
 }
-PartySkillChoices QueryPartySkill(const GameRuntime& game, PartySkill skill)
+PartySkillChoices QueryPartySkill(const GameView& game, PartySkill skill)
 {
     PartySkillChoices result{EvaluateExplorationAction(game)};
     if (skill < PartySkill::Medicine || skill > PartySkill::Detox) result.availability = RejectAction("Unknown party skill");
     if (result.availability.accepted) result.members = PartyMembers(game);
     return result;
 }
-ActionResult EvaluatePartySkill(const GameRuntime& game, const UsePartySkillAction& action)
+ActionResult EvaluatePartySkill(const GameView& game, const UsePartySkillAction& action)
 {
     const auto choices = QueryPartySkill(game, action.skill);
     if (!choices.availability.accepted) return choices.availability;

@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameView;
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -11,4 +13,4 @@ int LoadIdxGrp(GameRuntime& game, const std::string& indexPath, const std::strin
     std::vector<int>& indices, std::vector<uint8_t>& data);
 void ReadGameplayContent(GameRuntime& game);
 struct ContentFingerprint { uint64_t current = 0, legacy = 0; };
-ContentFingerprint FingerprintGameContent(const GameRuntime& game);
+ContentFingerprint FingerprintGameContent(const GameView& game);

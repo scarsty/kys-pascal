@@ -3,6 +3,7 @@
 #include "kys_state.h"
 #include "kys_game.h"
 #include "kys_observation.h"
+#include "kys_view.h"
 #include <memory>
 #include "kys_save_payload.h"
 
@@ -16,6 +17,7 @@ public:
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
     const GameState& state() const;
+    GameView view() const;
     StateObservation observe() const;
     LegalActions legalActions() const;
     ItemUseChoices itemChoices(int item) const;
@@ -28,7 +30,14 @@ public:
     ActionResult saveAvailability() const;
     GameSaveCapture captureSave() const;
     ActionResult restoreSave(const GameSavePayload& save);
+    NavigationResult navigate(int x, int y);
+    NavigationResult travel(int scene);
+    StepReport step(int direction, int count = 1);
+    InteractionReport interact(int slot = -1, int item = -1);
+    DismissResult dismiss(int role);
+    DebugResult debug(const DebugCommand& command);
 private:
     std::unique_ptr<GameRuntime> runtime_;
     friend struct GameAccess;
+    friend class GameSaveStore;
 };

@@ -7,7 +7,7 @@
 #include <span>
 #include <stdexcept>
 
-GameSavePayload ReadLegacyGameSave(const GameRuntime& game, const std::filesystem::path& path,
+GameSavePayload ReadLegacyGameSave(const GameView& game, const std::filesystem::path& path,
     uint64_t legacyIdentity, bool allowLegacy)
 {
     auto require = [](bool valid, const char* message) { if (!valid) throw std::runtime_error(message); };

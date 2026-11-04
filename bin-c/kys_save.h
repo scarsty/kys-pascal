@@ -1,6 +1,7 @@
 #pragma once
 
 struct GameRuntime;
+class Game;
 #include "kys_observation.h"
 #include <filesystem>
 #include <memory>
@@ -24,4 +25,5 @@ public:
     GameSaveStore(const std::filesystem::path& directory, bool allowLegacy);
     ~GameSaveStore();
     CheckpointReport checkpoint(GameRuntime& game, const std::string& label, bool load);
+    CheckpointReport checkpoint(Game& game, const std::string& label, bool load);
 };

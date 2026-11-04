@@ -62,19 +62,19 @@ ActionResult EvaluateGameSave(const GameState& state)
         return RejectAction("Finish the active event or game operation before saving");
     return {};
 }
-GameSaveCapture CaptureGameSave(const GameRuntime& game, bool legacyLineage)
+GameSaveCapture CaptureGameSave(const GameView& game, bool legacyLineage)
 {
     auto availability = EvaluateGameSave(game.state);
     if (!availability.accepted) return {std::move(availability), {}};
     return {{}, CaptureGameSnapshot(game, legacyLineage)};
 }
 
-GameSavePayload CaptureGameSnapshot(const GameRuntime& game, bool legacyLineage)
+GameSavePayload CaptureGameSnapshot(const GameView& game, bool legacyLineage)
 {
     return {6, game.content.identity, legacyLineage || game.legacySaveLineage, std::make_unique<GameState>(game.state)};
 }
 
-ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& save)
+ActionResult ValidateGameSave(const GameView& game, const GameSavePayload& save)
 {
     if (save.version != 6 || !save.state) return RejectAction("Unsupported or incomplete game save");
     if (save.contentIdentity != game.content.identity) return RejectAction("Save content fingerprint differs");

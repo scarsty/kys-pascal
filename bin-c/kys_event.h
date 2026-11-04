@@ -4,12 +4,13 @@
 #pragma once
 
 struct GameRuntime;
+struct GameView;
 #include <string>
 #include <vector>
 
 // 事件指令
 void instruct_0(GameRuntime& game);
-std::string ReadTalk(GameRuntime& game, int talknum);
+std::string ReadTalk(const GameView& game, int talknum);
 void talk_1(GameRuntime& game, const std::string& talkstr, int headnum, int dismode);
 void instruct_1(GameRuntime& game, int talknum, int headnum, int dismode);
 void instruct_2(GameRuntime& game, int inum, int amount);

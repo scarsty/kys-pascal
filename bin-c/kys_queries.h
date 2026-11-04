@@ -1,5 +1,7 @@
 #pragma once
 
+struct GameView;
+
 #include "kys_state.h"
 #include <vector>
 
@@ -17,12 +19,12 @@ std::vector<int> LearnedMagicSlots(const GameState& state, int role);
 
 struct GameRuntime;
 struct WorldStepEvaluation { bool passable; int16_t inShip; };
-WorldStepEvaluation EvaluateWorldStep(const GameRuntime& game, int x, int y);
-bool CheckCanEnter(const GameRuntime& game, int scene);
-bool SceneTilePassable(const GameRuntime& game, int scene, int x, int y);
-bool CanWalkInScene(const GameRuntime& game, int x, int y);
-bool CanWalkInScene(const GameRuntime& game, int fromX, int fromY, int x, int y);
-bool CanEquip(const GameRuntime& game, int role, int item);
+WorldStepEvaluation EvaluateWorldStep(const GameView& game, int x, int y);
+bool CheckCanEnter(const GameView& game, int scene);
+bool SceneTilePassable(const GameView& game, int scene, int x, int y);
+bool CanWalkInScene(const GameView& game, int x, int y);
+bool CanWalkInScene(const GameView& game, int fromX, int fromY, int x, int y);
+bool CanEquip(const GameView& game, int role, int item);
 
 struct BattleEffectMask { int16_t cells[64][64]{}; };
 BattleEffectMask BuildBattleEffectMask(const GameState& state, int originX, int originY, int aimX, int aimY,

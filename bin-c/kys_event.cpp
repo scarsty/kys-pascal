@@ -34,14 +34,9 @@ void instruct_0(GameRuntime& game)
     game.state.NeedRefreshScene = 0;
 }
 
-std::string ReadTalk(GameRuntime& game, int talknum)
+std::string ReadTalk(const GameView& game, int talknum)
 {
-#ifdef __EMSCRIPTEN__
-    if (game.content.TIdx.empty())
-    {
-        LoadIdxGrp(game, game.content.AppPath + "resource/talk.idx", game.content.AppPath + "resource/talk.grp", game.content.TIdx, game.content.TDef);
-    }
-#endif
+
     if (talknum < 0 || talknum >= static_cast<int>(game.content.TIdx.size()))
         throw std::runtime_error("Invalid dialogue record");
     int offset = 0, len = 0;

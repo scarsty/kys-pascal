@@ -335,7 +335,7 @@ class DragonProgression final : public ProgressionRules
 public:
     const char* name() const override { return "dragon_dos12"; }
 
-    ProgressionDefaults defaults(const GameRuntime& game) const override
+    ProgressionDefaults defaults(const GameView& game) const override
     {
         return { 30, 999, 9999, 100,
             { 50, 150, 300, 500, 750, 1050, 1400, 1800, 2250, 2750, 3850, 5050, 6350, 7750,
@@ -343,11 +343,11 @@ public:
                 39400, 43450, 47650, 52000 } };
     }
 
-    int nextExperience(const GameRuntime& game, const TRole& role) const override { return game.state.ruleConfig.xpThresholds.at(role.Level - 1); }
+    int nextExperience(const GameView& game, const TRole& role) const override { return game.state.ruleConfig.xpThresholds.at(role.Level - 1); }
 
     int advance(GameRuntime& game, TRole& role) const override { return dragon_dos12::LevelUp(game, role, [&game](int bound) { return RulesRandomDraw(game, bound); }); }
 
-    void describe(const GameRuntime& game, GameRuleDescription& out) const override
+    void describe(const GameView& game, GameRuleDescription& out) const override
     {
         out.cumulativeExperience = true;
         out.batchGrowth = GetGrowthMode(game) == GrowthMode::Original;
@@ -364,7 +364,7 @@ class DragonCombat final : public CombatRules
 public:
     const char* name() const override { return "dragon_dos12"; }
 
-    CombatDefaults defaults(const GameRuntime& game) const override { return { 100, 80, 10, 1 }; }
+    CombatDefaults defaults(const GameView& game) const override { return { 100, 80, 10, 1 }; }
 
     int strikeCount(const TRole& role) const override { return role.AttTwice == 1 ? 2 : 1; }
 

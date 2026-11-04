@@ -21,7 +21,7 @@ void BeginCharacterCreation(GameRuntime& game, uint32_t seed)
     game.state.characterCreation->name = mods::Active(game).defaultPlayerName(cp950toutf8(game.state.Rrole[0].Name, sizeof(game.state.Rrole[0].Name)));
 }
 
-ActionResult ValidateCharacterName(const GameRuntime& game, const AnswerCharacterName& answer)
+ActionResult ValidateCharacterName(const GameView& game, const AnswerCharacterName& answer)
 {
     const auto& creation = game.state.characterCreation;
     if (!creation || creation->stage != CharacterCreationStage::Name || creation->decision != answer.decision)
@@ -29,7 +29,7 @@ ActionResult ValidateCharacterName(const GameRuntime& game, const AnswerCharacte
     if (answer.text.size() > 1024) return RejectAction("Character name exceeds the input limit");
     return {};
 }
-ActionResult ValidateStartingStats(const GameRuntime& game, const AnswerStartingStats& answer)
+ActionResult ValidateStartingStats(const GameView& game, const AnswerStartingStats& answer)
 {
     const auto& creation = game.state.characterCreation;
     if (!creation || creation->stage != CharacterCreationStage::Stats || creation->decision != answer.decision)
