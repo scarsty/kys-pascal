@@ -1731,6 +1731,43 @@ void backendSaveAvailability(GameRuntime&)
     check(!owned.saveAvailability().accepted, "A battle must not become saveable merely because it returns for input");
 }
 
+void capturedScriptPresentation(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    auto& state = runtime.state;
+    state.SceneAmount = 1; state.CurScene = 0; state.CurEvent = 0; state.Where = 1;
+    state.Sx = 10; state.Sy = 11; state.Cx = 10; state.Cy = 11;
+    state.SceneRolePic = 100; state.Rrole[0] = role();
+    std::memcpy(state.Rrole[0].Name, "Hero", 5);
+    state.DData[0][0][5] = 200;
+    state.DData[0][0][9] = 11; state.DData[0][0][10] = 10;
+    instruct_27(runtime, 0, 200, 202);
+    check(state.DData[0][0][5] == 203 && state.DData[0][0][6] == 203 && state.DData[0][0][7] == 203,
+        "Sprite animation must apply its script-visible final fields without playback");
+    instruct_30(runtime, 11, 10, 12, 12);
+    check(state.Sx == 12 && state.Sy == 12 && state.SFace == 3 && state.SStep == 0 && state.SceneRolePic == 2522,
+        "Script walking must apply its final position and facing independently of rendering");
+    NewTalk(runtime, 0, 0, -2, 1, 0, 0, 0, "&&**hello", {});
+    std::memcpy(&state.x50[100], "one*two", 8);
+    instruct_50e(runtime, 33, 0, 100, 20, 30, 0x1234, 0);
+    check(std::strcmp(reinterpret_cast<char*>(&state.x50[100]), "one") == 0,
+        "Drawing a script string must retain the historical separator mutation in x50");
+    auto events = owned.advanceAutomatic({0}).events;
+    check(events.size() == 5 && std::holds_alternative<SceneAnimationEvent>(events[0]) &&
+            std::get<SceneAnimationEvent>(events[0]).scene->objects[0][5] == 200 &&
+            std::get<SceneAnimationEvent>(events[1]).scene->x == 10 &&
+            std::get<ExtendedDialogueEvent>(events[2]).text == "Hero**hello" &&
+            std::get<ExtendedDialogueEvent>(events[2]).name == "Hero" &&
+            std::get<ScriptTextEvent>(events[3]).text == "one" && std::get<ScriptTextEvent>(events[4]).text == "two",
+        "Returned presentation must retain pre-animation scenes, resolved dialogue names and split script strings");
+    state.DData[0][0][5] = 999; state.Sx = 2;
+    std::memcpy(state.Rrole[0].Name, "Next", 5);
+    check(std::get<SceneAnimationEvent>(events[0]).scene->objects[0][5] == 200 &&
+            std::get<ExtendedDialogueEvent>(events[2]).name == "Hero" && state.GameRandomState == 1,
+        "Advancing gameplay must not change captured script presentation or consume gameplay RNG");
+}
+
 void sharedGuiPersistence(GameRuntime&)
 {
     namespace fs = std::filesystem;
@@ -2075,7 +2112,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

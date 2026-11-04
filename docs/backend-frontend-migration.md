@@ -68,6 +68,11 @@ replies reject without mutation. A paused event or battle can be replaced immedi
 by loading an idle save. The GUI still has a temporary draining adapter, and both
 adapters still need the remaining legacy presentation calls removed. Fresh content
 initialization establishes inventory capacity before beginning-screen save validation.
+Script mechanics now emit camera/walking/sprite animations, stat notices, extended
+dialogue, drawing, palette, sound, delay and ending events. Script-visible final
+sprite fields and x50 separator writes remain in backend execution. Scene animation
+playback works on captured scene data and local frames; extended dialogue retains
+resolved text and speaker names. MCP no longer implements a legacy frontend sink.
 These are intermediate results; they do not satisfy the final acceptance below.
 
 Baseline: `17d9a5b` — `Share gameplay execution and typed observations across GUI and MCP`.

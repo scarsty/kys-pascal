@@ -1,21 +1,20 @@
 #include "kys_runtime.h"
-#include "kys_frontend.h"
 // kys_event.cpp - 事件系统实现
 // 对应 kys_event.pas
 
 #include "kys_event.h"
+#include "kys_presentation.h"
+#include "kys_script.h"
+#include "kys_text.h"
+#include "kys_content_io.h"
+#include <chrono>
 
 #include "PotConv.h"
 #include "filefunc.h"
 #include "kys_battle.h"
-#include "kys_draw.h"
-#include "kys_engine.h"
-#include "kys_main.h"
 #include "mods/mod.h"
-#include "kys_type.h"
 #include "rules/growth_state.h"
 
-#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -25,21 +24,14 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
-#endif
+
 
 // ---- 基本事件指令 ----
 
 void instruct_0(GameRuntime& game)
 {
-    if (game.state.NeedRefreshScene == 1)
-    {
-        InitialScene(game, 1);
-        game.state.NeedRefreshScene = 0;
-    }
-    Redraw(game);
+    game.presentationEvents.emplace_back(SceneRefreshEvent{});
+    game.state.NeedRefreshScene = 0;
 }
 
 std::string ReadTalk(GameRuntime& game, int talknum)
@@ -80,205 +72,7 @@ std::string ReadTalk(GameRuntime& game, int talknum)
 
 // Dialogue taps advance on release; holding confirm repeats after a deliberate pause.
 // This state is local to dialogue waits so menus never auto-confirm.
-static int WaitDialogueAdvance(GameRuntime& game)
-{
-    static uint64_t nextRepeat = 0;
-    static bool repeated = false;
-    constexpr uint64_t initialDelay = 650;
-    constexpr uint64_t repeatInterval = 350;
 
-    while (true)
-    {
-        while (SDL_PollEvent(&event))
-        {
-            CheckBasicEvent(game);
-            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
-            {
-                nextRepeat = 0;
-                repeated = false;
-            }
-            if (event.type == SDL_EVENT_KEY_UP || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-            {
-                const bool confirm = (event.type == SDL_EVENT_KEY_UP &&
-                    (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_SPACE)) ||
-                    (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT);
-                int key = event.key.key;
-                if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-                {
-                    key = 0;
-                    if (event.button.button == SDL_BUTTON_LEFT)
-                    {
-                        key = SDLK_SPACE;
-                        if (CellPhone == 1)
-                        {
-                            int x, y;
-                            SDL_GetMouseState2(x, y);
-                            if (x > CENTER_X * 2 - 100 && y < 100)
-                                key = SDLK_Y;
-                        }
-                    }
-                    else if (event.button.button == SDL_BUTTON_RIGHT)
-                        key = SDLK_ESCAPE;
-                }
-                if (confirm && repeated)
-                {
-                    nextRepeat = 0;
-                    repeated = false;
-                    continue;
-                }
-                nextRepeat = 0;
-                repeated = false;
-                return key;
-            }
-        }
-
-        const bool* keys = SDL_GetKeyboardState(nullptr);
-        const bool held = keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER] ||
-            keys[SDL_SCANCODE_SPACE] || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK);
-        if (!held)
-        {
-            nextRepeat = 0;
-            repeated = false;
-        }
-        else
-        {
-            const uint64_t now = SDL_GetTicks();
-            if (nextRepeat == 0)
-                nextRepeat = now + initialDelay;
-            else if (now >= nextRepeat)
-            {
-                repeated = true;
-                nextRepeat = now + repeatInterval;
-                return SDLK_RETURN;
-            }
-        }
-        SDL_Delay(20);
-    }
-}
-
-void talk_1(GameRuntime& game, const std::string& talkstr, int headnum, int dismode)
-{
-    if (HasLegacyFrontend(game))
-    {
-        game.frontend->text(talkstr, headnum);
-        return;
-    }
-    int headx, heady, diagx, diagy;
-    switch (dismode)
-    {
-    case 0:
-        headx = 40;
-        heady = 85;
-        diagx = 100;
-        diagy = 30;
-        break;
-    case 1:
-        headx = 546;
-        heady = CENTER_Y * 2 - 75;
-        diagx = 10;
-        diagy = CENTER_Y * 2 - 130;
-        break;
-    case 2:
-        headx = -1;
-        heady = -1;
-        diagx = 100;
-        diagy = 30;
-        break;
-    case 5:
-        headx = 40;
-        heady = CENTER_Y * 2 - 75;
-        diagx = 100;
-        diagy = CENTER_Y * 2 - 130;
-        break;
-    case 4:
-        headx = 546;
-        heady = 85;
-        diagx = 10;
-        diagy = 30;
-        break;
-    default:
-        headx = -1;
-        heady = -1;
-        diagx = 100;
-        diagy = CENTER_Y * 2 - 130;
-        break;
-    }
-    DrawRectangleWithoutFrame(game, screen, 0, diagy - 10, CENTER_X * 2, 120, 0, 60);
-    if (headx > 0)
-    {
-        DrawHeadPic(game, headnum, headx, heady);
-    }
-
-    // 分行
-    std::vector<std::string> lines;
-    std::string cur;
-    int l = 0;
-    for (size_t i = 0; i < talkstr.size();)
-    {
-        if (talkstr[i] == '*')
-        {
-            if (!cur.empty())
-            {
-                lines.push_back(cur);
-            }
-            cur.clear();
-            l = 0;
-            i++;
-            continue;
-        }
-        int fl = utf8follow(talkstr[i]);
-        if ((uint8_t)talkstr[i] >= 0xE0)
-        {
-            l += 2;
-        }
-        else
-        {
-            l += 1;
-        }
-        cur += talkstr.substr(i, fl);
-        i += fl;
-        if (l >= 48)
-        {
-            lines.push_back(cur);
-            cur.clear();
-            l = 0;
-        }
-    }
-    if (!cur.empty())
-    {
-        lines.push_back(cur);
-    }
-
-    int li = 0;
-    for (size_t i = 0; i < lines.size(); i++)
-    {
-        DrawShadowText(game, lines[i], diagx + 20, diagy + li * 22, ColColor(game, 0xFF), ColColor(game, 0));
-        li++;
-        if (li >= 4 && i < lines.size() - 1)
-        {
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            int key;
-            do
-            {
-                key = WaitDialogueAdvance(game);
-            } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-            Redraw(game);
-            DrawRectangleWithoutFrame(game, screen, 0, diagy - 10, CENTER_X * 2, 120, 0, 60);
-            if (headx > 0)
-            {
-                DrawHeadPic(game, headnum, headx, heady);
-            }
-            li = 0;
-        }
-    }
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    int key;
-    do
-    {
-        key = WaitDialogueAdvance(game);
-    } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-    Redraw(game);
-}
 
 void instruct_1(GameRuntime& game, int talknum, int headnum, int dismode)
 {
@@ -485,12 +279,10 @@ int instruct_18(GameRuntime& game, int inum, int jump1, int jump2)
 
 void instruct_19(GameRuntime& game, int x, int y)
 {
-    game.state.Sx = y;
-    game.state.Sy = x;
-    game.state.Cx = game.state.Sx;
-    game.state.Cy = game.state.Sy;
-    InitialScene(game, 0);
-    Redraw(game);
+    game.state.Sx = y; game.state.Sy = x;
+    game.state.Cx = y; game.state.Cy = x;
+    game.state.NeedRefreshScene = 0;
+    game.presentationEvents.emplace_back(SceneRefreshEvent{});
 }
 
 int instruct_20(GameRuntime& game, int jump1, int jump2)
@@ -537,51 +329,9 @@ void instruct_24() { }
 
 void instruct_25(GameRuntime& game, int x1, int y1, int x2, int y2)
 {
-    if (game.state.NeedRefreshScene == 1)
-    {
-        InitialScene(game, 0);
-        game.state.NeedRefreshScene = 0;
-    }
-    int s = (x2 > x1) ? 1 : (x2 < x1) ? -1 :
-                                        0;
-    int i = x1 + s;
-    if (!HasLegacyFrontend(game) && s != 0)
-    {
-        while (true)
-        {
-            CheckBasicEvent(game);
-            SDL_Delay(50);
-            DrawSceneWithoutRole(game, y1, i);
-            DrawRoleOnScene(game, y1, i);
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            i += s;
-            if (s * (x2 - i) < 0)
-            {
-                break;
-            }
-        }
-    }
-    s = (y2 > y1) ? 1 : (y2 < y1) ? -1 :
-                                    0;
-    i = y1 + s;
-    if (!HasLegacyFrontend(game) && s != 0)
-    {
-        while (true)
-        {
-            CheckBasicEvent(game);
-            SDL_Delay(50);
-            DrawSceneWithoutRole(game, i, x2);
-            DrawRoleOnScene(game, i, x2);
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            i += s;
-            if (s * (y2 - i) < 0)
-            {
-                break;
-            }
-        }
-    }
-    game.state.Cx = y2;
-    game.state.Cy = x2;
+    game.presentationEvents.emplace_back(SceneAnimationEvent{CaptureSceneImage(game.state), SceneAnimationKind::Camera, y1, x1, y2, x2});
+    game.state.Cx = y2; game.state.Cy = x2;
+    game.state.NeedRefreshScene = 0;
 }
 
 void instruct_26(GameRuntime& game, int snum, int en, int add1, int add2, int add3)
@@ -595,50 +345,15 @@ void instruct_26(GameRuntime& game, int snum, int en, int add1, int add2, int ad
     game.state.DData[snum][en][4] += add3;
     if (snum == game.state.CurScene)
     {
-        InitialScene(game, 0);
+        game.presentationEvents.emplace_back(SceneRefreshEvent{});
         game.state.NeedRefreshScene = 0;
     }
 }
 
 void instruct_27(GameRuntime& game, int en, int beginpic, int endpic)
 {
-    if (!HasLegacyFrontend(game))
-    {
-        if (en == -1)
-        {
-            for (int i = beginpic;; i++)
-            {
-                CheckBasicEvent(game);
-                game.state.SceneRolePic = i / 2;
-                SDL_Delay(20);
-                DrawScene(game);
-                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-                if (i > endpic)
-                {
-                    break;
-                }
-            }
-        }
-        else
-        {
-            for (int i = beginpic;; i++)
-            {
-                CheckBasicEvent(game);
-                game.state.DData[game.state.CurScene][en][5] = i;
-                game.state.DData[game.state.CurScene][en][6] = i;
-                game.state.DData[game.state.CurScene][en][7] = i;
-                InitialScene(game, 1);
-                SDL_Delay(20);
-                DrawScene(game);
-                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-                if (i > endpic)
-                {
-                    break;
-                }
-            }
-        }
-    }
-    int finalPicture = std::max(beginpic, endpic + 1);
+    game.presentationEvents.emplace_back(SceneAnimationEvent{CaptureSceneImage(game.state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{en, beginpic, endpic, true}}});
+    const int finalPicture = std::max(beginpic, endpic + 1);
     if (en == -1) game.state.SceneRolePic = finalPicture / 2;
     else for (int i = 5; i <= 7; ++i) game.state.DData[game.state.CurScene][en][i] = finalPicture;
 }
@@ -655,89 +370,13 @@ int instruct_29(GameRuntime& game, int rnum, int r1, int r2, int jump1, int jump
 
 void instruct_30(GameRuntime& game, int x1, int y1, int x2, int y2)
 {
-    if (game.state.NeedRefreshScene == 1)
-    {
-        InitialScene(game, 0);
-        game.state.NeedRefreshScene = 0;
-    }
-    auto sign = [](int v) -> int
-    {
-        return (v > 0) ? 1 : (v < 0) ? -1 :
-                                       0;
-    };
-    int s = sign(x2 - x1);
-    game.state.Sy = x1 + s;
-    if (s > 0)
-    {
-        game.state.SFace = 1;
-    }
-    if (s < 0)
-    {
-        game.state.SFace = 2;
-    }
-    if (!HasLegacyFrontend(game) && s != 0)
-    {
-        while (true)
-        {
-            CheckBasicEvent(game);
-            SDL_Delay(50);
-            DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
-            game.state.SStep++;
-            if (game.state.SStep >= 7)
-            {
-                game.state.SStep = 1;
-            }
-            game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
-            DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            game.state.Sy += s;
-            if (s * (x2 - game.state.Sy) < 0)
-            {
-                break;
-            }
-        }
-    }
-    s = sign(y2 - y1);
-    game.state.Sx = y1 + s;
-    if (s > 0)
-    {
-        game.state.SFace = 3;
-    }
-    if (s < 0)
-    {
-        game.state.SFace = 0;
-    }
-    if (!HasLegacyFrontend(game) && s != 0)
-    {
-        while (true)
-        {
-            CheckBasicEvent(game);
-            SDL_Delay(50);
-            DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
-            game.state.SStep++;
-            if (game.state.SStep >= 7)
-            {
-                game.state.SStep = 1;
-            }
-            game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
-            DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            game.state.Sx += s;
-            if (s * (y2 - game.state.Sx) < 0)
-            {
-                break;
-            }
-        }
-    }
-    game.state.Sx = y2;
-    game.state.Sy = x2;
-    game.state.SStep = 0;
-    game.state.Cx = game.state.Sx;
-    game.state.Cy = game.state.Sy;
+    game.presentationEvents.emplace_back(SceneAnimationEvent{CaptureSceneImage(game.state), SceneAnimationKind::Walk, y1, x1, y2, x2});
+    if (x2 != x1) game.state.SFace = x2 > x1 ? 1 : 2;
+    if (y2 != y1) game.state.SFace = y2 > y1 ? 3 : 0;
+    game.state.Sx = y2; game.state.Sy = x2; game.state.SStep = 0;
+    game.state.Cx = y2; game.state.Cy = x2;
     game.state.SceneRolePic = 2501 + game.state.SFace * 7;
-    DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
-    DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    game.state.NeedRefreshScene = 0;
 }
 
 int instruct_31(GameRuntime& game, int moneynum, int jump1, int jump2)
@@ -820,36 +459,18 @@ void instruct_33(GameRuntime& game, int rnum, int magicnum, int dismode)
             break;
         }
     }
-    if (dismode == 0 && !HasLegacyFrontend(game))
-    {
-        DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 76, 0, ColColor(game, 255), 50);
-        DrawShadowText(game, "學會", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-        DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-        DrawBig5ShadowText(game, game.state.Rmagic[magicnum].Name, CENTER_X - 70, 150, ColColor(game, 0x64), ColColor(game, 0x66));
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        WaitAnyKey(game);
-        Redraw(game);
-    }
+    if (dismode == 0)
+        game.presentationEvents.emplace_back(ScriptNoticeEvent{
+            cp950toutf8(game.state.Rrole[rnum].Name, sizeof(game.state.Rrole[rnum].Name)), "學會",
+            cp950toutf8(game.state.Rmagic[magicnum].Name, sizeof(game.state.Rmagic[magicnum].Name)), {}});
 }
 
 void instruct_34(GameRuntime& game, int rnum, int iq)
 {
-    if (game.state.Rrole[rnum].Aptitude + iq > 100)
-    {
-        iq = 100 - game.state.Rrole[rnum].Aptitude;
-    }
+    iq = std::min(iq, 100 - game.state.Rrole[rnum].Aptitude);
     game.state.Rrole[rnum].Aptitude += iq;
-    if (iq > 0)
-    {
-        DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
-        DrawShadowText(game, "資質增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-        DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-        auto buf = std::format("{:3d}", iq);
-        DrawEngShadowText(game, buf, CENTER_X + 30, 125, ColColor(game, 0x64), ColColor(game, 0x66));
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        WaitAnyKey(game);
-        Redraw(game);
-    }
+    if (iq > 0) game.presentationEvents.emplace_back(ScriptNoticeEvent{
+        cp950toutf8(game.state.Rrole[rnum].Name, sizeof(game.state.Rrole[rnum].Name)), "資質增加", {}, iq});
 }
 
 void instruct_35(GameRuntime& game, int rnum, int magiclistnum, int magicnum, int exp)
@@ -913,7 +534,7 @@ void instruct_38(GameRuntime& game, int snum, int layernum, int oldpic, int newp
     }
     if (snum == game.state.CurScene)
     {
-        InitialScene(game, 0);
+        game.presentationEvents.emplace_back(SceneRefreshEvent{});
         game.state.NeedRefreshScene = 0;
     }
 }
@@ -924,7 +545,7 @@ void instruct_40(GameRuntime& game, int director)
 {
     game.state.SFace = director;
     game.state.SceneRolePic = 2500 + game.state.SFace * 7 + 1;
-    DrawScene(game);
+    game.presentationEvents.emplace_back(SceneRefreshEvent{});
 }
 
 void instruct_41(GameRuntime& game, int rnum, int inum, int amount)
@@ -988,20 +609,7 @@ void instruct_44(GameRuntime& game, int enum1, int beginpic1, int endpic1, int e
     }
     game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum1][10]][game.state.DData[game.state.CurScene][enum1][9]] = enum1;
     game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum2][10]][game.state.DData[game.state.CurScene][enum2][9]] = enum2;
-    for (int i = 0; !HasLegacyFrontend(game); i++)
-    {
-        CheckBasicEvent(game);
-        game.state.DData[game.state.CurScene][enum1][5] = beginpic1 + i;
-        game.state.DData[game.state.CurScene][enum2][5] = beginpic2 + i;
-        InitialScene(game, 1);
-        SDL_Delay(20);
-        DrawScene(game);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        if (i > endpic1 - beginpic1)
-        {
-            break;
-        }
-    }
+    game.presentationEvents.emplace_back(SceneAnimationEvent{CaptureSceneImage(game.state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}}});
     int count = std::max(0, endpic1 - beginpic1 + 1);
     game.state.DData[game.state.CurScene][enum1][5] = beginpic1 + count;
     game.state.DData[game.state.CurScene][enum2][5] = beginpic2 + count;
@@ -1012,21 +620,7 @@ void instruct_44e(GameRuntime& game, int enum1, int beginpic1, int endpic1, int 
     game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum1][10]][game.state.DData[game.state.CurScene][enum1][9]] = enum1;
     game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum2][10]][game.state.DData[game.state.CurScene][enum2][9]] = enum2;
     game.state.SData[game.state.CurScene][3][game.state.DData[game.state.CurScene][enum3][10]][game.state.DData[game.state.CurScene][enum3][9]] = enum3;
-    for (int i = 0; !HasLegacyFrontend(game); i++)
-    {
-        CheckBasicEvent(game);
-        game.state.DData[game.state.CurScene][enum1][5] = beginpic1 + i;
-        game.state.DData[game.state.CurScene][enum2][5] = beginpic2 + i;
-        game.state.DData[game.state.CurScene][enum3][5] = beginpic3 + i;
-        InitialScene(game, 1);
-        SDL_Delay(20);
-        DrawScene(game);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        if (i > endpic1 - beginpic1)
-        {
-            break;
-        }
-    }
+    game.presentationEvents.emplace_back(SceneAnimationEvent{CaptureSceneImage(game.state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}, {enum3, beginpic3, endpic1 - beginpic1 + beginpic3}}});
     int count = std::max(0, endpic1 - beginpic1 + 1);
     game.state.DData[game.state.CurScene][enum1][5] = beginpic1 + count;
     game.state.DData[game.state.CurScene][enum2][5] = beginpic2 + count;
@@ -1036,55 +630,31 @@ void instruct_44e(GameRuntime& game, int enum1, int beginpic1, int endpic1, int 
 void instruct_45(GameRuntime& game, int rnum, int speed)
 {
     game.state.Rrole[rnum].Speed += speed;
-    DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
-    DrawShadowText(game, "輕功增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-    DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-    auto buf = std::format("{:4d}", speed);
-    DrawEngShadowText(game, buf, CENTER_X + 20, 125, ColColor(game, 0x64), ColColor(game, 0x66));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
-    Redraw(game);
+    game.presentationEvents.emplace_back(ScriptNoticeEvent{
+        cp950toutf8(game.state.Rrole[rnum].Name, sizeof(game.state.Rrole[rnum].Name)), "輕功增加", {}, speed});
 }
 
 void instruct_46(GameRuntime& game, int rnum, int mp)
 {
     game.state.Rrole[rnum].MaxMP += mp;
     game.state.Rrole[rnum].CurrentMP = game.state.Rrole[rnum].MaxMP;
-    DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
-    DrawShadowText(game, "內力增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-    DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-    auto buf = std::format("{:4d}", mp);
-    DrawEngShadowText(game, buf, CENTER_X + 20, 125, ColColor(game, 0x64), ColColor(game, 0x66));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
-    Redraw(game);
+    game.presentationEvents.emplace_back(ScriptNoticeEvent{
+        cp950toutf8(game.state.Rrole[rnum].Name, sizeof(game.state.Rrole[rnum].Name)), "內力增加", {}, mp});
 }
 
 void instruct_47(GameRuntime& game, int rnum, int Attack)
 {
     game.state.Rrole[rnum].Attack += Attack;
-    DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
-    DrawShadowText(game, "武力增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-    DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-    auto buf = std::format("{:4d}", Attack);
-    DrawEngShadowText(game, buf, CENTER_X + 20, 125, ColColor(game, 0x64), ColColor(game, 0x66));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
-    Redraw(game);
+    game.presentationEvents.emplace_back(ScriptNoticeEvent{
+        cp950toutf8(game.state.Rrole[rnum].Name, sizeof(game.state.Rrole[rnum].Name)), "武力增加", {}, Attack});
 }
 
 void instruct_48(GameRuntime& game, int rnum, int hp)
 {
     game.state.Rrole[rnum].MaxHP += hp;
     game.state.Rrole[rnum].CurrentHP = game.state.Rrole[rnum].MaxHP;
-    DrawRectangle(game, screen, CENTER_X - 75, 98, 145, 51, 0, ColColor(game, 255), 50);
-    DrawShadowText(game, "生命增加", CENTER_X - 70, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-    DrawBig5ShadowText(game, game.state.Rrole[rnum].Name, CENTER_X - 70, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-    auto buf = std::format("{:4d}", hp);
-    DrawEngShadowText(game, buf, CENTER_X + 20, 125, ColColor(game, 0x64), ColColor(game, 0x66));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
-    Redraw(game);
+    game.presentationEvents.emplace_back(ScriptNoticeEvent{
+        cp950toutf8(game.state.Rrole[rnum].Name, sizeof(game.state.Rrole[rnum].Name)), "生命增加", {}, hp});
 }
 
 void instruct_49(GameRuntime& game, int rnum, int MPpro) { game.state.Rrole[rnum].MPType = MPpro; }
@@ -1107,24 +677,12 @@ void instruct_51(GameRuntime& game) { instruct_1(game, game.content.SOFTSTAR_BEG
 
 void instruct_52(GameRuntime& game)
 {
-    DrawRectangle(game, screen, CENTER_X - 110, 98, 220, 26, 0, ColColor(game, 255), 50);
-    DrawShadowText(game, "你的品德指數為：", CENTER_X - 105, 100, ColColor(game, 0x05), ColColor(game, 0x07));
-    auto buf = std::format("{:3d}", game.state.Rrole[0].Ethics);
-    DrawEngShadowText(game, buf, CENTER_X + 65, 100, ColColor(game, 0x64), ColColor(game, 0x66));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
-    Redraw(game);
+    game.presentationEvents.emplace_back(ScriptNoticeEvent{{}, "你的品德指數為：", {}, game.state.Rrole[0].Ethics});
 }
 
 void instruct_53(GameRuntime& game)
 {
-    DrawRectangle(game, screen, CENTER_X - 110, 98, 220, 26, 0, ColColor(game, 255), 50);
-    DrawShadowText(game, "你的聲望指數為：", CENTER_X - 105, 100, ColColor(game, 0x05), ColColor(game, 0x07));
-    auto buf = std::format("{:3d}", game.state.Rrole[0].Repute);
-    DrawEngShadowText(game, buf, CENTER_X + 65, 100, ColColor(game, 0x64), ColColor(game, 0x66));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
-    Redraw(game);
+    game.presentationEvents.emplace_back(ScriptNoticeEvent{{}, "你的聲望指數為：", {}, game.state.Rrole[0].Repute});
 }
 
 void instruct_54(GameRuntime& game)
@@ -1198,69 +756,26 @@ void instruct_62(GameRuntime& game, int enum1, int beginpic1, int endpic1, int e
     game.state.SceneRolePic = -1;
     instruct_44(game, enum1, beginpic1, endpic1, enum2, beginpic2, endpic2);
     game.state.Where = 3;
-    Redraw(game);
     EndAmi(game);
 }
 
 void EndAmi(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
     instruct_14(game);
-    Redraw(game);
-    // 读取 end.txt 并逐行显示
-    std::string fn = game.content.AppPath + "list/end.txt";
-    std::string str = filefunc::readFileToString(fn);
-    if (str.empty())
-    {
-        return;
-    }
-    int len = (int)str.size();
-    int x = 30, y = 80;
-    DrawRectangleWithoutFrame(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 60);
-    std::string line;
-    for (int i = 0; i <= len; i++)
-    {
-        if (i == len || str[i] == '\r')
-        {
-            if (!line.empty())
-            {
-                DrawShadowText(game, line, x, y, ColColor(game, 0xFF), ColColor(game, 0xFF));
-                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-                y += 25;
-            }
-            line.clear();
-            if (i < len && str[i] == '\r' && i + 1 < len && str[i + 1] == '\n')
-            {
-                i++;
-            }
-        }
-        else if (str[i] == '*')
-        {
-            y = 80;
-            Redraw(game);
-            WaitAnyKey(game);
-            DrawRectangleWithoutFrame(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 60);
-        }
-        else if (str[i] != '\n')
-        {
-            line += str[i];
-        }
-    }
-    WaitAnyKey(game);
+    game.presentationEvents.emplace_back(EndingEvent{filefunc::readFileToString(game.content.AppPath + "list/end.txt")});
 }
 
 void instruct_63(GameRuntime& game, int rnum, int sexual) { game.state.Rrole[rnum].Sexual = sexual; }
 
 void instruct_66(GameRuntime& game, int musicnum)
 {
-    StopMP3(game);
-    PlayMP3(game, musicnum, -1);
+    game.presentationEvents.emplace_back(MusicEvent{musicnum});
 }
 
-void instruct_67(GameRuntime& game, int Soundnum) { PlaySoundA(game, Soundnum, 0); }
+void instruct_67(GameRuntime& game, int Soundnum)
+{
+    game.presentationEvents.emplace_back(SoundEvent{Soundnum});
+}
 
 int e_GetValue(GameRuntime& game, int bit, int t, int x)
 {
@@ -1544,15 +1059,12 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
             }
             break;
         case 0x051C83:
-            *((uint16_t*)&ACol[e6]) = e5;
-            *((uint16_t*)&ACol1[e6]) = e5;
-            *((uint16_t*)&ACol2[e6]) = e5;
+            game.presentationEvents.emplace_back(PaletteWriteEvent{e6, e5});
             break;
         case 0x1D295E:
             game.state.CurScene = e5;
             break;
         }
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     }
     break;
     case 26:
@@ -1572,7 +1084,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         case 0x1E6ED6: game.state.x50[e5] = game.state.x50[28100]; break;
         case 0x556DA: game.state.x50[e5] = game.state.Ax; break;
         case 0x556DC: game.state.x50[e5] = game.state.Ay; break;
-        case 0x1C0B90: game.state.x50[e5] = SDL_GetTicks() / 55 % 65536; break;
+        case 0x1C0B90: game.state.x50[e5] = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - game.clockOrigin).count() / 55 % 65536; break;
         }
         if (t1 - 0x18FE2C >= 0 && t1 - 0x18FE2C < 800)
         {
@@ -1663,7 +1175,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
             if ((uint8_t)*p == 0x2A)
             {
                 *p = 0;
-                DrawBig5ShadowText(game, p1, e3 - 2, e4 + 22 * i - 3, ColColor(game, e5 & 0xFF), ColColor(game, (e5 & 0xFF00) << 8));
+                game.presentationEvents.emplace_back(ScriptTextEvent{cp950toutf8(p1), e3 - 2, e4 + 22 * i - 3, e5 & 0xFF, (e5 & 0xFF00) << 8});
                 i++;
                 p1 = p + 1;
                 w1 = (int)strlen(p1) * 11;
@@ -1674,13 +1186,12 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
             }
             p++;
         }
-        DrawBig5ShadowText(game, p1, e3 - 2, e4 + 22 * i - 3, ColColor(game, e5 & 0xFF), ColColor(game, (e5 & 0xFF00) << 8));
+        game.presentationEvents.emplace_back(ScriptTextEvent{cp950toutf8(p1), e3 - 2, e4 + 22 * i - 3, e5 & 0xFF, (e5 & 0xFF00) << 8});
         w1 = (int)strlen(p1) * 11;
         if (w1 > w)
         {
             w = w1;
         }
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
     }
     break;
     case 34:
@@ -1689,17 +1200,14 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e3 = e_GetValue(game, 1, e1, e3);
         e4 = e_GetValue(game, 2, e1, e4);
         e5 = e_GetValue(game, 3, e1, e5);
-        DrawRectangle(game, screen, e2, e3, e4, e5, 0, ColColor(game, 0xFF), 50);
+        game.presentationEvents.emplace_back(ScriptRectangleEvent{e2, e3, e4, e5});
         //UpdateScreen(screen, e2, e3, e4 + 1, e5 + 1);
     }
     break;
     case 37:
     {
         e2 = e_GetValue(game, 0, e1, e2);
-        if (!HasLegacyFrontend(game))
-        {
-            SDL_Delay(e2);
-        }
+        game.presentationEvents.emplace_back(DelayEvent{e2});
     }
     break;
     case 38:
@@ -1713,37 +1221,8 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e3 = e_GetValue(game, 0, e1, e3);
         e4 = e_GetValue(game, 1, e1, e4);
         e5 = e_GetValue(game, 2, e1, e5);
-        w = 0;
-        h = 0;
-        x = 0;
-        y = 0;
-        switch (e2)
-        {
-        case 0:
-            if (mods::Active(game).eventUsesWorldPictures(game.state.Where, game.state.CurEvent))
-            {
-                DrawMPic(game, e5 / 2, e3, e4);
-                GetPicSize(e5 / 2, MIdx.data(), MPic.data(), w, h, x, y);
-            }
-            else
-            {
-                DrawSPic(game, e5 / 2, e3, e4, 0, 0, ScreenWidth(), ScreenHeight());
-                GetPicSize(e5 / 2, SIdx.data(), SPic.data(), w, h, x, y);
-            }
-            break;
-        case 1:
-            DrawHeadPic(game, e5, e3, e4);
-            EnsurePortraits(game);
-            GetPicSize(e5 / 2, HIdx.data(), HPic.data(), w, h, x, y);
-            break;
-        case 2:
-        {
-            str = game.content.AppPath + "pic/" + std::to_string(e5) + ".png";
-            display_img(game, str.c_str(), e3, e4);
-        }
-        break;
-        }
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+        game.presentationEvents.emplace_back(ScriptPictureEvent{e2, e5, e3, e4,
+            mods::Active(game).eventUsesWorldPictures(game.state.Where, game.state.CurEvent)});
     }
     break;
     case 42:
@@ -1782,7 +1261,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         }
         else
         {
-            CallEvent(game, e2);
+            PushScriptFrame(game, e2);
         }
     }
     break;
@@ -1825,17 +1304,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         {
             str += "x" + std::to_string(i) + "=" + std::to_string(game.state.x50[i]) + "\n";
         }
-        if (HasLegacyFrontend(game))
-        {
-            game.frontend->text(str);
-            break;
-        }
-        if (FULLSCREEN == 0)
-        {
-#ifdef _WIN32
-            MessageBoxA(0, str.c_str(), "KYS Windows", MB_OK);
-#endif
-        }
+        game.presentationEvents.emplace_back(DialogueEvent{std::move(str)});
     }
     break;
     case 49: break;    // In PE files, you can't call any procedure as your wish
@@ -1903,533 +1372,33 @@ std::string ReplaceStr(const std::string& S, const std::string& Srch, const std:
 
 void NewTalk(GameRuntime& game, int headnum, int talknum, int namenum, int place, int showhead, int color, int frame, const std::string& content, const std::string& disname)
 {
-    if (HasLegacyFrontend(game))
+    std::string text = content;
+    if (text.empty())
     {
-        game.frontend->text(content.empty() ? ReadTalk(game, talknum) : content, headnum);
-        return;
+        if (talknum >= 0) text = ReadTalk(game, talknum);
+        else if (talknum >= -32767) text = reinterpret_cast<const char*>(&game.state.x50[-talknum]);
     }
-    const int RowSpacing = 25;
-    const int ColSpacing = 20;
-    const int MaxRow = 5;
-    const int ExpressionMin = 412;
-    const int ExpressionMax = 429;
-    const std::string FullNameCode = "&&";
-    const std::string SurNameCode = "$$";
-    const std::string GivenNameCode = "%%";
-    const std::string WaitAnyKeyCode = "@@";
-    const std::string DelayCode = "##";
-    const std::string NextLineCode = "**";
-    const std::string ChangeColorCode = "^";
-
-    int MaxCol = 25;
-    MaxCol = (int)((CENTER_X * 2 - (768 - MaxCol * ColSpacing)) / ColSpacing);
-
-    int Frame_X = 50;
-    int Frame_Y = CENTER_Y * 2 - 180;
-    int Talk_X = Frame_X + 50;
-    int Talk_Y = Frame_Y + 35;
-    int Talk_W = MaxCol;
-    int Talk_H = MaxRow;
-    int Name_X = Talk_X;
-    int Name_Y = Frame_Y + 7;
-    int Head_X = 30, Head_Y = CENTER_Y * 2 - 120;
-
-    if (place > 2)
+    std::string name = disname;
+    if (name.empty())
     {
-        place = 5 - place;
-    }
-    if (place == 0)
-    {
-        Head_X = 30;
-        Head_Y = CENTER_Y * 2 - 120;
-    }
-    else if (place == 1)
-    {
-        Head_X = CENTER_X * 2 - 200;
-        Head_Y = CENTER_Y * 2 - 120;
-        Talk_X = 30;
-        Name_X = Talk_X;
-        Name_Y = Frame_Y + 7;
-    }
-    else if (place == 2)
-    {
-        Talk_X = Frame_X + 70;
-    }
-
-    // 特殊颜色值
-    switch (color)
-    {
-    case 0: color = 28515; break;
-    case 1: color = 28421; break;
-    case 2: color = 28435; break;
-    case 3: color = 28563; break;
-    case 4: color = 28466; break;
-    case 5: color = 28450; break;
-    }
-    uint8_t ForeGroundCol = color & 0xFF;
-    uint8_t BackGroundCol = (color & 0xFF00) >> 8;
-
-    // 读取对话内容
-    std::string TalkStr;
-    if (content.empty())
-    {
-        if (talknum >= 0)
-        {
-            TalkStr = ReadTalk(game, talknum);
-        }
-        else
-        {
-            if (-talknum >= 0 && -talknum <= 32767)
-            {
-                TalkStr = std::string((const char*)&game.state.x50[-talknum]);
-            }
-            else
-            {
-                TalkStr = "";
-            }
-        }
-    }
-    else
-    {
-        TalkStr = content;
-    }
-    TalkStr = " " + TalkStr;
-
-    // 读取名字
-    std::string NameStr;
-    if (disname.empty())
-    {
-        if (namenum > 0)
-        {
-            NameStr = ReadTalk(game, namenum);
-        }
-        int HeadNumR = headnum;
-        if (headnum >= ExpressionMin && headnum <= ExpressionMax)
-        {
-            HeadNumR = 0;
-        }
+        if (namenum > 0) name = ReadTalk(game, namenum);
         if (namenum == -2)
         {
-            for (int i = 0; i < (int)(sizeof(game.state.Rrole) / sizeof(game.state.Rrole[0])); i++)
-            {
-                if (game.state.Rrole[i].HeadNum == HeadNumR || (i == 0 && HeadNumR == 0))
+            const int portrait = headnum >= 412 && headnum <= 429 ? 0 : headnum;
+            for (int role = 0; role < game.state.RoleCount; ++role)
+                if (game.state.Rrole[role].HeadNum == portrait || (role == 0 && portrait == 0))
                 {
-                    NameStr = cp950toutf8(game.state.Rrole[i].Name, sizeof(game.state.Rrole[i].Name));
+                    name = cp950toutf8(game.state.Rrole[role].Name, sizeof(game.state.Rrole[role].Name));
                     break;
                 }
-            }
-        }
-        if (namenum == -1 || namenum == 0)
-        {
-            NameStr = "";
         }
     }
-    else
-    {
-        NameStr = disname;
-    }
-
-    // 分析主角名字并替换
-    std::string FullNameStr = cp950toutf8(game.state.Rrole[0].Name, sizeof(game.state.Rrole[0].Name));
-    if (TalkStr.find(FullNameCode) != std::string::npos)
-    {
-        std::string result;
-        size_t pos = 0, found;
-        while ((found = TalkStr.find(FullNameCode, pos)) != std::string::npos)
-        {
-            result += TalkStr.substr(pos, found - pos) + FullNameStr;
-            pos = found + FullNameCode.size();
-        }
-        result += TalkStr.substr(pos);
-        TalkStr = result;
-    }
-    // $$ 和 %% 替换 (SurName/GivenName 暂为空)
-    {
-        std::string result;
-        size_t pos = 0, found;
-        while ((found = TalkStr.find(SurNameCode, pos)) != std::string::npos)
-        {
-            result += TalkStr.substr(pos, found - pos);
-            pos = found + SurNameCode.size();
-        }
-        result += TalkStr.substr(pos);
-        TalkStr = result;
-    }
-    {
-        std::string result;
-        size_t pos = 0, found;
-        while ((found = TalkStr.find(GivenNameCode, pos)) != std::string::npos)
-        {
-            result += TalkStr.substr(pos, found - pos);
-            pos = found + GivenNameCode.size();
-        }
-        result += TalkStr.substr(pos);
-        TalkStr = result;
-    }
-
-    // 显示对话
-    Redraw(game);
-    uint32_t DrawForeGroundCol = ColColor(game, ForeGroundCol);
-    uint32_t DrawBackGroundCol = ColColor(game, BackGroundCol);
-    int len = (int)TalkStr.size();
-    int I = 0;    // 0-based index in C++
-    CleanKeyValue();
-    while (true)
-    {
-        Redraw(game);
-        DrawRectangleWithoutFrame(game, screen, 0, Frame_Y, CENTER_X * 2, 170, 0, 40);
-        if (showhead == 0 && headnum >= 0)
-        {
-            DrawHeadPic(game, headnum, Head_X, Head_Y);
-        }
-        if (!NameStr.empty() || showhead != 0)
-        {
-            DrawShadowText(game, NameStr, Name_X, Name_Y, ColColor(game, 5), ColColor(game, 7));
-        }
-        UpdateAllScreen(game);
-
-        int ix = 0, iy = 0;
-        bool skipSync = false;
-        while (SDL_PollEvent(&event) || true)
-        {
-            CheckBasicEvent(game);
-            // ESC / 右键 - 跳过
-            if ((event.type == SDL_EVENT_KEY_UP && event.key.key == SDLK_ESCAPE) || (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_RIGHT))
-            {
-                skipSync = true;
-                SkipTalk = 1;
-                break;
-            }
-            // Enter/Space/左键 - 加速
-            if ((event.type == SDL_EVENT_KEY_UP && (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)) || (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT))
-            {
-                skipSync = true;
-                SkipTalk = 0;
-            }
-            if (!(ix < Talk_W && iy < Talk_H && I < len))
-            {
-                break;
-            }
-
-            // 检查@@等待按键
-            if (I + 1 < len && TalkStr.substr(I, 2) == WaitAnyKeyCode)
-            {
-                I += 2;
-                WaitDialogueAdvance(game);
-                continue;
-            }
-            // 检查##延时
-            if (I + 1 < len && TalkStr.substr(I, 2) == DelayCode)
-            {
-                I += 2;
-                SDL_Delay(500);
-                continue;
-            }
-            // 检查**换行
-            if (I + 1 < len && TalkStr.substr(I, 2) == NextLineCode)
-            {
-                iy++;
-                ix = 0;
-                I += 2;
-                if (iy >= Talk_H)
-                {
-                    if (I < len)
-                    {
-                        WaitDialogueAdvance(game);
-                    }
-                    break;
-                }
-                continue;
-            }
-            // 检查颜色更换 ^0-^5
-            bool changed = false;
-            for (int i2 = 0; i2 <= 5; i2++)
-            {
-                char code[3] = { '^', (char)('0' + i2), 0 };
-                if (I + 1 < len && TalkStr.substr(I, 2) == code)
-                {
-                    DrawBackGroundCol = ColColor(game, 0x6F);
-                    switch (i2)
-                    {
-                    case 0: DrawForeGroundCol = ColColor(game, 0x63); break;
-                    case 1: DrawForeGroundCol = ColColor(game, 0x05); break;
-                    case 2: DrawForeGroundCol = ColColor(game, 0x13); break;
-                    case 3: DrawForeGroundCol = ColColor(game, 0x93); break;
-                    case 4: DrawForeGroundCol = ColColor(game, 0x32); break;
-                    case 5: DrawForeGroundCol = ColColor(game, 0x22); break;
-                    }
-                    I += 2;
-                    changed = true;
-                    break;
-                }
-            }
-            if (changed)
-            {
-                continue;
-            }
-            // 检查^^ 恢复默认颜色
-            if (I + 1 < len && TalkStr.substr(I, 2) == "^^")
-            {
-                DrawBackGroundCol = ColColor(game, BackGroundCol);
-                DrawForeGroundCol = ColColor(game, ForeGroundCol);
-                I += 2;
-                continue;
-            }
-            // 写字符
-            if (I < len)
-            {
-                int len_utf8 = utf8follow(TalkStr[I]);
-                std::string tempstr = TalkStr.substr(I, len_utf8);
-                int xtemp = Talk_X + ColSpacing * ix;
-                // Pascal: uint16(tempstr[1]) < $1000 始终为真, 所有字符都 +5
-                xtemp += 5;
-                DrawShadowText(game, tempstr, xtemp, Talk_Y + RowSpacing * iy, DrawForeGroundCol, DrawBackGroundCol);
-                I += len_utf8;
-            }
-            if (!skipSync && SkipTalk == 0)
-            {
-                SDL_Delay(5);
-                UpdateAllScreen(game);
-            }
-            ix++;
-            if (ix >= Talk_W || iy >= Talk_H)
-            {
-                ix = 0;
-                iy++;
-                if (iy >= Talk_H)
-                {
-                    if (I < len)
-                    {
-                        UpdateAllScreen(game);
-                        if (SkipTalk == 0)
-                        {
-                            WaitDialogueAdvance(game);
-                            if (skipSync)
-                            {
-                                WaitDialogueAdvance(game);
-                            }
-                            skipSync = false;
-                        }
-                    }
-                    UpdateAllScreen(game);
-                    break;
-                }
-            }
-        }
-        if (I >= len)
-        {
-            break;
-        }
-    }
-    UpdateAllScreen(game);
-    if (SkipTalk == 0)
-    {
-        WaitDialogueAdvance(game);
-        if (false)
-        {
-            WaitDialogueAdvance(game);    // skipSync is local, already handled
-        }
-    }
+    text = ReplaceStr(text, "&&", cp950toutf8(game.state.Rrole[0].Name, sizeof(game.state.Rrole[0].Name)));
+    text = ReplaceStr(ReplaceStr(text, "$$", ""), "%%", "");
+    game.presentationEvents.emplace_back(ExtendedDialogueEvent{std::move(text), std::move(name), headnum, place, showhead, color, frame});
 }
 
-int EnterNumber(GameRuntime& game, int MinValue, int MaxValue, int x, int y, int Default)
-{
-    if (HasLegacyFrontend(game))
-    {
-        return game.frontend->number(MinValue, MaxValue, Default);
-    }
-    CleanKeyValue();
-    int Value = Default;
-    if (MinValue < -32768)
-    {
-        MinValue = -32768;
-    }
-    if (MaxValue > 32767)
-    {
-        MaxValue = 32767;
-    }
 
-    // 13个按钮：0-9=数字, 10=±, 11=←, 12=AC, 13=OK
-    std::string str[14];
-    SDL_Rect Button[14];
-    for (int i = 0; i <= 9; i++)
-    {
-        str[i] = std::to_string(i);
-        Button[i].x = x + (i + 2) % 3 * 35 + 20;
-        Button[i].y = y + (3 - (i + 2) / 3) * 30 + 50;
-        Button[i].w = 25;
-        Button[i].h = 23;
-    }
-    str[10] = "  ±";
-    Button[10].x = x + 20;
-    Button[10].y = y + 140;
-    Button[10].w = 60;
-    Button[10].h = 23;
-    str[11] = "←";
-    Button[11].x = x + 125;
-    Button[11].y = y + 50;
-    Button[11].w = 35;
-    Button[11].h = 23;
-    str[12] = "AC";
-    Button[12].x = x + 125;
-    Button[12].y = y + 80;
-    Button[12].w = 35;
-    Button[12].h = 23;
-    str[13] = "OK";
-    Button[13].x = x + 125;
-    Button[13].y = y + 110;
-    Button[13].w = 35;
-    Button[13].h = 53;
-    int highButton = 13;
-
-    // 绘制底板和按钮框
-    DrawRectangle(game, screen, x, y, 180, 180, 0, ColColor(game, 255), 50);
-    DrawRectangle(game, screen, x + 20, y + 10, 140, 23, 0, ColColor(game, 255), 75);
-    for (int i = 0; i <= highButton; i++)
-    {
-        DrawRectangle(game, screen, Button[i].x, Button[i].y, Button[i].w, Button[i].h, 0, ColColor(game, 255), 50);
-    }
-    UpdateAllScreen(game);
-    RecordFreshScreen(game, x, y, 181, 181);
-
-    // 显示范围提示
-    auto strv = std::format("{}~{}", MinValue, MaxValue);
-    DrawTextWithRect(game, strv, x, y - 35, DrawLength(strv) * 10 + 7, ColColor(game, 0x21), ColColor(game, 0x27));
-
-    int menu = -1;
-    int sure = 0;    // 1=键盘, 2=鼠标
-    int pvalue = -1;
-    int pmenu = -1;
-
-    while (SDL_PollEvent(&event) || true)
-    {
-        CheckBasicEvent(game);
-        switch (event.type)
-        {
-        case SDL_EVENT_KEY_UP:
-            if (event.key.key >= SDLK_0 && event.key.key <= SDLK_9)
-            {
-                menu = event.key.key - SDLK_0;
-            }
-            else if (event.key.key >= SDLK_KP_1 && event.key.key <= SDLK_KP_9)
-            {
-                menu = event.key.key - SDLK_KP_1 + 1;
-            }
-            else if (event.key.key == SDLK_KP_0)
-            {
-                menu = 0;
-            }
-            else if (event.key.key == SDLK_MINUS || event.key.key == SDLK_KP_MINUS)
-            {
-                menu = 10;
-            }
-            else if (event.key.key == SDLK_DELETE || event.key.key == SDLK_BACKSPACE)
-            {
-                menu = 11;
-            }
-            else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE || event.key.key == SDLK_KP_ENTER)
-            {
-                menu = highButton;
-            }
-            sure = 1;
-            break;
-        case SDL_EVENT_MOUSE_MOTION:
-            menu = -1;
-            for (int i = 0; i <= highButton; i++)
-            {
-                if (MouseInRegion(Button[i].x, Button[i].y, Button[i].w, Button[i].h))
-                {
-                    menu = i;
-                    break;
-                }
-            }
-            break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (event.button.button == SDL_BUTTON_LEFT)
-            {
-                menu = -1;
-                for (int i = 0; i <= highButton; i++)
-                {
-                    if (MouseInRegion(Button[i].x, Button[i].y, Button[i].w, Button[i].h))
-                    {
-                        menu = i;
-                        break;
-                    }
-                }
-                if (menu >= 0 && menu <= highButton)
-                {
-                    sure = 2;
-                }
-            }
-            break;
-        }
-        // 刷新界面
-        if (Value != pvalue || menu != pmenu)
-        {
-            LoadFreshScreen(game, x, y, 181, 181);
-            auto vbuf = std::format("{:6d}", Value);
-            DrawShadowText(game, vbuf, x + 80, y + 10, ColColor(game, 0x64), ColColor(game, 0x66));
-            if (menu >= 0 && menu <= highButton)
-            {
-                DrawRectangle(game, screen, Button[menu].x, Button[menu].y, Button[menu].w, Button[menu].h,
-                    ColColor(game, VisualRandom() % 20), ColColor(game, 255), 50);
-            }
-            for (int i = 0; i <= highButton; i++)
-            {
-                DrawShadowText(game, str[i], Button[i].x + 8, Button[i].y + Button[i].h / 2 - 11,
-                    ColColor(game, 5), ColColor(game, 7));
-            }
-            UpdateAllScreen(game);
-            pvalue = Value;
-            pmenu = menu;
-        }
-        CleanKeyValue();
-        // 计算数值变化
-        if (sure > 0)
-        {
-            if (menu >= 0 && menu <= 9)
-            {
-                if ((double)Value * 10 < 1E5)
-                {
-                    Value = 10 * Value + menu;
-                }
-            }
-            else if (menu == 10)
-            {
-                Value = -Value;
-            }
-            else if (menu == 11)
-            {
-                Value = Value / 10;
-            }
-            else if (menu == 12)
-            {
-                Value = 0;
-            }
-            else if (menu == highButton)
-            {
-                break;
-            }
-            if (sure == 1)
-            {
-                menu = -1;
-            }
-        }
-        sure = 0;
-        SDL_Delay(25);
-    }
-    int Result = RegionParameter(Value, MinValue, MaxValue);
-    if (Result != Value)
-    {
-        Redraw(game);
-        UpdateAllScreen(game);
-        auto msg = std::format("依據範圍自動調整為{}！", Result);
-        DrawTextWithRect(game, msg, x, y, DrawLength(msg) * 10 + 7, ColColor(game, 0x64), ColColor(game, 0x66));
-        WaitAnyKey(game);
-    }
-    CleanKeyValue();
-    return Result;
-}
 
 void SetAttribute(int rnum, int selecttype, int modlevel, int minlevel, int maxlevel)
 {

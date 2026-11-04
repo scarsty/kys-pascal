@@ -64,3 +64,25 @@ std::string checkFileName(GameRuntime& game, const std::string& f)
     }
     return result;
 }
+
+int utf8follow(char c1)
+{
+    uint8_t c = (uint8_t)c1;
+    if (c < 0x80)
+    {
+        return 1;
+    }
+    if (c < 0xC0)
+    {
+        return 1;
+    }
+    if (c < 0xE0)
+    {
+        return 2;
+    }
+    if (c < 0xF0)
+    {
+        return 3;
+    }
+    return 4;
+}

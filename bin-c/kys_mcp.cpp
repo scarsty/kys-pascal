@@ -3,7 +3,6 @@
 // Native stdio MCP frontend: typed requests, returned decisions and presentation output.
 #include "kys_save.h"
 #include "kys_mcp_json.h"
-#include "kys_frontend.h"
 #include "kys_character.h"
 #include "kys_text.h"
 #include <format>
@@ -81,7 +80,7 @@ template <> struct glz::meta<SearchObservation>
         glz::object(&SearchObservation::results, &SearchObservation::total, &SearchObservation::offset, &SearchObservation::limit);
 };
 
-class Session final : public GameFrontend
+class Session final
 {
     Game ownedGame;
     GameRuntime& game = GameAccess::runtime(ownedGame);
@@ -191,6 +190,11 @@ class Session final : public GameFrontend
             std::visit([&](const auto& event) {
                 using T = std::decay_t<decltype(event)>;
                 if constexpr (std::is_same_v<T, DialogueEvent>) text(event.text, event.head);
+                else if constexpr (std::is_same_v<T, ExtendedDialogueEvent>) text(event.text, event.head);
+                else if constexpr (std::is_same_v<T, EndingEvent>) text(event.text);
+                else if constexpr (std::is_same_v<T, ScriptTextEvent>) text(event.text);
+                else if constexpr (std::is_same_v<T, ScriptNoticeEvent>)
+                    text(std::format("{} {} {}{}", event.name, event.label, event.detail, event.amount ? std::to_string(*event.amount) : ""));
                 else if constexpr (std::is_same_v<T, IntroductionEvent>) text(event.text);
                 else if constexpr (std::is_same_v<T, ScriptInstructionEvent>) instruction(event.script, event.pc, event.opcode);
                 else if constexpr (std::is_same_v<T, BattleCommandResolvedEvent>) actionEffects.push_back(InspectBattleEffect(game, event));
@@ -281,25 +285,13 @@ class Session final : public GameFrontend
   public:
     Session(const fs::path& modPath, bool allowDebug, const fs::path& savePath, bool allowLegacy)
         : saves(savePath, allowLegacy), mod(modPath), debug(allowDebug)
-    {
-        // Temporary sink while legacy presentation calls are extracted. No input
-        // callback keeps gameplay alive; all choices are returned by Game.
-        game.frontend = this;
-    }
-    ~Session() { game.frontend = nullptr; }
-    void text(const std::string& value, int head = -1) override { messages.push_back({head, value}); }
-    void instruction(int script, int pc, int opcode) override
+    {}
+    void text(const std::string& value, int head = -1) { messages.push_back({head, value}); }
+    void instruction(int script, int pc, int opcode)
     {
         if (trace.size() >= 160) trace.erase(trace.begin());
         trace.push_back({script, pc, opcode});
     }
-    int choose(const std::string&, const std::vector<std::string>&, bool) override { throw std::runtime_error("Unexpected legacy choice input"); }
-    int number(int, int, int) override { throw std::runtime_error("Unexpected legacy number input"); }
-    bool inputText(std::string&) override { throw std::runtime_error("Unexpected legacy text input"); }
-    bool aim(int, int, int, int, int&, int&) override { throw std::runtime_error("Unexpected legacy aim input"); }
-    int roster(const std::vector<int>&, const std::vector<std::string>&) override { throw std::runtime_error("Unexpected legacy roster input"); }
-    BattleCommand battleCommand(GameRuntime&, int) override { throw std::runtime_error("Unexpected legacy battle input"); }
-
     JsonValue call(const std::string& method, const JsonValue& args)
     {
         if (method == "state") return state();

@@ -1,6 +1,7 @@
 #include "kys_battle_gui.h"
 #include "kys_runtime.h"
 #include "kys_frontend.h"
+#include "kys_script_gui.h"
 #include "kys_type.h"
 #include "kys_draw.h"
 #include "kys_main.h"
@@ -476,6 +477,35 @@ void PlayLegacyGameEvents(GameRuntime& game)
             else if constexpr (std::is_same_v<T, ItemChangeEvent>) PlayItemChange(game, event);
             else if constexpr (std::is_same_v<T, ScreenFadeEvent>) PlayScreenFade(game, event.out);
             else if constexpr (std::is_same_v<T, MusicEvent>) PlayMP3(game, event.track, -1);
+            else if constexpr (std::is_same_v<T, SoundEvent>) PlaySoundA(game, event.sound, 0);
+            else if constexpr (std::is_same_v<T, DelayEvent>) SDL_Delay(std::max(0, event.milliseconds));
+            else if constexpr (std::is_same_v<T, PaletteWriteEvent>)
+            {
+                if (event.offset >= 0 && event.offset + 1 < sizeof(ACol))
+                    for (auto* palette : {ACol, ACol1, ACol2})
+                        std::memcpy(palette + event.offset, &event.value, sizeof(uint16_t));
+            }
+            else if constexpr (std::is_same_v<T, ScriptTextEvent>)
+            {
+                DrawShadowText(game, event.text, event.x, event.y, ColColor(game, event.foreground), ColColor(game, event.background));
+                if (event.update) UpdateAllScreen(game);
+            }
+            else if constexpr (std::is_same_v<T, ScriptRectangleEvent>) DrawRectangle(game, screen, event.x, event.y, event.width, event.height, 0, ColColor(game, 255), 50);
+            else if constexpr (std::is_same_v<T, ScriptPictureEvent>)
+            {
+                if (event.kind == 0)
+                {
+                    if (event.world) DrawMPic(game, event.picture / 2, event.x, event.y);
+                    else DrawSPic(game, event.picture / 2, event.x, event.y, 0, 0, ScreenWidth(), ScreenHeight());
+                }
+                else if (event.kind == 1) DrawHeadPic(game, event.picture, event.x, event.y);
+                else if (event.kind == 2) display_img(game, std::format("{}pic/{}.png", game.content.AppPath, event.picture).c_str(), event.x, event.y);
+                UpdateAllScreen(game);
+            }
+            else if constexpr (std::is_same_v<T, ScriptNoticeEvent>) PlayScriptNotice(game, event);
+            else if constexpr (std::is_same_v<T, ExtendedDialogueEvent>) PlayExtendedDialogue(game, event);
+            else if constexpr (std::is_same_v<T, EndingEvent>) PlayEnding(game, event);
+            else if constexpr (std::is_same_v<T, SceneAnimationEvent>) PlaySceneAnimation(game, event);
             else if constexpr (std::is_same_v<T, GameOverEvent>)
             {
                 if (game.frontend) game.frontend->text("勝敗乃兵家常事，但是…… 地球上又多了一失蹤人口");
@@ -649,4 +679,14 @@ ActionResult UseGuiPartySkill(GameRuntime& game, PartySkill skill)
     ShowGuiCommandRejection(game, result);
     PlayLegacyGameEvents(game);
     return result;
+}
+
+void CallEvent(GameRuntime& game, int num)
+{
+    const auto depth = game.state.scriptContinuation.frames.size();
+    PushScriptFrame(game, num);
+    while (game.state.scriptContinuation.frames.size() > depth)
+    {
+        DriveLegacyGameStep(game);
+    }
 }

@@ -3,6 +3,7 @@
 #include "kys_state.h"
 #include "kys_content.h"
 #include "SimpleCC.h"
+#include <chrono>
 
 // Internal procedural execution context. Never selected through process globals.
 struct GameFrontend;
@@ -19,6 +20,7 @@ struct GameRuntime
     std::vector<TPosition> movetable;
     std::vector<PresentationEvent> presentationEvents;
     bool legacySaveLineage = false;
+    std::chrono::steady_clock::time_point clockOrigin = std::chrono::steady_clock::now();
     GameState state;
     GameContent content;
 };

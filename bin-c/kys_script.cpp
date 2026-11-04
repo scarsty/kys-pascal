@@ -1,13 +1,10 @@
 #include "kys_runtime.h"
 #include "kys_script.h"
-#include "kys_draw.h"
-#include "kys_engine.h"
 #include "kys_event.h"
-#include "kys_frontend.h"
+#include "kys_text.h"
 #include "kys_battle_control.h"
 #include "kys_battle.h"
 #include "kys_character.h"
-#include "kys_main.h"
 #include "mods/mod.h"
 #include <cstring>
 #include <stdexcept>
@@ -708,12 +705,3 @@ bool AdvanceScriptInstruction(GameRuntime& game)
 
 // Temporary adapter driver: the interpreter itself returns at every instruction
 // and decision boundary. Exploration/item/battle callers are cut over next.
-void CallEvent(GameRuntime& game, int num)
-{
-    const auto depth = game.state.scriptContinuation.frames.size();
-    PushScriptFrame(game, num);
-    while (game.state.scriptContinuation.frames.size() > depth)
-    {
-        DriveLegacyGameStep(game);
-    }
-}

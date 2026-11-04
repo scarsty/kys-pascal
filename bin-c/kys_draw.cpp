@@ -1,5 +1,6 @@
 #include "kys_battle_gui.h"
 #include "kys_runtime.h"
+#include "kys_presentation.h"
 #include "kys_frontend.h"
 #include "kys_presenter.h"
 // kys_draw.cpp - 高层绘图实现
@@ -835,30 +836,32 @@ TPosition CalLTPosOnImageByCenter(int cx, int cy)
     return p;
 }
 
-void DrawScene(GameRuntime& game)
+void DrawScene(GameRuntime& game) { DrawScene(game, *CaptureSceneImage(game.state)); }
+
+void DrawScene(GameRuntime& game, const SceneImage& image)
 {
     if (HasLegacyFrontend(game))
     {
         return;
     }
-    if (game.state.CurEvent < 0)
+    if (image.event < 0)
     {
-        DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
-        DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
+        DrawSceneWithoutRole(game, image.x, image.y);
+        DrawRoleOnScene(game, image, image.x, image.y);
     }
     else
     {
-        DrawSceneWithoutRole(game, game.state.Cx, game.state.Cy);
-        if (game.state.DData[game.state.CurScene][game.state.CurEvent][10] == game.state.Sx && game.state.DData[game.state.CurScene][game.state.CurEvent][9] == game.state.Sy)
+        DrawSceneWithoutRole(game, image.cameraX, image.cameraY);
+        if (image.objects[image.event][10] == image.x && image.objects[image.event][9] == image.y)
         {
-            if (game.state.DData[game.state.CurScene][game.state.CurEvent][5] <= 0)
+            if (image.objects[image.event][5] <= 0)
             {
-                DrawRoleOnScene(game, game.state.Cx, game.state.Cy);
+                DrawRoleOnScene(game, image, image.cameraX, image.cameraY);
             }
         }
         else
         {
-            DrawRoleOnScene(game, game.state.Cx, game.state.Cy);
+            DrawRoleOnScene(game, image, image.cameraX, image.cameraY);
         }
     }
     DrawVirtualKey(game);
@@ -896,19 +899,21 @@ void DrawRoleOnScene(GameRuntime& game)
     DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
 }
 
-void DrawRoleOnScene(GameRuntime& game, int cx, int cy)
+void DrawRoleOnScene(GameRuntime& game, int cx, int cy) { DrawRoleOnScene(game, *CaptureSceneImage(game.state), cx, cy); }
+
+void DrawRoleOnScene(GameRuntime& game, const SceneImage& image, int cx, int cy)
 {
     if (HasLegacyFrontend(game))
     {
         return;
     }
-    TPosition pos = GetPositionOnScreen(game.state.Sx, game.state.Sy, cx, cy);
-    int pic = game.state.CurEvent < 0 ? game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep : game.state.SceneRolePic;
+    TPosition pos = GetPositionOnScreen(image.x, image.y, cx, cy);
+    int pic = image.event < 0 ? game.content.BEGIN_WALKPIC + image.face * 7 + image.step : image.picture;
     if (pic <= 0)
     {
-        pic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
+        pic = game.content.BEGIN_WALKPIC + image.face * 7 + image.step;
     }
-    DrawSPic(game, pic, pos.x, pos.y - game.state.SData[game.state.CurScene][4][game.state.Sx][game.state.Sy], 0, 100, CalBlock(game.state.Sx, game.state.Sy), 0, 0);
+    DrawSPic(game, pic, pos.x, pos.y - image.tiles[4][image.x][image.y], 0, 100, CalBlock(image.x, image.y), 0, 0);
 }
 
 void InitialScene(GameRuntime& game)
@@ -920,7 +925,9 @@ void InitialScene(GameRuntime& game)
     InitialScene(game, 0);
 }
 
-void InitialScene(GameRuntime& game, int onlyvisible)
+void InitialScene(GameRuntime& game, int onlyvisible) { InitialScene(game, *CaptureSceneImage(game.state), onlyvisible); }
+
+void InitialScene(GameRuntime& game, const SceneImage& image, int onlyvisible)
 {
     if (HasLegacyFrontend(game))
     {
@@ -949,18 +956,18 @@ void InitialScene(GameRuntime& game, int onlyvisible)
         {
             Presentation::fill(ImgSceneBack, nullptr, 1);
         }
-        ExpandGroundOnImg(game, ImgScene, ImageWidth, ImageHeight);
+        ExpandGroundOnImg(game, ImgScene, ImageWidth, ImageHeight, image.tiles[0], true);
     }
     else
     {
         TPosition lt;
-        if (game.state.CurEvent >= 0)
+        if (image.event >= 0)
         {
-            lt = CalLTPosOnImageByCenter(game.state.Cx, game.state.Cy);
+            lt = CalLTPosOnImageByCenter(image.cameraX, image.cameraY);
         }
         else
         {
-            lt = CalLTPosOnImageByCenter(game.state.Sx, game.state.Sy);
+            lt = CalLTPosOnImageByCenter(image.x, image.y);
         }
         x1 = lt.x;
         y1 = lt.y;
@@ -968,16 +975,16 @@ void InitialScene(GameRuntime& game, int onlyvisible)
         h = ScreenHeight();
     }
 
-    int onback = (onlyvisible > 0 && game.state.Where == 1) ? 1 : 0;
+    int onback = (onlyvisible > 0 && image.scene >= 0) ? 1 : 0;
 
     // 先绘制地面层（SData[4] <= 0）
     for (int i1 = 0; i1 < 64; i1++)
     {
         for (int i2 = 0; i2 < 64; i2++)
         {
-            if (game.state.CurScene >= 0 && game.state.SData[game.state.CurScene][4][i1][i2] <= 0)
+            if (image.scene >= 0 && image.tiles[4][i1][i2] <= 0)
             {
-                int num = game.state.SData[game.state.CurScene][0][i1][i2] / 2;
+                int num = image.tiles[0][i1][i2] / 2;
                 if (num > 0)
                 {
                     TPosition pos = CalPosOnImage(i1, i2);
@@ -990,18 +997,18 @@ void InitialScene(GameRuntime& game, int onlyvisible)
     // 按对角线顺序绘制建筑层（保证正确遮挡）
     for (int mini = 0; mini < 64; mini++)
     {
-        InitialSceneOnePosition(game, mini, mini, x1, y1, w, h, CalBlock(mini, mini), onback);
+        InitialSceneOnePosition(game, image, mini, mini, x1, y1, w, h, CalBlock(mini, mini), onback);
         for (int maxi = mini + 1; maxi < 64; maxi++)
         {
-            InitialSceneOnePosition(game, maxi, mini, x1, y1, w, h, CalBlock(maxi, mini), onback);
-            InitialSceneOnePosition(game, mini, maxi, x1, y1, w, h, CalBlock(mini, maxi), onback);
+            InitialSceneOnePosition(game, image, maxi, mini, x1, y1, w, h, CalBlock(maxi, mini), onback);
+            InitialSceneOnePosition(game, image, mini, maxi, x1, y1, w, h, CalBlock(mini, maxi), onback);
         }
     }
 
-    if (onlyvisible > 0 && game.state.Where == 1 && x1 >= 0 && y1 >= 0)
+    if (onlyvisible > 0 && image.scene >= 0 && x1 >= 0 && y1 >= 0)
     {
         // 遮挡值仅更新主角附近的即可
-        TPosition spos = CalPosOnImage(game.state.Sx, game.state.Sy);
+        TPosition spos = CalPosOnImage(image.x, image.y);
         int bx = spos.x - 36;
         int by = spos.y - 100;
         for (int i1 = bx; i1 <= bx + 72; i1++)
@@ -1028,49 +1035,51 @@ void InitialScene(GameRuntime& game, int onlyvisible)
 }
 
 // 匹配Pascal版: InitialSceneOnePosition(i1, i2, x1, y1, w, h, depth, temp)
-void InitialSceneOnePosition(GameRuntime& game, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
+void InitialSceneOnePosition(GameRuntime& game, int x, int y, int x1, int y1, int w, int h, int depth, int temp) { InitialSceneOnePosition(game, *CaptureSceneImage(game.state), x, y, x1, y1, w, h, depth, temp); }
+
+void InitialSceneOnePosition(GameRuntime& game, const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
 {
     if (HasLegacyFrontend(game))
     {
         return;
     }
-    if (game.state.CurScene < 0)
+    if (image.scene < 0)
     {
         return;
     }
     TPosition pos = CalPosOnImage(x, y);
 
     // 地面层（当 SData[4] > 0 时也在此绘制）
-    if (game.state.SData[game.state.CurScene][4][x][y] > 0)
+    if (image.tiles[4][x][y] > 0)
     {
-        int num = game.state.SData[game.state.CurScene][0][x][y] / 2;
+        int num = image.tiles[0][x][y] / 2;
         InitialSPic(game, num, pos.x, pos.y, x1, y1, w, h, 1, depth, temp);
     }
 
     // 建筑层1 (偏移 SData[4])
-    if (game.state.SData[game.state.CurScene][1][x][y] > 0)
+    if (image.tiles[1][x][y] > 0)
     {
-        int num = game.state.SData[game.state.CurScene][1][x][y] / 2;
-        InitialSPic(game, num, pos.x, pos.y - game.state.SData[game.state.CurScene][4][x][y], x1, y1, w, h, 1, depth, temp);
+        int num = image.tiles[1][x][y] / 2;
+        InitialSPic(game, num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth, temp);
     }
 
     // 建筑层2 (偏移 SData[5])
-    if (game.state.SData[game.state.CurScene][2][x][y] > 0)
+    if (image.tiles[2][x][y] > 0)
     {
-        int num = game.state.SData[game.state.CurScene][2][x][y] / 2;
-        InitialSPic(game, num, pos.x, pos.y - game.state.SData[game.state.CurScene][5][x][y], x1, y1, w, h, 1, depth, temp);
+        int num = image.tiles[2][x][y] / 2;
+        InitialSPic(game, num, pos.x, pos.y - image.tiles[5][x][y], x1, y1, w, h, 1, depth, temp);
     }
 
     // 事件图 (偏移 SData[4])
-    if (game.state.SData[game.state.CurScene][3][x][y] >= 0)
+    if (image.tiles[3][x][y] >= 0)
     {
-        int eventIdx = game.state.SData[game.state.CurScene][3][x][y];
-        int num = game.state.DData[game.state.CurScene][eventIdx][5] / 2;
+        int eventIdx = image.tiles[3][x][y];
+        int num = image.objects[eventIdx][5] / 2;
         if (num > 0)
         {
             if (SCENEAMI == 2)
             {
-                InitialSPic(game, num, pos.x, pos.y - game.state.SData[game.state.CurScene][4][x][y], x1, y1, w, h, 1, depth, temp);
+                InitialSPic(game, num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth, temp);
             }
         }
     }
@@ -1082,6 +1091,14 @@ int CalBlock(int x, int y)
 }
 
 void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH)
+{
+    if (game.state.Where == 1 && game.state.CurScene >= 0)
+        ExpandGroundOnImg(game, img, imgW, imgH, game.state.SData[game.state.CurScene][0], true);
+    else if (game.state.Where == 2)
+        ExpandGroundOnImg(game, img, imgW, imgH, game.state.BField[0], false);
+}
+
+void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode)
 {
     if (HasLegacyFrontend(game))
     {
@@ -1097,14 +1114,7 @@ void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH)
     {
         for (int y = 0; y <= 63; y++)
         {
-            if (game.state.Where == 1 && game.state.CurScene >= 0)
-            {
-                ExGround[x][y] = game.state.SData[game.state.CurScene][0][x][y];
-            }
-            else if (game.state.Where == 2)
-            {
-                ExGround[x][y] = game.state.BField[0][x][y];
-            }
+            ExGround[x][y] = ground[x][y];
         }
     }
 
@@ -1160,11 +1170,11 @@ void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH)
         {
             TPosition pos = CalPosOnImage(x, y);
             int num = ExGround[x][y] / 2;
-            if (game.state.Where == 1)
+            if (sceneMode)
             {
                 InitialSPic(game, num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
             }
-            else if (game.state.Where == 2)
+            else if (!sceneMode)
             {
                 InitialBPic(game, num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
             }

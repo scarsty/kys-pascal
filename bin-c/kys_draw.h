@@ -1,6 +1,7 @@
 #pragma once
 
 struct GameRuntime;
+struct SceneImage;
 // kys_draw.h - 高层绘图：贴图、场景、战场
 // 对应 kys_draw.pas
 
@@ -61,13 +62,17 @@ private:
 
 // 场景
 void DrawScene(GameRuntime& game);
+void DrawScene(GameRuntime& game, const SceneImage& image);
 void DrawSceneWithoutRole(GameRuntime& game);
 void DrawSceneWithoutRole(GameRuntime& game, int cx, int cy);
 void DrawRoleOnScene(GameRuntime& game);
 void DrawRoleOnScene(GameRuntime& game, int cx, int cy);
+void DrawRoleOnScene(GameRuntime& game, const SceneImage& image, int cx, int cy);
 void InitialScene(GameRuntime& game);
 void InitialScene(GameRuntime& game, int onlyvisible);
+void InitialScene(GameRuntime& game, const SceneImage& image, int onlyvisible);
 void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH);
+void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode);
 void UpdateScene(GameRuntime& game);
 void UpdateScene(GameRuntime& game, int xs, int ys);
 void LoadScenePart(GameRuntime& game, int cx, int cy);
@@ -96,5 +101,6 @@ void DrawVirtualKey(GameRuntime& game);
 
 // 初始化一个位置
 void InitialSceneOnePosition(GameRuntime& game, int x, int y, int x1, int y1, int w, int h, int depth, int temp);
+void InitialSceneOnePosition(GameRuntime& game, const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth, int temp);
 
 int CalBlock(int x, int y);

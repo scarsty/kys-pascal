@@ -45,3 +45,5 @@ std::filesystem::path GuiGameSlotPath(const GameRuntime& game, int slot);
 std::filesystem::path GuiGameSlotDisplayPath(const GameRuntime& game, int slot);
 ActionResult SaveGuiGameSlot(GameRuntime& game, int slot);
 ActionResult LoadGuiGameSlot(GameRuntime& game, int slot);
+
+void CallEvent(GameRuntime& game, int script);
