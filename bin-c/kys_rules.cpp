@@ -6,9 +6,6 @@
 #include <charconv>
 #include <sstream>
 #include <stdexcept>
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
 
 namespace rules
 {
@@ -51,10 +48,6 @@ void LoadGameRules(const std::string& iniPath)
         if (priority == "stats") rules::config.growthMaxPriority = GrowthMaxPriority::Stats;
         else if (priority == "mp") rules::config.growthMaxPriority = GrowthMaxPriority::Mp;
         else throw std::runtime_error("Invalid [rules] growth_max_priority (use stats or mp)");
-#ifdef __EMSCRIPTEN__
-        rules::config.growthMode = static_cast<GrowthMode>(EM_ASM_INT({ return Module.readGrowthMode($0); }, static_cast<int>(rules::config.growthMode)));
-        rules::config.growthMaxPriority = static_cast<GrowthMaxPriority>(EM_ASM_INT({ return Module.readGrowthPriority($0); }, static_cast<int>(rules::config.growthMaxPriority)));
-#endif
     }
     auto progression = mods::Active().progression().defaults();
     auto combat = BattleRules().defaults();

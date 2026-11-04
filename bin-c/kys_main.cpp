@@ -47,9 +47,20 @@ static int signof(int x)
                                    0;
 }
 
+static std::string SettingsIniPath()
+{
+#ifdef __EMSCRIPTEN__
+    // INIReader saves by replacing the destination, so write to the IDBFS
+    // target rather than replacing the symlink at the packaged game path.
+    return "/persist/kysmod.ini";
+#else
+    return AppPath + "kysmod.ini";
+#endif
+}
+
 static void SaveToggleOptionToIni(const char* section, const char* key, int value)
 {
-    std::string filename = AppPath + "kysmod.ini";
+    std::string filename = SettingsIniPath();
     INIReaderNormal ini;
     if (ini.loadFile(filename) != 0)
     {
@@ -61,7 +72,7 @@ static void SaveToggleOptionToIni(const char* section, const char* key, int valu
 
 static void SaveOptionToIni(const char* section, const char* key, const std::string& value)
 {
-    std::string filename = AppPath + "kysmod.ini";
+    std::string filename = SettingsIniPath();
     INIReaderNormal ini;
     if (ini.loadFile(filename) != 0)
     {
@@ -233,9 +244,6 @@ static void MenuGrowthSettings(const SDL_Rect& parent, const std::function<void(
             else SetGrowthMaxPriority(static_cast<GrowthMaxPriority>(selected - 4));
             SaveOptionToIni("rules", "growth_mode", GrowthModeName(GetGrowthMode()));
             SaveOptionToIni("rules", "growth_max_priority", GrowthMaxPriorityName(GetGrowthMaxPriority()));
-#ifdef __EMSCRIPTEN__
-            EM_ASM({ Module.saveGrowthSettings($0, $1); }, static_cast<int>(GetGrowthMode()), static_cast<int>(GetGrowthMaxPriority()));
-#endif
             onChange();
         }
         draw();
@@ -607,9 +615,6 @@ static void MenuSettings()
             SMOOTH = SMOOTH == 0 ? 2 : 0;
             SaveIntegerSetting("system", "SMOOTH", SMOOTH);
             ApplyRenderScale();
-#ifdef __EMSCRIPTEN__
-            EM_ASM({ Module.saveSmoothing($0); }, SMOOTH);
-#endif
             break;
         case 16:
             i = -1;
@@ -853,9 +858,6 @@ void ReadFiles()
     WALK_SPEED = ini.getInt("system", "WALK_SPEED", 10);
     WALK_SPEED2 = ini.getInt("system", "WALK_SPEED2", WALK_SPEED);
     SMOOTH = ini.getInt("system", "SMOOTH", 1);
-#ifdef __EMSCRIPTEN__
-    SMOOTH = EM_ASM_INT({ return Module.readSmoothing($0); }, SMOOTH);
-#endif
     SIMPLE = ini.getInt("system", "SIMPLE", 1);
     VOLUME = ini.getInt("music", "VOLUME", 30);
     VOLUMEWAV = ini.getInt("music", "VOLUMEWAV", 30);

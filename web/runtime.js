@@ -83,8 +83,7 @@ Module.preRun.push(function () {
             return open.call(this, path, flags, mode);
         };
 
-        // Keep fresh-game templates in the packaged data. Only player saves
-        // live on the persistent filesystem, so updates cannot replace them.
+        // Keep player data separate from the packaged fresh-game templates.
         FS.mkdirTree('/persist');
         FS.mount(IDBFS, {autoPersist: true}, '/persist');
         await new Promise((resolve, reject) => FS.syncfs(true, error => error ? reject(error) : resolve()));
@@ -95,6 +94,14 @@ Module.preRun.push(function () {
             }
         }
         await Promise.all(manifest.startup.map(name => loadPack(name)));
+
+        // The game reads and writes its usual INI path. Initialize a persistent
+        // copy once, then route that path to IDBFS just like the save slots.
+        if (!FS.analyzePath('/persist/kysmod.ini').exists) {
+            FS.writeFile('/persist/kysmod.ini', FS.readFile('/game/kysmod.ini'));
+        }
+        FS.unlink('/game/kysmod.ini');
+        FS.symlink('/persist/kysmod.ini', '/game/kysmod.ini');
         FS.chdir('/game');
         removeRunDependency('dragon-data');
     })().catch(error => {
