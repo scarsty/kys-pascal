@@ -52,11 +52,13 @@ enum class BattleAction
     None
 };
 
+struct BattleAutoMode { int actor = 0, mode = 0; };
 struct BattleCommand
 {
     BattleAction action = BattleAction::Cancel;
     int x = -1, y = -1;
     int magicSlot = -1, item = -1;
+    std::vector<BattleAutoMode> autoModes;
 };
 
 struct BattleActionInfo

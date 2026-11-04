@@ -1,3 +1,4 @@
+#include "kys_battle_gui.h"
 #include "kys_queries.h"
 #include "kys_runtime.h"
 #include "kys_character.h"
@@ -3944,23 +3945,16 @@ void MenuStatus(GameRuntime& game)
 
     if (game.state.Where == 2)
     {
-        CalCanSelect(game, 0, 0, 32);
-        for (int i = 0; i < 64; i++)
+        const GuiBattleAim request{0, game.state.Bx, game.state.By, 32, 0, 0,
+            BuildBattleSelection(game.state, 0, 2, 32)};
+        const auto aim = SelectGuiBattleAim(game, request);
+        if (aim.accepted)
         {
-            for (int j = 0; j < 64; j++)
+            const int actor = game.state.BField[2][aim.x][aim.y];
+            if (actor >= 0 && actor < game.state.BRoleAmount)
             {
-                if (game.state.BField[2][i][j] >= 0)
-                {
-                    game.state.BField[3][i][j] = 0;
-                }
-            }
-        }
-        if (SelectAim(game, 0, 32, 0, 0))
-        {
-            if (game.state.BField[2][game.state.Ax][game.state.Ay] >= 0 && game.state.BField[2][game.state.Ax][game.state.Ay] < game.state.BRoleAmount)
-            {
-                ShowStatus(game, game.state.Brole[game.state.BField[2][game.state.Ax][game.state.Ay]].rnum);
-                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+                ShowStatus(game, game.state.Brole[actor].rnum);
+                UpdateAllScreen(game);
                 WaitAnyKey(game);
             }
         }

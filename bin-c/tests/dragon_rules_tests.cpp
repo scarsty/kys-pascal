@@ -9,6 +9,7 @@
 #include "kys_main.h"
 #include "kys_frontend.h"
 #include "kys_battle.h"
+#include "kys_battle_gui.h"
 #include "kys_battle_control.h"
 #include "kys_script.h"
 #include "kys_save_payload.h"
@@ -363,7 +364,18 @@ void sharedCommands(GameRuntime& game)
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
     SDL_Event input{}; input.type = SDL_EVENT_KEY_UP; input.key.key = SDLK_RETURN;
     check(SDL_PushEvent(&input), "Native menu event must be queued");
+    input.type = SDL_EVENT_KEY_DOWN; input.key.key = SDLK_DOWN;
+    check(SDL_PushEvent(&input), "Native cursor movement must be queued");
+    input.type = SDL_EVENT_KEY_UP; input.key.key = SDLK_RETURN;
+    check(SDL_PushEvent(&input), "Native target confirmation must be queued");
+    const auto cursorField = std::vector<int16_t>(&game.state.BField[0][0][0],
+        &game.state.BField[0][0][0] + sizeof(game.state.BField) / sizeof(int16_t));
+    const int aimX = game.state.Ax, aimY = game.state.Ay, aimFlag = game.state.x50[28927];
+    const auto cursorRng = game.state.GameRandomState;
     auto command = SelectGuiBattleCommand(game, 0);
+    check(!std::memcmp(cursorField.data(), game.state.BField, sizeof(game.state.BField)) &&
+            game.state.Ax == aimX && game.state.Ay == aimY && game.state.x50[28927] == aimFlag && game.state.GameRandomState == cursorRng,
+        "GUI target browsing must preserve gameplay selection, coordinates, legacy flags and RNG");
     check(command.action == BattleAction::Move && command.x == 11 && command.y == 10,
         "GUI menu and target translation must produce the same shared move command");
     ExecuteBattleCommand(game, 0, command);
@@ -1411,6 +1423,17 @@ void returnedBattleControl(GameRuntime&)
         check(!owned.beginAction(SubmitBattleAction{turn, {BattleAction::Move, 20, 10}}).accepted &&
                 owned.state().GameRandomState == rng && owned.state().battleControl->decision == turn,
             "Invalid battle commands must preserve the ready actor, decision and RNG");
+        check(!owned.beginAction(SubmitBattleAction{turn, {static_cast<BattleAction>(999)}}).accepted,
+            "Forged battle action enum values must reject before execution or presentation");
+        BattleCommand modes{BattleAction::Auto}; modes.autoModes = {{0, 2}, {0, 1}};
+        check(!owned.beginAction(SubmitBattleAction{turn, modes}).accepted && owned.state().Brole[0].AutoMode == 0,
+            "Duplicate auto-mode choices must reject without changing actor behavior");
+        modes.autoModes = {{0, 2}};
+        check(owned.validateAction(SubmitBattleAction{turn, modes}).accepted && BattleAutoModeChoices(owned.state()).size() == 1,
+            "The shared auto-mode query must expose exactly the living party actors accepted by submission");
+        const auto mask = BuildBattleEffectMask(owned.state(), 10, 10, 12, 10, 3, 2, 1);
+        check(mask.cells[12][10] > 0 && owned.state().GameRandomState == rng && owned.state().BField[4][12][10] == 0,
+            "A GUI effect preview must use local cells and leave live effect words and RNG unchanged");
         check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Move, 11, 10}}).accepted &&
                 owned.state().Brole[0].X == 11 && owned.state().Brole[0].Step == 5,
             "Partial movement must return the same turn with remaining movement");

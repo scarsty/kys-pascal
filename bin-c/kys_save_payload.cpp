@@ -203,8 +203,20 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
             if (control->stage != BattleControlStage::AfterAction || control->before.size() > 200 ||
                 control->before.size() <= static_cast<size_t>(control->actor) ||
                 control->command->action < BattleAction::Move || control->command->action > BattleAction::None ||
-                control->command->item < -1 || control->command->item >= s.ItemCount)
+                control->command->item < -1 || control->command->item >= s.ItemCount ||
+                control->command->magicSlot < -1 || control->command->magicSlot >= 10 ||
+                control->command->x < -1 || control->command->x >= 64 || control->command->y < -1 || control->command->y >= 64 ||
+                control->command->autoModes.size() > 200 ||
+                (!control->command->autoModes.empty() && control->command->action != BattleAction::Auto))
                 return RejectAction("Invalid saved battle command continuation");
+            std::vector<int> modeActors;
+            for (const auto& choice : control->command->autoModes)
+            {
+                if (choice.actor < 0 || choice.actor >= s.BRoleAmount || choice.mode < 0 || choice.mode > 3 ||
+                    std::find(modeActors.begin(), modeActors.end(), choice.actor) != modeActors.end())
+                    return RejectAction("Invalid saved battle auto modes");
+                modeActors.push_back(choice.actor);
+            }
             for (const auto& image : control->before)
                 if (image.actor.rnum < 0 || image.actor.rnum >= s.RoleCount ||
                     image.actor.X < 0 || image.actor.X >= 64 || image.actor.Y < 0 || image.actor.Y >= 64)

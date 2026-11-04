@@ -85,7 +85,8 @@ void InitialBFieldImage(GameRuntime& game);
 void InitialBFieldPosition(GameRuntime& game, int x, int y);
 void LoadBfieldPart(GameRuntime& game, int cx, int cy, int noBuild = 0);
 void LoadBFieldPart2(GameRuntime& game, int x, int y, int alpha);
-void DrawBFieldWithCursor(GameRuntime& game, int step);
+struct GuiBattleAim;
+void DrawBattleCursor(GameRuntime& game, const GuiBattleAim& request, int aimX, int aimY);
 
 // 云、进度条、虚拟按键
 void DrawClouds(GameRuntime& game);

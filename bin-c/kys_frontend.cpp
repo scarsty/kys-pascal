@@ -1,3 +1,4 @@
+#include "kys_battle_gui.h"
 #include "kys_runtime.h"
 #include "kys_frontend.h"
 #include "kys_type.h"
@@ -385,8 +386,15 @@ bool AnswerLegacyScriptInput(GameRuntime& game)
     else if (const auto& decision = continuation.aim)
     {
         const auto request = *decision;
-        const bool accepted = SelectAim(game, request.actor, request.range);
-        SubmitScriptAnswer(game, AnswerScriptAim{request.id, game.state.Ax, game.state.Ay, !accepted});
+        GuiBattleAimResult result{false, request.originX, request.originY};
+        if (game.frontend) result.accepted = game.frontend->aim(request.actor, request.range, 0, 0, result.x, result.y);
+        else
+        {
+            GuiBattleAim aim{request.actor, request.originX, request.originY, request.range};
+            std::memcpy(aim.selection.distance, game.state.BField[3], sizeof(aim.selection.distance));
+            result = SelectGuiBattleAim(game, aim);
+        }
+        SubmitScriptAnswer(game, AnswerScriptAim{request.id, result.x, result.y, !result.accepted});
     }
     else return false;
     return true;

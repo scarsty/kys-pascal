@@ -4,29 +4,24 @@
 #pragma once
 
 struct GameRuntime;
-#include "kys_type.h"
+#include "kys_records.h"
 #include <string>
 
 // 战斗主流程
 bool InitialBField(GameRuntime& game);
 void InitialBRole(GameRuntime& game, int i, int rnum, int team, int x, int y);
-int SelectTeamMembers(GameRuntime& game);
 
 // 战斗辅助
 void CalMoveAbility(GameRuntime& game);
 void ReArrangeBRole(GameRuntime& game);
 int BattleStatus(GameRuntime& game);
-int BattleMenu(GameRuntime& game, int bnum);
 bool MoveBattleActor(GameRuntime& game, int bnum);
-bool SelectAim(GameRuntime& game, int bnum, int step, int AreaType = 0, int AreaRange = 0);
-bool SelectDirector(GameRuntime& game, int bnum, int step);
 void CalCanSelect(GameRuntime& game, int bnum, int mode, int step);
 
 // 攻击系统
 void BeginBattleAttack(GameRuntime& game, int bnum, int i, int mnum, int level);
 void AttackAction(GameRuntime& game, int bnum, int mnum, int level);
 void EmitBattleCaption(GameRuntime& game, int mnum, int mode = 0);
-int SelectMagic(GameRuntime& game, int rnum);
 void SetAnimationPosition(GameRuntime& game, int mode, int step, int range = 0);
 void SetAnimationPosition2(GameRuntime& game, int bx1, int by1, int ax1, int ay1, int mode, int step, int range = 0);
 void EmitBattleEffect(GameRuntime& game, int bnum, int enumv, int ForTeam = 0);
@@ -54,7 +49,6 @@ void Medicine(GameRuntime& game, int bnum, bool targeted = false);
 void MedPoison(GameRuntime& game, int bnum, bool targeted = false);
 void UseHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted = false);
 void Rest(GameRuntime& game, int bnum);
-bool TeamModeMenu(GameRuntime& game, int bnum);
 
 // AI 系统
 void AutoBattle(GameRuntime& game, int bnum);

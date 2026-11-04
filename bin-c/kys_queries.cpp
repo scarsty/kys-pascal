@@ -130,6 +130,15 @@ std::vector<int> InventorySlots(const GameState& state, int itemType)
     return result;
 }
 
+std::vector<BattleAutoMode> BattleAutoModeChoices(const GameState& state)
+{
+    std::vector<BattleAutoMode> result;
+    for (int actor = 0; actor < state.BRoleAmount; ++actor)
+        if (state.Brole[actor].Team == 0 && !state.Brole[actor].Dead)
+            result.push_back({actor, state.Brole[actor].AutoMode});
+    return result;
+}
+
 std::vector<int> LearnedMagicSlots(const GameState& state, int role)
 {
     std::vector<int> result;
@@ -302,6 +311,76 @@ bool CanEquip(const GameRuntime& game, int rnum, int inum)
             result = true;
             break;
         }
+    }
+    return result;
+}
+
+BattleEffectMask BuildBattleEffectMask(const GameState& state, int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
+{
+    BattleEffectMask result;
+    if (bx1 < 0 || bx1 >= 64 || by1 < 0 || by1 >= 64 || ax1 < 0 || ax1 >= 64 || ay1 < 0 || ay1 >= 64) return result;
+    switch (mode)
+    {
+    case 0:    // 单点
+        result.cells[ax1][ay1] = 1;
+        break;
+    case 3:    // 范围 (以Ax,Ay为中心, range为半径)
+        // The delay words are script-visible. Derive their visual variation
+        // without depending on frontend playback or advancing gameplay RNG.
+        for (int i1 = std::max(ax1 - range, 0); i1 <= std::min(ax1 + range, 63); i1++)
+        {
+            for (int i2 = std::max(ay1 - range, 0); i2 <= std::min(ay1 + range, 63); i2++)
+            {
+                result.cells[i1][i2] = (abs(i1 - bx1) + abs(i2 - by1)) +
+                    static_cast<int>((static_cast<uint32_t>(i1 * 73856093u) ^ static_cast<uint32_t>(i2 * 19349663u) ^
+                        static_cast<uint32_t>(bx1 * 83492791u) ^ static_cast<uint32_t>(by1 * 2654435761u) ^ state.GameRandomState) % 24) + 1;
+            }
+        }
+        break;
+    case 1:
+    {    // 线
+        int i = 1;
+        int i1 = (ax1 > bx1) ? 1 : (ax1 < bx1) ? -1 :
+                                                 0;
+        int i2 = (ay1 > by1) ? 1 : (ay1 < by1) ? -1 :
+                                                 0;
+        if (i1 > 0)
+        {
+            step = std::min(63 - bx1, step);
+        }
+        if (i2 > 0)
+        {
+            step = std::min(63 - by1, step);
+        }
+        if (i1 < 0)
+        {
+            step = std::min(bx1, step);
+        }
+        if (i2 < 0)
+        {
+            step = std::min(by1, step);
+        }
+        if (i1 == 0 && i2 == 0)
+        {
+            step = 0;
+        }
+        while (i <= step)
+        {
+            result.cells[bx1 + i1 * i][by1 + i2 * i] = i * 2;
+            i++;
+        }
+    }
+    break;
+    case 2:    // 十字 (以Bx,By为中心)
+        for (int i1 = std::max(bx1 - step, 0); i1 <= std::min(bx1 + step, 63); i1++)
+        {
+            result.cells[i1][by1] = abs(i1 - bx1) * 2;
+        }
+        for (int i2 = std::max(by1 - step, 0); i2 <= std::min(by1 + step, 63); i2++)
+        {
+            result.cells[bx1][i2] = abs(i2 - by1) * 2;
+        }
+        break;
     }
     return result;
 }

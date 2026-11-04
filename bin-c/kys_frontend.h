@@ -27,8 +27,6 @@ struct GameFrontend
     virtual void instruction(int script, int pc, int opcode) = 0;
 };
 
-// Native menu/target input translation; execution stays in the shared controller.
-BattleCommand SelectGuiBattleCommand(GameRuntime& game, int actor);
 
 
 bool HasLegacyFrontend(const GameRuntime& game);

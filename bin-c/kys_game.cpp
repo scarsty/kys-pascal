@@ -46,6 +46,16 @@ BattleActionInfo EvaluateBattleAction(const GameRuntime& game, int actor, const 
     if (c.action < BattleAction::Move || c.action > BattleAction::None) return reject("Unknown battle action");
     if (actor < 0 || actor >= game.state.BRoleAmount || game.state.Brole[actor].Dead) return reject("Choose a living battle actor");
     if (c.x < -1 || c.x >= 64 || c.y < -1 || c.y >= 64) return reject("Battle coordinates must be 0..63");
+    if (c.action != BattleAction::Auto && !c.autoModes.empty()) return reject("Auto modes require an auto command");
+    std::vector<int> modeActors;
+    for (const auto& choice : c.autoModes)
+    {
+        if (choice.actor < 0 || choice.actor >= game.state.BRoleAmount || game.state.Brole[choice.actor].Dead ||
+            game.state.Brole[choice.actor].Team != 0 || choice.mode < 0 || choice.mode > 3 ||
+            std::find(modeActors.begin(), modeActors.end(), choice.actor) != modeActors.end())
+            return reject("Choose one valid auto mode per living party actor");
+        modeActors.push_back(choice.actor);
+    }
     const auto &b = game.state.Brole[actor];
     const auto &r = game.state.Rrole[b.rnum];
     switch (c.action)
@@ -144,6 +154,8 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
 {
     auto info = EvaluateBattleAction(game, actor, c);
     if (!info.available) return RejectAction(info.reason);
+    if (c.action == BattleAction::Status || c.action == BattleAction::None)
+        return {true, c.action == BattleAction::None ? ActionStatus::Canceled : ActionStatus::Completed, {}};
     auto &b = game.state.Brole[actor];
     int role = b.rnum;
     game.state.Bx = b.X;
@@ -190,7 +202,6 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
         Rest(game, actor);
         break;
     case BattleAction::Status:
-        MenuStatus(game);
         break;
     case BattleAction::Special:
         PushScriptFrame(game, mods::Active(game).battleSpecialEvent());
@@ -204,6 +215,7 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
         break;
     case BattleAction::Auto:
     case BattleAction::AiBattle:
+        for (const auto& choice : c.autoModes) game.state.Brole[choice.actor].AutoMode = choice.mode;
         for (int i = 0; i < game.state.BRoleAmount; ++i)
             if (game.state.Brole[i].Team == 0 && !game.state.Brole[i].Dead)
                 game.state.Brole[i].Auto = c.action == BattleAction::AiBattle ? 1 : (game.state.Brole[i].AutoMode > 0 ? 1 : game.state.Brole[i].AutoMode < 0 ? -1 : 0);

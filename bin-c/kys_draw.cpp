@@ -1,3 +1,4 @@
+#include "kys_battle_gui.h"
 #include "kys_runtime.h"
 #include "kys_frontend.h"
 #include "kys_presenter.h"
@@ -1469,14 +1470,17 @@ void LoadBFieldPart2(GameRuntime& game, int x, int y, int alpha)
     Presentation::blit(ImgBBuild, &src, screen, &dst);
 }
 
-void DrawBFieldWithCursor(GameRuntime& game, int step)
+void DrawBattleCursor(GameRuntime& game, const GuiBattleAim& request, int aimX, int aimY)
 {
     if (HasLegacyFrontend(game))
     {
         return;
     }
+    const auto effect = BuildBattleEffectMask(game.state, request.originX, request.originY, aimX, aimY,
+        request.area, request.range, request.radius);
+    const int step = request.area == 1 || request.area == 2 ? -1 : request.range;
     // Pascal: LoadBfieldPart(x, y, 1) — ground only, no buildings
-    TPosition lt = CalLTPosOnImageByCenter(game.state.Bx, game.state.By);
+    TPosition lt = CalLTPosOnImageByCenter(request.originX, request.originY);
     int x = lt.x, y = lt.y;
     // Blit ground without building layer
     if (ImgBField && screen)
@@ -1497,12 +1501,12 @@ void DrawBFieldWithCursor(GameRuntime& game, int step)
         {
             if (game.state.BField[0][i1][i2] > 0)
             {
-                TPosition pos = GetPositionOnScreen(i1, i2, game.state.Bx, game.state.By);
-                if (game.state.BField[4][i1][i2] > 0)
+                TPosition pos = GetPositionOnScreen(i1, i2, request.originX, request.originY);
+                if (effect.cells[i1][i2] > 0)
                 {
                     DrawBPic(game, game.state.BField[0][i1][i2] / 2, pos.x, pos.y, 1);
                 }
-                else if (game.state.BField[3][i1][i2] >= 0 && abs(i1 - game.state.Bx) + abs(i2 - game.state.By) <= step)
+                else if (request.selection.distance[i1][i2] >= 0 && abs(i1 - request.originX) + abs(i2 - request.originY) <= step)
                 {
                     DrawBPic(game, game.state.BField[0][i1][i2] / 2, pos.x, pos.y, 0);
                 }
@@ -1521,12 +1525,12 @@ void DrawBFieldWithCursor(GameRuntime& game, int step)
             {
                 uint32_t mixcolor = 0;
                 int mixalpha = 0;
-                if (game.state.Brole[bnum2].Team != game.state.Brole[game.state.BField[2][game.state.Bx][game.state.By]].Team && game.state.BField[4][i1][i2] > 0)
+                if (game.state.Brole[bnum2].Team != game.state.Brole[request.actor].Team && effect.cells[i1][i2] > 0)
                 {
                     mixcolor = 0xFFFFFFFF;
                     mixalpha = 20;
                 }
-                TPosition pos = GetPositionOnScreen(i1, i2, game.state.Bx, game.state.By);
+                TPosition pos = GetPositionOnScreen(i1, i2, request.originX, request.originY);
                 int depth = CalBlock(i1, i2);
                 int rnum = game.state.Brole[bnum2].rnum;
                 int headnum = game.state.Rrole[rnum].HeadNum;

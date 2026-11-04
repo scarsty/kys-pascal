@@ -29,7 +29,10 @@ resumes the same RNG draws and applies the final attack cost once. Command resul
 events retain before/after participants for protocol output after simulation advances.
 Opcode-50 aim now returns a typed, validated and JSON-saveable decision, including
 legacy result/acceptance writes and cancellation. Battle skill execution no longer
-opens a GUI target selector.
+opens a GUI target selector. Battle roster/menu/target/magic/auto-mode input now
+lives in a GUI source file. Target and status cursors use local selection/effect
+masks without changing Ax/Ay, script flags or BField layers; auto-mode browsing
+retains local choices until one validated command applies them.
 The real seeded MCP opening/movement/save smoke also passes.
 These are intermediate results; they do not satisfy the final acceptance below.
 
