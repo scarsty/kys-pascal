@@ -1,7 +1,6 @@
 #include "kys_runtime.h"
 #include "kys_rules.h"
 #include "INIReader.h"
-#include "kys_frontend.h"
 #include "mods/mod.h"
 #include "rules/rules_internal.h"
 #include <charconv>

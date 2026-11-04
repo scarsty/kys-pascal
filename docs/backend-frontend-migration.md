@@ -4,8 +4,8 @@ Status: implementation in progress. The live owner, explicit procedural context,
 read-only query scratch, returned script frames and several input forms, returned
 character creation, returned battle scheduling/partial-movement cancellation, and
 a versioned owned-state JSON save contract are implemented.
-The final GUI/MCP cutover, remaining GUI exploration writes, complete script presentation
-separation, SDL-free library boundary and browser verification remain open.
+The final GUI cutover, remaining GUI exploration writes, deletion of mutable
+adapter access and browser verification remain open.
 
 Native GUI/MCP builds and Dragon regressions currently pass, including ownership
 isolation, both schedulers, script-word mutation, invalid/stale answers, nested
@@ -73,6 +73,16 @@ dialogue, drawing, palette, sound, delay and ending events. Script-visible final
 sprite fields and x50 separator writes remain in backend execution. Scene animation
 playback works on captured scene data and local frames; extended dialogue retains
 resolved text and speaker names. MCP no longer implements a legacy frontend sink.
+The `GameFrontend` interface, callback input branches and blocking `CallEvent`
+driver have been deleted. GUI translation regressions now use queued SDL input on
+offscreen surfaces, while backend fixtures submit and advance typed game state.
+Battle output captures terrain/buildings, camera and progress-display mode as well
+as participants. Unchanged captured maps share immutable storage.
+The build now separates `kys_backend` from `kys_gui`; MCP links only the backend.
+SDL discovery and vcpkg dependencies are conditional on `KYS_BUILD_GUI`. A fresh
+native configuration with GUI disabled and SDL package discovery explicitly
+disabled builds MCP and the regression executable; its regressions pass.
+Mod presentation defaults are returned values applied by the GUI.
 These are intermediate results; they do not satisfy the final acceptance below.
 
 Baseline: `17d9a5b` — `Share gameplay execution and typed observations across GUI and MCP`.

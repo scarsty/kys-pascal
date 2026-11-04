@@ -6,11 +6,9 @@
 #include <chrono>
 
 // Internal procedural execution context. Never selected through process globals.
-struct GameFrontend;
 
 struct GameRuntime
 {
-    GameFrontend* frontend = nullptr;
     SimpleCC sccS2T, sccT2S;
     bool sccS2TLoaded = false, sccT2SLoaded = false;
     int16_t linex[480 * 480]{};
@@ -19,6 +17,7 @@ struct GameRuntime
     int nowstep = 0;
     std::vector<TPosition> movetable;
     std::vector<PresentationEvent> presentationEvents;
+    std::weak_ptr<const BattleMapImage> battlePresentationMap;
     bool legacySaveLineage = false;
     std::chrono::steady_clock::time_point clockOrigin = std::chrono::steady_clock::now();
     GameState state;

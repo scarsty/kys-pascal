@@ -2,6 +2,7 @@
 
 struct GameRuntime;
 struct SceneImage;
+struct BattleMapImage;
 // kys_draw.h - 高层绘图：贴图、场景、战场
 // 对应 kys_draw.pas
 
@@ -87,7 +88,9 @@ struct BattleActorImage;
 void DrawBattleActorImage(GameRuntime& game, const BattleActorImage& image, int x, int y, int cameraX, int cameraY,
     int face, uint32_t mixColor = 0, int mixAlpha = 0, int alpha = 75);
 void InitialBFieldImage(GameRuntime& game);
+void InitialBFieldImage(GameRuntime& game, const BattleMapImage& map);
 void InitialBFieldPosition(GameRuntime& game, int x, int y);
+void InitialBFieldPosition(GameRuntime& game, const BattleMapImage& map, int x, int y);
 void LoadBfieldPart(GameRuntime& game, int cx, int cy, int noBuild = 0);
 void LoadBFieldPart2(GameRuntime& game, int x, int y, int alpha);
 struct GuiBattleAim;
@@ -97,6 +100,7 @@ void DrawBattleCursor(GameRuntime& game, const GuiBattleAim& request, int aimX, 
 void DrawClouds(GameRuntime& game);
 void DrawProgress(GameRuntime& game);
 void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors);
+void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors, bool progressMode);
 void DrawVirtualKey(GameRuntime& game);
 
 // 初始化一个位置

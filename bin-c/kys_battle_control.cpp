@@ -123,7 +123,7 @@ bool AdvanceBattleOperation(GameRuntime& game)
     case BattleOperationStage::Enter:
         s.Where = 2;
         for (int actor = 0; actor < s.BRoleAmount; ++actor) { s.Brole[actor].AutoMode = 1; s.Brole[actor].BHead = actor; }
-        game.presentationEvents.emplace_back(BattleStartedEvent{s.CurrentBattle, s.WarSta.MusicNum, s.SEMIREAL == 1, CaptureBattleImages(s)});
+        game.presentationEvents.emplace_back(BattleStartedEvent{s.CurrentBattle, s.WarSta.MusicNum, s.SEMIREAL == 1, CaptureBattleScene(game)});
         BeginBattleControl(game);
         operation.stage = BattleOperationStage::Combat;
         return true;
@@ -173,9 +173,18 @@ std::vector<BattleActorImage> CaptureBattleImages(const GameState& state)
         result.push_back({state.Brole[actor], state.Rrole[state.Brole[actor].rnum]});
     return result;
 }
-BattleSceneImage CaptureBattleScene(const GameState& state)
+BattleSceneImage CaptureBattleScene(GameRuntime& game)
 {
-    return {state.Bx, state.By, state.Ax, state.Ay, CaptureBattleImages(state)};
+    const auto& state = game.state;
+    auto map = game.battlePresentationMap.lock();
+    if (!map || std::memcmp(map->tiles, state.BField, sizeof(map->tiles)) != 0)
+    {
+        auto captured = std::make_shared<BattleMapImage>();
+        std::memcpy(captured->tiles, state.BField, sizeof(captured->tiles));
+        map = std::move(captured);
+        game.battlePresentationMap = map;
+    }
+    return {state.Bx, state.By, state.Ax, state.Ay, CaptureBattleImages(state), std::move(map), state.SEMIREAL == 1};
 }
 void BeginBattleControl(GameRuntime& game)
 {
@@ -252,7 +261,7 @@ bool AdvanceBattleControl(GameRuntime& game)
             }
         }
         if (control.stage == BattleControlStage::Progress)
-            game.presentationEvents.emplace_back(BattleProgressEvent{std::vector<TBattleRole>(s.Brole, s.Brole + s.BRoleAmount)});
+            game.presentationEvents.emplace_back(BattleProgressEvent{CaptureBattleScene(game)});
         return true;
     case BattleControlStage::Actor:
     {

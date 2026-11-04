@@ -1,4 +1,3 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 
@@ -11,13 +10,7 @@ class BoluoSanguoMod final : public Definition
 public:
     int version() const override { return 22; }
     const char* name() const override { return "菠萝三国"; }
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "Why I have to go after a pineapple in the period of Three Kingdoms??";
-        game.content.MAX_ITEM_AMOUNT = 456;
-        StartMusic = 37;
-        CENTER_Y = 240;
-    }
+    PresentationDefaults presentationDefaults() const override { return {"Why I have to go after a pineapple in the period of Three Kingdoms??", {}, {}, 37, 200}; }
     bool renameHomeScene() const override { return false; }
     const char* partyMenuLabel() const override { return "特殊"; }
     const char* partySelectionPrompt() const override { return "選擇一個隊友"; }

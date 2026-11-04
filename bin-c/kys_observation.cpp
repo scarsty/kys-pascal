@@ -2,10 +2,8 @@
 #include "kys_queries.h"
 #include "kys_runtime.h"
 #include "kys_observation.h"
-#include "kys_type.h"
-#include "kys_engine.h"
+#include "kys_text.h"
 #include "kys_event.h"
-#include "kys_main.h"
 #include "kys_rules.h"
 #include "kys_script.h"
 #include <algorithm>

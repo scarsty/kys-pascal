@@ -1,4 +1,3 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 
@@ -11,12 +10,7 @@ class TianshuQixiaMod final : public Definition
 public:
     int version() const override { return 21; }
     const char* name() const override { return "天书奇侠"; }
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "All Heros in Kam Yung's Stories - Books";
-        TitlePosition.x = 275;
-        TitlePosition.y = 285;
-    }
+    PresentationDefaults presentationDefaults() const override { return {"All Heros in Kam Yung's Stories - Books", 275, 285, {}, 200}; }
     StartingStatsResult createStartingStats(TRole& role, const std::string&, const RulesRandom& random) const override
     {
         role.Aptitude = 1 + random(100);

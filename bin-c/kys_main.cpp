@@ -829,7 +829,12 @@ void SetMODVersion(GameRuntime& game)
     TitlePosition.x = CENTER_X - 320 + 275;
     TitlePosition.y = CENTER_Y - 220 + 125;
 
-    mods::Active(game).applyPresentationDefaults(game);
+    const auto defaults = mods::Active(game).presentationDefaults();
+    if (defaults.title) TitleString = *defaults.title;
+    if (defaults.titleX) TitlePosition.x = *defaults.titleX;
+    if (defaults.titleY) TitlePosition.y = *defaults.titleY;
+    if (defaults.startMusic) StartMusic = *defaults.startMusic;
+    Music.resize(defaults.musicCount, nullptr);
 }
 
 void ReadFiles(GameRuntime& game)
@@ -1030,8 +1035,6 @@ void Start(GameRuntime& game)
 // Show explicit actions so both keyboard and touch users can finish character creation.
 static bool AcceptStartingStats(GameRuntime& game, bool fixed)
 {
-    if (game.frontend)
-        return game.frontend->choose("Accept starting stats", fixed ? std::vector<std::string>{ "Accept" } : std::vector<std::string>{ "Reroll", "Accept" }, false) == (fixed ? 0 : 1);
     const int width = 170, height = 30, gap = 16;
     const int y = ScreenHeight() - height - 10;
     const int left = (ScreenWidth() - (fixed ? width : 2 * width + gap)) / 2;
@@ -1092,8 +1095,8 @@ static void DriveGuiGameOperation(GameRuntime& game)
             bool accept = AcceptStartingStats(game, creation->fixedStats);
             SubmitStartingStats(game, {creation->decision, accept});
         }
-        else { DriveLegacyGameStep(game); continue; }
-        PlayLegacyGameEvents(game);
+        else { DriveGuiGameStep(game); continue; }
+        PlayGuiGameEvents(game);
     }
 }
 
@@ -1101,21 +1104,21 @@ static StepResult StepGuiGame(GameRuntime& game, int direction, StepMode mode = 
 {
     auto result = ExecuteStep(game, direction, mode);
     if (result.outcome.accepted) DriveGuiGameOperation(game);
-    PlayLegacyGameEvents(game);
+    PlayGuiGameEvents(game);
     return result;
 }
 static InteractionReport InteractGuiGame(GameRuntime& game)
 {
     auto result = ExecuteInteraction(game);
     if (result.outcome.accepted) DriveGuiGameOperation(game);
-    PlayLegacyGameEvents(game);
+    PlayGuiGameEvents(game);
     return result;
 }
 static bool ResolveGuiSceneTransition(GameRuntime& game)
 {
     const bool transitioned = ResolveSceneTransition(game);
     if (transitioned) DriveGuiGameOperation(game);
-    PlayLegacyGameEvents(game);
+    PlayGuiGameEvents(game);
     return transitioned;
 }
 
@@ -1126,10 +1129,7 @@ static bool ResolveGuiSceneTransition(GameRuntime& game)
 
 int WaitAnyKey(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return SDLK_RETURN;
-    }
+
     event.key.key = 0;
     event.button.button = 0;
     while (SDL_PollEvent(&event) || true)
@@ -1442,7 +1442,7 @@ void Walk(GameRuntime& game)
                     {
                         ExecuteFacing(game, gotoEntrance);
                         if (CheckEntrance(game)) DriveGuiGameOperation(game);
-                        PlayLegacyGameEvents(game);
+                        PlayGuiGameEvents(game);
                     }
                 }
                 else
@@ -2128,10 +2128,7 @@ int CommonMenu(GameRuntime& game, int x, int y, int w, int max, int default_, co
 
 int CommonMenu(GameRuntime& game, int x, int y, int w, int max, int default_, const std::string menuString[], TPInt1 fn, int count)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return game.frontend->choose("menu", { menuString, menuString + max + 1 });
-    }
+
     int menu = default_;
     if (menu < 0)
     {
@@ -2264,10 +2261,7 @@ int CommonMenu(GameRuntime& game, int x, int y, int w, int max, int default_, co
 // 仅有两个选项的横排选单 - 严格按Pascal版
 int CommonMenu2(GameRuntime& game, int x, int y, int w, const std::string menuString[])
 {
-    if (HasLegacyFrontend(game))
-    {
-        return game.frontend->choose(menuString[2], { menuString[0], menuString[1] });
-    }
+
     int menu = 0;
 
     auto ShowCommonMenu2 = [&]()
@@ -2367,10 +2361,7 @@ int CommonMenu2(GameRuntime& game, int x, int y, int w, const std::string menuSt
 // 卷动选单 - 严格按Pascal版
 int CommonScrollMenu(GameRuntime& game, int x, int y, int w, int max, int maxshow, const std::string menuString[])
 {
-    if (HasLegacyFrontend(game))
-    {
-        return game.frontend->choose("menu", { menuString, menuString + max + 1 });
-    }
+
     int menu = 0, menutop = 0;
     if (max + 1 < maxshow)
     {
@@ -2571,13 +2562,7 @@ int CommonScrollMenu(GameRuntime& game, int x, int y, int w, int max, int maxsho
 
 int CommonGridMenu(GameRuntime& game, int x, int y, int cols, int cellW, int maxShowRows, int maxItem, const std::string menuString[], const bool* disabled)
 {
-    if (HasLegacyFrontend(game))
-    {
-        std::vector<std::string> options(menuString, menuString + maxItem + 1);
-        int selected;
-        do { selected = game.frontend->choose("menu", options); } while (selected >= 0 && disabled && disabled[selected]);
-        return selected;
-    }
+
     if (maxItem < 0)
     {
         return -1;
@@ -2884,7 +2869,8 @@ void MenuEsc(GameRuntime& game)
         {
             if (int statusEvent = mods::Active(game).statusMenuEvent(); statusEvent >= 0)
             {
-                CallEvent(game, statusEvent);
+                PushScriptFrame(game, statusEvent);
+                while (HasAutomaticWork(game.state) || NeedsGameInput(game.state)) DriveGuiGameStep(game);
                 Redraw(game);
                 UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
             }
@@ -3503,7 +3489,7 @@ void MenuLeave(GameRuntime& game)
     {
         const auto result = DismissPartyMember(game, game.state.TeamList[menu]);
         if (result.outcome.accepted) DriveGuiGameOperation(game);
-        PlayLegacyGameEvents(game);
+        PlayGuiGameEvents(game);
     }
     Redraw(game);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
@@ -3575,10 +3561,7 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
 
 void ShowStatus(GameRuntime& game, int rnum, const TRole& role, int x, int y)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     std::string strs[22];
     strs[0] = "等級";
     strs[1] = "生命";
@@ -3864,10 +3847,7 @@ void ShowSimpleStatus(GameRuntime& game, int rnum, int x, int y)
 
 void ShowSimpleStatus(GameRuntime& game, const TRole& role, int x, int y)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     // 匹配Pascal版简易状态显示
     std::string strs[4] = { "等級", "生命", "內力", "體力" };
 
@@ -4003,7 +3983,7 @@ void MenuLoad(GameRuntime& game)
     {
         const auto outcome = LoadGuiGameSlot(game, sel + 1);
         if (!outcome.accepted) { ShowSaveFailure(game, outcome); return; }
-        PlayLegacyGameEvents(game);
+        PlayGuiGameEvents(game);
         Redraw(game);
         if (game.state.Where == 1)
         {
@@ -4031,7 +4011,7 @@ int MenuLoadAtBeginning(GameRuntime& game)
     {
         const auto outcome = LoadGuiGameSlot(game, sel + 1);
         if (!outcome.accepted) { ShowSaveFailure(game, outcome); return -1; }
-        PlayLegacyGameEvents(game);
+        PlayGuiGameEvents(game);
         instruct_14(game);
     }
     return sel;
@@ -4408,7 +4388,6 @@ void ShowIntroduction(GameRuntime& game, const std::string& text)
 // EnterString (from event system, moved here for accessibility)
 bool EnterString(GameRuntime& game, std::string& str, int x, int y, int w, int h)
 {
-    if (game.frontend) return game.frontend->inputText(str);
 #ifdef __EMSCRIPTEN__
     return WebEnterString(str);
 #endif

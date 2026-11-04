@@ -1,4 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
+option(KYS_BUILD_GUI "Build the SDL game frontend" ON)
+if(KYS_BUILD_GUI)
+    list(APPEND VCPKG_MANIFEST_FEATURES gui)
+endif()
 project(kys LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -27,12 +31,10 @@ file(TO_CMAKE_PATH "${MLCC_DIR}" MLCC_DIR)
 message(STATUS "Using mlcc from: ${MLCC_DIR}")
 
 # --- 源文件 ---
-add_library(kys_core STATIC
+add_library(kys_backend STATIC
     kys_backend.cpp
     kys_character.cpp
-    kys_frontend.cpp
     kys_presentation.cpp
-    kys_script_gui.cpp
     kys_game.cpp
     kys_party.cpp
     kys_exploration.cpp
@@ -40,19 +42,15 @@ add_library(kys_core STATIC
     kys_queries.cpp
     kys_observation.cpp
     kys_save.cpp
+    kys_save_slots.cpp
     kys_save_payload.cpp
     kys_legacy_save.cpp
     kys_native_save.cpp
     kys_text.cpp
     kys_content_io.cpp
     kys_script.cpp
-    kys_type.cpp
-    kys_engine.cpp
-    kys_draw.cpp
-    kys_main.cpp
     kys_event.cpp
     kys_battle.cpp
-    kys_battle_gui.cpp
     kys_battle_control.cpp
     kys_rules.cpp
     mods/mod.cpp
@@ -81,9 +79,6 @@ add_library(kys_core STATIC
 )
 
 # --- 依赖库查找 ---
-find_package(SDL3 REQUIRED)
-find_package(SDL3_ttf REQUIRED)
-find_package(SDL3_mixer REQUIRED)
 if(EMSCRIPTEN)
     if(NOT EXISTS "${WASM_ICONV_DIR}/lib/libiconv.a")
         message(FATAL_ERROR "GNU libiconv is required for Big5 encoding; build with web/build.ps1")
@@ -95,49 +90,54 @@ endif()
 find_package(Iconv REQUIRED)
 find_package(glaze CONFIG REQUIRED)
 
-target_include_directories(kys_core PUBLIC
+target_include_directories(kys_backend PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${MLCC_DIR}"
 )
 
-target_link_libraries(kys_core PUBLIC
-    SDL3::SDL3
-    SDL3_ttf::SDL3_ttf
-    SDL3_mixer::SDL3_mixer
+target_link_libraries(kys_backend PUBLIC
     Iconv::Iconv
     glaze::glaze
 )
 
-# simplecc 动态加载 (SDL_LoadObject)，不需要链接
-
 if(MSVC)
-    target_compile_options(kys_core PUBLIC /utf-8)
+    target_compile_options(kys_backend PUBLIC /utf-8)
 endif()
 
 option(KYS_BUILD_MCP "Build the native stdio MCP frontend" ON)
-add_executable(kys main.cpp)
-target_link_libraries(kys PRIVATE kys_core)
-if(EMSCRIPTEN)
-    target_sources(kys PRIVATE kys_web.cpp)
-    target_sources(kys_core PRIVATE kys_presenter.cpp)
-    find_package(SDL3_image CONFIG REQUIRED)
-    target_link_libraries(kys_core PUBLIC SDL3_image::SDL3_image bz2 brotlidec brotlicommon)
-    target_link_directories(kys PRIVATE "${WASM_DEPS_DIR}/lib")
-    target_compile_options(kys_core PRIVATE -O3 -fexceptions)
-    target_link_options(kys PRIVATE
-        -O3 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=1048576
-        -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728
-        -sFORCE_FILESYSTEM=1 -lidbfs.js -sASYNCIFY_IMPORTS=__syscall_openat
-        -sNO_DISABLE_EXCEPTION_CATCHING -sASSERTIONS=1
-        "-sEXPORTED_RUNTIME_METHODS=['FS','IDBFS','ccall','UTF8ToString','stringToUTF8']"
-        --pre-js "${CMAKE_CURRENT_SOURCE_DIR}/../web/runtime.js")
-    set_target_properties(kys PROPERTIES OUTPUT_NAME kys-dragon SUFFIX .js
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../web/dist"
-        LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../web/runtime.js")
+if(KYS_BUILD_GUI)
+    find_package(SDL3 REQUIRED)
+    find_package(SDL3_ttf REQUIRED)
+    find_package(SDL3_mixer REQUIRED)
+    add_library(kys_gui STATIC
+        kys_frontend.cpp kys_script_gui.cpp kys_type.cpp
+        kys_engine.cpp kys_draw.cpp kys_main.cpp kys_battle_gui.cpp)
+    target_link_libraries(kys_gui PUBLIC kys_backend SDL3::SDL3 SDL3_ttf::SDL3_ttf SDL3_mixer::SDL3_mixer)
+    add_executable(kys main.cpp)
+    target_link_libraries(kys PRIVATE kys_gui)
+    if(EMSCRIPTEN)
+        target_sources(kys PRIVATE kys_web.cpp)
+        target_sources(kys_gui PRIVATE kys_presenter.cpp)
+        find_package(SDL3_image CONFIG REQUIRED)
+        target_link_libraries(kys_gui PUBLIC SDL3_image::SDL3_image bz2 brotlidec brotlicommon)
+        target_link_directories(kys PRIVATE "${WASM_DEPS_DIR}/lib")
+        target_compile_options(kys_backend PRIVATE -O3 -fexceptions)
+        target_compile_options(kys_gui PRIVATE -O3 -fexceptions)
+        target_link_options(kys PRIVATE
+            -O3 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=1048576
+            -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728
+            -sFORCE_FILESYSTEM=1 -lidbfs.js -sASYNCIFY_IMPORTS=__syscall_openat
+            -sNO_DISABLE_EXCEPTION_CATCHING -sASSERTIONS=1
+            "-sEXPORTED_RUNTIME_METHODS=['FS','IDBFS','ccall','UTF8ToString','stringToUTF8']"
+            --pre-js "${CMAKE_CURRENT_SOURCE_DIR}/../web/runtime.js")
+        set_target_properties(kys PROPERTIES OUTPUT_NAME kys-dragon SUFFIX .js
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../web/dist"
+            LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../web/runtime.js")
+    endif()
 endif()
 if(KYS_BUILD_MCP)
     add_executable(kys_mcp kys_mcp.cpp)
-    target_link_libraries(kys_mcp PRIVATE kys_core glaze::glaze)
+    target_link_libraries(kys_mcp PRIVATE kys_backend glaze::glaze)
     if(MSVC)
         target_compile_options(kys_mcp PRIVATE /utf-8)
     endif()
@@ -146,7 +146,12 @@ endif()
 include(CTest)
 if(BUILD_TESTING AND NOT EMSCRIPTEN)
     add_executable(kys_dragon_rules_tests tests/dragon_rules_tests.cpp)
-    target_link_libraries(kys_dragon_rules_tests PRIVATE kys_core)
+    if(KYS_BUILD_GUI)
+        target_link_libraries(kys_dragon_rules_tests PRIVATE kys_gui)
+        target_compile_definitions(kys_dragon_rules_tests PRIVATE KYS_GUI_TESTS=1)
+    else()
+        target_link_libraries(kys_dragon_rules_tests PRIVATE kys_backend)
+    endif()
     add_test(NAME dragon_rules_regressions COMMAND kys_dragon_rules_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/presets/dragon_dos12.ini")
 endif()

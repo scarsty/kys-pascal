@@ -1,4 +1,3 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 
@@ -11,13 +10,7 @@ class ZhenlongMod final : public Definition
 public:
     int version() const override { return 81; }
     const char* name() const override { return "真龙觉醒"; }
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "All Heros in Kam Yung's Stories - Awaking of Dragons";
-        Music.resize(999, nullptr);
-        TitlePosition.x = 200;
-        TitlePosition.y = 250;
-    }
+    PresentationDefaults presentationDefaults() const override { return {"All Heros in Kam Yung's Stories - Awaking of Dragons", 200, 250, {}, 999}; }
 };
 }    //namespace
 

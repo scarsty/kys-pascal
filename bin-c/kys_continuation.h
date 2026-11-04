@@ -110,10 +110,13 @@ struct BattleCommandResolvedEvent
     bool consumable = false;
     std::vector<BattleActorImage> before, after;
 };
+struct BattleMapImage { int16_t tiles[2][64][64]{}; };
 struct BattleSceneImage
 {
     int cameraX = 0, cameraY = 0, aimX = 0, aimY = 0;
     std::vector<BattleActorImage> actors;
+    std::shared_ptr<const BattleMapImage> map;
+    bool progress = false;
 };
 struct BattleCaptionEvent { BattleSceneImage scene; std::string text; };
 struct BattleActionAnimationEvent
@@ -134,11 +137,11 @@ struct BattleMovementEvent
 {
     int actor = 0;
     std::vector<TPosition> path;
-    std::vector<BattleActorImage> actors;
+    BattleSceneImage scene;
 };
-struct BattleDeathsEvent { std::vector<BattleActorImage> actors; };
-struct BattleProgressEvent { std::vector<TBattleRole> actors; };
-struct BattleStartedEvent { int battle, music; bool progress; std::vector<BattleActorImage> actors; };
+struct BattleDeathsEvent { BattleSceneImage scene; };
+struct BattleProgressEvent { BattleSceneImage scene; };
+struct BattleStartedEvent { int battle, music; bool progress; BattleSceneImage scene; };
 struct BattleFinishedEvent { int result, music; };
 enum class RoleProgressKind { Experience, Level, Practice, Crafted, Consumed };
 struct RoleProgressEvent

@@ -1,4 +1,3 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 
@@ -11,10 +10,7 @@ class ZaizhanMod final : public Definition
 public:
     int version() const override { return 31; }
     const char* name() const override { return "再战江湖"; }
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "All Heros in Kam Yung's Stories - Wider Rivers and Deeper Lakes";
-    }
+    PresentationDefaults presentationDefaults() const override { return {"All Heros in Kam Yung's Stories - Wider Rivers and Deeper Lakes", {}, {}, {}, 200}; }
     bool clearPreviousEventTile(int targetScene, int currentScene) const override { return targetScene == currentScene; }
     StartingStatsResult createStartingStats(TRole& role, const std::string&, const RulesRandom& random) const override
     {

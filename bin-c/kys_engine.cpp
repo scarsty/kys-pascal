@@ -120,10 +120,7 @@ static MIX_Audio* LoadMusicAudio(GameRuntime& game, int number)
 
 void InitialMusic(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!MIX_Init())
     {
         return;
@@ -249,10 +246,7 @@ void InitialMusic(GameRuntime& game)
 
 void ApplyAudioVolume(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (MusicTrack)
     {
         MIX_SetTrackGain(MusicTrack, (float)VOLUME / 100.0f);
@@ -268,10 +262,7 @@ void ApplyAudioVolume(GameRuntime& game)
 
 void PlayMP3(GameRuntime& game, int MusicNum, int times, int frombeginning)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!gMixer)
     {
         return;
@@ -323,10 +314,7 @@ void PlayMP3(GameRuntime& game, int MusicNum, int times, int frombeginning)
 
 void PlayMP3(GameRuntime& game, const char* filename, int times)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!gMixer)
     {
         return;
@@ -361,10 +349,7 @@ void StopMP3(GameRuntime& game, int frombeginning)
 #ifdef __EMSCRIPTEN__
     WebCancelMusic();
 #endif
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (MusicTrack)
     {
         MIX_StopTrack(MusicTrack, 0);
@@ -377,10 +362,7 @@ void StopMP3(GameRuntime& game, int frombeginning)
 
 void PlaySound(GameRuntime& game, int SoundNum, int times)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (SoundNum < 0 || SoundNum >= (int)ESound.size())
     {
         return;
@@ -406,28 +388,19 @@ void PlaySound(GameRuntime& game, int SoundNum, int times)
 
 void PlaySound(GameRuntime& game, int SoundNum)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     PlaySound(game, SoundNum, 0);
 }
 
 void PlaySound(GameRuntime& game, int SoundNum, int times, int x, int y, int z)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     PlaySound(game, SoundNum, times);
 }
 
 void PlaySoundA(GameRuntime& game, int SoundNum, int times)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (SoundNum < 0 || SoundNum >= (int)ASound.size())
     {
         return;
@@ -550,10 +523,7 @@ void FreeAllSurface()
 
 void ReadTiles(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     std::string path = game.content.AppPath;
 #ifdef __EMSCRIPTEN__
     ReadBinaryVector(game, path + "resource/mmap.idx", MIdx);
@@ -686,10 +656,7 @@ uint32_t GetPixel(SDL_Surface* surface, int x, int y)
 
 void PutPixel(GameRuntime& game, SDL_Surface* surface, int x, int y, uint32_t pixel)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!surface)
     {
         return;
@@ -705,10 +672,7 @@ void PutPixel(GameRuntime& game, SDL_Surface* surface, int x, int y, uint32_t pi
 
 void display_img(GameRuntime& game, const char* file_name, int x, int y)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     std::string name(file_name);
     SDL_Surface* img = nullptr;
     if (name == CachedImageName && CachedImage)
@@ -744,10 +708,7 @@ void display_img(GameRuntime& game, const char* file_name, int x, int y)
 
 uint32_t ColColor(GameRuntime& game, uint8_t num)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return 0;
-    }
+
     if (num * 3 + 2 >= 768)
     {
         return 0;
@@ -760,10 +721,7 @@ uint32_t ColColor(GameRuntime& game, uint8_t num)
 void DrawRectangle(GameRuntime& game, SDL_Surface* sur, int x, int y, int w, int h,
     int colorin, uint32_t colorframe, int alpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!sur)
     {
         return;
@@ -816,10 +774,7 @@ void DrawRectangle(GameRuntime& game, SDL_Surface* sur, int x, int y, int w, int
 void DrawRectangleWithoutFrame(GameRuntime& game, SDL_Surface* sur, int x, int y, int w, int h,
     uint32_t colorin, int alpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!sur)
     {
         return;
@@ -856,10 +811,7 @@ void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int
     const char* RectArea, SDL_Surface* Image,
     int widthI, int heightI, int sizeI, int shadow)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawRLE8Pic(game, colorPanel, num, px, py, Pidx, Ppic, RectArea, Image,
         widthI, heightI, sizeI, shadow, 0);
 }
@@ -871,10 +823,7 @@ void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int
     int widthI, int heightI, int sizeI,
     int shadow, int alpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawRLE8Pic(game, colorPanel, num, px, py, Pidx, Ppic, RectArea, Image,
         widthI, heightI, sizeI, shadow, alpha,
         nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0);
@@ -904,10 +853,7 @@ void DrawRLE8Pic(GameRuntime& game, const char* colorPanel, int num, int px, int
     int widthW, int heightW, int sizeW,
     int depth, uint32_t mixColor, int mixAlpha, int totalpix)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!Pidx || !Ppic)
     {
         return;
@@ -1165,10 +1111,7 @@ static TTF_Font* ChineseGlyphFont(GameRuntime& game, uint32_t codepoint)
 
 void DrawText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     SDL_Surface* sur = screen;
     if (!sur || word.empty())
     {
@@ -1305,50 +1248,33 @@ void DrawText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, 
 
 void DrawEngText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawText(game, word, x_pos, y_pos + 2, color);
 }
 
 void DrawShadowText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
 {
-    if (HasLegacyFrontend(game))
-    {
-        game.frontend->text(word);
-        return;
-    }
+
     DrawText(game, word, x_pos + 1, y_pos, color2);
     DrawText(game, word, x_pos, y_pos, color1);
 }
 
 void DrawEngShadowText(GameRuntime& game, const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawShadowText(game, word, x_pos, y_pos, color1, color2);
 }
 
 void DrawBig5Text(GameRuntime& game, const char* str, int x_pos, int y_pos, uint32_t color)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     std::string utf8 = cp950toutf8(str);
     DrawText(game, utf8, x_pos, y_pos, color);
 }
 
 void DrawBig5ShadowText(GameRuntime& game, const char* word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
 {
-    if (HasLegacyFrontend(game))
-    {
-        game.frontend->text(cp950toutf8(word));
-        return;
-    }
+
     std::string utf8 = cp950toutf8(word);
     DrawText(game, utf8, x_pos + 1, y_pos, color2);
     DrawText(game, utf8, x_pos, y_pos, color1);
@@ -1356,12 +1282,7 @@ void DrawBig5ShadowText(GameRuntime& game, const char* word, int x_pos, int y_po
 
 void DrawTextWithRect(GameRuntime& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
 {
-    if (HasLegacyFrontend(game))
-    {
-        game.frontend->context(word);
-        game.frontend->text(word);
-        return;
-    }
+
     if (w < 0)
     {
         w = DrawLength(word) * 10 + 7;
@@ -1373,10 +1294,7 @@ void DrawTextWithRect(GameRuntime& game, const std::string& word, int x, int y, 
 
 void DrawTextWithRectNoUpdate(GameRuntime& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (w < 0)
     {
         w = DrawLength(word) * 10 + 7;
@@ -1397,10 +1315,7 @@ void ApplyRenderScale()
 
 void UpdateScreen(GameRuntime& game, SDL_Surface* scr1, int x, int y, int w, int h)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!render || !scr1)
     {
         return;
@@ -1436,10 +1351,7 @@ void UpdateScreen(GameRuntime& game, SDL_Surface* scr1, int x, int y, int w, int
 
 void UpdateAllScreen(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (screen)
     {
         UpdateScreen(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2);
@@ -1448,10 +1360,7 @@ void UpdateAllScreen(GameRuntime& game)
 
 void TransBlackScreen(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawRectangleWithoutFrame(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 50);
 }
 
@@ -1602,10 +1511,7 @@ bool EventFilter(void* p, SDL_Event* e)
 
 uint32_t CheckBasicEvent(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return 0;
-    }
+
     // 刷掉无用事件
     SDL_FlushEvent(SDL_EVENT_MOUSE_WHEEL);
     SDL_FlushEvent(SDL_EVENT_JOYSTICK_AXIS_MOTION);
@@ -1950,10 +1856,7 @@ void QuickSortB(TBuildInfo* a, int l, int r)
 
 void ChangeCol(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     uint32_t now = SDL_GetTicks();
     if (NIGHT_EFFECT == 1)
     {

@@ -1,4 +1,3 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 
@@ -11,13 +10,7 @@ class XiaomengMod final : public Definition
 public:
     int version() const override { return 23; }
     const char* name() const override { return "笑梦游记"; }
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "All Heros in Kam Yung's Stories - Four Dreams";
-        TitlePosition.y = 165;
-        StartMusic = 24;
-        CENTER_Y = 240;
-    }
+    PresentationDefaults presentationDefaults() const override { return {"All Heros in Kam Yung's Stories - Four Dreams", {}, 165, 24, 200}; }
     bool sceneTilePassable(int picture, bool passable) const override { return passable || picture == 1358 * 2 || picture == 1269 * 2; }
     bool applySpecialStartingStats(TRole& role, const std::string& input_name) const override
     {

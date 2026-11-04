@@ -1,4 +1,3 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 #include "kys_event.h"
@@ -12,12 +11,7 @@ class XiaozhuMod final : public Definition
 public:
     int version() const override { return 11; }
     const char* name() const override { return "小猪闯江湖"; }
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "All Heros in Kam Yung's Stories - A Pig";
-        TitlePosition.y = 270;
-        CENTER_Y = 240;
-    }
+    PresentationDefaults presentationDefaults() const override { return {"All Heros in Kam Yung's Stories - A Pig", {}, 270, {}, 200}; }
     bool renameHomeScene() const override { return false; }
     bool instruction50UsesItemCheck(int) const override { return true; }
     bool applySpecialStartingStats(TRole& role, const std::string& input_name) const override

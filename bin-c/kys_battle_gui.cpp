@@ -15,13 +15,7 @@ int SelectTeamMembers(GameRuntime& game)
 {
     const auto roster = QueryBattleRoster(game);
     if (!roster) return 0;
-    if (game.frontend)
-    {
-        std::vector<int> roles(6, -1);
-        std::vector<std::string> names(6);
-        for (const auto& entry : roster->entries) { roles[entry.slot] = entry.role; names[entry.slot] = entry.name; }
-        return game.frontend->roster(roles, names);
-    }
+
     int result = 0, max = static_cast<int>(roster->entries.size()) + 1, menu = 0;
     int allMask = 0;
     std::string menuStr[9];

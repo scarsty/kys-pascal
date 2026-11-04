@@ -273,7 +273,7 @@ ActionResult RestoreGameSave(GameRuntime& game, const GameSavePayload& save)
     game.presentationEvents.clear();
     if (game.state.Where == 2 && (game.state.battleControl || game.state.battleOperation))
         game.presentationEvents.emplace_back(BattleStartedEvent{game.state.CurrentBattle, game.state.WarSta.MusicNum,
-            game.state.SEMIREAL == 1, CaptureBattleImages(game.state)});
+            game.state.SEMIREAL == 1, CaptureBattleScene(game)});
     else game.presentationEvents.emplace_back(SceneRefreshEvent{});
     return {};
 }

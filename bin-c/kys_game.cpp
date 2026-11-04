@@ -543,3 +543,11 @@ bool ValidAimTarget(const GameRuntime& game, int x, int y, int range)
 {
     return x >= 0 && x < 64 && y >= 0 && y < 64 && std::abs(x - game.state.Bx) + std::abs(y - game.state.By) <= range && game.state.BField[3][x][y] >= 0;
 }
+
+int GameRandom(GameRuntime& game)
+{
+    game.state.GameRandomState = game.state.GameRandomState * 1664525u + 1013904223u;
+    return static_cast<int>(game.state.GameRandomState >> 1);
+}
+
+void SeedGameRandom(GameRuntime& game, uint32_t seed) { game.state.GameRandomState = seed; }

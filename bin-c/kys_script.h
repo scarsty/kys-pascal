@@ -20,4 +20,3 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply
 bool ValidScriptAimTarget(const GameRuntime& game, const ScriptAimDecision& decision, int x, int y);
 ActionResult ValidateScriptAnswer(const GameRuntime& game, const AnswerScriptAim& reply);
 ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptAim& reply);
-bool AnswerLegacyScriptInput(GameRuntime& game);

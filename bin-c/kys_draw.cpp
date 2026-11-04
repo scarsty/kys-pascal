@@ -1,6 +1,7 @@
 #include "kys_battle_gui.h"
 #include "kys_runtime.h"
 #include "kys_presentation.h"
+#include "kys_battle_control.h"
 #include "kys_frontend.h"
 #include "kys_presenter.h"
 // kys_draw.cpp - 高层绘图实现
@@ -27,10 +28,7 @@
 
 void DrawTitlePic(GameRuntime& game, int num, int px, int py)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
 #ifdef __EMSCRIPTEN__
     if (const char* menuImage = mods::Active(game).titleMenuImage(); menuImage && num >= 0 && num <= 3)
     {
@@ -61,28 +59,19 @@ void DrawTitlePic(GameRuntime& game, int num, int px, int py)
 
 void DrawMPic(GameRuntime& game, int num, int px, int py)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawMPic(game, num, px, py, 0, 0, 0, 0);
 }
 
 void DrawMPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawMPic(game, num, px, py, shadow, alpha, mixColor, mixAlpha, 0);
 }
 
 void DrawMPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha, int totalpix)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::World);
     if (num < 0 || num >= MPicAmount)
     {
@@ -95,28 +84,19 @@ void DrawMPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
 
 void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawSPic(game, num, px, py, xx, yy, xw, yh, 0, 0, 0, 0);
 }
 
 void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawSPic(game, num, px, py, xx, yy, xw, yh, shadow, alpha, 0, 0);
 }
 
 void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::Scene);
     if (num < 0 || num >= SPicAmount)
     {
@@ -129,10 +109,7 @@ void DrawSPic(GameRuntime& game, int num, int px, int py, int xx, int yy, int xw
 
 void DrawSPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::Scene);
     if (num < 0 || num >= SPicAmount)
     {
@@ -152,10 +129,7 @@ void DrawSPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
 void InitialSPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
     char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::Scene);
     if (num < 0 || num >= SPicAmount)
     {
@@ -170,10 +144,7 @@ void InitialSPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, i
 void InitialSPic(GameRuntime& game, int num, int px, int py, int areaX, int areaY, int areaW, int areaH,
     int needBlock, int depth, int temp)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::Scene);
     if (num < 0 || num >= SPicAmount)
     {
@@ -215,19 +186,13 @@ void InitialSPic(GameRuntime& game, int num, int px, int py, int areaX, int area
 
 void DrawHeadPic(GameRuntime& game, int num, int px, int py)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawHeadPic(game, num, px, py, 0, 0, 0, 0, 0);
 }
 
 void DrawHeadPic(GameRuntime& game, int num, int px, int py, SDL_Surface* scr)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (num < 0 || !scr)
     {
         return;
@@ -267,10 +232,7 @@ void DrawHeadPic(GameRuntime& game, int num, int px, int py, SDL_Surface* scr)
 
 void DrawHeadPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (num < 0)
     {
         return;
@@ -307,19 +269,13 @@ void DrawHeadPic(GameRuntime& game, int num, int px, int py, int shadow, int alp
 
 void DrawIPic(GameRuntime& game, int num, int px, int py)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawIPic(game, num, px, py, 0, 0, 0, 0);
 }
 
 void DrawIPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (num < 0)
     {
         return;
@@ -350,37 +306,25 @@ void DrawIPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
 
 void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawBPic(game, num, px, py, shadow, 0, 0, 0, 0);
 }
 
 void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawBPic(game, num, px, py, shadow, alpha, 0, 0, 0);
 }
 
 void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawBPic(game, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
 }
 
 void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::Battle);
     // 战斗图使用 WIdx/WPic (wdx/wmp), 严格按Pascal版
     if (num <= 0 || num >= BPicAmount)
@@ -398,10 +342,7 @@ void DrawBPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
 void InitialBPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
     char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::Battle);
     if (num <= 0 || num >= BPicAmount)
     {
@@ -414,10 +355,7 @@ void InitialBPic(GameRuntime& game, int num, int px, int py, SDL_Surface* img, i
 
 void DrawEPic(GameRuntime& game, int num, int px, int py)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureEffects(game);
     if (num < 0 || num >= EPicAmount)
     {
@@ -429,10 +367,7 @@ void DrawEPic(GameRuntime& game, int num, int px, int py)
 
 void DrawEPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureEffects(game);
     if (num < 0 || num >= EPicAmount)
     {
@@ -448,28 +383,19 @@ void DrawEPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha,
 
 void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawFPic(game, headnum, num, px, py, shadow, alpha, 0, 0, 0);
 }
 
 void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawFPic(game, headnum, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
 }
 
 void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (headnum < 0 || headnum >= 1000)
     {
         return;
@@ -492,10 +418,7 @@ void DrawFPic(GameRuntime& game, int headnum, int num, int px, int py, int shado
 
 void DrawCPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (num < 0 || num >= CPicAmount)
     {
         return;
@@ -506,10 +429,7 @@ void DrawCPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha)
 
 void DrawCPic(GameRuntime& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (num < 0 || num >= CPicAmount)
     {
         return;
@@ -541,10 +461,7 @@ void GetPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, i
 
 void Redraw(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     switch (game.state.Where)
     {
     case 0: DrawMMap(game); break;
@@ -564,10 +481,7 @@ void Redraw(GameRuntime& game)
 
 void RecordFreshScreen(GameRuntime& game, int x, int y, int w, int h)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!screen || !freshscreen)
     {
         return;
@@ -586,10 +500,7 @@ void RecordFreshScreen(GameRuntime& game, int x, int y, int w, int h)
 
 void LoadFreshScreen(GameRuntime& game, int x, int y, int w, int h)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!screen || !freshscreen)
     {
         return;
@@ -690,10 +601,7 @@ void WorldMapOverview::draw(GameRuntime& game) const
 
 void DrawMMap(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::World);
     if (!screen)
     {
@@ -840,10 +748,7 @@ void DrawScene(GameRuntime& game) { DrawScene(game, *CaptureSceneImage(game.stat
 
 void DrawScene(GameRuntime& game, const SceneImage& image)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (image.event < 0)
     {
         DrawSceneWithoutRole(game, image.x, image.y);
@@ -869,19 +774,13 @@ void DrawScene(GameRuntime& game, const SceneImage& image)
 
 void DrawSceneWithoutRole(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
 }
 
 void DrawSceneWithoutRole(GameRuntime& game, int cx, int cy)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!ImgScene)
     {
         return;
@@ -892,10 +791,7 @@ void DrawSceneWithoutRole(GameRuntime& game, int cx, int cy)
 
 void DrawRoleOnScene(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
 }
 
@@ -903,10 +799,7 @@ void DrawRoleOnScene(GameRuntime& game, int cx, int cy) { DrawRoleOnScene(game, 
 
 void DrawRoleOnScene(GameRuntime& game, const SceneImage& image, int cx, int cy)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     TPosition pos = GetPositionOnScreen(image.x, image.y, cx, cy);
     int pic = image.event < 0 ? game.content.BEGIN_WALKPIC + image.face * 7 + image.step : image.picture;
     if (pic <= 0)
@@ -918,10 +811,7 @@ void DrawRoleOnScene(GameRuntime& game, const SceneImage& image, int cx, int cy)
 
 void InitialScene(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     InitialScene(game, 0);
 }
 
@@ -929,10 +819,7 @@ void InitialScene(GameRuntime& game, int onlyvisible) { InitialScene(game, *Capt
 
 void InitialScene(GameRuntime& game, const SceneImage& image, int onlyvisible)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!ImgScene)
     {
         return;
@@ -1039,10 +926,7 @@ void InitialSceneOnePosition(GameRuntime& game, int x, int y, int x1, int y1, in
 
 void InitialSceneOnePosition(GameRuntime& game, const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (image.scene < 0)
     {
         return;
@@ -1100,10 +984,7 @@ void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH)
 
 void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (EXPAND_GROUND == 0 || !img)
     {
         return;
@@ -1184,10 +1065,7 @@ void ExpandGroundOnImg(GameRuntime& game, SDL_Surface* img, int imgW, int imgH, 
 
 void UpdateScene(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     // 无参版 - 由定时器回调, 仿照Pascal调用 InitialScene(2)
     if (game.state.CurEvent < 0 && !LoadingScene && game.state.NeedRefreshScene != 0)
     {
@@ -1198,10 +1076,7 @@ void UpdateScene(GameRuntime& game)
 // 匹配Pascal版: UpdateScene(xs, ys) - 增量更新场景映像中指定位置附近的帧
 void UpdateScene(GameRuntime& game, int xs, int ys)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     EnsureMapTiles(game, MapTiles::Scene);
     int xp = -xs * 18 + ys * 18 + 1151;
     int yp = xs * 9 + ys * 9 + 250;
@@ -1260,10 +1135,7 @@ void UpdateScene(GameRuntime& game, int xs, int ys)
 
 void LoadScenePart(GameRuntime& game, int x1, int y1)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!ImgScene || !screen)
     {
         return;
@@ -1281,10 +1153,7 @@ void LoadScenePart(GameRuntime& game, int x1, int y1)
 // 严格按Pascal版: 遍历64x64地图, 按坐标顺序绘制角色以保证遮挡正确
 void DrawBField(GameRuntime& game, int needProgress)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     DrawBfieldWithoutRole(game);
     for (int i1 = 0; i1 <= 63; i1++)
     {
@@ -1305,10 +1174,7 @@ void DrawBField(GameRuntime& game, int needProgress)
 
 void DrawBfieldWithoutRole(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!ImgBField)
     {
         return;
@@ -1319,7 +1185,7 @@ void DrawBfieldWithoutRole(GameRuntime& game)
 // 严格按Pascal版: 按地图坐标(x,y)绘制角色, 包含depth遮挡
 void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
 {
-    if (HasLegacyFrontend(game) || game.state.BField[2][x][y] < 0) return;
+    if (game.state.BField[2][x][y] < 0) return;
     const auto actor = game.state.Brole[game.state.BField[2][x][y]];
     DrawBattleActorImage(game, {actor, game.state.Rrole[actor.rnum]}, x, y, game.state.Bx, game.state.By,
         actor.Face, mixColor, mixAlpha, alpha_);
@@ -1328,7 +1194,6 @@ void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mi
 void DrawBattleActorImage(GameRuntime& game, const BattleActorImage& image, int x, int y, int cameraX, int cameraY,
     int face, uint32_t mixColor, int mixAlpha, int alpha_)
 {
-    if (HasLegacyFrontend(game)) return;
     TPosition pos = GetPositionOnScreen(x, y, cameraX, cameraY);
     int depth = CalBlock(x, y);
     int headnum = image.role.HeadNum;
@@ -1381,12 +1246,11 @@ void DrawBattleActorImage(GameRuntime& game, const BattleActorImage& image, int 
     }
 }
 
-void InitialBFieldImage(GameRuntime& game)
+void InitialBFieldImage(GameRuntime& game) { InitialBFieldImage(game, *CaptureBattleScene(game).map); }
+
+void InitialBFieldImage(GameRuntime& game, const BattleMapImage& map)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!ImgBField)
     {
         return;
@@ -1401,7 +1265,7 @@ void InitialBFieldImage(GameRuntime& game)
         // Pascal: FillChar($FF) → 每个 int16_t = -1, 表示"无建筑"(最小深度)
         memset(BlockImg2.data(), 0xFF, BlockImg2.size() * sizeof(int16_t));
     }
-    ExpandGroundOnImg(game, ImgBField, ImageWidth, ImageHeight);
+    ExpandGroundOnImg(game, ImgBField, ImageWidth, ImageHeight, map.tiles[0], false);
 
     // Pascal: diagonal order for sumi=0..126, i1=63 downto 0, i2=sumi-i1
     for (int sumi = 0; sumi <= 126; sumi++)
@@ -1411,26 +1275,25 @@ void InitialBFieldImage(GameRuntime& game)
             int i2 = sumi - i1;
             if (i2 >= 0 && i2 <= 63)
             {
-                InitialBFieldPosition(game, i1, i2);
+                InitialBFieldPosition(game, map, i1, i2);
             }
         }
     }
 }
 
-void InitialBFieldPosition(GameRuntime& game, int x, int y)
+void InitialBFieldPosition(GameRuntime& game, int x, int y) { InitialBFieldPosition(game, *CaptureBattleScene(game).map, x, y); }
+
+void InitialBFieldPosition(GameRuntime& game, const BattleMapImage& map, int x, int y)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     TPosition pos = CalPosOnImage(x, y);
-    int groundPic = game.state.BField[0][x][y] / 2;
+    int groundPic = map.tiles[0][x][y] / 2;
     if (EXPAND_GROUND == 0 && groundPic > 0)
     {
         InitialBPic(game, groundPic, pos.x, pos.y, ImgBField, ImageWidth, ImageHeight, nullptr, 0, 0, 0);
     }
 
-    int buildPic = game.state.BField[1][x][y] / 2;
+    int buildPic = map.tiles[1][x][y] / 2;
     if (buildPic > 0)
     {
         // Pascal: depth = CalBlock(i1, i2), 与DrawRoleOnBfield中角色depth同一尺度
@@ -1443,10 +1306,7 @@ void InitialBFieldPosition(GameRuntime& game, int x, int y)
 
 void LoadBfieldPart(GameRuntime& game, int cx, int cy, int noBuild)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!ImgBField || !screen)
     {
         return;
@@ -1466,10 +1326,7 @@ void LoadBfieldPart(GameRuntime& game, int cx, int cy, int noBuild)
 
 void LoadBFieldPart2(GameRuntime& game, int x, int y, int alpha)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     if (!ImgBBuild || !screen)
     {
         return;
@@ -1482,10 +1339,7 @@ void LoadBFieldPart2(GameRuntime& game, int x, int y, int alpha)
 
 void DrawBattleCursor(GameRuntime& game, const GuiBattleAim& request, int aimX, int aimY)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     const auto effect = BuildBattleEffectMask(game.state, request.originX, request.originY, aimX, aimY,
         request.area, request.range, request.radius);
     const int step = request.area == 1 || request.area == 2 ? -1 : request.range;
@@ -1598,10 +1452,7 @@ void DrawBattleCursor(GameRuntime& game, const GuiBattleAim& request, int aimX, 
 
 void DrawClouds(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     for (int i = 0; i < CLOUD_AMOUNT && i < (int)Cloud.size(); i++)
     {
         if (Cloud[i].Picnum >= 0 && Cloud[i].Picnum < CPicAmount)
@@ -1619,14 +1470,13 @@ void DrawProgress(GameRuntime& game)
     DrawProgress(game, {game.state.Brole, static_cast<size_t>(game.state.BRoleAmount)});
 }
 
-void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors)
+void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors) { DrawProgress(game, actors, game.state.SEMIREAL == 1); }
+
+void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors, bool progressMode)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     // 绘制半即时制进度条 - 匹配Pascal版
-    if (game.state.SEMIREAL != 1)
+    if (!progressMode)
     {
         return;
     }
@@ -1670,10 +1520,7 @@ void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors)
 
 void DrawVirtualKey(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
+
     return;
     if (ShowVirtualKey == 0)
     {

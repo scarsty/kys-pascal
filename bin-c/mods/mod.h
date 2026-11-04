@@ -13,6 +13,12 @@ struct StartingStatsResult
 {
     bool fixed = false;
 };
+struct PresentationDefaults
+{
+    std::optional<std::string> title;
+    std::optional<int> titleX, titleY, startMusic;
+    int musicCount = 200;
+};
 
 // A resolved mod owns its rules, data compatibility and character setup.
 // INI selectors are interpreted only by LoadDefinition.
@@ -26,7 +32,7 @@ public:
     virtual const rules::ProgressionRules& progression() const;
     virtual const CombatRules& combat() const;
     virtual bool configurableGrowth() const { return false; }
-    virtual void applyPresentationDefaults(GameRuntime& game) const { }
+    virtual PresentationDefaults presentationDefaults() const { return {}; }
     virtual const char* titleMenuImage() const { return nullptr; }
     virtual std::string defaultPlayerName(const std::string& dataName) const { return dataName; }
     virtual bool renameHomeScene() const { return true; }

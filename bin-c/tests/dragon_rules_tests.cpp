@@ -7,10 +7,15 @@
 #include "rules/growth_state.h"
 #include "rules/rules_internal.h"
 #include "kys_event.h"
+#ifdef KYS_GUI_TESTS
 #include "kys_main.h"
 #include "kys_frontend.h"
+#endif
+#include "kys_save_slots.h"
 #include "kys_battle.h"
+#ifdef KYS_GUI_TESTS
 #include "kys_battle_gui.h"
+#endif
 #include "kys_battle_control.h"
 #include "kys_script.h"
 #include "kys_character.h"
@@ -42,6 +47,19 @@ void check(bool condition, const char* message)
         throw std::runtime_error(message);
     }
 }
+
+#ifdef KYS_GUI_TESTS
+struct GuiTestSurface
+{
+    GuiTestSurface()
+    {
+        check(SDL_Init(SDL_INIT_EVENTS), "Native input events must initialize");
+        screen = SDL_CreateSurface(800, 450, SDL_PIXELFORMAT_ARGB8888);
+        check(screen != nullptr, "GUI translation needs an offscreen surface");
+    }
+    ~GuiTestSurface() { SDL_DestroySurface(screen); screen = nullptr; }
+};
+#endif
 
 const RulesRandom zero = [](int) { return 0; };
 const RulesRandom maximum = [](int bound) { return bound - 1; };
@@ -233,28 +251,14 @@ template<class F> void rejects(F fn, const char* message)
 
 void scriptMutationBounds(GameRuntime& game)
 {
-    struct ScriptFrontend : GameFrontend
-    {
-        int lastOpcode = -1;
-        void text(const std::string&, int) override { }
-        int choose(const std::string&, const std::vector<std::string>&, bool) override { return 0; }
-        int number(int minimum, int, int) override { return minimum; }
-        BattleCommand battleCommand(GameRuntime& game, int) override { return { BattleAction::Rest }; }
-        int roster(const std::vector<int>&, const std::vector<std::string>&) override { return 1; }
-        bool inputText(std::string&) override { return true; }
-        bool aim(int, int, int, int, int&, int&) override { return false; }
-        void instruction(int, int, int opcode) override { lastOpcode = opcode; }
-    } frontend;
     struct Restore
     {
         GameRuntime& game;
         decltype(game.content.KIdx) idx = std::move(game.content.KIdx);
         decltype(game.content.KDef) def = std::move(game.content.KDef);
-        GameFrontend* frontend = game.frontend;
         int16_t value = game.state.x50[0];
-        ~Restore() { game.content.KIdx = std::move(idx); game.content.KDef = std::move(def); game.frontend = frontend; game.state.x50[0] = value; }
+        ~Restore() { game.content.KIdx = std::move(idx); game.content.KDef = std::move(def); game.state.x50[0] = value; }
     } restore{game};
-    game.frontend = &frontend;
     game.state.x50[0] = 7;
     auto run = [&game](int16_t target)
     {
@@ -263,12 +267,13 @@ void scriptMutationBounds(GameRuntime& game)
         game.content.KIdx = { sizeof(script) };
         game.content.KDef.resize(sizeof(script));
         std::memcpy(game.content.KDef.data(), script.data(), sizeof(script));
-        CallEvent(game, 0);
+        PushScriptFrame(game, 0);
+        while (AdvanceGameOperation(game)) {}
     };
     rejects([&] { run(100); }, "Script mutation must reject targets beyond the script");
     rejects([&] { run(1); }, "Script mutation must not write into the synthetic terminator");
     run(0);
-    check(frontend.lastOpcode == 7, "A valid mutation must replace and execute the next opcode");
+    check(!game.presentationEvents.empty() && std::get<ScriptInstructionEvent>(game.presentationEvents[game.presentationEvents.size() - 2]).opcode == 7, "A valid mutation must replace and execute the next opcode");
 }
 
 // Exercise the shared execution boundary, using native menu events for translation.
@@ -279,47 +284,9 @@ void sharedCommands(GameRuntime& game)
     {
         GameRuntime& game;
         const GameSavePayload& state;
-        GameFrontend* frontend = game.frontend;
         int maximumSpeed = game.content.MaxProList[1];
-        ~Restore() { RestoreGameSave(game, state); game.frontend = frontend; game.content.MaxProList[1] = maximumSpeed; }
+        ~Restore() { RestoreGameSave(game, state); game.content.MaxProList[1] = maximumSpeed; }
     } restore{game, original};
-    struct DecisionFrontend : GameFrontend
-    {
-        int decisions = 0, rejections = 0;
-        uint32_t turnRng = 0;
-        void text(const std::string&, int) override {}
-        int choose(const std::string&, const std::vector<std::string>&, bool) override { return 0; }
-        int number(int minimum, int, int) override { return minimum; }
-        int roster(const std::vector<int>&, const std::vector<std::string>&) override { return 1; }
-        bool inputText(std::string&) override { return true; }
-        bool aim(int, int, int, int, int& x, int& y) override { x = 11; y = 10; return true; }
-        void instruction(int, int, int) override {}
-        void commandResult(const ActionResult& result) override { if (!result.accepted) ++rejections; }
-        BattleCommand battleCommand(GameRuntime& game, int actor) override
-        {
-            check(game.state.Brole[actor].rnum == 0, "Both schedulers must request the ready player's decision");
-            if (decisions++ == 0)
-            {
-                turnRng = game.state.GameRandomState;
-                return {BattleAction::Move, 20, 10}; // Occupied by the enemy.
-            }
-            if (decisions == 2)
-            {
-                check(game.state.Brole[actor].X == 10 && game.state.Brole[actor].Step == 6 && game.state.GameRandomState == turnRng,
-                    "Rejected commands must preserve the current turn and RNG without rollback");
-                return {BattleAction::Move, 11, 10};
-            }
-            if (decisions == 3)
-            {
-                check(game.state.Brole[actor].X == 11 && game.state.Brole[actor].Step == 5, "Partial movement must preserve the remaining turn");
-                return {BattleAction::Cancel};
-            }
-            check(game.state.Brole[actor].X == 10 && game.state.Brole[actor].Y == 10 && game.state.Brole[actor].Step == 6,
-                "Cancel must restore turn-start position and movement in both schedulers");
-            throw std::runtime_error("scenario complete");
-        }
-    } frontend;
-    game.frontend = &frontend;
     selectMod(game, 12);
     game.state.RoleCount = 2; game.state.MagicCount = 2; game.state.ItemCount = 1; game.content.MaxProList[1] = 200;
     auto setup = [&]
@@ -356,14 +323,28 @@ void sharedCommands(GameRuntime& game)
         auto tiles = ReachableBattleTiles(game, 0);
         check(!tiles.empty() && game.state.GameRandomState == 123 && !std::memcmp(field.data(), game.state.BField, sizeof(game.state.BField)),
             "Reachability inspection must preserve scratch fields and RNG");
-        frontend.decisions = frontend.rejections = 0;
         BeginBattleControl(game);
-        try { while (game.state.battleControl) DriveLegacyGameStep(game); }
-        catch (const std::runtime_error& error) { check(std::string(error.what()) == "scenario complete", error.what()); }
-        check(frontend.decisions == 4 && frontend.rejections == 1, "Both schedulers must preserve the manual turn after movement and cancel");
-        // This fixture deliberately aborts the turn with an engine exception.
+        while (HasAutomaticWork(game.state)) AdvanceGameOperation(game);
+        check(game.state.battleControl && game.state.battleControl->actor == 0,
+            "Both schedulers must return the ready player's turn");
+        const auto turnRng = game.state.GameRandomState;
+        auto submit = [&](BattleCommand command) {
+            auto result = SubmitBattleCommand(game, {game.state.battleControl->decision, command});
+            while (HasAutomaticWork(game.state)) AdvanceGameOperation(game);
+            return result;
+        };
+        check(!submit({BattleAction::Move, 20, 10}).accepted && game.state.Brole[0].X == 10 &&
+                game.state.Brole[0].Step == 6 && game.state.GameRandomState == turnRng,
+            "Rejected commands must preserve the current turn and RNG");
+        check(submit({BattleAction::Move, 11, 10}).accepted && game.state.Brole[0].X == 11 && game.state.Brole[0].Step == 5,
+            "Partial movement must preserve the remaining turn");
+        check(submit({BattleAction::Cancel}).accepted && game.state.Brole[0].X == 10 && game.state.Brole[0].Y == 10 && game.state.Brole[0].Step == 6,
+            "Cancel must restore turn-start position and movement in both schedulers");
         game.state.battleControl.reset();
     }
+#ifdef KYS_GUI_TESTS
+    {
+    GuiTestSurface surface;
     setup(); game.state.SEMIREAL = 0;
     check(SDL_Init(SDL_INIT_EVENTS), "Native input event queue must initialize");
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
@@ -385,6 +366,9 @@ void sharedCommands(GameRuntime& game)
         "GUI menu and target translation must produce the same shared move command");
     ExecuteBattleCommand(game, 0, command);
     check(game.state.Brole[0].X == 11 && game.state.Brole[0].Step == 5, "Translated GUI command must execute through the shared move path");
+
+    }
+#endif
 
     game.state.Where = 1; game.state.CurScene = 0; game.state.SceneAmount = 2; game.state.CurEvent = -1;
     std::memset(&game.state.Rscene[0], -1, sizeof(TScene) * 2);
@@ -755,8 +739,8 @@ void modConfiguration(GameRuntime& game)
 void modCompatibility(GameRuntime& game)
 {
     selectMod(game, 12);
-    SetMODVersion(game);
-    check(TitleString == "All Heros in Kam Yung's Stories - We Are Dragons" && TitlePosition.x == 200 && TitlePosition.y == 250,
+    const auto defaults = mods::Active(game).presentationDefaults();
+    check(defaults.title == "All Heros in Kam Yung's Stories - We Are Dragons" && defaults.titleX == 200 && defaults.titleY == 250,
         "Dragon definition must own its presentation defaults");
     check(mods::Active(game).defaultPlayerName("\xe8\xb3\x87") == "\xe5\xb0\x8f\xe8\x99\xbe\xe7\xb1\xb3" && mods::Active(game).defaultPlayerName("custom") == "custom" && !mods::Active(game).renameHomeScene(),
         "Dragon must repair only the known broken default name and preserve its starting scene name");
@@ -1521,7 +1505,7 @@ void ownedExploration(GameRuntime&)
             !owned.beginAction(FaceAction{9}).accepted && state.SFace == 3 && state.GameRandomState == 42,
         "Invalid exploration commands must reject before facing, position, animation or RNG changes");
     check(owned.beginAction(StepAction{3}).accepted && state.Sx == 11 && state.Where == 1 && state.CurEvent == 0 &&
-            HasAutomaticWork(state) && !NeedsGameInput(state) && !owned.saveAvailability().accepted && runtime.frontend == nullptr,
+            HasAutomaticWork(state) && !NeedsGameInput(state) && !owned.saveAvailability().accepted,
         "Stepping on an event and exit must return owned work before script execution or scene exit");
     check(owned.advanceAutomatic().state == WorkState::NeedsInput && state.Where == 1 && state.CurEvent == 0,
         "An exploration script must return its real decision before resolving the same-tile exit");
@@ -1615,21 +1599,9 @@ void completeItemPartyCommands(GameRuntime&)
             std::get<RoleProgressEvent>(*consumed).role.CurrentHP == 50,
         "Consumable presentation must retain the actual before/after role values");
     check(owned.restoreSave(starting).accepted, "The item translation fixture must restore its starting state");
-    struct MenuFrontend : GameFrontend
+#ifdef KYS_GUI_TESTS
     {
-        std::vector<int> replies;
-        size_t position = 0;
-        void text(const std::string&, int) override {}
-        int choose(const std::string&, const std::vector<std::string>&, bool) override
-        { if (position >= replies.size()) throw std::runtime_error("Unexpected GUI item prompt"); return replies[position++]; }
-        int number(int, int, int) override { throw std::runtime_error("Unexpected number prompt"); }
-        BattleCommand battleCommand(GameRuntime&, int) override { throw std::runtime_error("Unexpected battle prompt"); }
-        int roster(const std::vector<int>&, const std::vector<std::string>&) override { throw std::runtime_error("Unexpected roster"); }
-        bool inputText(std::string&) override { throw std::runtime_error("Unexpected text prompt"); }
-        bool aim(int, int, int, int, int&, int&) override { throw std::runtime_error("Unexpected aim prompt"); }
-        void instruction(int, int, int) override {}
-    } frontend;
-    runtime.frontend = &frontend;
+    GuiTestSurface surface;
     check(SDL_Init(SDL_INIT_EVENTS), "Inventory input queue must initialize");
     const auto inventory = state.RItemList;
     auto queueKey = [&](uint32_t type, SDL_Keycode key) {
@@ -1637,32 +1609,40 @@ void completeItemPartyCommands(GameRuntime&)
         check(SDL_PushEvent(&input), "Inventory input must be queued");
     };
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
-    frontend.replies = {0, -1};
+    queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_DOWN, SDLK_PAGEDOWN);
+    queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
     check(SelectGuiItem(runtime) == -1 && state.CurItem == -1 && state.GameRandomState == 42 &&
             std::memcmp(state.RItemList.data(), inventory.data(), inventory.size() * sizeof(TItemList)) == 0,
         "Inventory paging and cancellation must preserve current item, inventory and RNG");
-    frontend.position = 0; frontend.replies = {6, 0};
+    for (int index = 0; index < 6; ++index) queueKey(SDL_EVENT_KEY_DOWN, SDLK_DOWN);
+    queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
+    for (int index = 0; index < 6; ++index) queueKey(SDL_EVENT_KEY_DOWN, SDLK_UP);
+    queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     for (int index = 0; index < 3; ++index) queueKey(SDL_EVENT_KEY_DOWN, SDLK_RIGHT);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     check(SelectGuiItem(runtime) == 3 && state.CurItem == -1 && state.GameRandomState == 42 &&
             std::memcmp(state.RItemList.data(), inventory.data(), inventory.size() * sizeof(TItemList)) == 0,
         "Inventory sorting and selection must return the displayed item without changing gameplay records");
-    frontend.position = 0;
-    frontend.replies = {-1};
+    queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
     check(UseGuiItem(runtime, 0).status == ActionStatus::Canceled && state.CurItem == -1 &&
             OwnedItemQuantity(runtime, 0) == 3 && owned.saveAvailability().accepted && !NeedsGameInput(state),
         "Canceling a GUI recipient menu must send no backend command and retain the idle save boundary");
-    frontend.position = 0; frontend.replies = {0, -1};
+    queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
+    queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
     check(UseGuiPartySkill(runtime, PartySkill::Medicine).status == ActionStatus::Canceled && state.GameRandomState == 42 &&
             state.Rrole[2].CurrentHP == 30 && !NeedsGameInput(state),
         "Canceling the second party menu must leave actor, recipient and RNG unchanged");
-    frontend.position = 0; frontend.replies = {1};
+    queueKey(SDL_EVENT_KEY_DOWN, SDLK_DOWN);
+    queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
+    queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     check(UseGuiItem(runtime, 0).accepted && std::memcmp(&state.Rrole[2], &expectedRole, sizeof(TRole)) == 0 &&
             OwnedItemQuantity(runtime, 0) == 2,
         "GUI recipient translation across a party-slot gap must execute the same complete item command");
-    runtime.frontend = nullptr;
+
+    }
+#endif
     check(owned.beginAction(UseItemAction{1, 0}).accepted && state.Rrole[0].Equip[0] == 1 && state.Ritem[1].User == 0,
         "Equipment must apply through the shared complete command");
     check(owned.itemChoices(1).requiresReplacement && !owned.beginAction(UseItemAction{1, 2}).accepted &&
@@ -1766,6 +1746,27 @@ void capturedScriptPresentation(GameRuntime&)
     check(std::get<SceneAnimationEvent>(events[0]).scene->objects[0][5] == 200 &&
             std::get<ExtendedDialogueEvent>(events[2]).name == "Hero" && state.GameRandomState == 1,
         "Advancing gameplay must not change captured script presentation or consume gameplay RNG");
+}
+
+void capturedBattleMap(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameAccess::runtime(owned);
+    auto& state = runtime.state;
+    state.BRoleAmount = 1; state.Brole[0].rnum = 0; state.Rrole[0] = role();
+    state.SEMIREAL = 1; state.Bx = 10; state.By = 11;
+    state.BField[0][10][11] = 100; state.BField[1][20][21] = 200;
+    const auto first = CaptureBattleScene(runtime);
+    state.Rrole[0].CurrentHP = 5; state.BField[4][10][11] = 2;
+    const auto sameMap = CaptureBattleScene(runtime);
+    check(first.map == sameMap.map && first.actors[0].role.CurrentHP == 100 && sameMap.actors[0].role.CurrentHP == 5,
+        "Battle presentation must share unchanged terrain while freezing actor values separately");
+    state.BField[0][10][11] = 999; state.BField[1][20][21] = 998;
+    state.SEMIREAL = 0; state.Bx = 20;
+    const auto next = CaptureBattleScene(runtime);
+    check(first.map != next.map && first.map->tiles[0][10][11] == 100 && first.map->tiles[1][20][21] == 200 &&
+            next.map->tiles[0][10][11] == 999 && first.progress && !next.progress && first.cameraX == 10 && state.GameRandomState == 1,
+        "Delayed battle playback must retain its terrain, buildings, scheduler display and camera after later simulation");
 }
 
 void sharedGuiPersistence(GameRuntime&)
@@ -2112,7 +2113,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

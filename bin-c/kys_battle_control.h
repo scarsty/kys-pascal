@@ -10,7 +10,7 @@ ActionResult ValidateBattleCommand(const GameRuntime& game, const SubmitBattleAc
 ActionResult SubmitBattleCommand(GameRuntime& game, const SubmitBattleAction& action);
 ActionResult InterruptBattleAuto(GameRuntime& game);
 std::vector<BattleActorImage> CaptureBattleImages(const GameState& state);
-BattleSceneImage CaptureBattleScene(const GameState& state);
+BattleSceneImage CaptureBattleScene(GameRuntime& game);
 ActionResult ValidateBattleEntry(const GameRuntime& game, int battle);
 void BeginBattleOperation(GameRuntime& game, int battle, int getexp, bool returnToScript = false, int winJump = 0, int lossJump = 0);
 bool AdvanceBattleOperation(GameRuntime& game);

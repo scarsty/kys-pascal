@@ -1,4 +1,3 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 
@@ -11,12 +10,7 @@ class PttMod final : public Definition
 public:
     int version() const override { return 41; }
     const char* name() const override { return "PTT"; }
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "All Heros in Kam Yung's Stories - Here is PTT";
-        TitlePosition.y = 255;
-        CENTER_Y = 240;
-    }
+    PresentationDefaults presentationDefaults() const override { return {"All Heros in Kam Yung's Stories - Here is PTT", {}, 255, {}, 200}; }
     bool attackRequirementMet(int attack, int minimum, int) const override { return attack >= minimum; }
     StartingStatsResult createStartingStats(TRole& role, const std::string&, const RulesRandom& random) const override
     {

@@ -3,7 +3,15 @@
   "version-string": "0.1.0",
   "builtin-baseline": "d90a9b159c08169f39adcd1b0f1ac0ca12c4b96c",
   "dependencies": [
-    "glaze", "libiconv", "sdl3", "sdl3-ttf",
-    { "name": "sdl3-mixer", "features": ["fluidsynth", "mpg123"] }
-  ]
+    "glaze", "libiconv"
+  ],
+  "features": {
+    "gui": {
+      "description": "SDL window, text and audio frontend",
+      "dependencies": [
+        "sdl3", "sdl3-ttf",
+        { "name": "sdl3-mixer", "features": ["fluidsynth", "mpg123"] }
+      ]
+    }
+  }
 }

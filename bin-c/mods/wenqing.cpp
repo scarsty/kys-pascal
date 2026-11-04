@@ -1,4 +1,3 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 
@@ -11,10 +10,7 @@ class WenqingMod final : public Definition
 public:
     int version() const override { return 91; }
     const char* name() const override { return "问情"; }
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "All Heros in Kam Yung's Stories - What's Loving";
-    }
+    PresentationDefaults presentationDefaults() const override { return {"All Heros in Kam Yung's Stories - What's Loving", {}, {}, {}, 200}; }
     bool renameHomeScene() const override { return false; }
 };
 }    //namespace

@@ -212,7 +212,7 @@ bool MoveBattleActor(GameRuntime& game, int bnum)
             }
             a--;
         }
-        BattleMovementEvent movement{bnum, {{game.state.Bx, game.state.By}}, CaptureBattleImages(game.state)};
+        BattleMovementEvent movement{bnum, {{game.state.Bx, game.state.By}}, CaptureBattleScene(game)};
         int j = 1;
         while (true)
         {
@@ -297,7 +297,7 @@ void EmitBattleCaption(GameRuntime& game, int record, int mode)
 {
     const auto text = mode == 1 ? cp950toutf8(game.state.Ritem[record].Name, sizeof(game.state.Ritem[record].Name))
         : cp950toutf8(game.state.Rmagic[record].Name, sizeof(game.state.Rmagic[record].Name));
-    game.presentationEvents.emplace_back(BattleCaptionEvent{CaptureBattleScene(game.state), text});
+    game.presentationEvents.emplace_back(BattleCaptionEvent{CaptureBattleScene(game), text});
 }
 
 
@@ -316,7 +316,7 @@ void EmitBattleEffect(GameRuntime& game, int actor, int effect, int forTeam)
 {
     game.state.Brole[actor].Pic = 0;
     if (effect < 0 || effect >= std::size(game.content.EffectList)) return;
-    BattleEffectEvent event{CaptureBattleScene(game.state), actor, effect, forTeam};
+    BattleEffectEvent event{CaptureBattleScene(game), actor, effect, forTeam};
     for (int x = 0; x < 64; ++x)
         for (int y = 0; y < 64; ++y)
             if (game.state.BField[4][x][y] > 0) event.cells.push_back({x, y, game.state.BField[4][x][y]});
@@ -349,7 +349,7 @@ int CalHurtValue2(GameRuntime& game, int bnum1, int bnum2, int mnum, int level)
 
 void EmitBattleNumbers(GameRuntime& game, int mode)
 {
-    game.presentationEvents.emplace_back(BattleNumbersEvent{CaptureBattleScene(game.state), mode});
+    game.presentationEvents.emplace_back(BattleNumbersEvent{CaptureBattleScene(game), mode});
     for (int actor = 0; actor < game.state.BRoleAmount; ++actor) game.state.Brole[actor].ShowNumber = -1;
 }
 
@@ -374,7 +374,7 @@ void ClearDeadRolePic(GameRuntime& game)
             break;
         }
     }
-    if (needeffect) game.presentationEvents.emplace_back(BattleDeathsEvent{CaptureBattleImages(game.state)});
+    if (needeffect) game.presentationEvents.emplace_back(BattleDeathsEvent{CaptureBattleScene(game)});
     // 设置Dead并清除位置
     for (int i = 0; i < game.state.BRoleAmount; i++)
     {
@@ -691,7 +691,7 @@ void PrepareBattleActionAnimation(GameRuntime& game, int bnum, int mode, int mnu
         }
 
         game.state.Brole[bnum].Pic = endPic;
-        game.presentationEvents.emplace_back(BattleActionAnimationEvent{CaptureBattleScene(game.state), bnum, beginPic, endPic,
+        game.presentationEvents.emplace_back(BattleActionAnimationEvent{CaptureBattleScene(game), bnum, beginPic, endPic,
             beginPic + game.state.Rrole[rnum].SoundDelay[mode] - 1, mnum >= 0 ? game.state.Rmagic[mnum].SoundNum : -1});
     }
 }
@@ -912,7 +912,7 @@ void Rest(GameRuntime& game, int bnum)
 void AutoBattle(GameRuntime& game, int bnum)
 {
     int rnum = game.state.Brole[bnum].rnum;
-    game.presentationEvents.emplace_back(BattleActorReadyEvent{CaptureBattleScene(game.state), bnum});
+    game.presentationEvents.emplace_back(BattleActorReadyEvent{CaptureBattleScene(game), bnum});
 
     if (((game.state.Brole[bnum].Team == 0) && (game.state.Brole[bnum].AutoMode == 2)) || (game.state.Brole[bnum].Team != 0))
     {

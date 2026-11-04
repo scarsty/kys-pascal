@@ -1,7 +1,5 @@
-#include "kys_type.h"
 #include "kys_runtime.h"
 #include "mod.h"
-#include "kys_frontend.h"
 #include "rules/dragon_dos12.h"
 #include "rules/growth_state.h"
 #include "rules/rules_internal.h"
@@ -24,12 +22,7 @@ public:
     bool renameHomeScene() const override { return false; }
     bool clearPreviousEventTile(int targetScene, int currentScene) const override { return targetScene == currentScene; }
 
-    void applyPresentationDefaults(GameRuntime& game) const override
-    {
-        TitleString = "All Heros in Kam Yung's Stories - We Are Dragons";
-        TitlePosition.x = 200;
-        TitlePosition.y = 250;
-    }
+    PresentationDefaults presentationDefaults() const override { return {"All Heros in Kam Yung's Stories - We Are Dragons", 200, 250, {}, 200}; }
 
     std::string defaultPlayerName(const std::string& dataName) const override
     {

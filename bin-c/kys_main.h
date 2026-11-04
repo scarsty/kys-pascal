@@ -65,7 +65,6 @@ void MenuSave(GameRuntime& game);
 void MenuQuit(GameRuntime& game);
 
 // 事件
-void CallEvent(GameRuntime& game, int num);
 
 // 云
 void CloudCreate(int num);
