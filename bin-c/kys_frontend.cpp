@@ -11,6 +11,7 @@
 #include "kys_battle_control.h"
 #include <algorithm>
 #include <cstdlib>
+#include <cstdio>
 #include <format>
 
 int GameRandom(GameRuntime& game)
@@ -31,6 +32,43 @@ bool HasLegacyFrontend(const GameRuntime& game) { return game.frontend != nullpt
 
 namespace
 {
+void SelectModeColor(GameRuntime& game, int mode, uint32_t& color1, uint32_t& color2, std::string& str)
+{
+    switch (mode)
+    {
+    case 0:
+        color1 = ColColor(game, 0x10);
+        color2 = ColColor(game, 0x14);
+        str = "-%d";
+        break;
+    case 1:
+        color1 = ColColor(game, 0x50);
+        color2 = ColColor(game, 0x53);
+        str = "-%d";
+        break;
+    case 2:
+        color1 = ColColor(game, 0x30);
+        color2 = ColColor(game, 0x32);
+        str = "+%d";
+        break;
+    case 3:
+        color1 = ColColor(game, 0x07);
+        color2 = ColColor(game, 0x05);
+        str = "+%d";
+        break;
+    case 4:
+        color1 = ColColor(game, 0x91);
+        color2 = ColColor(game, 0x93);
+        str = "-%d";
+        break;
+    default:
+        color1 = ColColor(game, 0x10);
+        color2 = ColColor(game, 0x14);
+        str = "-%d";
+        break;
+    }
+}
+
 int previousBattleMusic = -1;
 void PlayScreenFade(GameRuntime& game, bool out)
 {
@@ -114,8 +152,8 @@ void PlayRoleProgress(GameRuntime& game, const RoleProgressEvent& progress)
     else
     {
         ShowSimpleStatus(game, progress.role, 440, 50);
-        const auto title = progress.kind == RoleProgressKind::Practice
-            ? std::format("{} 練成{}次", progress.item, progress.amount)
+        const auto title = progress.kind == RoleProgressKind::Practice ? std::format("{} 練成{}次", progress.item, progress.amount)
+            : progress.kind == RoleProgressKind::Consumed ? std::format("服用 {}", progress.item)
             : std::format("製藥成功 {} 數量{}", progress.item, progress.amount);
         DrawTextWithRect(game, title, 40, 70, std::max(320, DrawLength(title) * 10 + 6), ColColor(game, 0x21), ColColor(game, 0x23));
         if (progress.before)
@@ -135,7 +173,105 @@ void PlayRoleProgress(GameRuntime& game, const RoleProgressEvent& progress)
         }
     }
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
+    if (progress.acknowledge) WaitAnyKey(game);
+    else SDL_Delay(500);
+}
+void DrawBattleSnapshot(GameRuntime& game, const BattleSceneImage& scene, int actionActor = -1, int actionFrame = -1,
+    const BattleEffectEvent* effect = nullptr, int effectFrame = 0, int minimumDelay = 0)
+{
+    LoadBfieldPart(game, scene.cameraX, scene.cameraY);
+    int actors[64][64], delays[64][64]{};
+    std::fill(&actors[0][0], &actors[0][0] + 4096, -1);
+    for (int actor = 0; actor < static_cast<int>(scene.actors.size()); ++actor)
+    {
+        const auto& image = scene.actors[actor];
+        if (!image.actor.Dead) actors[image.actor.X][image.actor.Y] = actor;
+    }
+    if (effect) for (const auto& cell : effect->cells) delays[cell.x][cell.y] = cell.delay;
+    for (int x = 0; x < 64; ++x) for (int y = 0; y < 64; ++y)
+    {
+        const int actor = actors[x][y];
+        const auto pos = GetPositionOnScreen(x, y, scene.cameraX, scene.cameraY);
+        if (actor >= 0)
+        {
+            const auto& image = scene.actors[actor];
+            bool flash = false;
+            if (effect && delays[x][y] > 0)
+                flash = effect->forTeam ? image.actor.Team == scene.actors[effect->actor].actor.Team
+                    : image.actor.Team != scene.actors[effect->actor].actor.Team;
+            const int mix = flash ? 10 + VisualRandom() % 40 : 0;
+            if (actor == actionActor && actionFrame >= 0)
+                DrawFPic(game, image.role.HeadNum, actionFrame, pos.x, pos.y, 0, 75, CalBlock(x, y), 0, 0);
+            else if (effect && actor == effect->actor && image.actor.Pic > 0)
+                DrawFPic(game, image.role.HeadNum, image.actor.Pic, pos.x, pos.y, 0, 75, CalBlock(x, y), 0xFFFFFFFF, mix);
+            else DrawBattleActorImage(game, image, x, y, scene.cameraX, scene.cameraY, image.actor.Face, 0xFFFFFFFF, mix, 75);
+        }
+        if (effect && delays[x][y] > 0)
+        {
+            const int frame = effectFrame + minimumDelay - delays[x][y];
+            int begin = 0;
+            for (int index = 0; index < effect->effect; ++index) begin += game.content.EffectList[index];
+            if (frame >= begin && frame < begin + game.content.EffectList[effect->effect])
+                DrawEPic(game, frame, pos.x, pos.y, 0, 25, CalBlock(x, y), 0, 0);
+        }
+    }
+    std::vector<TBattleRole> progress;
+    for (const auto& image : scene.actors) progress.push_back(image.actor);
+    DrawProgress(game, progress);
+}
+void PlayBattleAction(GameRuntime& game, const BattleActionAnimationEvent& action)
+{
+    if (game.frontend) return;
+    for (int frame = action.begin; frame <= action.end; ++frame)
+    {
+        CheckBasicEvent(game);
+        DrawBattleSnapshot(game, action.scene, action.actor, frame);
+        if (frame == action.soundAt && action.sound >= 0) PlaySoundA(game, action.sound, 0);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+        SDL_Delay(BATTLE_SPEED);
+    }
+}
+void PlayBattleEffect(GameRuntime& game, const BattleEffectEvent& effect)
+{
+    if (game.frontend) return;
+    int minimum = 1000, maximum = 0, begin = 0;
+    for (const auto& cell : effect.cells) { minimum = std::min(minimum, cell.delay); maximum = std::max(maximum, cell.delay); }
+    for (int index = 0; index < effect.effect; ++index) begin += game.content.EffectList[index];
+    const auto aim = GetPositionOnScreen(effect.scene.aimX, effect.scene.aimY, CENTER_X, CENTER_Y);
+    const auto camera = GetPositionOnScreen(effect.scene.cameraX, effect.scene.cameraY, CENTER_X, CENTER_Y);
+    PlaySound(game, effect.effect, 0, aim.x - camera.x, camera.y - aim.y,
+        -((effect.scene.aimX + effect.scene.aimY) - (effect.scene.cameraX + effect.scene.cameraY)) * 9);
+    const int end = begin + game.content.EffectList[effect.effect] - 1;
+    // The original loop draws once even when no effect cell is selected.
+    for (int frame = begin; frame <= std::max(begin, end + maximum - minimum); ++frame)
+    {
+        CheckBasicEvent(game);
+        DrawBattleSnapshot(game, effect.scene, -1, -1, &effect, frame, minimum);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+        SDL_Delay(BATTLE_SPEED);
+    }
+}
+void PlayBattleNumbers(GameRuntime& game, const BattleNumbersEvent& numbers)
+{
+    if (game.frontend) return;
+    uint32_t color1, color2;
+    std::string format;
+    SelectModeColor(game, numbers.mode, color1, color2, format);
+    for (int frame = 0; frame <= 10; ++frame)
+    {
+        CheckBasicEvent(game);
+        DrawBattleSnapshot(game, numbers.scene);
+        for (const auto& image : numbers.scene.actors)
+            if (image.actor.ShowNumber > 0)
+            {
+                char text[32];
+                std::snprintf(text, sizeof(text), format.c_str(), image.actor.ShowNumber);
+                const auto pos = GetPositionOnScreen(image.actor.X, image.actor.Y, numbers.scene.cameraX, numbers.scene.cameraY);
+                DrawEngShadowText(game, text, pos.x - 10, pos.y - 40 - frame * 2, color1, color2);
+            }
+        SDL_Delay(BATTLE_SPEED);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    }
 }
 void DrawBattleImages(GameRuntime& game, const std::vector<BattleActorImage>& images, int cameraX, int cameraY,
     int movingActor = -1, int movingFace = 0, int fade = 0)
@@ -158,7 +294,9 @@ void DrawBattleImages(GameRuntime& game, const std::vector<BattleActorImage>& im
         DrawBattleActorImage(game, images[actor], p.x, p.y, cameraX, cameraY,
             actor == movingActor ? movingFace : images[actor].actor.Face, 0, alpha, alpha * 256 + 75);
     }
-    DrawProgress(game);
+    std::vector<TBattleRole> progress;
+    for (const auto& image : images) progress.push_back(image.actor);
+    DrawProgress(game, progress);
     UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
 }
 void PlayBattleMovement(GameRuntime& game, const BattleMovementEvent& movement)
@@ -280,6 +418,31 @@ void PlayLegacyGameEvents(GameRuntime& game)
             }
             else if constexpr (std::is_same_v<T, IntroductionEvent>) ShowIntroduction(game, event.text);
             else if constexpr (std::is_same_v<T, BattleMovementEvent>) PlayBattleMovement(game, event);
+            else if constexpr (std::is_same_v<T, BattleActionAnimationEvent>) PlayBattleAction(game, event);
+            else if constexpr (std::is_same_v<T, BattleEffectEvent>) PlayBattleEffect(game, event);
+            else if constexpr (std::is_same_v<T, BattleNumbersEvent>) PlayBattleNumbers(game, event);
+            else if constexpr (std::is_same_v<T, BattleCaptionEvent>)
+            {
+                if (!game.frontend)
+                {
+                    DrawBattleSnapshot(game, event.scene);
+                    const int length = DrawLength(event.text);
+                    DrawTextWithRectNoUpdate(game, event.text, CENTER_X - length * 5, CENTER_Y - 150, length * 10 + 7,
+                        ColColor(game, 0x14), ColColor(game, 0x16));
+                    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+                    SDL_Delay(500);
+                }
+            }
+            else if constexpr (std::is_same_v<T, BattleActorReadyEvent>)
+            {
+                if (!game.frontend)
+                {
+                    DrawBattleSnapshot(game, event.scene);
+                    ShowSimpleStatus(game, event.scene.actors[event.actor].role, CENTER_X + 100, 50);
+                    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+                    SDL_Delay(450);
+                }
+            }
             else if constexpr (std::is_same_v<T, BattleStartedEvent>) PlayBattleStarted(game, event);
             else if constexpr (std::is_same_v<T, RoleProgressEvent>) PlayRoleProgress(game, event);
             else if constexpr (std::is_same_v<T, BattleFinishedEvent>)

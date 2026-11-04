@@ -208,7 +208,6 @@ ActionResult RestoreGameSave(GameRuntime& game, const GameSavePayload& save)
     RebuildWorldEntrances(game);
     game.nowstep = 0;
     game.movetable.clear();
-    game.maxdelaypicnum = 0;
     game.presentationEvents.clear();
     if (game.state.Where == 2 && (game.state.battleControl || game.state.battleOperation))
         game.presentationEvents.emplace_back(BattleStartedEvent{game.state.CurrentBattle, game.state.WarSta.MusicNum,

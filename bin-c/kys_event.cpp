@@ -1795,14 +1795,14 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e2 = e_GetValue(game, 0, e1, e2);
         e3 = e_GetValue(game, 1, e1, e3);
         e4 = e_GetValue(game, 2, e1, e4);
-        PlayActionAnimation(game, e2, e3);
-        PlayMagicAnimation(game, e2, e4);
+        PrepareBattleActionAnimation(game, e2, e3);
+        EmitBattleEffect(game, e2, e4);
     }
     break;
     case 45:
     {    // Show values
         e2 = e_GetValue(game, 0, e1, e2);
-        ShowHurtValue(game, e2);
+        EmitBattleNumbers(game, e2);
     }
     break;
     case 46:

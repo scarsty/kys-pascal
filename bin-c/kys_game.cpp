@@ -3,6 +3,7 @@
 #include "kys_runtime.h"
 #include "kys_game.h"
 #include "kys_battle.h"
+#include "kys_battle_control.h"
 #include "kys_main.h"
 #include "kys_engine.h"
 #include "kys_event.h"
@@ -172,10 +173,12 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
         game.state.CurItem = c.item;
         if (game.state.Ritem[c.item].ItemType == 3)
         {
-            EatOneItem(game, role, c.item);
+            const auto before = game.state.Rrole[role];
+            EatOneItem(game, role, c.item, 1, 0);
+            game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, game.state.Rrole[role], 1,
+                cp950toutf8(game.state.Ritem[c.item].Name, sizeof(game.state.Ritem[c.item].Name)), before});
             instruct_32(game, c.item, -1);
             b.Acted = 1;
-            WaitAnyKey(game);
         }
         else UseHiddenWeapon(game, actor, c.item, true);
         break;

@@ -19,8 +19,11 @@ script in both schedulers. Experience, level and book/crafting presentation is
 emitted as captured events. Tournament progression is retained on its script frame
 and shop decisions retain the sampled shop and stocked slots; cancel, insufficient
 funds and save/resume use the same submission path. The blocking battle controller
-and opcode-6/58/64 handlers have been deleted. Attack/special-event execution still
-requires further conversion.
+and opcode-6/58/64 handlers have been deleted. Standard battle action/effect/name/
+number presentation is now emitted with frozen actors, roles, targets and cells;
+animation playback retains no gameplay writes. A normal attack runs and settles
+through the native backend without frontend callbacks. Scripted magic/item/special
+dispatch still requires explicit action continuation.
 The real seeded MCP opening/movement/save smoke also passes.
 These are intermediate results; they do not satisfy the final acceptance below.
 

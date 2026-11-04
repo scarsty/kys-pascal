@@ -1229,6 +1229,13 @@ void returnedScriptBattle(GameRuntime&)
         war.Enemy[0] = 1; war.EnemyX[0] = 20; war.EnemyY[0] = 10;
         game.content.battles = {war};
         game.content.battleFields.resize(8192);
+        game.state.Rrole[0].Magic[0] = 1;
+        game.state.Rrole[0].AmiFrameNum[1] = 2;
+        game.state.Rmagic[1].Attack[0] = 10000;
+        game.state.Rmagic[1].MoveDistance[0] = 20;
+        game.state.Rmagic[1].MagicType = 1;
+        game.state.Rmagic[1].AmiNum = 1;
+        game.content.EffectList[1] = 2;
         const std::vector<int16_t> script{6, 0, 0, 9, 0,
             50, 0, 1, 111, 0, 0, 0, 0, 7,
             50, 0, 1, 222, 0, 0, 0, 0, 7};
@@ -1258,18 +1265,35 @@ void returnedScriptBattle(GameRuntime&)
                 owned.state().battleOperation->scriptDepth == 1,
             "A durable combat decision must preserve the battle's waiting script and return branches");
         const auto turn = owned.state().battleControl->decision;
-        check(owned.beginAction(SubmitBattleAction{turn, {BattleAction::Rest}}).accepted,
+        const auto command = victory ? BattleCommand{BattleAction::Attack, 20, 10, 0} : BattleCommand{BattleAction::Rest};
+        check(owned.beginAction(SubmitBattleAction{turn, command}).accepted,
             "The returned combat action must use shared validation and execution");
-        game.state.Rrole[victory ? 1 : 0].CurrentHP = 0;
-        // Fixture the terminal status after the accepted action, so this test
-        // isolates entry/settlement rather than an unrelated damage formula.
+        if (!victory) game.state.Rrole[0].CurrentHP = 0;
+        const int expectedExperience = victory ? 100 + game.state.Brole[actor].ExpGot : 0;
         auto settled = owned.advanceAutomatic({256});
         check(settled.state == WorkState::Idle && !owned.state().battleOperation && !owned.state().battleControl &&
                 owned.state().Where == 1 && owned.state().BattleResult == (victory ? 1 : 2) &&
                 owned.state().scriptContinuation.frames.empty() && owned.state().x50[1] == (victory ? 111 : 222),
             "Both battle results must settle and resume exactly the selected branch of the waiting script");
-        check(owned.state().Rrole[0].Exp == (victory ? 100 : 0) && owned.state().Rrole[1].CurrentHP == 100,
+        check(owned.state().Rrole[0].Exp == expectedExperience && owned.state().Rrole[1].CurrentHP == 100,
             "Settlement must retain victory experience, loss reward policy and restored enemy status");
+        if (victory)
+        {
+            bool actionImage = false, effectImage = false, damageImage = false;
+            for (const auto& event : settled.events)
+            {
+                if (const auto* action = std::get_if<BattleActionAnimationEvent>(&event))
+                    actionImage = action->begin == 6 && action->end == 7;
+                if (const auto* effect = std::get_if<BattleEffectEvent>(&event))
+                    effectImage = !effect->cells.empty() && effect->scene.actors[actor].actor.Pic == 0;
+                if (const auto* numbers = std::get_if<BattleNumbersEvent>(&event))
+                    for (const auto& image : numbers->scene.actors)
+                        if (image.actor.rnum == 1) damageImage = image.role.CurrentHP == 0 && image.actor.ShowNumber > 0;
+            }
+            check(actionImage && effectImage && damageImage && owned.state().Brole[actor].Pic == 0 &&
+                    owned.state().Brole[actor].ShowNumber == -1,
+                "A native attack must return frozen animation/damage images while preserving script-visible picture/number cleanup");
+        }
         check(owned.submitAndDrain(BeginBattleAction{0, 0}).accepted && owned.battleRoster()->id > roster.id &&
                 !owned.beginAction(AnswerBattleRoster{roster.id, 1}).accepted,
             "A previous battle's roster reply must remain stale after starting another battle");

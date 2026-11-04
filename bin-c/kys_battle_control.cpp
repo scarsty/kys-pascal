@@ -171,6 +171,10 @@ std::vector<BattleActorImage> CaptureBattleImages(const GameState& state)
         result.push_back({state.Brole[actor], state.Rrole[state.Brole[actor].rnum]});
     return result;
 }
+BattleSceneImage CaptureBattleScene(const GameState& state)
+{
+    return {state.Bx, state.By, state.Ax, state.Ay, CaptureBattleImages(state)};
+}
 void BeginBattleControl(GameRuntime& game)
 {
     if (game.state.BRoleAmount <= 0) throw std::runtime_error("Battle has no participants");

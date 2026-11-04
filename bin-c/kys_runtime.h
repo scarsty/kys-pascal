@@ -17,7 +17,6 @@ struct GameRuntime
     int PathCost[480][480]{};
     int nowstep = 0;
     std::vector<TPosition> movetable;
-    int maxdelaypicnum = 0;
     std::vector<PresentationEvent> presentationEvents;
     GameState state;
     GameContent content;

@@ -25,19 +25,6 @@
 #include <vector>
 #include <stdexcept>
 
-// 辅助：将战场格子坐标转为屏幕像素坐标
-static int GetPositionOnBField(GameRuntime& game, int gridX, int gridY, int coord)
-{
-    TPosition pos = GetPositionOnScreen(gridX, gridY, game.state.Bx, game.state.By);
-    return (coord == 0) ? pos.x : pos.y;
-}
-
-
-
-
-
-// ---- 战斗主控制----
-
 bool InitialBField(GameRuntime& game)
 {
     const auto validation = ValidateBattleEntry(game, game.state.CurrentBattle);
@@ -856,16 +843,16 @@ void AttackAction(GameRuntime& game, int bnum, int i, int mnum, int level)
 
 void AttackAction(GameRuntime& game, int bnum, int mnum, int level)
 {
-    ShowMagicName(game, mnum);
-    PlayActionAnimation(game, bnum, game.state.Rmagic[mnum].MagicType, mnum);
-    PlayMagicAnimation(game, bnum, game.state.Rmagic[mnum].AmiNum);
+    EmitBattleCaption(game, mnum);
+    PrepareBattleActionAnimation(game, bnum, game.state.Rmagic[mnum].MagicType, mnum);
+    EmitBattleEffect(game, bnum, game.state.Rmagic[mnum].AmiNum);
     CalHurtRole(game, bnum, mnum, level);
-    ShowHurtValue(game, game.state.Rmagic[mnum].HurtType);
+    EmitBattleNumbers(game, game.state.Rmagic[mnum].HurtType);
 }
 
 void AttackActionAll(GameRuntime& game, int bnum, int mnum, int level)
 {
-    PlayMagicAnimation(game, bnum, game.state.Rmagic[mnum].AmiNum);
+    EmitBattleEffect(game, bnum, game.state.Rmagic[mnum].AmiNum);
     for (int i = 0; i < game.state.BRoleAmount; i++)
     {
         if (game.state.Brole[i].Dead == 0 && game.state.BField[4][game.state.Brole[i].X][game.state.Brole[i].Y] > 0)
@@ -875,26 +862,11 @@ void AttackActionAll(GameRuntime& game, int bnum, int mnum, int level)
     }
 }
 
-void ShowMagicName(GameRuntime& game, int mnum, int mode)
+void EmitBattleCaption(GameRuntime& game, int record, int mode)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
-    Redraw(game);
-    std::string str;
-    if (mode == 1)
-    {
-        str = cp950toutf8(game.state.Ritem[mnum].Name, sizeof(game.state.Ritem[mnum].Name));
-    }
-    else
-    {
-        str = cp950toutf8(game.state.Rmagic[mnum].Name, sizeof(game.state.Rmagic[mnum].Name));
-    }
-    int l = DrawLength(str);
-    DrawTextWithRectNoUpdate(game, str, CENTER_X - l * 5, CENTER_Y - 150, l * 10 + 7, ColColor(game, 0x14), ColColor(game, 0x16));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    SDL_Delay(500);
+    const auto text = mode == 1 ? cp950toutf8(game.state.Ritem[record].Name, sizeof(game.state.Ritem[record].Name))
+        : cp950toutf8(game.state.Rmagic[record].Name, sizeof(game.state.Rmagic[record].Name));
+    game.presentationEvents.emplace_back(BattleCaptionEvent{CaptureBattleScene(game.state), text});
 }
 
 int SelectMagic(GameRuntime& game, int rnum)
@@ -1054,11 +1026,15 @@ void SetAnimationPosition2(GameRuntime& game, int bx1, int by1, int ax1, int ay1
         game.state.BField[4][ax1][ay1] = 1;
         break;
     case 3:    // 范围 (以Ax,Ay为中心, range为半径)
+        // The delay words are script-visible. Derive their visual variation
+        // without depending on frontend playback or advancing gameplay RNG.
         for (int i1 = std::max(ax1 - range, 0); i1 <= std::min(ax1 + range, 63); i1++)
         {
             for (int i2 = std::max(ay1 - range, 0); i2 <= std::min(ay1 + range, 63); i2++)
             {
-                game.state.BField[4][i1][i2] = (abs(i1 - bx1) + abs(i2 - by1)) * 1 + VisualRandom() % 24 + 1;
+                game.state.BField[4][i1][i2] = (abs(i1 - bx1) + abs(i2 - by1)) +
+                    static_cast<int>((static_cast<uint32_t>(i1 * 73856093u) ^ static_cast<uint32_t>(i2 * 19349663u) ^
+                        static_cast<uint32_t>(bx1 * 83492791u) ^ static_cast<uint32_t>(by1 * 2654435761u) ^ game.state.GameRandomState) % 24) + 1;
             }
         }
         break;
@@ -1107,79 +1083,17 @@ void SetAnimationPosition2(GameRuntime& game, int bx1, int by1, int ax1, int ay1
         }
         break;
     }
-    switch (mode)
-    {
-    case 0: game.maxdelaypicnum = 1; break;
-    case 3: game.maxdelaypicnum = 24; break;
-    case 1: game.maxdelaypicnum = step * 4; break;
-    case 2: game.maxdelaypicnum = step * 4; break;
-    }
 }
 
-void PlayMagicAnimation(GameRuntime& game, int bnum, int enumv, int ForTeam, int mode)
+void EmitBattleEffect(GameRuntime& game, int actor, int effect, int forTeam)
 {
-    game.state.Brole[bnum].Pic = 0;
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
-    if (enumv < 0 || enumv > 199)
-    {
-        return;
-    }
-
-    uint32_t color1, color2;
-    std::string str;
-    SelectModeColor(game, mode, color1, color2, str, 1);
-
-    int min_ = 1000, max_ = 0;
-    for (int i1 = 0; i1 <= 63; i1++)
-    {
-        for (int i2 = 0; i2 <= 63; i2++)
-        {
-            if (game.state.BField[4][i1][i2] > 0)
-            {
-                if (game.state.BField[4][i1][i2] > max_)
-                {
-                    max_ = game.state.BField[4][i1][i2];
-                }
-                if (game.state.BField[4][i1][i2] < min_)
-                {
-                    min_ = game.state.BField[4][i1][i2];
-                }
-            }
-        }
-    }
-
-    int beginPic = 0;
-    // 播放音效
-    TPosition posA = GetPositionOnScreen(game.state.Ax, game.state.Ay, CENTER_X, CENTER_Y);
-    TPosition posB = GetPositionOnScreen(game.state.Bx, game.state.By, CENTER_X, CENTER_Y);
-    int sx = posA.x - posB.x;
-    int sy = posB.y - posA.y;
-    int sz = -((game.state.Ax + game.state.Ay) - (game.state.Bx + game.state.By)) * 9;
-    PlaySound(game, enumv, 0, sx, sy, sz);
-
-    for (int i = 0; i < enumv; i++)
-    {
-        beginPic += game.content.EffectList[i];
-    }
-    int endPic = beginPic + game.content.EffectList[enumv] - 1;
-
-    int p = beginPic;
-    while (SDL_PollEvent(&event) || true)
-    {
-        CheckBasicEvent(game);
-        DrawBFieldWithEft(game, p, beginPic, endPic, min_, bnum, ForTeam, 1, 0xFFFFFFFF);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        SDL_Delay(BATTLE_SPEED);
-        p++;
-        if (p > endPic + max_ - min_)
-        {
-            break;
-        }
-    }
-    game.state.Brole[bnum].Pic = 0;
+    game.state.Brole[actor].Pic = 0;
+    if (effect < 0 || effect >= std::size(game.content.EffectList)) return;
+    BattleEffectEvent event{CaptureBattleScene(game.state), actor, effect, forTeam};
+    for (int x = 0; x < 64; ++x)
+        for (int y = 0; y < 64; ++y)
+            if (game.state.BField[4][x][y] > 0) event.cells.push_back({x, y, game.state.BField[4][x][y]});
+    game.presentationEvents.emplace_back(std::move(event));
 }
 
 void CalHurtRole(GameRuntime& game, int bnum, int mnum, int level)
@@ -1206,84 +1120,10 @@ int CalHurtValue2(GameRuntime& game, int bnum1, int bnum2, int mnum, int level)
     return result;
 }
 
-void SelectModeColor(GameRuntime& game, int mode, uint32_t& color1, uint32_t& color2, std::string& str, int trans)
+void EmitBattleNumbers(GameRuntime& game, int mode)
 {
-    switch (mode)
-    {
-    case 0:
-        color1 = ColColor(game, 0x10);
-        color2 = ColColor(game, 0x14);
-        str = "-%d";
-        break;
-    case 1:
-        color1 = ColColor(game, 0x50);
-        color2 = ColColor(game, 0x53);
-        str = "-%d";
-        break;
-    case 2:
-        color1 = ColColor(game, 0x30);
-        color2 = ColColor(game, 0x32);
-        str = "+%d";
-        break;
-    case 3:
-        color1 = ColColor(game, 0x07);
-        color2 = ColColor(game, 0x05);
-        str = "+%d";
-        break;
-    case 4:
-        color1 = ColColor(game, 0x91);
-        color2 = ColColor(game, 0x93);
-        str = "-%d";
-        break;
-    default:
-        color1 = ColColor(game, 0x10);
-        color2 = ColColor(game, 0x14);
-        str = "-%d";
-        break;
-    }
-}
-
-void ShowHurtValue(GameRuntime& game, int mode)
-{
-    uint32_t color1, color2;
-    std::string str;
-    if (!HasLegacyFrontend(game)) SelectModeColor(game, mode, color1, color2, str);
-    std::vector<std::string> word(game.state.BRoleAmount);
-    for (int i = 0; i < game.state.BRoleAmount; i++)
-    {
-        if (!HasLegacyFrontend(game) && game.state.Brole[i].ShowNumber > 0)
-        {
-            char buf[32];
-            snprintf(buf, sizeof(buf), str.c_str(), game.state.Brole[i].ShowNumber);
-            word[i] = buf;
-        }
-        game.state.Brole[i].ShowNumber = -1;
-    }
-    if (HasLegacyFrontend(game)) return;
-    int i1 = 0;
-    while (SDL_PollEvent(&event) || true)
-    {
-        CheckBasicEvent(game);
-        Redraw(game);
-        for (int i = 0; i < game.state.BRoleAmount; i++)
-        {
-            if (!word[i].empty())
-            {
-                int x = -(game.state.Brole[i].X - game.state.Bx) * 18 + (game.state.Brole[i].Y - game.state.By) * 18 + CENTER_X - 10;
-                int y = (game.state.Brole[i].X - game.state.Bx) * 9 + (game.state.Brole[i].Y - game.state.By) * 9 + CENTER_Y - 40;
-                DrawEngShadowText(game, word[i], x, y - i1 * 2, color1, color2);
-            }
-        }
-        SDL_Delay(BATTLE_SPEED);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        i1++;
-        if (i1 > 10)
-        {
-            break;
-        }
-    }
-    Redraw(game);
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    game.presentationEvents.emplace_back(BattleNumbersEvent{CaptureBattleScene(game.state), mode});
+    for (int actor = 0; actor < game.state.BRoleAmount; ++actor) game.state.Brole[actor].ShowNumber = -1;
 }
 
 void CalPoiHurtLife(GameRuntime& game)
@@ -1560,8 +1400,9 @@ int CalRNum(GameRuntime& game, int team)
     return cnt;
 }
 
-void PlayActionAnimation(GameRuntime& game, int bnum, int mode, int mnum)
+void PrepareBattleActionAnimation(GameRuntime& game, int bnum, int mode, int mnum)
 {
+    if (mode < 0 || mode >= 5) throw std::runtime_error("Invalid battle animation mode");
     int rnum = game.state.Brole[bnum].rnum;
 
     // 方向至少朝向一个将被打中的敌人
@@ -1603,7 +1444,6 @@ void PlayActionAnimation(GameRuntime& game, int bnum, int mode, int mnum)
         }
     }
 
-    Redraw(game);
     if (game.state.Rrole[rnum].AmiFrameNum[mode] > 0)
     {
         int beginPic = 0;
@@ -1624,31 +1464,8 @@ void PlayActionAnimation(GameRuntime& game, int bnum, int mode, int mnum)
         }
 
         game.state.Brole[bnum].Pic = endPic;
-        if (HasLegacyFrontend(game)) return;
-
-        int spic = beginPic + game.state.Rrole[rnum].SoundDelay[mode] - 1;
-
-        int p = beginPic;
-        while (SDL_PollEvent(&event) || true)
-        {
-            CheckBasicEvent(game);
-            DrawBFieldWithAction(game, bnum, p);
-            if (p == spic && mnum >= 0)
-            {
-                PlaySoundA(game, game.state.Rmagic[mnum].SoundNum, 0);
-            }
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            if (!HasLegacyFrontend(game))
-            {
-                SDL_Delay(BATTLE_SPEED);
-            }
-            p++;
-            if (p > endPic)
-            {
-                game.state.Brole[bnum].Pic = endPic;
-                break;
-            }
-        }
+        game.presentationEvents.emplace_back(BattleActionAnimationEvent{CaptureBattleScene(game.state), bnum, beginPic, endPic,
+            beginPic + game.state.Rrole[rnum].SoundDelay[mode] - 1, mnum >= 0 ? game.state.Rmagic[mnum].SoundNum : -1});
     }
 }
 
@@ -1697,9 +1514,9 @@ void UsePoison(GameRuntime& game, int bnum, bool targeted)
             BattleRules(game).awardSkillExperience(game, bnum, bnum1, addpoi);
             game.state.Brole[bnum1].ShowNumber = addpoi;
             SetAnimationPosition(game, 0, 0);
-            PlayActionAnimation(game, bnum, 0);
-            PlayMagicAnimation(game, bnum, 30, 0, 2);
-            ShowHurtValue(game, 2);
+            PrepareBattleActionAnimation(game, bnum, 0);
+            EmitBattleEffect(game, bnum, 30, 0);
+            EmitBattleNumbers(game, 2);
         }
     }
 }
@@ -1738,9 +1555,9 @@ void Medicine(GameRuntime& game, int bnum, bool targeted)
             game.state.Brole[bnum1].ShowNumber = addlife;
             BattleRules(game).awardSkillExperience(game, bnum, bnum1, addlife);
             SetAnimationPosition(game, 0, 0);
-            PlayActionAnimation(game, bnum, 0);
-            PlayMagicAnimation(game, bnum, 0, 1, 3);
-            ShowHurtValue(game, 3);
+            PrepareBattleActionAnimation(game, bnum, 0);
+            EmitBattleEffect(game, bnum, 0, 1);
+            EmitBattleNumbers(game, 3);
         }
     }
 }
@@ -1779,9 +1596,9 @@ void MedPoison(GameRuntime& game, int bnum, bool targeted)
             game.state.Brole[bnum1].ShowNumber = minuspoi;
             BattleRules(game).awardSkillExperience(game, bnum, bnum1, minuspoi);
             SetAnimationPosition(game, 0, 0);
-            PlayActionAnimation(game, bnum, 0);
-            PlayMagicAnimation(game, bnum, 36, 1, 4);
-            ShowHurtValue(game, 4);
+            PrepareBattleActionAnimation(game, bnum, 0);
+            EmitBattleEffect(game, bnum, 36, 1);
+            EmitBattleNumbers(game, 4);
         }
     }
 }
@@ -1863,10 +1680,10 @@ void UseHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
                 int hurt = BattleRules(game).hiddenWeapon(game, bnum, bnum1, game.state.Ritem[inum]);
                 game.state.Brole[bnum1].ShowNumber = hurt;
                 SetAnimationPosition(game, 0, 0);
-                ShowMagicName(game, inum, 1);
-                PlayActionAnimation(game, bnum, 0);
-                PlayMagicAnimation(game, bnum, game.state.Ritem[inum].AmiNum);
-                ShowHurtValue(game, 0);
+                EmitBattleCaption(game, inum, 1);
+                PrepareBattleActionAnimation(game, bnum, 0);
+                EmitBattleEffect(game, bnum, game.state.Ritem[inum].AmiNum);
+                EmitBattleNumbers(game, 0);
             }
         }
     }
@@ -2067,11 +1884,7 @@ bool TeamModeMenu(GameRuntime& game, int bnum)
 void AutoBattle(GameRuntime& game, int bnum)
 {
     int rnum = game.state.Brole[bnum].rnum;
-    ShowSimpleStatus(game, rnum, CENTER_X + 100, 50);
-    if (!HasLegacyFrontend(game))
-    {
-        SDL_Delay(450);
-    }
+    game.presentationEvents.emplace_back(BattleActorReadyEvent{CaptureBattleScene(game.state), bnum});
 
     if (((game.state.Brole[bnum].Team == 0) && (game.state.Brole[bnum].AutoMode == 2)) || (game.state.Brole[bnum].Team != 0))
     {
@@ -2298,9 +2111,10 @@ void AutoUseItem(GameRuntime& game, int bnum, int list)
     if (p >= 0)
     {
         int inum = (game.state.Brole[bnum].Team != 0) ? game.state.Rrole[rnum].TakingItem[p] : game.state.RItemList[p].Number;
-        Redraw(game);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-        EatOneItem(game, rnum, inum);
+        const auto before = game.state.Rrole[rnum];
+        EatOneItem(game, rnum, inum, 1, 0);
+        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, rnum, game.state.Rrole[rnum], 1,
+            cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before, false});
         if (game.state.Brole[bnum].Team != 0)
         {
             instruct_41(game, rnum, game.state.Rrole[rnum].TakingItem[p], -1);
@@ -2310,7 +2124,6 @@ void AutoUseItem(GameRuntime& game, int bnum, int list)
             instruct_32(game, game.state.RItemList[p].Number, -1);
         }
         game.state.Brole[bnum].Acted = 1;
-        SDL_Delay(500);
     }
 }
 

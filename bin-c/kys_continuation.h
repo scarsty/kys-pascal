@@ -84,6 +84,26 @@ struct BattleOperationContinuation
 struct BattleRosterEntry { int slot, role; std::string name; };
 struct BattleRosterDecision { uint64_t id; std::vector<BattleRosterEntry> entries; };
 struct BattleActorImage { TBattleRole actor; TRole role; };
+struct BattleSceneImage
+{
+    int cameraX = 0, cameraY = 0, aimX = 0, aimY = 0;
+    std::vector<BattleActorImage> actors;
+};
+struct BattleCaptionEvent { BattleSceneImage scene; std::string text; };
+struct BattleActionAnimationEvent
+{
+    BattleSceneImage scene;
+    int actor, begin, end, soundAt, sound;
+};
+struct BattleEffectCell { int x, y, delay; };
+struct BattleEffectEvent
+{
+    BattleSceneImage scene;
+    int actor, effect, forTeam;
+    std::vector<BattleEffectCell> cells;
+};
+struct BattleNumbersEvent { BattleSceneImage scene; int mode; };
+struct BattleActorReadyEvent { BattleSceneImage scene; int actor; };
 struct BattleMovementEvent
 {
     int actor = 0;
@@ -94,7 +114,7 @@ struct BattleDeathsEvent { std::vector<BattleActorImage> actors; };
 struct BattleProgressEvent { std::vector<TBattleRole> actors; };
 struct BattleStartedEvent { int battle, music; bool progress; std::vector<BattleActorImage> actors; };
 struct BattleFinishedEvent { int result, music; };
-enum class RoleProgressKind { Experience, Level, Practice, Crafted };
+enum class RoleProgressKind { Experience, Level, Practice, Crafted, Consumed };
 struct RoleProgressEvent
 {
     RoleProgressKind kind;
@@ -103,6 +123,7 @@ struct RoleProgressEvent
     int amount = 0;
     std::string item;
     std::optional<TRole> before;
+    bool acknowledge = true;
 };
 struct DialogueEvent { std::string text; int head = -1, mode = 0; };
 struct ScriptInstructionEvent { int script, pc, opcode; };
@@ -114,7 +135,8 @@ struct ScreenFadeEvent { bool out; };
 struct GameOverEvent {};
 using PresentationEvent = std::variant<DialogueEvent, ScriptInstructionEvent, SceneRefreshEvent, SceneEnteredEvent, IntroductionEvent,
     BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent, BattleStartedEvent, BattleFinishedEvent, RoleProgressEvent,
-    ItemChangeEvent, ScreenFadeEvent, GameOverEvent>;
+    ItemChangeEvent, ScreenFadeEvent, GameOverEvent, BattleCaptionEvent, BattleActionAnimationEvent,
+    BattleEffectEvent, BattleNumbersEvent, BattleActorReadyEvent>;
 
 struct InvokeScriptAction { int script; };
 struct AnswerScriptChoice { uint64_t decision; int index; };
