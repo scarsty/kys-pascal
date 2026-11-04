@@ -1,5 +1,6 @@
 #include "kys_runtime.h"
 #include "kys_save_payload.h"
+#include "kys_battle_control.h"
 #include <glaze/glaze.hpp>
 #include <cmath>
 #include <fstream>
@@ -46,6 +47,8 @@ template <> struct glz::meta<GameState>
         "EXP_RATE", &T::EXP_RATE, "scriptContinuation", &T::scriptContinuation,
         "characterCreation", &T::characterCreation, "sceneEntry", &T::sceneEntry, "campaignStarted", &T::campaignStarted,
         "battleControl", &T::battleControl,
+        "battleOperation", &T::battleOperation,
+        "nextBattleDecision", &T::nextBattleDecision,
         "ruleRuntime", &T::ruleRuntime, "ruleConfig", &T::ruleConfig);
 };
 
@@ -124,11 +127,33 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
             return RejectAction("Invalid saved character creation");
     if (s.sceneEntry && (s.sceneEntry->stage < SceneEntryStage::Opening || s.sceneEntry->stage > SceneEntryStage::Complete))
         return RejectAction("Invalid saved scene entry");
+    if (!s.nextBattleDecision) return RejectAction("Invalid saved battle decision counter");
+    if (const auto& operation = s.battleOperation)
+    {
+        if (operation->stage < BattleOperationStage::Initialize || operation->stage > BattleOperationStage::Finish ||
+            operation->battle < 0 || operation->battle >= static_cast<int>(game.content.battles.size()) ||
+            operation->actor < 0 || operation->actor > s.BRoleAmount || operation->decision >= s.nextBattleDecision ||
+            operation->scriptDepth > continuation.frames.size()) return RejectAction("Invalid saved battle operation");
+        if (operation->stage == BattleOperationStage::Roster && !operation->decision)
+            return RejectAction("Invalid saved battle roster decision");
+        if (operation->stage >= BattleOperationStage::Combat && s.Where != 2)
+            return RejectAction("Invalid saved battle phase");
+        if (s.battleControl && operation->stage != BattleOperationStage::Combat)
+            return RejectAction("Battle controller outside combat");
+        if (operation->returnToScript)
+        {
+            if (!operation->scriptDepth) return RejectAction("Battle has no waiting script");
+            const auto& frame = continuation.frames[operation->scriptDepth - 1];
+            if (frame.pc < 5 || frame.pc >= static_cast<int>(frame.words.size()) || frame.words[frame.pc - 5] != 6 ||
+                frame.words[frame.pc - 4] != operation->battle || frame.words[frame.pc - 3] != operation->winJump ||
+                frame.words[frame.pc - 2] != operation->lossJump || frame.words[frame.pc - 1] != operation->getexp)
+                return RejectAction("Saved battle does not match its waiting instruction");
+        }
+    }
     if (const auto& control = s.battleControl)
     {
         if (s.Where != 2 || control->stage < BattleControlStage::Cycle || control->stage > BattleControlStage::RoundEnd ||
-            control->actor < 0 || control->actor > s.BRoleAmount || !control->nextDecision ||
-            control->decision >= control->nextDecision)
+            control->actor < 0 || control->actor > s.BRoleAmount || control->decision >= s.nextBattleDecision)
             return RejectAction("Invalid saved battle controller");
         if (control->stage == BattleControlStage::Command)
         {
@@ -137,6 +162,9 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
                 control->turnStart.X < 0 || control->turnStart.X >= 64 || control->turnStart.Y < 0 || control->turnStart.Y >= 64)
                 return RejectAction("Invalid saved manual battle turn");
         }
+    }
+    if (s.battleControl || s.battleOperation)
+    {
         for (int actor = 0; actor < s.BRoleAmount; ++actor)
             if (s.Brole[actor].rnum < 0 || s.Brole[actor].rnum >= s.RoleCount ||
                 s.Brole[actor].X < 0 || s.Brole[actor].X >= 64 || s.Brole[actor].Y < 0 || s.Brole[actor].Y >= 64)
@@ -155,7 +183,10 @@ ActionResult RestoreGameSave(GameRuntime& game, const GameSavePayload& save)
     game.movetable.clear();
     game.maxdelaypicnum = 0;
     game.presentationEvents.clear();
-    game.presentationEvents.emplace_back(SceneRefreshEvent{});
+    if (game.state.Where == 2 && (game.state.battleControl || game.state.battleOperation))
+        game.presentationEvents.emplace_back(BattleStartedEvent{game.state.CurrentBattle, game.state.WarSta.MusicNum,
+            game.state.SEMIREAL == 1, CaptureBattleImages(game.state)});
+    else game.presentationEvents.emplace_back(SceneRefreshEvent{});
     return {};
 }
 

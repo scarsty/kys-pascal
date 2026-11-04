@@ -4,7 +4,7 @@ Status: implementation in progress. The live owner, explicit procedural context,
 read-only query scratch, returned script frames and several input forms, returned
 character creation, returned battle scheduling/partial-movement cancellation, and
 a versioned owned-state JSON save contract are implemented.
-The final GUI/MCP cutover, battle/item continuations, complete script presentation
+The final GUI/MCP cutover, remaining battle/item continuations, complete script presentation
 separation, SDL-free library boundary and browser verification remain open.
 
 Native GUI/MCP builds and Dragon regressions currently pass, including ownership
@@ -13,7 +13,11 @@ choice JSON save/load, character reroll/opening continuation, and extended scrip
 input continuation. Battle turns in both schedulers now return without a blocking
 input callback, retain turn-start cancellation across JSON save/load, and accept
 an explicit auto-battle interruption. Movement/death playback consumes captured
-events. Battle setup, attacks and settlement still require further conversion.
+events. Battle initialization, roster selection, opcode-6 return branches and
+settlement now use owned stages; pending roster/combat saves resume their waiting
+script in both schedulers. Experience, level and book/crafting presentation is
+emitted as captured events. Attack/special-event execution and compound tournament
+scripts still require further conversion.
 The real seeded MCP opening/movement/save smoke also passes.
 These are intermediate results; they do not satisfy the final acceptance below.
 

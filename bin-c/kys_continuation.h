@@ -64,9 +64,21 @@ struct BattleControlContinuation
     BattleControlStage stage = BattleControlStage::Cycle;
     int actor = 0;
     TBattleRole turnStart{};
-    uint64_t decision = 0, nextDecision = 1;
+    uint64_t decision = 0;
     bool interruptAuto = false;
 };
+enum class BattleOperationStage { Initialize, Roster, Enter, Combat, Restore, Experience, Levels, Books, Finish };
+struct BattleOperationContinuation
+{
+    BattleOperationStage stage = BattleOperationStage::Initialize;
+    int battle = 0, getexp = 0, actor = 0;
+    uint64_t decision = 0;
+    size_t scriptDepth = 0;
+    bool returnToScript = false;
+    int winJump = 0, lossJump = 0;
+};
+struct BattleRosterEntry { int slot, role; std::string name; };
+struct BattleRosterDecision { uint64_t id; std::vector<BattleRosterEntry> entries; };
 struct BattleActorImage { TBattleRole actor; TRole role; };
 struct BattleMovementEvent
 {
@@ -76,13 +88,25 @@ struct BattleMovementEvent
 };
 struct BattleDeathsEvent { std::vector<BattleActorImage> actors; };
 struct BattleProgressEvent { std::vector<TBattleRole> actors; };
+struct BattleStartedEvent { int battle, music; bool progress; std::vector<BattleActorImage> actors; };
+struct BattleFinishedEvent { int result, music; };
+enum class RoleProgressKind { Experience, Level, Practice, Crafted };
+struct RoleProgressEvent
+{
+    RoleProgressKind kind;
+    int roleId;
+    TRole role;
+    int amount = 0;
+    std::string item;
+    std::optional<TRole> before;
+};
 struct DialogueEvent { std::string text; int head = -1, mode = 0; };
 struct ScriptInstructionEvent { int script, pc, opcode; };
 struct SceneRefreshEvent {};
 struct SceneEnteredEvent { int scene; };
 struct IntroductionEvent { std::string text; };
 using PresentationEvent = std::variant<DialogueEvent, ScriptInstructionEvent, SceneRefreshEvent, SceneEnteredEvent, IntroductionEvent,
-    BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent>;
+    BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent, BattleStartedEvent, BattleFinishedEvent, RoleProgressEvent>;
 
 struct InvokeScriptAction { int script; };
 struct AnswerScriptChoice { uint64_t decision; int index; };
@@ -94,8 +118,11 @@ struct AnswerCharacterName { uint64_t decision; std::string text; bool cancel = 
 struct AnswerStartingStats { uint64_t decision; bool accept = true; };
 struct SubmitBattleAction { uint64_t decision; BattleCommand command; };
 struct InterruptBattleAutoAction {};
+struct BeginBattleAction { int battle = 0, getexp = 0; };
+struct AnswerBattleRoster { uint64_t decision; int mask; };
 using GameAction = std::variant<InvokeScriptAction, AnswerScriptChoice, AnswerScriptNumber, AnswerScriptKey, AnswerScriptText,
-    BeginNewGameAction, AnswerCharacterName, AnswerStartingStats, SubmitBattleAction, InterruptBattleAutoAction>;
+    BeginNewGameAction, AnswerCharacterName, AnswerStartingStats, SubmitBattleAction, InterruptBattleAutoAction,
+    BeginBattleAction, AnswerBattleRoster>;
 struct WorkBudget { unsigned instructions = 256; };
 enum class WorkState { Idle, Automatic, NeedsInput };
 struct AdvanceResult
@@ -110,4 +137,5 @@ struct LegalActions
     bool newGame = false, answerName = false, answerStats = false;
     bool answerNumber = false, answerText = false;
     bool battleCommand = false;
+    bool beginBattle = false, answerBattleRoster = false;
 };

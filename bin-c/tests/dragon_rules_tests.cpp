@@ -1101,6 +1101,81 @@ void roundDamage(GameRuntime& game)
     game.content.POISON_HURT = divisor;
 }
 
+void returnedScriptBattle(GameRuntime&)
+{
+    for (int scheduler : {0, 1}) for (bool victory : {false, true})
+    {
+        Game owned;
+        auto& game = GameAccess::runtime(owned);
+        TemporaryIni ini;
+        ini.load(game, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
+        game.state.Where = 1; game.state.SEMIREAL = scheduler;
+        game.state.RoleCount = 3;
+        game.state.SceneAmount = 1;
+        game.content.MaxProList[1] = 200;
+        std::fill(std::begin(game.state.TeamList), std::end(game.state.TeamList), -1);
+        game.state.TeamList[0] = 0; game.state.TeamList[2] = 2;
+        for (int actor = 0; actor < 3; ++actor)
+        {
+            game.state.Rrole[actor] = role();
+            game.state.Rrole[actor].PracticeBook = -1;
+            game.state.Rrole[actor].Speed = actor == 1 ? 15 : 90;
+        }
+        TWarData war;
+        std::memset(&war, -1, sizeof(war));
+        war.BFieldNum = 0; war.ExpGot = 100;
+        war.TeamX[0] = war.TeamX[2] = 10;
+        war.TeamY[0] = 10; war.TeamY[2] = 11;
+        war.Enemy[0] = 1; war.EnemyX[0] = 20; war.EnemyY[0] = 10;
+        game.content.battles = {war};
+        game.content.battleFields.resize(8192);
+        const std::vector<int16_t> script{6, 0, 0, 9, 0,
+            50, 0, 1, 111, 0, 0, 0, 0, 7,
+            50, 0, 1, 222, 0, 0, 0, 0, 7};
+        game.content.KIdx = {static_cast<int>(script.size() * 2)};
+        game.content.KDef.resize(script.size() * 2);
+        std::memcpy(game.content.KDef.data(), script.data(), script.size() * 2);
+        check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.legalActions().answerBattleRoster &&
+                owned.state().scriptContinuation.frames.back().pc == 5,
+            "A script-started battle must return at roster selection with its parent instruction retained");
+        auto roster = *owned.battleRoster();
+        const auto rng = owned.state().GameRandomState;
+        check(roster.entries.size() == 2 && roster.entries[1].slot == 2 &&
+                !owned.beginAction(AnswerBattleRoster{roster.id, 0}).accepted &&
+                !owned.beginAction(AnswerBattleRoster{roster.id, 2}).accepted && owned.state().GameRandomState == rng,
+            "Roster choices must preserve actual party slots and reject empty or unavailable selections before mutation");
+        auto rosterSave = owned.captureSave();
+        check(owned.restoreSave(rosterSave).accepted && owned.submitAndDrain(AnswerBattleRoster{roster.id, 1}).accepted &&
+                owned.legalActions().battleCommand && owned.state().x50[1] == 0,
+            "A restored roster answer must enter combat without resuming the script early");
+        const auto actor = owned.state().battleControl->actor;
+        check(owned.state().Brole[actor].rnum == 0, "The faster party member must receive the first returned turn in both schedulers");
+        const auto path = std::filesystem::temp_directory_path() / "kys-script-battle-test.json";
+        WriteGameSave(owned.captureSave(), path);
+        auto saved = ReadGameSave(path);
+        std::filesystem::remove(path);
+        check(owned.restoreSave(saved).accepted && owned.state().battleOperation->returnToScript &&
+                owned.state().battleOperation->scriptDepth == 1,
+            "A durable combat decision must preserve the battle's waiting script and return branches");
+        const auto turn = owned.state().battleControl->decision;
+        check(owned.beginAction(SubmitBattleAction{turn, {BattleAction::Rest}}).accepted,
+            "The returned combat action must use shared validation and execution");
+        game.state.Rrole[victory ? 1 : 0].CurrentHP = 0;
+        // Fixture the terminal status after the accepted action, so this test
+        // isolates entry/settlement rather than an unrelated damage formula.
+        auto settled = owned.advanceAutomatic({256});
+        check(settled.state == WorkState::Idle && !owned.state().battleOperation && !owned.state().battleControl &&
+                owned.state().Where == 1 && owned.state().BattleResult == (victory ? 1 : 2) &&
+                owned.state().scriptContinuation.frames.empty() && owned.state().x50[1] == (victory ? 111 : 222),
+            "Both battle results must settle and resume exactly the selected branch of the waiting script");
+        check(owned.state().Rrole[0].Exp == (victory ? 100 : 0) && owned.state().Rrole[1].CurrentHP == 100,
+            "Settlement must retain victory experience, loss reward policy and restored enemy status");
+        check(owned.submitAndDrain(BeginBattleAction{0, 0}).accepted && owned.battleRoster()->id > roster.id &&
+                !owned.beginAction(AnswerBattleRoster{roster.id, 1}).accepted,
+            "A previous battle's roster reply must remain stale after starting another battle");
+    }
+}
+
 void returnedBattleControl(GameRuntime&)
 {
     for (int scheduler : {0, 1})
@@ -1419,7 +1494,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

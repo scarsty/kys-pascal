@@ -399,11 +399,6 @@ int instruct_4(GameRuntime& game, int inum, int jump1, int jump2) { return (inum
 
 
 
-int instruct_6(GameRuntime& game, int battlenum, int jump1, int jump2, int getexp)
-{
-    return Battle(game, battlenum, getexp) ? jump1 : jump2;
-}
-
 void instruct_8(GameRuntime& game, int musicnum) { game.state.ExitSceneMusicNum = musicnum; }
 
 

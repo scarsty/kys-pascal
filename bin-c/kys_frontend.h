@@ -38,3 +38,4 @@ int ScreenHeight();
 
 // Temporary adapter event playback while the remaining controllers cut over.
 void PlayLegacyGameEvents(GameRuntime& game);
+void DriveLegacyGameStep(GameRuntime& game);

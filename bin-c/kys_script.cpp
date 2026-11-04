@@ -4,6 +4,8 @@
 #include "kys_engine.h"
 #include "kys_event.h"
 #include "kys_frontend.h"
+#include "kys_battle_control.h"
+#include "kys_character.h"
 #include "kys_main.h"
 #include "mods/mod.h"
 #include <cstring>
@@ -231,6 +233,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
 {
     auto& continuation = game.state.scriptContinuation;
     if (continuation.frames.empty() || continuation.decision || continuation.number || continuation.text) return false;
+    if (game.state.battleOperation && continuation.frames.size() <= game.state.battleOperation->scriptDepth) return false;
     auto& frame = continuation.frames.back();
     auto& e = frame.words;
     auto& i = frame.pc;
@@ -273,7 +276,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
             e[i + 1], e[i + 2], 3};
         return true;
     case 6:
-        i += instruct_6(game, e[i + 1], e[i + 2], e[i + 3], e[i + 4]);
+        BeginBattleOperation(game, e[i + 1], e[i + 4], true, e[i + 2], e[i + 3]);
         i += 5;
         break;
     case 7:
@@ -572,7 +575,6 @@ void CallEvent(GameRuntime& game, int num)
     PushScriptFrame(game, num);
     while (game.state.scriptContinuation.frames.size() > depth)
     {
-        if (!AnswerLegacyScriptInput(game)) AdvanceScriptInstruction(game);
-        PlayLegacyGameEvents(game);
+        DriveLegacyGameStep(game);
     }
 }

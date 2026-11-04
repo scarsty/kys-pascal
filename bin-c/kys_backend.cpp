@@ -12,6 +12,7 @@ const GameState& Game::state() const { return runtime_->state; }
 StateObservation Game::observe() const { return ObserveGame(*runtime_, state().campaignStarted || state().characterCreation.has_value(), false, false); }
 GameSavePayload Game::captureSave() const { return CaptureGameSave(*runtime_); }
 ActionResult Game::restoreSave(const GameSavePayload& save) { return RestoreGameSave(*runtime_, save); }
+std::optional<BattleRosterDecision> Game::battleRoster() const { return QueryBattleRoster(*runtime_); }
 
 LegalActions Game::legalActions() const
 {
@@ -21,7 +22,8 @@ LegalActions Game::legalActions() const
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
         s.scriptContinuation.number.has_value(), s.scriptContinuation.text.has_value(),
-        s.battleControl && s.battleControl->stage == BattleControlStage::Command};
+        s.battleControl && s.battleControl->stage == BattleControlStage::Command,
+        idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster};
 }
 ActionResult Game::validateAction(const GameAction& action) const
 {
@@ -32,6 +34,9 @@ ActionResult Game::validateAction(const GameAction& action) const
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return ValidateCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return ValidateStartingStats(*runtime_, value);
         else if constexpr (std::is_same_v<T, SubmitBattleAction>) return ValidateBattleCommand(*runtime_, value);
+        else if constexpr (std::is_same_v<T, AnswerBattleRoster>) return ValidateBattleRoster(*runtime_, value);
+        else if constexpr (std::is_same_v<T, BeginBattleAction>)
+            return legalActions().beginBattle ? ValidateBattleEntry(*runtime_, value.battle) : RejectAction("Complete the pending game operation first");
         else if constexpr (std::is_same_v<T, InterruptBattleAutoAction>)
             return state().battleControl ? ActionResult{} : RejectAction("No active battle controller");
         else if constexpr (std::is_same_v<T, BeginNewGameAction>)
@@ -56,6 +61,8 @@ ActionResult Game::beginAction(const GameAction& action)
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return SubmitCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return SubmitStartingStats(*runtime_, value);
         else if constexpr (std::is_same_v<T, SubmitBattleAction>) return SubmitBattleCommand(*runtime_, value);
+        else if constexpr (std::is_same_v<T, AnswerBattleRoster>) return SubmitBattleRoster(*runtime_, value);
+        else if constexpr (std::is_same_v<T, BeginBattleAction>) { BeginBattleOperation(*runtime_, value.battle, value.getexp); return {}; }
         else if constexpr (std::is_same_v<T, InterruptBattleAutoAction>) return InterruptBattleAuto(*runtime_);
         else if constexpr (std::is_same_v<T, BeginNewGameAction>) { BeginCharacterCreation(*runtime_, value.seed); return {}; }
         else if constexpr (std::is_same_v<T, InvokeScriptAction>) { PushScriptFrame(*runtime_, value.script); return {}; }

@@ -164,6 +164,11 @@ void ReadGameplayContent(GameRuntime& game)
     if (LoadIdxGrp(game, game.content.AppPath + "resource/kdef.idx", game.content.AppPath + "resource/kdef.grp", game.content.KIdx, game.content.KDef) <= 0 ||
         LoadIdxGrp(game, game.content.AppPath + "resource/talk.idx", game.content.AppPath + "resource/talk.grp", game.content.TIdx, game.content.TDef) <= 0)
         throw std::runtime_error("Missing script or dialogue data");
+    ReadBinaryVector(game, game.content.AppPath + "resource/war.sta", game.content.battles);
+    ReadBinaryVector(game, game.content.AppPath + "resource/warfld.idx", game.content.battleFieldOffsets);
+    ReadBinaryVector(game, game.content.AppPath + "resource/warfld.grp", game.content.battleFields);
+    if (game.content.battles.empty() || game.content.battleFields.empty())
+        throw std::runtime_error("Missing battle data");
     game.content.identity = FingerprintGameContent(game).current;
 }
 

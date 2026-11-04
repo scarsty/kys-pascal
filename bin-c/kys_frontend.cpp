@@ -6,8 +6,12 @@
 #include "kys_engine.h"
 #include "kys_event.h"
 #include "kys_script.h"
+#include "kys_character.h"
+#include "kys_battle.h"
+#include "kys_battle_control.h"
 #include <algorithm>
 #include <cstdlib>
+#include <format>
 
 int GameRandom(GameRuntime& game)
 {
@@ -27,6 +31,83 @@ bool HasLegacyFrontend(const GameRuntime& game) { return game.frontend != nullpt
 
 namespace
 {
+int previousBattleMusic = -1;
+void PlayBattleStarted(GameRuntime& game, const BattleStartedEvent& started)
+{
+    if (game.frontend) return;
+    instruct_14(game);
+    InitialBFieldImage(game);
+    previousBattleMusic = NowMusic;
+    StopMP3(game);
+    PlayMP3(game, started.music, -1);
+    if (started.progress) BHead.resize(started.actors.size());
+    for (size_t actor = 0; actor < started.actors.size(); ++actor)
+    {
+        const int head = started.actors[actor].role.HeadNum;
+        if (started.progress)
+        {
+            if (!HeadSurface[head]) HeadSurface[head] = LoadSurfaceFromFile(std::format("{}head/{}.png", game.content.AppPath, head));
+            BHead[actor] = HeadSurface[head];
+            if (!BHead[actor])
+            {
+                BHead[actor] = SDL_CreateSurface(56, 71, SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
+                SDL_FillSurfaceRect(BHead[actor], nullptr, 1);
+                SDL_SetSurfaceColorKey(BHead[actor], true, 1);
+                DrawHeadPic(game, head, 0, 0, BHead[actor]);
+            }
+        }
+        const auto path = std::format("{}fight/fight{:03d}", game.content.AppPath, head);
+        FPicAmount = LoadIdxGrp(game, path + ".idx", path + ".grp", FIdx[head], FPic[head]);
+    }
+}
+void PlayRoleProgress(GameRuntime& game, const RoleProgressEvent& progress)
+{
+    if (game.frontend)
+    {
+        game.frontend->text(std::format("role {} progress {} {} {}", progress.roleId,
+            static_cast<int>(progress.kind), progress.amount, progress.item));
+        return;
+    }
+    Redraw(game);
+    RecordFreshScreen(game, 0, 0, ScreenWidth(), ScreenHeight());
+    if (progress.kind == RoleProgressKind::Level)
+    {
+        ShowStatus(game, progress.roleId, progress.role, 97, 65);
+        DrawTextWithRect(game, "昇級", 58, CENTER_Y - 150, 46, ColColor(game, 0x23), ColColor(game, 0x21));
+    }
+    else if (progress.kind == RoleProgressKind::Experience)
+    {
+        ShowSimpleStatus(game, progress.role, 100, 50);
+        DrawRectangle(game, screen, 100, 235, 145, 25, 0, ColColor(game, 255), 50);
+        DrawShadowText(game, "得經驗", 103, 237, ColColor(game, 0x23), ColColor(game, 0x21));
+        DrawEngShadowText(game, std::format("{:5d}", progress.amount), 188, 237, ColColor(game, 0x66), ColColor(game, 0x64));
+    }
+    else
+    {
+        ShowSimpleStatus(game, progress.role, 440, 50);
+        const auto title = progress.kind == RoleProgressKind::Practice
+            ? std::format("{} 練成{}次", progress.item, progress.amount)
+            : std::format("製藥成功 {} 數量{}", progress.item, progress.amount);
+        DrawTextWithRect(game, title, 40, 70, std::max(320, DrawLength(title) * 10 + 6), ColColor(game, 0x21), ColColor(game, 0x23));
+        if (progress.before)
+        {
+            static const char* labels[]{"生命", "生命最大值", "中毒", "體力", "內力門路", "內力", "內力最大值",
+                "攻擊", "輕功", "防禦", "醫療", "用毒", "解毒", "抗毒", "拳掌", "御劍", "耍刀", "特殊", "暗器", "武學", "品德", "左右互搏", "帶毒", "受傷"};
+            int row = 0;
+            for (size_t field = 0; field < std::size(ItemEffectRoleFields); ++field)
+            {
+                const int delta = progress.role.Data[ItemEffectRoleFields[field]] - progress.before->Data[ItemEffectRoleFields[field]];
+                if (!delta) continue;
+                const auto line = std::format("{} {:+d}", labels[field], delta);
+                DrawShadowText(game, line, 43 + (row / 12) * 195, 110 + (row % 12) * 22, ColColor(game, 0x64), ColColor(game, 0x66));
+                ++row;
+            }
+            if (!row) DrawShadowText(game, "未增加屬性", 43, 110, ColColor(game, 5), ColColor(game, 7));
+        }
+    }
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+}
 void DrawBattleImages(GameRuntime& game, const std::vector<BattleActorImage>& images, int cameraX, int cameraY,
     int movingActor = -1, int movingFace = 0, int fade = 0)
 {
@@ -65,6 +146,38 @@ void PlayBattleMovement(GameRuntime& game, const BattleMovementEvent& movement)
         previous = p;
     }
 }
+}
+
+void DriveLegacyGameStep(GameRuntime& game)
+{
+    if (game.state.battleControl && !game.frontend)
+    {
+        SDL_PollEvent(&event);
+        CheckBasicEvent(game);
+        if (BattleAutoEscapePressed || event.key.key == SDLK_ESCAPE || event.button.button == SDL_BUTTON_RIGHT)
+        {
+            InterruptBattleAuto(game);
+            BattleAutoEscapePressed = false;
+            event.key.key = 0;
+            event.button.button = 0;
+        }
+    }
+    if (AnswerLegacyScriptInput(game)) {}
+    else if (const auto roster = QueryBattleRoster(game))
+    {
+        const auto result = SubmitBattleRoster(game, {roster->id, SelectTeamMembers(game)});
+        if (game.frontend) game.frontend->commandResult(result);
+    }
+    else if (game.state.battleControl && game.state.battleControl->stage == BattleControlStage::Command)
+    {
+        const auto turn = *game.state.battleControl;
+        Redraw(game);
+        const auto command = game.frontend ? game.frontend->battleCommand(game, turn.actor) : SelectGuiBattleCommand(game, turn.actor);
+        const auto result = SubmitBattleCommand(game, {turn.decision, command});
+        if (game.frontend) game.frontend->commandResult(result);
+    }
+    else AdvanceGameOperation(game);
+    PlayLegacyGameEvents(game);
 }
 
 bool AnswerLegacyScriptInput(GameRuntime& game)
@@ -124,6 +237,19 @@ void PlayLegacyGameEvents(GameRuntime& game)
             }
             else if constexpr (std::is_same_v<T, IntroductionEvent>) ShowIntroduction(game, event.text);
             else if constexpr (std::is_same_v<T, BattleMovementEvent>) PlayBattleMovement(game, event);
+            else if constexpr (std::is_same_v<T, BattleStartedEvent>) PlayBattleStarted(game, event);
+            else if constexpr (std::is_same_v<T, RoleProgressEvent>) PlayRoleProgress(game, event);
+            else if constexpr (std::is_same_v<T, BattleFinishedEvent>)
+            {
+                if (!game.frontend)
+                {
+                    BHead.clear();
+                    ::event.key.key = 0;
+                    ::event.button.button = 0;
+                    StopMP3(game);
+                    PlayMP3(game, event.music >= 0 ? event.music : previousBattleMusic, -1);
+                }
+            }
             else if constexpr (std::is_same_v<T, BattleProgressEvent>)
             {
                 if (!game.frontend)

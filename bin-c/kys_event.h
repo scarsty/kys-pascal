@@ -17,7 +17,6 @@ void instruct_2(GameRuntime& game, int inum, int amount);
 void ReArrangeItem(GameRuntime& game, int sort = 0);
 void instruct_3(GameRuntime& game, std::vector<int> list);
 int instruct_4(GameRuntime& game, int inum, int jump1, int jump2);
-int instruct_6(GameRuntime& game, int battlenum, int jump1, int jump2, int getexp);
 void instruct_8(GameRuntime& game, int musicnum);
 void instruct_10(GameRuntime& game, int rnum);
 void instruct_12(GameRuntime& game);

@@ -49,4 +49,7 @@ struct GameContent
     int16_t MatchList[100][3] = { };
     std::vector<uint8_t> KDef, TDef;
     std::vector<int> KIdx, TIdx;
+    std::vector<TWarData> battles;
+    std::vector<int> battleFieldOffsets;
+    std::vector<int16_t> battleFields;
 };

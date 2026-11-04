@@ -40,138 +40,19 @@ static int GetPositionOnBField(GameRuntime& game, int gridX, int gridY, int coor
 
 bool Battle(GameRuntime& game, int battlenum, int getexp)
 {
-    game.state.BattleResult = 0;
-    game.state.CurrentBattle = battlenum;
-    game.state.BattleRound = 1;
-    bool autoTeam = InitialBField(game);
-    if (autoTeam)
-    {
-        int SelectTeamList = SelectTeamMembers(game);
-        for (int i = 0; i < 6; i++)
-        {
-            int x = game.state.WarSta.TeamX[i], y = game.state.WarSta.TeamY[i];
-            if (SelectTeamList & (1 << i))
-            {
-                InitialBRole(game, game.state.BRoleAmount, game.state.TeamList[i], 0, x, y);
-                game.state.BRoleAmount++;
-            }
-        }
-        for (int i = 0; i < 6; i++)
-        {
-            int x = game.state.WarSta.TeamX[i], y = game.state.WarSta.TeamY[i] + 1;
-            if (game.state.WarSta.TeamMate[i] > 0 && instruct_16(game, game.state.WarSta.TeamMate[i], 1, 0) == 0)
-            {
-                InitialBRole(game, game.state.BRoleAmount, game.state.WarSta.TeamMate[i], 0, x, y);
-                game.state.BRoleAmount++;
-            }
-        }
-    }
-    instruct_14(game);
-    game.state.Where = 2;
-    InitialBFieldImage(game);
-
-    int PreMusic = NowMusic;
-    StopMP3(game);
-    PlayMP3(game, game.state.WarSta.MusicNum, -1);
-
-    for (int i = 0; i < game.state.BRoleAmount; i++)
-    {
-        game.state.Brole[i].AutoMode = 1;
-    }
-
-    // 载入战斗所需的额外贴图
-    if (!HasLegacyFrontend(game) && game.state.SEMIREAL == 1)
-    {
-        BHead.resize(game.state.BRoleAmount);
-        for (int i = 0; i < game.state.BRoleAmount; i++)
-        {
-            int hn = game.state.Rrole[game.state.Brole[i].rnum].HeadNum;
-            if (!HeadSurface[hn])
-            {
-                auto path = std::format("{}head/{}.png", game.content.AppPath, hn);
-                HeadSurface[hn] = LoadSurfaceFromFile(path);
-            }
-            BHead[i] = HeadSurface[hn];
-            if (!BHead[i])
-            {
-                BHead[i] = SDL_CreateSurface(56, 71, SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
-                SDL_FillSurfaceRect(BHead[i], nullptr, 1);
-                SDL_SetSurfaceColorKey(BHead[i], true, 1);
-                DrawHeadPic(game, hn, 0, 0, BHead[i]);
-            }
-            game.state.Brole[i].BHead = i;
-        }
-    }
-
-    for (int i = 0; !HasLegacyFrontend(game) && i < game.state.BRoleAmount; i++)
-    {
-        int hn = game.state.Rrole[game.state.Brole[i].rnum].HeadNum;
-        auto sp = std::format("{}fight/fight{:03d}", game.content.AppPath, hn);
-        FPicAmount = LoadIdxGrp(game, sp + ".idx", sp + ".grp", FIdx[hn], FPic[hn]);
-    }
-
-    if (game.state.BRoleAmount == 0) throw std::runtime_error("Battle has no participants");
-    BattleMainControl(game);
-    RestoreRoleStatus(game);
-    event.key.key = 0;
-    event.button.button = 0;
-
-    if (game.state.BattleResult == 1 || (game.state.BattleResult == 2 && getexp != 0))
-    {
-        AddExp(game);
-        CheckLevelUp(game);
-        CheckBook(game);
-    }
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-
-    if (game.state.SEMIREAL == 1)
-    {
-        BHead.clear();
-    }
-
-    if (game.state.Rscene[game.state.CurScene].EntranceMusic >= 0)
-    {
-        StopMP3(game);
-        PlayMP3(game, game.state.Rscene[game.state.CurScene].EntranceMusic, -1);
-    }
-    else
-    {
-        PlayMP3(game, PreMusic, -1);
-    }
-
-    game.state.Where = 1;
+    BeginBattleOperation(game, battlenum, getexp);
+    while (game.state.battleOperation) DriveLegacyGameStep(game);
     return game.state.BattleResult == 1;
 }
 
 bool InitialBField(GameRuntime& game)
 {
-    FILE* sta = fopen((game.content.AppPath + "resource/war.sta").c_str(), "rb");
-    if (!sta) throw std::runtime_error("Cannot open war.sta");
-    std::fseek(sta, 0, SEEK_END);
-    auto length = std::ftell(sta);
-    if (game.state.CurrentBattle < 0 || (game.state.CurrentBattle + 1) * sizeof(TWarData) > length)
-    {
-        std::fclose(sta);
-        throw std::runtime_error("Invalid battle record");
-    }
-    int offset = game.state.CurrentBattle * (int)sizeof(TWarData);
-    fseek(sta, offset, SEEK_SET);
-    fread(&game.state.WarSta, sizeof(TWarData), 1, sta);
-    fclose(sta);
-
-    int fieldnum = game.state.WarSta.BFieldNum;
-    offset = 0;
-    if (fieldnum != 0)
-    {
-        FILE* idx = fopen((game.content.AppPath + "resource/warfld.idx").c_str(), "rb");
-        fseek(idx, (fieldnum - 1) * 4, SEEK_SET);
-        fread(&offset, 4, 1, idx);
-        fclose(idx);
-    }
-    FILE* grp = fopen((game.content.AppPath + "resource/warfld.grp").c_str(), "rb");
-    fseek(grp, offset, SEEK_SET);
-    fread(&game.state.BField[0][0][0], 2, 64 * 64 * 2, grp);
-    fclose(grp);
+    const auto validation = ValidateBattleEntry(game, game.state.CurrentBattle);
+    if (!validation.accepted) throw std::runtime_error(validation.reason);
+    game.state.WarSta = game.content.battles[game.state.CurrentBattle];
+    const int field = game.state.WarSta.BFieldNum;
+    const int offset = field ? game.content.battleFieldOffsets[field - 1] / 2 : 0;
+    std::memcpy(game.state.BField[0], game.content.battleFields.data() + offset, 64 * 64 * 2 * sizeof(int16_t));
 
     for (int i1 = 0; i1 < 64; i1++)
     {
@@ -231,22 +112,22 @@ void InitialBRole(GameRuntime& game, int i, int rnum, int team, int x, int y)
 
 int SelectTeamMembers(GameRuntime& game)
 {
+    const auto roster = QueryBattleRoster(game);
+    if (!roster) return 0;
     if (game.frontend)
     {
-        std::vector<int> roles(std::begin(game.state.TeamList), std::end(game.state.TeamList));
-        std::vector<std::string> names;
-        for (int role : roles) names.push_back(role >= 0 ? cp950toutf8(game.state.Rrole[role].Name) : "");
+        std::vector<int> roles(6, -1);
+        std::vector<std::string> names(6);
+        for (const auto& entry : roster->entries) { roles[entry.slot] = entry.role; names[entry.slot] = entry.name; }
         return game.frontend->roster(roles, names);
     }
-    int result = 0, max = 1, menu = 0;
+    int result = 0, max = static_cast<int>(roster->entries.size()) + 1, menu = 0;
+    int allMask = 0;
     std::string menuStr[9];
-    for (int i = 0; i < 6; i++)
+    for (size_t index = 0; index < roster->entries.size(); ++index)
     {
-        if (game.state.TeamList[i] >= 0)
-        {
-            menuStr[i + 1] = cp950toutf8(game.state.Rrole[game.state.TeamList[i]].Name, sizeof(game.state.Rrole[game.state.TeamList[i]].Name));
-            max++;
-        }
+        menuStr[index + 1] = roster->entries[index].name;
+        allMask |= 1 << roster->entries[index].slot;
     }
     menuStr[0] = "   全員參戰";
     menuStr[max] = "   開始戰鬥";
@@ -266,7 +147,7 @@ int SelectTeamMembers(GameRuntime& game)
             uint32_t c1 = (i == menu) ? ColColor(game, 0x64) : ColColor(game, 0x05);
             uint32_t c2 = (i == menu) ? ColColor(game, 0x66) : ColColor(game, 0x07);
             DrawShadowText(game, menuStr[i], x + 33, y + 3 + 22 * i, c1, c2);
-            if (i > 0 && i < max && (result & (1 << (i - 1))))
+            if (i > 0 && i < max && (result & (1 << roster->entries[i - 1].slot)))
             {
                 uint32_t cs1 = (i == menu) ? ColColor(game, 0x64) : ColColor(game, 0x21);
                 uint32_t cs2 = (i == menu) ? ColColor(game, 0x66) : ColColor(game, 0x23);
@@ -286,11 +167,11 @@ int SelectTeamMembers(GameRuntime& game)
             {
                 if (menu > 0)
                 {
-                    result ^= (1 << (menu - 1));
+                    result ^= (1 << roster->entries[menu - 1].slot);
                 }
-                else if (result < (int)(pow(2, max - 1) - 1))
+                else if (result < allMask)
                 {
-                    result = (int)(pow(2, max - 1) - 1);
+                    result = allMask;
                 }
                 else
                 {
@@ -334,11 +215,11 @@ int SelectTeamMembers(GameRuntime& game)
                 {
                     if (menu > 0)
                     {
-                        result ^= (1 << (menu - 1));
+                        result ^= (1 << roster->entries[menu - 1].slot);
                     }
-                    else if (result < (int)(pow(2, max - 1) - 1))
+                    else if (result < allMask)
                     {
-                        result = (int)(pow(2, max - 1) - 1);
+                        result = allMask;
                     }
                     else
                     {
@@ -373,31 +254,7 @@ int SelectTeamMembers(GameRuntime& game)
 void BattleMainControl(GameRuntime& game)
 {
     BeginBattleControl(game);
-    while (game.state.battleControl)
-    {
-        if (!game.frontend)
-        {
-            SDL_PollEvent(&event);
-            CheckBasicEvent(game);
-            if (BattleAutoEscapePressed || event.key.key == SDLK_ESCAPE || event.button.button == SDL_BUTTON_RIGHT)
-            {
-                InterruptBattleAuto(game);
-                BattleAutoEscapePressed = false;
-                event.key.key = 0;
-                event.button.button = 0;
-            }
-        }
-        if (game.state.battleControl->stage == BattleControlStage::Command)
-        {
-            const auto turn = *game.state.battleControl;
-            Redraw(game);
-            auto command = game.frontend ? game.frontend->battleCommand(game, turn.actor) : SelectGuiBattleCommand(game, turn.actor);
-            auto result = SubmitBattleCommand(game, {turn.decision, command});
-            if (game.frontend) game.frontend->commandResult(result);
-        }
-        else AdvanceBattleControl(game);
-        PlayLegacyGameEvents(game);
-    }
+    while (game.state.battleControl) DriveLegacyGameStep(game);
 }
 
 BattleCommand SelectGuiBattleCommand(GameRuntime& game, int actor)
@@ -1545,187 +1402,159 @@ void RestoreRoleStatus(GameRuntime& game)
     }
 }
 
-void AddExp(GameRuntime& game)
+void AwardBattleExperience(GameRuntime& game, int i)
 {
-    int pmax = 65535;
-    int amount = CalRNum(game, 0);
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    const int pmax = 65535;
+    const int amount = CalRNum(game, 0);
+    int rnum = game.state.Brole[i].rnum;
+    int basicvalue = game.state.Brole[i].ExpGot;
+    int p = std::min(game.state.Rrole[rnum].Exp + basicvalue, pmax);
+    game.state.Rrole[rnum].Exp = p;
+    p = std::min(game.state.Rrole[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
+    game.state.Rrole[rnum].ExpForBook = p;
+    p = std::min(game.state.Rrole[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
+    game.state.Rrole[rnum].ExpForMakeItem = p;
+
+    if (amount > 0)
     {
-        int rnum = game.state.Brole[i].rnum;
-        int basicvalue = game.state.Brole[i].ExpGot;
-        int p = std::min(game.state.Rrole[rnum].Exp + basicvalue, pmax);
+        basicvalue = game.state.WarSta.ExpGot / amount;
+    }
+    else
+    {
+        basicvalue = 0;
+    }
+    basicvalue = (int)(basicvalue * game.state.EXP_RATE);
+    if (game.state.Brole[i].Team == 0 && game.state.Brole[i].Dead == 0)
+    {
+        p = std::min(game.state.Rrole[rnum].Exp + basicvalue, pmax);
         game.state.Rrole[rnum].Exp = p;
         p = std::min(game.state.Rrole[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
         game.state.Rrole[rnum].ExpForBook = p;
         p = std::min(game.state.Rrole[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
         game.state.Rrole[rnum].ExpForMakeItem = p;
-
-        if (amount > 0)
-        {
-            basicvalue = game.state.WarSta.ExpGot / amount;
-        }
-        else
-        {
-            basicvalue = 0;
-        }
-        basicvalue = (int)(basicvalue * game.state.EXP_RATE);
-        if (game.state.Brole[i].Team == 0 && game.state.Brole[i].Dead == 0)
-        {
-            Redraw(game);
-            p = std::min(game.state.Rrole[rnum].Exp + basicvalue, pmax);
-            game.state.Rrole[rnum].Exp = p;
-            p = std::min(game.state.Rrole[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
-            game.state.Rrole[rnum].ExpForBook = p;
-            p = std::min(game.state.Rrole[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
-            game.state.Rrole[rnum].ExpForMakeItem = p;
-            ShowSimpleStatus(game, rnum, 100, 50);
-            DrawRectangle(game, screen, 100, 235, 145, 25, 0, ColColor(game, 255), 50);
-            std::string str = "得經驗";
-            DrawShadowText(game, str, 103, 237, ColColor(game, 0x23), ColColor(game, 0x21));
-            auto buf2 = std::format("{:5d}", game.state.Brole[i].ExpGot + basicvalue);
-            DrawEngShadowText(game, buf2, 188, 237, ColColor(game, 0x66), ColColor(game, 0x64));
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            WaitAnyKey(game);
-        }
+        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Experience, rnum,
+            game.state.Rrole[rnum], game.state.Brole[i].ExpGot + basicvalue});
     }
 }
 
-static void ShowLevelUp(GameRuntime& game, int bnum)
+bool AdvanceBattleLevel(GameRuntime& game, int actor)
 {
-    if (game.state.Brole[bnum].Team == 0)
-    {
-        ShowStatus(game, game.state.Brole[bnum].rnum);
-        DrawTextWithRect(game, "昇級", 58, CENTER_Y - 150, 46, ColColor(game, 0x23), ColColor(game, 0x21));
-        WaitAnyKey(game);
-    }
+    const int role = game.state.Brole[actor].rnum;
+    const int levels = AdvanceRoleLevels(game, game.state.Rrole[role]);
+    if (levels > 0 && game.state.Brole[actor].Team == 0)
+        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Level, role, game.state.Rrole[role], levels});
+    return levels > 0;
 }
 
-void CheckLevelUp(GameRuntime& game)
+void AdvanceBattleBook(GameRuntime& game, int i)
 {
-    Redraw(game);
-    RecordFreshScreen(game, 0, 0, ScreenWidth(), ScreenHeight());
-    for (int i = 0; i < game.state.BRoleAmount; ++i)
+    int rnum = game.state.Brole[i].rnum;
+    int inum = game.state.Rrole[rnum].PracticeBook;
+    if (inum < 0)
     {
-        while (AdvanceRoleLevels(game, game.state.Rrole[game.state.Brole[i].rnum]) > 0)
+        return;
+    }
+    int mnum = game.state.Ritem[inum].Magic;
+    int mlevel = 0;
+    if (mnum > 0)
+    {
+        for (int m = 0; m < 10; m++)
         {
-            ShowLevelUp(game, i);
+            if (game.state.Rrole[rnum].Magic[m] == mnum)
+            {
+                mlevel = game.state.Rrole[rnum].MagLevel[m] / 100 + 1;
+                break;
+            }
         }
     }
-}
-
-void CheckBook(GameRuntime& game)
-{
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    int ap = 7 - game.state.Rrole[rnum].Aptitude / 15;
+    int times = 0;
+    // 如果可以练出武功则计算次数
+    if (mnum > 0)
     {
-        int rnum = game.state.Brole[i].rnum;
-        int inum = game.state.Rrole[rnum].PracticeBook;
-        if (inum < 0)
+        int p = 0;
+        while (mlevel < 10)
         {
-            continue;
-        }
-        int mnum = game.state.Ritem[inum].Magic;
-        int mlevel = 0;
-        if (mnum > 0)
-        {
-            for (int m = 0; m < 10; m++)
+            int needexp = mlevel * game.state.Ritem[inum].NeedExp * ap;
+            if (mlevel == 0)
             {
-                if (game.state.Rrole[rnum].Magic[m] == mnum)
+                needexp = game.state.Ritem[inum].NeedExp * ap;
+            }
+            if (game.state.Rrole[rnum].ExpForBook >= needexp && mlevel < 10)
+            {
+                game.state.Rrole[rnum].ExpForBook -= needexp;
+                instruct_33(game, rnum, mnum, 1);
+                mlevel++;
+                times++;
+            }
+            else
+            {
+                break;
+            }
+            p++;
+            if (p >= 10 || mlevel > 10)
+            {
+                break;
+            }
+        }
+        if (times > 0)
+        {
+            const auto before = game.state.Rrole[rnum];
+            EatOneItem(game, rnum, inum, times, 0);
+            game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
+                game.state.Rrole[rnum], times, cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before});
+        }
+    }
+    else
+    {
+        // 无武功的书：直接消耗经验吃
+        int needexp_val = std::max(1, game.state.Ritem[inum].NeedExp * ap);
+        times = game.state.Rrole[rnum].ExpForBook / needexp_val;
+        if (times > 0)
+        {
+            const auto before = game.state.Rrole[rnum];
+            int actual = EatOneItem(game, rnum, inum, times, 0);
+            game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
+                game.state.Rrole[rnum], actual, cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before});
+            game.state.Rrole[rnum].ExpForBook -= game.state.Ritem[inum].NeedExp * ap * actual;
+        }
+    }
+    // 是否能够炼出物品
+    if (game.state.Rrole[rnum].ExpForMakeItem >= game.state.Ritem[inum].NeedExpForItem
+        && game.state.Ritem[inum].NeedExpForItem > 0
+        && game.state.Brole[i].Team == 0)
+    {
+        int p2 = 0;
+        for (int i2 = 0; i2 < 5; i2++)
+        {
+            if (game.state.Ritem[inum].GetItem[i2] >= 0)
+            {
+                p2++;
+            }
+        }
+        p2 = GameRandom(game) % std::max(1, p2);
+        int needitem = game.state.Ritem[inum].NeedMaterial;
+        if (game.state.Ritem[inum].GetItem[p2] >= 0)
+        {
+            int needitemamount = game.state.Ritem[inum].NeedMatAmount[p2];
+            int itemamount = 0;
+            for (int i2 = 0; i2 < game.content.MAX_ITEM_AMOUNT; i2++)
+            {
+                if (game.state.RItemList[i2].Number == needitem)
                 {
-                    mlevel = game.state.Rrole[rnum].MagLevel[m] / 100 + 1;
+                    itemamount = game.state.RItemList[i2].Amount;
                     break;
                 }
             }
-        }
-        int ap = 7 - game.state.Rrole[rnum].Aptitude / 15;
-        int times = 0;
-        // 如果可以练出武功则计算次数
-        if (mnum > 0)
-        {
-            int p = 0;
-            while (mlevel < 10)
+            if (needitemamount <= itemamount)
             {
-                int needexp = mlevel * game.state.Ritem[inum].NeedExp * ap;
-                if (mlevel == 0)
-                {
-                    needexp = game.state.Ritem[inum].NeedExp * ap;
-                }
-                if (game.state.Rrole[rnum].ExpForBook >= needexp && mlevel < 10)
-                {
-                    game.state.Rrole[rnum].ExpForBook -= needexp;
-                    instruct_33(game, rnum, mnum, 1);
-                    mlevel++;
-                    times++;
-                }
-                else
-                {
-                    break;
-                }
-                p++;
-                if (p >= 10 || mlevel > 10)
-                {
-                    break;
-                }
-            }
-            if (times > 0)
-            {
-                Redraw(game);
-                EatOneItem(game, rnum, inum, times);
-                WaitAnyKey(game);
-            }
-        }
-        else
-        {
-            // 无武功的书：直接消耗经验吃
-            int needexp_val = std::max(1, game.state.Ritem[inum].NeedExp * ap);
-            times = game.state.Rrole[rnum].ExpForBook / needexp_val;
-            if (times > 0)
-            {
-                Redraw(game);
-                int actual = EatOneItem(game, rnum, inum, times);
-                game.state.Rrole[rnum].ExpForBook -= game.state.Ritem[inum].NeedExp * ap * actual;
-                WaitAnyKey(game);
-            }
-        }
-        // 是否能够炼出物品
-        if (game.state.Rrole[rnum].ExpForMakeItem >= game.state.Ritem[inum].NeedExpForItem
-            && game.state.Ritem[inum].NeedExpForItem > 0
-            && game.state.Brole[i].Team == 0)
-        {
-            Redraw(game);
-            int p2 = 0;
-            for (int i2 = 0; i2 < 5; i2++)
-            {
-                if (game.state.Ritem[inum].GetItem[i2] >= 0)
-                {
-                    p2++;
-                }
-            }
-            p2 = GameRandom(game) % std::max(1, p2);
-            int needitem = game.state.Ritem[inum].NeedMaterial;
-            if (game.state.Ritem[inum].GetItem[p2] >= 0)
-            {
-                int needitemamount = game.state.Ritem[inum].NeedMatAmount[p2];
-                int itemamount = 0;
-                for (int i2 = 0; i2 < game.content.MAX_ITEM_AMOUNT; i2++)
-                {
-                    if (game.state.RItemList[i2].Number == needitem)
-                    {
-                        itemamount = game.state.RItemList[i2].Amount;
-                        break;
-                    }
-                }
-                if (needitemamount <= itemamount)
-                {
-                    ShowSimpleStatus(game, rnum, 350, 50);
-                    DrawRectangle(game, screen, 115, 63, 145, 25, 0, ColColor(game, 255), 50);
-                    std::string str = "製藥成功";
-                    DrawShadowText(game, str, 147, 65, ColColor(game, 0x23), ColColor(game, 0x21));
-                    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-                    instruct_2(game, game.state.Ritem[inum].GetItem[p2], 1 + GameRandom(game) % 5);
-                    instruct_32(game, needitem, -needitemamount);
-                    game.state.Rrole[rnum].ExpForMakeItem = 0;
-                    WaitAnyKey(game);
-                }
+                const int item = game.state.Ritem[inum].GetItem[p2];
+                const int quantity = 1 + GameRandom(game) % 5;
+                instruct_32(game, item, quantity);
+                game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Crafted, rnum,
+                    game.state.Rrole[rnum], quantity, cp950toutf8(game.state.Ritem[item].Name, sizeof(game.state.Ritem[item].Name))});
+                instruct_32(game, needitem, -needitemamount);
+                game.state.Rrole[rnum].ExpForMakeItem = 0;
             }
         }
     }

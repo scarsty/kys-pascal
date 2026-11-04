@@ -159,18 +159,20 @@ bool AdvanceCharacterCreation(GameRuntime& game)
 bool NeedsGameInput(const GameState& state)
 {
     if (state.scriptContinuation.decision || state.scriptContinuation.number || state.scriptContinuation.text) return true;
+    if (state.battleOperation && state.battleOperation->stage == BattleOperationStage::Roster) return true;
     if (state.battleControl && state.battleControl->stage == BattleControlStage::Command) return true;
     return state.characterCreation && (state.characterCreation->stage == CharacterCreationStage::Name ||
         state.characterCreation->stage == CharacterCreationStage::Stats);
 }
 bool HasAutomaticWork(const GameState& state)
 {
-    return !NeedsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation || state.battleControl);
+    return !NeedsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation || state.battleControl || state.battleOperation);
 }
 bool AdvanceGameOperation(GameRuntime& game)
 {
     if (NeedsGameInput(game.state)) return false;
     if (AdvanceScriptInstruction(game)) return true;
+    if (AdvanceBattleOperation(game)) return true;
     if (AdvanceBattleControl(game)) return true;
     if (AdvanceSceneEntry(game)) return true;
     return AdvanceCharacterCreation(game);

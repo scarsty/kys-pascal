@@ -1093,7 +1093,7 @@ static void DriveGuiGameOperation(GameRuntime& game)
             bool accept = AcceptStartingStats(game, creation->fixedStats);
             SubmitStartingStats(game, {creation->decision, accept});
         }
-        else if (!AnswerLegacyScriptInput(game)) AdvanceGameOperation(game);
+        else { DriveLegacyGameStep(game); continue; }
         PlayLegacyGameEvents(game);
     }
 }
@@ -4004,6 +4004,11 @@ void ShowStatus(GameRuntime& game, int rnum)
 
 void ShowStatus(GameRuntime& game, int rnum, int x, int y)
 {
+    ShowStatus(game, rnum, game.state.Rrole[rnum], x, y);
+}
+
+void ShowStatus(GameRuntime& game, int rnum, const TRole& role, int x, int y)
+{
     if (HasLegacyFrontend(game))
     {
         return;
@@ -4041,8 +4046,8 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
 
     DrawRectangle(game, screen, x, y, 545, 315, 0, ColColor(game, 255), 50);
 
-    DrawHeadPic(game, game.state.Rrole[rnum].HeadNum, x + 60, y + 80);
-    std::string Name = cp950toutf8(game.state.Rrole[rnum].Name, sizeof(game.state.Rrole[rnum].Name));
+    DrawHeadPic(game, role.HeadNum, x + 60, y + 80);
+    std::string Name = cp950toutf8(role.Name, sizeof(role.Name));
     DrawShadowText(game, Name, x + 88 - DrawLength(Name) * 5, y + 85, ColColor(game, 0x66), ColColor(game, 0x63));
 
     for (int i = 0; i <= 5; i++)
@@ -4056,26 +4061,26 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
     DrawShadowText(game, strs[19], x + 335, y + 5, ColColor(game, 0x21), ColColor(game, 0x23));
 
     int addatk = 0, adddef = 0, addspeed = 0;
-    if (game.state.Rrole[rnum].Equip[0] >= 0)
+    if (role.Equip[0] >= 0)
     {
-        addatk += game.state.Ritem[game.state.Rrole[rnum].Equip[0]].AddAttack;
-        adddef += game.state.Ritem[game.state.Rrole[rnum].Equip[0]].AddDefence;
-        addspeed += game.state.Ritem[game.state.Rrole[rnum].Equip[0]].AddSpeed;
+        addatk += game.state.Ritem[role.Equip[0]].AddAttack;
+        adddef += game.state.Ritem[role.Equip[0]].AddDefence;
+        addspeed += game.state.Ritem[role.Equip[0]].AddSpeed;
     }
-    if (game.state.Rrole[rnum].Equip[1] >= 0)
+    if (role.Equip[1] >= 0)
     {
-        addatk += game.state.Ritem[game.state.Rrole[rnum].Equip[1]].AddAttack;
-        adddef += game.state.Ritem[game.state.Rrole[rnum].Equip[1]].AddDefence;
-        addspeed += game.state.Ritem[game.state.Rrole[rnum].Equip[1]].AddSpeed;
+        addatk += game.state.Ritem[role.Equip[1]].AddAttack;
+        adddef += game.state.Ritem[role.Equip[1]].AddDefence;
+        addspeed += game.state.Ritem[role.Equip[1]].AddSpeed;
     }
 
     std::string buf;
     // 右列属性值
-    buf = std::format("{:4d}", game.state.Rrole[rnum].Attack + addatk);
+    buf = std::format("{:4d}", role.Attack + addatk);
     DrawEngShadowText(game, buf, x + 260, y + 5 + 21 * 0, ColColor(game, 0x5), ColColor(game, 0x7));
-    buf = std::format("{:4d}", game.state.Rrole[rnum].Defence + adddef);
+    buf = std::format("{:4d}", role.Defence + adddef);
     DrawEngShadowText(game, buf, x + 260, y + 5 + 21 * 1, ColColor(game, 0x5), ColColor(game, 0x7));
-    buf = std::format("{:4d}", game.state.Rrole[rnum].Speed + addspeed);
+    buf = std::format("{:4d}", role.Speed + addspeed);
     DrawEngShadowText(game, buf, x + 260, y + 5 + 21 * 2, ColColor(game, 0x5), ColColor(game, 0x7));
     // 医疗~暗器
     int pdata[] = { 43, 45, 44, 46, 47, 48, 50, 51, 52, 53, 54 };
@@ -4085,22 +4090,22 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
         {
             continue;    // 攻防轻功已画
         }
-        buf = std::format("{:4d}", game.state.Rrole[rnum].Data[pdata[i]]);
+        buf = std::format("{:4d}", role.Data[pdata[i]]);
         DrawEngShadowText(game, buf, x + 260, y + 5 + 21 * i, ColColor(game, 0x5), ColColor(game, 0x7));
     }
 
     // 左列属性值
-    buf = std::format("{:4d}", game.state.Rrole[rnum].Level);
+    buf = std::format("{:4d}", role.Level);
     DrawEngShadowText(game, buf, x + 90, y + 110, ColColor(game, 0x5), ColColor(game, 0x7));
 
     // 生命 - 受伤程度影响CurrentHP颜色
     uint32_t color1, color2;
-    if (game.state.Rrole[rnum].Hurt >= 67)
+    if (role.Hurt >= 67)
     {
         color1 = ColColor(game, 0x14);
         color2 = ColColor(game, 0x16);
     }
-    else if (game.state.Rrole[rnum].Hurt >= 34)
+    else if (role.Hurt >= 34)
     {
         color1 = ColColor(game, 0xE);
         color2 = ColColor(game, 0x10);
@@ -4110,16 +4115,16 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
         color1 = ColColor(game, 0x7);
         color2 = ColColor(game, 0x5);
     }
-    buf = std::format("{:4d}", game.state.Rrole[rnum].CurrentHP);
+    buf = std::format("{:4d}", role.CurrentHP);
     DrawEngShadowText(game, buf, x + 60, y + 131, color1, color2);
     DrawEngShadowText(game, "/", x + 100, y + 131, ColColor(game, 0x64), ColColor(game, 0x66));
     // MaxHP - 中毒程度影响颜色
-    if (game.state.Rrole[rnum].Poison >= 67)
+    if (role.Poison >= 67)
     {
         color1 = ColColor(game, 0x35);
         color2 = ColColor(game, 0x37);
     }
-    else if (game.state.Rrole[rnum].Poison >= 34)
+    else if (role.Poison >= 34)
     {
         color1 = ColColor(game, 0x30);
         color2 = ColColor(game, 0x32);
@@ -4129,16 +4134,16 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
         color1 = ColColor(game, 0x21);
         color2 = ColColor(game, 0x23);
     }
-    buf = std::format("{:4d}", game.state.Rrole[rnum].MaxHP);
+    buf = std::format("{:4d}", role.MaxHP);
     DrawEngShadowText(game, buf, x + 110, y + 131, color1, color2);
 
     // 内力 - 依据内力性质使用颜色
-    if (game.state.Rrole[rnum].MPType == 0)
+    if (role.MPType == 0)
     {
         color1 = ColColor(game, 0x50);
         color2 = ColColor(game, 0x4E);
     }
-    else if (game.state.Rrole[rnum].MPType == 1)
+    else if (role.MPType == 1)
     {
         color1 = ColColor(game, 0x5);
         color2 = ColColor(game, 0x7);
@@ -4148,20 +4153,20 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
         color1 = ColColor(game, 0x64);
         color2 = ColColor(game, 0x66);
     }
-    buf = std::format("{:4d}/{:4d}", game.state.Rrole[rnum].CurrentMP, game.state.Rrole[rnum].MaxMP);
+    buf = std::format("{:4d}/{:4d}", role.CurrentMP, role.MaxMP);
     DrawEngShadowText(game, buf, x + 60, y + 152, color1, color2);
 
     // 体力/上限
-    buf = std::format("{:4d}/{:4d}", game.state.Rrole[rnum].PhyPower, game.content.MAX_PHYSICAL_POWER);
+    buf = std::format("{:4d}/{:4d}", role.PhyPower, game.content.MAX_PHYSICAL_POWER);
     DrawEngShadowText(game, buf, x + 60, y + 173, ColColor(game, 0x5), ColColor(game, 0x7));
 
     // 经验
-    buf = std::format("{:5d}", (uint16_t)game.state.Rrole[rnum].Exp);
+    buf = std::format("{:5d}", (uint16_t)role.Exp);
     DrawEngShadowText(game, buf, x + 100, y + 194, ColColor(game, 0x5), ColColor(game, 0x7));
     // 升级所需经验
-    if (NextLevelExperience(game, game.state.Rrole[rnum]) >= 0)
+    if (NextLevelExperience(game, role) >= 0)
     {
-        buf = std::format("{:5d}", NextLevelExperience(game, game.state.Rrole[rnum]));
+        buf = std::format("{:5d}", NextLevelExperience(game, role));
     }
     else
     {
@@ -4172,10 +4177,10 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
     // 武功列表
     for (int i = 0; i < 10; i++)
     {
-        if (game.state.Rrole[rnum].Magic[i] > 0 && game.state.Rrole[rnum].Magic[i] < 999)
+        if (role.Magic[i] > 0 && role.Magic[i] < 999)
         {
-            int mnum = game.state.Rrole[rnum].Magic[i];
-            int levelIdx = game.state.Rrole[rnum].MagLevel[i] / 100;    // 0-based index
+            int mnum = role.Magic[i];
+            int levelIdx = role.MagLevel[i] / 100;    // 0-based index
             std::string mname = cp950toutf8(game.state.Rmagic[mnum].Name, sizeof(game.state.Rmagic[mnum].Name));
             DrawShadowText(game, mname, x + 335, y + 26 + 21 * i, ColColor(game, 0x5), ColColor(game, 0x7));
             buf = std::format("{:2d}", levelIdx + 1);
@@ -4195,40 +4200,40 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
     // 装备物品 / 修炼物品
     DrawShadowText(game, strs[17], x + 170, y + 240, ColColor(game, 0x21), ColColor(game, 0x23));
     DrawShadowText(game, strs[18], x + 335, y + 240, ColColor(game, 0x21), ColColor(game, 0x23));
-    if (game.state.Rrole[rnum].Equip[0] >= 0)
+    if (role.Equip[0] >= 0)
     {
-        DrawBig5ShadowText(game, game.state.Ritem[game.state.Rrole[rnum].Equip[0]].Name, x + 180, y + 261, ColColor(game, 0x5), ColColor(game, 0x7));
+        DrawBig5ShadowText(game, game.state.Ritem[role.Equip[0]].Name, x + 180, y + 261, ColColor(game, 0x5), ColColor(game, 0x7));
     }
-    if (game.state.Rrole[rnum].Equip[1] >= 0)
+    if (role.Equip[1] >= 0)
     {
-        DrawBig5ShadowText(game, game.state.Ritem[game.state.Rrole[rnum].Equip[1]].Name, x + 180, y + 282, ColColor(game, 0x5), ColColor(game, 0x7));
+        DrawBig5ShadowText(game, game.state.Ritem[role.Equip[1]].Name, x + 180, y + 282, ColColor(game, 0x5), ColColor(game, 0x7));
     }
 
     // 修炼秘笈
-    if (game.state.Rrole[rnum].PracticeBook >= 0)
+    if (role.PracticeBook >= 0)
     {
         int mlevel = 1;
-        int magicnum = game.state.Ritem[game.state.Rrole[rnum].PracticeBook].Magic;
+        int magicnum = game.state.Ritem[role.PracticeBook].Magic;
         if (magicnum > 0)
         {
             for (int i = 0; i < 10; i++)
             {
-                if (game.state.Rrole[rnum].Magic[i] == magicnum)
+                if (role.Magic[i] == magicnum)
                 {
-                    mlevel = game.state.Rrole[rnum].MagLevel[i] / 100 + 1;
+                    mlevel = role.MagLevel[i] / 100 + 1;
                     break;
                 }
             }
         }
-        int needexp = mlevel * game.state.Ritem[game.state.Rrole[rnum].PracticeBook].NeedExp * (7 - game.state.Rrole[rnum].Aptitude / 15);
-        DrawBig5ShadowText(game, game.state.Ritem[game.state.Rrole[rnum].PracticeBook].Name, x + 345, y + 261, ColColor(game, 0x5), ColColor(game, 0x7));
+        int needexp = mlevel * game.state.Ritem[role.PracticeBook].NeedExp * (7 - role.Aptitude / 15);
+        DrawBig5ShadowText(game, game.state.Ritem[role.PracticeBook].Name, x + 345, y + 261, ColColor(game, 0x5), ColColor(game, 0x7));
         if (mlevel == 10)
         {
-            buf = std::format("{:5d}/=", (uint16_t)game.state.Rrole[rnum].ExpForBook);
+            buf = std::format("{:5d}/=", (uint16_t)role.ExpForBook);
         }
         else
         {
-            buf = std::format("{:5d}/{:5d}", (uint16_t)game.state.Rrole[rnum].ExpForBook, needexp);
+            buf = std::format("{:5d}/{:5d}", (uint16_t)role.ExpForBook, needexp);
         }
         DrawEngShadowText(game, buf, x + 352, y + 282, ColColor(game, 0x64), ColColor(game, 0x66));
     }
@@ -4248,16 +4253,16 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
             uint32_t c2;
         } hiddenAttrs[] = {
             { "序號", rnum, ColColor(game, 0x64), ColColor(game, 0x66) },
-            { "受傷", game.state.Rrole[rnum].Hurt, ColColor(game, 0x10), ColColor(game, 0x13) },
-            { "中毒", game.state.Rrole[rnum].Poison, ColColor(game, 0x35), ColColor(game, 0x37) },
-            { "抗毒", game.state.Rrole[rnum].DefPoi, ColColor(game, 0x5), ColColor(game, 0x7) },
-            { "攻擊帶毒", game.state.Rrole[rnum].AttPoi, ColColor(game, 0x35), ColColor(game, 0x37) },
-            { "資質", game.state.Rrole[rnum].Aptitude, ColColor(game, 0x64), ColColor(game, 0x66) },
-            { "學識", game.state.Rrole[rnum].Knowledge, ColColor(game, 0x64), ColColor(game, 0x66) },
-            { "體質", game.state.Rrole[rnum].IncLife, ColColor(game, 0x64), ColColor(game, 0x66) },
-            { "左右互博", game.state.Rrole[rnum].AttTwice, ColColor(game, 0x64), ColColor(game, 0x66) },
-            { "道德", game.state.Rrole[rnum].Ethics, ColColor(game, 0x21), ColColor(game, 0x23) },
-            { "聲望", game.state.Rrole[rnum].Repute, ColColor(game, 0x21), ColColor(game, 0x23) },
+            { "受傷", role.Hurt, ColColor(game, 0x10), ColColor(game, 0x13) },
+            { "中毒", role.Poison, ColColor(game, 0x35), ColColor(game, 0x37) },
+            { "抗毒", role.DefPoi, ColColor(game, 0x5), ColColor(game, 0x7) },
+            { "攻擊帶毒", role.AttPoi, ColColor(game, 0x35), ColColor(game, 0x37) },
+            { "資質", role.Aptitude, ColColor(game, 0x64), ColColor(game, 0x66) },
+            { "學識", role.Knowledge, ColColor(game, 0x64), ColColor(game, 0x66) },
+            { "體質", role.IncLife, ColColor(game, 0x64), ColColor(game, 0x66) },
+            { "左右互博", role.AttTwice, ColColor(game, 0x64), ColColor(game, 0x66) },
+            { "道德", role.Ethics, ColColor(game, 0x21), ColColor(game, 0x23) },
+            { "聲望", role.Repute, ColColor(game, 0x21), ColColor(game, 0x23) },
         };
 
         constexpr int hiddenAttrCount = sizeof(hiddenAttrs) / sizeof(hiddenAttrs[0]);
@@ -4269,11 +4274,11 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
         }
 
         const char* sexText = "男";
-        if (game.state.Rrole[rnum].Sexual == 1)
+        if (role.Sexual == 1)
         {
             sexText = "女";
         }
-        else if (game.state.Rrole[rnum].Sexual == 2)
+        else if (role.Sexual == 2)
         {
             sexText = "太監";
         }
@@ -4288,6 +4293,11 @@ void ShowStatus(GameRuntime& game, int rnum, int x, int y)
 
 void ShowSimpleStatus(GameRuntime& game, int rnum, int x, int y)
 {
+    ShowSimpleStatus(game, game.state.Rrole[rnum], x, y);
+}
+
+void ShowSimpleStatus(GameRuntime& game, const TRole& role, int x, int y)
+{
     if (HasLegacyFrontend(game))
     {
         return;
@@ -4296,8 +4306,8 @@ void ShowSimpleStatus(GameRuntime& game, int rnum, int x, int y)
     std::string strs[4] = { "等級", "生命", "內力", "體力" };
 
     DrawRectangle(game, screen, x, y, 145, 173, 0, ColColor(game, 255), 50);
-    DrawHeadPic(game, game.state.Rrole[rnum].HeadNum, x + 50, y + 63);
-    std::string Name = cp950toutf8(game.state.Rrole[rnum].Name, sizeof(game.state.Rrole[rnum].Name));
+    DrawHeadPic(game, role.HeadNum, x + 50, y + 63);
+    std::string Name = cp950toutf8(role.Name, sizeof(role.Name));
     DrawShadowText(game, Name, x + 80 - DrawLength(Name) * 5, y + 65, ColColor(game, 0x64), ColColor(game, 0x66));
     for (int i = 0; i <= 3; i++)
     {
@@ -4305,17 +4315,17 @@ void ShowSimpleStatus(GameRuntime& game, int rnum, int x, int y)
     }
 
     std::string buf;
-    buf = std::format("{:9d}", game.state.Rrole[rnum].Level);
+    buf = std::format("{:9d}", role.Level);
     DrawEngShadowText(game, buf, x + 50, y + 86, ColColor(game, 0x5), ColColor(game, 0x7));
 
     // HP颜色: 轻伤黄, 重伤红, 正常白
     uint32_t c1, c2;
-    if (game.state.Rrole[rnum].Hurt >= 67)
+    if (role.Hurt >= 67)
     {
         c1 = ColColor(game, 0x14);
         c2 = ColColor(game, 0x16);
     }
-    else if (game.state.Rrole[rnum].Hurt >= 34)
+    else if (role.Hurt >= 34)
     {
         c1 = ColColor(game, 0xE);
         c2 = ColColor(game, 0x10);
@@ -4325,16 +4335,16 @@ void ShowSimpleStatus(GameRuntime& game, int rnum, int x, int y)
         c1 = ColColor(game, 0x5);
         c2 = ColColor(game, 0x7);
     }
-    buf = std::format("{:4d}", game.state.Rrole[rnum].CurrentHP);
+    buf = std::format("{:4d}", role.CurrentHP);
     DrawEngShadowText(game, buf, x + 50, y + 107, c1, c2);
     DrawEngShadowText(game, "/", x + 90, y + 107, ColColor(game, 0x64), ColColor(game, 0x66));
     // MaxHP颜色: 中毒绿, 重毒暗绿, 正常暗
-    if (game.state.Rrole[rnum].Poison >= 67)
+    if (role.Poison >= 67)
     {
         c1 = ColColor(game, 0x35);
         c2 = ColColor(game, 0x37);
     }
-    else if (game.state.Rrole[rnum].Poison >= 34)
+    else if (role.Poison >= 34)
     {
         c1 = ColColor(game, 0x30);
         c2 = ColColor(game, 0x32);
@@ -4344,16 +4354,16 @@ void ShowSimpleStatus(GameRuntime& game, int rnum, int x, int y)
         c1 = ColColor(game, 0x21);
         c2 = ColColor(game, 0x23);
     }
-    buf = std::format("{:4d}", game.state.Rrole[rnum].MaxHP);
+    buf = std::format("{:4d}", role.MaxHP);
     DrawEngShadowText(game, buf, x + 100, y + 107, c1, c2);
 
     // MP颜色: 内力属性
-    if (game.state.Rrole[rnum].MPType == 0)
+    if (role.MPType == 0)
     {
         c1 = ColColor(game, 0x50);
         c2 = ColColor(game, 0x4E);
     }
-    else if (game.state.Rrole[rnum].MPType == 1)
+    else if (role.MPType == 1)
     {
         c1 = ColColor(game, 0x5);
         c2 = ColColor(game, 0x7);
@@ -4363,10 +4373,10 @@ void ShowSimpleStatus(GameRuntime& game, int rnum, int x, int y)
         c1 = ColColor(game, 0x64);
         c2 = ColColor(game, 0x66);
     }
-    buf = std::format("{:4d}/{:4d}", game.state.Rrole[rnum].CurrentMP, game.state.Rrole[rnum].MaxMP);
+    buf = std::format("{:4d}/{:4d}", role.CurrentMP, role.MaxMP);
     DrawEngShadowText(game, buf, x + 50, y + 128, c1, c2);
 
-    buf = std::format("{:9d}", game.state.Rrole[rnum].PhyPower);
+    buf = std::format("{:9d}", role.PhyPower);
     DrawEngShadowText(game, buf, x + 50, y + 149, ColColor(game, 0x5), ColColor(game, 0x7));
 }
 

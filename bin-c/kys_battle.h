@@ -46,9 +46,9 @@ void ClearDeadRolePic(GameRuntime& game);
 // 战斗状态管理
 void Wait(GameRuntime& game, int bnum);
 void RestoreRoleStatus(GameRuntime& game);
-void AddExp(GameRuntime& game);
-void CheckLevelUp(GameRuntime& game);
-void CheckBook(GameRuntime& game);
+void AwardBattleExperience(GameRuntime& game, int actor);
+bool AdvanceBattleLevel(GameRuntime& game, int actor);
+void AdvanceBattleBook(GameRuntime& game, int actor);
 int CalRNum(GameRuntime& game, int team);
 
 // 战斗物品/武功使用
