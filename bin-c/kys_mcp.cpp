@@ -1,3 +1,4 @@
+#include "kys_failure_reporting.h"
 #include "kys_runtime.h"
 // Native stdio MCP frontend: protocol, input decisions, and worker coordination.
 #include "kys_save.h"
@@ -539,6 +540,7 @@ JsonValue tools()
 
 int main(int argc, char **argv)
 {
+    ConfigureNativeFailureReporting();
     try
     {
         bool debug = false, allowLegacy = false;

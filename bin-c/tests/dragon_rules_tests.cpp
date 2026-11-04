@@ -1,3 +1,4 @@
+#include "kys_failure_reporting.h"
 #include "kys_runtime.h"
 #include "kys_queries.h"
 #include "kys_observation.h"
@@ -1791,6 +1792,8 @@ void dosDamage(GameRuntime& game)
 
 int main(int argc, char** argv)
 {
+    ConfigureNativeFailureReporting();
+    std::cout << std::unitbuf;
     Game ownedGame;
     auto& game = GameAccess::runtime(ownedGame);
     try
