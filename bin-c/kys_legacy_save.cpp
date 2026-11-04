@@ -33,6 +33,9 @@ GameSavePayload ReadLegacyGameSave(const GameRuntime& game, const std::filesyste
     imported->state = game.state;
     auto& s = imported->state;
     s.scriptContinuation = {};
+    s.characterCreation.reset();
+    s.sceneEntry.reset();
+    s.battleControl.reset();
     uint64_t checksum = 14695981039346656037ull;
     auto block = [&](auto values) {
         uint64_t count = 0;

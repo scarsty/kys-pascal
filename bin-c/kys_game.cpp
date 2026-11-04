@@ -152,7 +152,7 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
     {
     case BattleAction::Move:
         CalCanSelect(game, actor, 0, b.Step);
-        MoveAnimation(game, actor);
+        MoveBattleActor(game, actor);
         break;
     case BattleAction::Attack:
         SetAnimationPosition(game, info.area, info.range, info.radius);

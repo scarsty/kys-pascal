@@ -9,6 +9,7 @@
 #include "kys_main.h"
 #include "kys_frontend.h"
 #include "kys_battle.h"
+#include "kys_battle_control.h"
 #include "kys_save_payload.h"
 #include "mods/mod.h"
 #include <array>
@@ -352,6 +353,8 @@ void sharedCommands(GameRuntime& game)
         try { BattleMainControl(game); }
         catch (const std::runtime_error& error) { check(std::string(error.what()) == "scenario complete", error.what()); }
         check(frontend.decisions == 4 && frontend.rejections == 1, "Both schedulers must preserve the manual turn after movement and cancel");
+        // This fixture deliberately aborts the turn with an engine exception.
+        game.state.battleControl.reset();
     }
     setup(); game.state.SEMIREAL = 0;
     check(SDL_Init(SDL_INIT_EVENTS), "Native input event queue must initialize");
@@ -1098,6 +1101,74 @@ void roundDamage(GameRuntime& game)
     game.content.POISON_HURT = divisor;
 }
 
+void returnedBattleControl(GameRuntime&)
+{
+    for (int scheduler : {0, 1})
+    {
+        Game owned;
+        auto& runtime = GameAccess::runtime(owned);
+        selectMod(runtime, 12);
+        runtime.state.RoleCount = 2;
+        runtime.content.MaxProList[1] = 200;
+        runtime.state.Where = 2; runtime.state.SEMIREAL = scheduler;
+        runtime.state.BRoleAmount = 2; runtime.state.BattleRound = 1;
+        std::fill(&runtime.state.BField[2][0][0], &runtime.state.BField[2][0][0] + 4096, -1);
+        for (int actor = 0; actor < 2; ++actor)
+        {
+            runtime.state.Rrole[actor] = role();
+            runtime.state.Rrole[actor].Speed = actor ? 15 : 90;
+            runtime.state.Brole[actor] = {};
+            runtime.state.Brole[actor].rnum = actor;
+            runtime.state.Brole[actor].Team = actor;
+            runtime.state.Brole[actor].X = 10 + actor * 10;
+            runtime.state.Brole[actor].Y = 10;
+            runtime.state.BField[2][10 + actor * 10][10] = actor;
+        }
+        SeedGameRandom(runtime, 123);
+        BeginBattleControl(runtime);
+        runtime.state.Brole[0].Auto = 1;
+        check(owned.beginAction(InterruptBattleAutoAction{}).accepted,
+            "Auto-battle interruption must be an explicit backend request");
+        auto waiting = owned.advanceAutomatic({256});
+        check(waiting.state == WorkState::NeedsInput && owned.legalActions().battleCommand &&
+                owned.state().battleControl->actor == 0 && owned.state().Brole[0].Step == 6 &&
+                owned.state().Brole[0].Auto == 0 && !owned.state().battleControl->interruptAuto,
+            "Both schedulers must return a manual turn without a frontend callback or native waiting stack");
+        auto turn = owned.state().battleControl->decision;
+        auto rng = owned.state().GameRandomState;
+        check(!owned.beginAction(SubmitBattleAction{turn, {BattleAction::Move, 20, 10}}).accepted &&
+                owned.state().GameRandomState == rng && owned.state().battleControl->decision == turn,
+            "Invalid battle commands must preserve the ready actor, decision and RNG");
+        check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Move, 11, 10}}).accepted &&
+                owned.state().Brole[0].X == 11 && owned.state().Brole[0].Step == 5,
+            "Partial movement must return the same turn with remaining movement");
+        auto pathEvents = owned.advanceAutomatic({0});
+        check(std::any_of(pathEvents.events.begin(), pathEvents.events.end(), [](const auto& event) {
+            return std::holds_alternative<BattleMovementEvent>(event); }),
+            "Battle movement must return a captured presentation path after applying its effects");
+        const auto path = std::filesystem::temp_directory_path() / "kys-owned-battle-test.json";
+        WriteGameSave(owned.captureSave(), path);
+        auto save = ReadGameSave(path);
+        std::filesystem::remove(path);
+        turn = owned.state().battleControl->decision;
+        check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Move, 12, 10}}).accepted,
+            "A partially moved actor must be able to continue the same movement allowance");
+        check(owned.restoreSave(save).accepted && owned.state().Brole[0].X == 11 && owned.state().Brole[0].Step == 5,
+            "A JSON save must restore the returned battle decision and remaining movement");
+        check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Cancel}}).accepted &&
+                owned.state().Brole[0].X == 10 && owned.state().Brole[0].Y == 10 && owned.state().Brole[0].Step == 6,
+            "Cancel after save/load must restore the original turn-start movement state in both schedulers");
+        save.state->battleControl->actor = 99;
+        check(!owned.restoreSave(save).accepted && owned.state().Brole[0].X == 10,
+            "A corrupt saved actor must reject before replacing the live battle");
+        runtime.state.Rrole[1].CurrentHP = 0;
+        turn = owned.state().battleControl->decision;
+        check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Rest}}).accepted &&
+                !owned.state().battleControl && owned.state().BattleResult == 1 && owned.state().BattleRound == 2,
+            "Battle completion must pass through the original end-of-round status processing");
+    }
+}
+
 void returnedExtendedScriptInputs(GameRuntime&)
 {
     Game owned;
@@ -1348,7 +1419,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

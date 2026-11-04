@@ -45,6 +45,7 @@ struct GameState
     std::optional<CharacterCreationContinuation> characterCreation;
     std::optional<SceneEntryContinuation> sceneEntry;
     bool campaignStarted = false;
+    std::optional<BattleControlContinuation> battleControl;
     RuleRuntimeState ruleRuntime;
     rules::Configuration ruleConfig;
 };

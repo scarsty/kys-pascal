@@ -171,6 +171,7 @@
     <ClCompile Include="kys_type.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="kys_character.cpp" />
+    <ClCompile Include="kys_battle_control.cpp" />
     <ClCompile Include="kys_native_save.cpp" />
     <ClCompile Include="kys_text.cpp" />
     <ClCompile Include="kys_content_io.cpp" />
@@ -206,6 +207,7 @@
     <ClInclude Include="kys_script.h" />
     <ClInclude Include="kys_type.h" />
     <ClInclude Include="kys_character.h" />
+    <ClInclude Include="kys_battle_control.h" />
     <ClInclude Include="kys_native_save.h" />
     <ClInclude Include="kys_text.h" />
     <ClInclude Include="kys_content_io.h" />

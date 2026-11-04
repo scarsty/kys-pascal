@@ -6,6 +6,8 @@
 #include <string>
 #include <variant>
 #include <vector>
+#include "kys_records.h"
+#include "kys_game.h"
 
 struct ScriptFrame
 {
@@ -56,12 +58,31 @@ struct CharacterCreationContinuation
 };
 enum class SceneEntryStage { Opening, StandingEvent, Complete };
 struct SceneEntryContinuation { SceneEntryStage stage = SceneEntryStage::Opening; };
+enum class BattleControlStage { Cycle, Progress, Actor, Command, AfterAction, RoundEnd };
+struct BattleControlContinuation
+{
+    BattleControlStage stage = BattleControlStage::Cycle;
+    int actor = 0;
+    TBattleRole turnStart{};
+    uint64_t decision = 0, nextDecision = 1;
+    bool interruptAuto = false;
+};
+struct BattleActorImage { TBattleRole actor; TRole role; };
+struct BattleMovementEvent
+{
+    int actor = 0;
+    std::vector<TPosition> path;
+    std::vector<BattleActorImage> actors;
+};
+struct BattleDeathsEvent { std::vector<BattleActorImage> actors; };
+struct BattleProgressEvent { std::vector<TBattleRole> actors; };
 struct DialogueEvent { std::string text; int head = -1, mode = 0; };
 struct ScriptInstructionEvent { int script, pc, opcode; };
 struct SceneRefreshEvent {};
 struct SceneEnteredEvent { int scene; };
 struct IntroductionEvent { std::string text; };
-using PresentationEvent = std::variant<DialogueEvent, ScriptInstructionEvent, SceneRefreshEvent, SceneEnteredEvent, IntroductionEvent>;
+using PresentationEvent = std::variant<DialogueEvent, ScriptInstructionEvent, SceneRefreshEvent, SceneEnteredEvent, IntroductionEvent,
+    BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent>;
 
 struct InvokeScriptAction { int script; };
 struct AnswerScriptChoice { uint64_t decision; int index; };
@@ -71,8 +92,10 @@ struct AnswerScriptText { uint64_t decision; std::string text; bool cancel = fal
 struct BeginNewGameAction { uint32_t seed = 1; };
 struct AnswerCharacterName { uint64_t decision; std::string text; bool cancel = false; };
 struct AnswerStartingStats { uint64_t decision; bool accept = true; };
+struct SubmitBattleAction { uint64_t decision; BattleCommand command; };
+struct InterruptBattleAutoAction {};
 using GameAction = std::variant<InvokeScriptAction, AnswerScriptChoice, AnswerScriptNumber, AnswerScriptKey, AnswerScriptText,
-    BeginNewGameAction, AnswerCharacterName, AnswerStartingStats>;
+    BeginNewGameAction, AnswerCharacterName, AnswerStartingStats, SubmitBattleAction, InterruptBattleAutoAction>;
 struct WorkBudget { unsigned instructions = 256; };
 enum class WorkState { Idle, Automatic, NeedsInput };
 struct AdvanceResult
@@ -86,4 +109,5 @@ struct LegalActions
     bool invokeScript = false, answerChoice = false;
     bool newGame = false, answerName = false, answerStats = false;
     bool answerNumber = false, answerText = false;
+    bool battleCommand = false;
 };

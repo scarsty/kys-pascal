@@ -5,6 +5,7 @@
 // 对应 kys_battle.pas
 
 #include "kys_battle.h"
+#include "kys_battle_control.h"
 #include "kys_draw.h"
 #include "kys_engine.h"
 #include "kys_event.h"
@@ -371,129 +372,31 @@ int SelectTeamMembers(GameRuntime& game)
 
 void BattleMainControl(GameRuntime& game)
 {
-    uint32_t delaytime = 5;
-    game.state.Bx = game.state.Brole[0].X;
-    game.state.By = game.state.Brole[0].Y;
-    int i = 0;
-    while (game.state.BattleResult == 0)
+    BeginBattleControl(game);
+    while (game.state.battleControl)
     {
-        CalMoveAbility(game);
-        if (game.state.SEMIREAL == 0)
+        if (!game.frontend)
         {
-            ReArrangeBRole(game);
-        }
-        ClearDeadRolePic(game);
-        for (int j = 0; j < game.state.BRoleAmount; j++)
-        {
-            game.state.Brole[j].Acted = 0;
-            game.state.Brole[j].ShowNumber = 0;
-        }
-        memset(&game.state.BField[4][0][0], 0, sizeof(game.state.BField[4]));
-
-        if (game.state.SEMIREAL == 1)
-        {
-            DrawBField(game, 0);
-            RecordFreshScreen(game, 0, 0, ScreenWidth(), ScreenHeight());
-            DrawProgress(game);
-            int act = 0;
-            while (SDL_PollEvent(&event) || true)
+            SDL_PollEvent(&event);
+            CheckBasicEvent(game);
+            if (BattleAutoEscapePressed || event.key.key == SDLK_ESCAPE || event.button.button == SDL_BUTTON_RIGHT)
             {
-                for (i = 0; i < game.state.BRoleAmount; i++)
-                {
-                    game.state.Brole[i].RealProgress += game.state.Brole[i].RealSpeed;
-                    if (game.state.Brole[i].RealProgress >= 10000)
-                    {
-                        game.state.Brole[i].RealProgress -= 10000;
-                        act = 1;
-                        break;
-                    }
-                }
-                if (act)
-                {
-                    break;
-                }
-                LoadFreshScreen(game, 0, 0, ScreenWidth(), ScreenHeight());
-                DrawProgress(game);
-                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-                if (!HasLegacyFrontend(game)) SDL_Delay(delaytime);
-                CheckBasicEvent(game);
+                InterruptBattleAuto(game);
+                BattleAutoEscapePressed = false;
+                event.key.key = 0;
+                event.button.button = 0;
             }
         }
-        if (game.state.SEMIREAL == 0)
+        if (game.state.battleControl->stage == BattleControlStage::Command)
         {
-            i = 0;
-        }
-
-        TBattleRole tempBrole = { };
-        while (i < game.state.BRoleAmount && game.state.BattleResult == 0)
-        {
-            while (SDL_PollEvent(&event) || true)
-            {
-                CheckBasicEvent(game);
-                if (BattleAutoEscapePressed || event.key.key == SDLK_ESCAPE || event.button.button == SDL_BUTTON_RIGHT)
-                {
-                    BattleAutoEscapePressed = false;
-                    game.state.Brole[i].Auto = 0;
-                    event.button.button = 0;
-                    event.key.key = 0;
-                }
-                break;
-            }
-            game.state.x50[28005] = i;
-            if (game.state.Brole[i].Dead == 0)
-            {
-                game.state.Bx = game.state.Brole[i].X;
-                game.state.By = game.state.Brole[i].Y;
-                Redraw(game);
-                if (game.state.Brole[i].Team == 0 && game.state.Brole[i].Auto == 0)
-                {
-                    if (game.state.Brole[i].Acted == 0)
-                    {
-                        tempBrole = game.state.Brole[i];
-                    }
-                    auto command = game.frontend ? game.frontend->battleCommand(game, i) : SelectGuiBattleCommand(game, i);
-                    ActionResult result;
-                    if (command.action == BattleAction::Cancel)
-                    {
-                        if (tempBrole.rnum == game.state.Brole[i].rnum)
-                        {
-                            game.state.BField[2][game.state.Brole[i].X][game.state.Brole[i].Y] = -1;
-                            game.state.Brole[i] = tempBrole;
-                            game.state.BField[2][game.state.Brole[i].X][game.state.Brole[i].Y] = i;
-                        }
-                        result.status = ActionStatus::Canceled;
-                    }
-                    else
-                    {
-                        result = ExecuteBattleCommand(game, i, command);
-                    }
-                    if (game.frontend) game.frontend->commandResult(result);
-                }
-                else
-                {
-                    AutoBattle(game, i);
-                    game.state.Brole[i].Acted = 1;
-                }
-            }
-            else
-            {
-                game.state.Brole[i].Acted = 1;
-            }
-
-            ClearDeadRolePic(game);
+            const auto turn = *game.state.battleControl;
             Redraw(game);
-            game.state.BattleResult = BattleStatus(game);
-            if (game.state.Brole[i].Acted == 1)
-            {
-                i++;
-                if (game.state.SEMIREAL == 1)
-                {
-                    break;
-                }
-            }
+            auto command = game.frontend ? game.frontend->battleCommand(game, turn.actor) : SelectGuiBattleCommand(game, turn.actor);
+            auto result = SubmitBattleCommand(game, {turn.decision, command});
+            if (game.frontend) game.frontend->commandResult(result);
         }
-        game.state.BattleRound++;
-        CalPoiHurtLife(game);
+        else AdvanceBattleControl(game);
+        PlayLegacyGameEvents(game);
     }
 }
 
@@ -772,7 +675,7 @@ int BattleMenu(GameRuntime& game, int bnum)
     return idx;
 }
 
-bool MoveAnimation(GameRuntime& game, int bnum)
+bool MoveBattleActor(GameRuntime& game, int bnum)
 {
     bool result = abs(game.state.Ax - game.state.Bx) + abs(game.state.Ay - game.state.By) > 0;
     if (game.state.BField[3][game.state.Ax][game.state.Ay] > 0)
@@ -810,10 +713,10 @@ bool MoveAnimation(GameRuntime& game, int bnum)
             }
             a--;
         }
+        BattleMovementEvent movement{bnum, {{game.state.Bx, game.state.By}}, CaptureBattleImages(game.state)};
         int j = 1;
-        while (SDL_PollEvent(&event) || true)
+        while (true)
         {
-            CheckBasicEvent(game);
             if (game.state.Brole[bnum].Step == 0 || (game.state.Bx == game.state.Ax && game.state.By == game.state.Ay))
             {
                 break;
@@ -846,17 +749,13 @@ bool MoveAnimation(GameRuntime& game, int bnum)
             }
             j++;
             game.state.Brole[bnum].Step--;
-            Redraw(game);
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            if (!HasLegacyFrontend(game))
-            {
-                SDL_Delay(BATTLE_SPEED);
-            }
+            movement.path.push_back({game.state.Bx, game.state.By});
         }
         game.state.Brole[bnum].X = game.state.Bx;
         game.state.Brole[bnum].Y = game.state.By;
         game.state.BField[2][game.state.Bx][game.state.By] = bnum;
         game.state.Brole[bnum].Acted = 2;
+        game.presentationEvents.emplace_back(std::move(movement));
     }
     return result;
 }
@@ -1564,42 +1463,7 @@ void ClearDeadRolePic(GameRuntime& game)
             break;
         }
     }
-    // 撤退渐变效果
-    if (needeffect && !HasLegacyFrontend(game))
-    {
-        int fade = 0;
-        while ((SDL_PollEvent(&event) || true) && needeffect)
-        {
-            CheckBasicEvent(game);
-            DrawBfieldWithoutRole(game);
-            for (int i1 = 0; i1 <= 63; i1++)
-            {
-                for (int i2 = 0; i2 <= 63; i2++)
-                {
-                    if (game.state.BField[2][i1][i2] >= 0 && game.state.Brole[game.state.BField[2][i1][i2]].Dead == 0)
-                    {
-                        int rnum = game.state.Brole[game.state.BField[2][i1][i2]].rnum;
-                        if (game.state.Rrole[rnum].CurrentHP <= 0)
-                        {
-                            DrawRoleOnBfield(game, i1, i2, 0, fade, fade * 256 + 75);
-                        }
-                        else
-                        {
-                            DrawRoleOnBfield(game, i1, i2);
-                        }
-                    }
-                }
-            }
-            DrawProgress(game);
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-            SDL_Delay(BATTLE_SPEED / 2);
-            fade += 5;
-            if (fade > 100)
-            {
-                break;
-            }
-        }
-    }
+    if (needeffect) game.presentationEvents.emplace_back(BattleDeathsEvent{CaptureBattleImages(game.state)});
     // 设置Dead并清除位置
     for (int i = 0; i < game.state.BRoleAmount; i++)
     {
@@ -2443,7 +2307,7 @@ void AutoBattle(GameRuntime& game, int bnum)
                 {
                     game.state.Ax = moveX;
                     game.state.Ay = moveY;
-                    MoveAnimation(game, bnum);
+                    MoveBattleActor(game, bnum);
                     game.state.Ax = targetX;
                     game.state.Ay = targetY;
                     Medicine(game, bnum);
@@ -2460,7 +2324,7 @@ void AutoBattle(GameRuntime& game, int bnum)
                 {
                     game.state.Ax = moveX;
                     game.state.Ay = moveY;
-                    MoveAnimation(game, bnum);
+                    MoveBattleActor(game, bnum);
                     game.state.Ax = targetX;
                     game.state.Ay = targetY;
                     MedPoison(game, bnum);
@@ -2477,7 +2341,7 @@ void AutoBattle(GameRuntime& game, int bnum)
                 {
                     game.state.Ax = moveX;
                     game.state.Ay = moveY;
-                    MoveAnimation(game, bnum);
+                    MoveBattleActor(game, bnum);
                     game.state.Ax = targetX;
                     game.state.Ay = targetY;
                     UsePoison(game, bnum);
@@ -2508,7 +2372,7 @@ void AutoBattle(GameRuntime& game, int bnum)
             {
                 game.state.Ax = moveX;
                 game.state.Ay = moveY;
-                MoveAnimation(game, bnum);
+                MoveBattleActor(game, bnum);
                 game.state.Ax = targetX;
                 game.state.Ay = targetY;
                 UseHiddenWeapon(game, bnum, -1);
@@ -2560,7 +2424,7 @@ void AutoBattle(GameRuntime& game, int bnum)
         {
             game.state.Ax = curBx1;
             game.state.Ay = curBy1;
-            MoveAnimation(game, bnum);
+            MoveBattleActor(game, bnum);
             game.state.Ax = curAx1;
             game.state.Ay = curAy1;
             SetAnimationPosition(game, game.state.Rmagic[curMnum].AttAreaType, game.state.Rmagic[curMnum].MoveDistance[curlevel - 1], game.state.Rmagic[curMnum].AttDistance[curlevel - 1]);
@@ -2574,7 +2438,7 @@ void AutoBattle(GameRuntime& game, int bnum)
         if (((game.state.Brole[bnum].Team == 0) && ((game.state.Brole[bnum].AutoMode == 1) || (game.state.Brole[bnum].AutoMode == 2))) || (game.state.Brole[bnum].Team != 0))
         {
             NearestMove(game, game.state.Ax, game.state.Ay, bnum);
-            MoveAnimation(game, bnum);
+            MoveBattleActor(game, bnum);
         }
         Rest(game, bnum);
     }

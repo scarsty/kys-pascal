@@ -6,6 +6,7 @@ struct GameRuntime;
 
 #include "kys_type.h"
 #include <string>
+#include <span>
 
 // 各类贴图绘制
 void DrawTitlePic(GameRuntime& game, int num, int px, int py);
@@ -77,6 +78,9 @@ TPosition CalLTPosOnImageByCenter(int cx, int cy);
 void DrawBField(GameRuntime& game, int needProgress = 1);
 void DrawBfieldWithoutRole(GameRuntime& game);
 void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor = 0, int mixAlpha = 0, int alpha_ = 75);
+struct BattleActorImage;
+void DrawBattleActorImage(GameRuntime& game, const BattleActorImage& image, int x, int y, int cameraX, int cameraY,
+    int face, uint32_t mixColor = 0, int mixAlpha = 0, int alpha = 75);
 void InitialBFieldImage(GameRuntime& game);
 void InitialBFieldPosition(GameRuntime& game, int x, int y);
 void LoadBfieldPart(GameRuntime& game, int cx, int cy, int noBuild = 0);
@@ -90,6 +94,7 @@ void DrawBFieldWithAction(GameRuntime& game, int bnum, int Apicnum);
 // 云、进度条、虚拟按键
 void DrawClouds(GameRuntime& game);
 void DrawProgress(GameRuntime& game);
+void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors);
 void DrawVirtualKey(GameRuntime& game);
 
 // 初始化一个位置

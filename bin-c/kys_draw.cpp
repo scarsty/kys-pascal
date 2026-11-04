@@ -1308,22 +1308,22 @@ void DrawBfieldWithoutRole(GameRuntime& game)
 // 严格按Pascal版: 按地图坐标(x,y)绘制角色, 包含depth遮挡
 void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
-    if (game.state.BField[2][x][y] < 0)
-    {
-        return;
-    }
-    int roleIdx = game.state.BField[2][x][y];
-    TPosition pos = GetPositionOnScreen(x, y, game.state.Bx, game.state.By);
+    if (HasLegacyFrontend(game) || game.state.BField[2][x][y] < 0) return;
+    const auto actor = game.state.Brole[game.state.BField[2][x][y]];
+    DrawBattleActorImage(game, {actor, game.state.Rrole[actor.rnum]}, x, y, game.state.Bx, game.state.By,
+        actor.Face, mixColor, mixAlpha, alpha_);
+}
+
+void DrawBattleActorImage(GameRuntime& game, const BattleActorImage& image, int x, int y, int cameraX, int cameraY,
+    int face, uint32_t mixColor, int mixAlpha, int alpha_)
+{
+    if (HasLegacyFrontend(game)) return;
+    TPosition pos = GetPositionOnScreen(x, y, cameraX, cameraY);
     int depth = CalBlock(x, y);
-    int rnum = game.state.Brole[roleIdx].rnum;
-    int headnum = game.state.Rrole[rnum].HeadNum;
+    int headnum = image.role.HeadNum;
     if (WMP_4_PIC != 0)
     {
-        int pic = game.content.BEGIN_BATTLE_ROLE_PIC + headnum * 4 + game.state.Brole[roleIdx].Face;
+        int pic = game.content.BEGIN_BATTLE_ROLE_PIC + headnum * 4 + face;
         DrawBPic(game, pic, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
     }
     else
@@ -1331,9 +1331,9 @@ void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mi
         int num = 0;
         for (int i = 0; i < 5; i++)
         {
-            if (game.state.Rrole[rnum].AmiFrameNum[i] > 0)
+            if (image.role.AmiFrameNum[i] > 0)
             {
-                num = game.state.Brole[roleIdx].Face * game.state.Rrole[rnum].AmiFrameNum[i];
+                num = face * image.role.AmiFrameNum[i];
                 break;
             }
         }
@@ -1342,8 +1342,8 @@ void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mi
     if (SHOW_BATTLE_HP != 0)
     {
         // HP bar above head
-        int maxHP = game.state.Rrole[rnum].MaxHP;
-        int curHP = game.state.Rrole[rnum].CurrentHP;
+        int maxHP = image.role.MaxHP;
+        int curHP = image.role.CurrentHP;
         if (maxHP > 0)
         {
             int hpAlpha = 100 - mixAlpha;
@@ -1362,7 +1362,7 @@ void DrawRoleOnBfield(GameRuntime& game, int x, int y, uint32_t mixColor, int mi
                 }
                 if (fw > 0)
                 {
-                    uint32_t bc = (game.state.Brole[roleIdx].Team == 0) ? ColColor(game, 0x30) : ColColor(game, 0x14);
+                    uint32_t bc = (image.actor.Team == 0) ? ColColor(game, 0x30) : ColColor(game, 0x14);
                     DrawRectangleWithoutFrame(game, screen, bx, by, fw, 4, bc, hpAlpha);
                 }
             }
@@ -1741,6 +1741,11 @@ void DrawClouds(GameRuntime& game)
 
 void DrawProgress(GameRuntime& game)
 {
+    DrawProgress(game, {game.state.Brole, static_cast<size_t>(game.state.BRoleAmount)});
+}
+
+void DrawProgress(GameRuntime& game, std::span<const TBattleRole> actors)
+{
     if (HasLegacyFrontend(game))
     {
         return;
@@ -1753,18 +1758,18 @@ void DrawProgress(GameRuntime& game)
     int x = 50;
     int y = CENTER_Y * 2 - 80;
     DrawRectangleWithoutFrame(game, screen, 0, CENTER_Y * 2 - 50, CENTER_X * 2, 50, 0, 50);
-    if ((int)BHead.size() == game.state.BRoleAmount && game.state.BRoleAmount > 0)
+    if ((int)BHead.size() == static_cast<int>(actors.size()) && static_cast<int>(actors.size()) > 0)
     {
-        std::vector<int> range(game.state.BRoleAmount), p(game.state.BRoleAmount);
-        for (int i = 0; i < game.state.BRoleAmount; i++)
+        std::vector<int> range(static_cast<int>(actors.size())), p(static_cast<int>(actors.size()));
+        for (int i = 0; i < static_cast<int>(actors.size()); i++)
         {
             range[i] = i;
-            p[i] = game.state.Brole[i].RealProgress * 500 / 10000;
+            p[i] = actors[i].RealProgress * 500 / 10000;
         }
         // 冒泡排序: 按进度从高到低
-        for (int i = 0; i < game.state.BRoleAmount - 1; i++)
+        for (int i = 0; i < static_cast<int>(actors.size()) - 1; i++)
         {
-            for (int j = i + 1; j < game.state.BRoleAmount; j++)
+            for (int j = i + 1; j < static_cast<int>(actors.size()); j++)
             {
                 if (p[i] <= p[j])
                 {
@@ -1773,12 +1778,12 @@ void DrawProgress(GameRuntime& game)
                 }
             }
         }
-        for (int i = 0; i < game.state.BRoleAmount; i++)
+        for (int i = 0; i < static_cast<int>(actors.size()); i++)
         {
-            if (game.state.Brole[range[i]].Dead == 0)
+            if (actors[range[i]].Dead == 0)
             {
                 SDL_Rect dest = { p[i] + x, y, 0, 0 };
-                int bhead = game.state.Brole[range[i]].BHead;
+                int bhead = actors[range[i]].BHead;
                 if (bhead >= 0 && bhead < (int)BHead.size() && BHead[bhead])
                 {
                     Presentation::blit(BHead[bhead], nullptr, screen, &dest);

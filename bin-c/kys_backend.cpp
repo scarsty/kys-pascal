@@ -2,6 +2,7 @@
 #include "kys_script.h"
 #include "kys_save_payload.h"
 #include "kys_character.h"
+#include "kys_battle_control.h"
 #include <type_traits>
 
 Game::Game() : runtime_(std::make_unique<GameRuntime>()) {}
@@ -19,7 +20,8 @@ LegalActions Game::legalActions() const
     return {idle, s.scriptContinuation.decision.has_value(), idle && !s.campaignStarted,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
-        s.scriptContinuation.number.has_value(), s.scriptContinuation.text.has_value()};
+        s.scriptContinuation.number.has_value(), s.scriptContinuation.text.has_value(),
+        s.battleControl && s.battleControl->stage == BattleControlStage::Command};
 }
 ActionResult Game::validateAction(const GameAction& action) const
 {
@@ -29,6 +31,9 @@ ActionResult Game::validateAction(const GameAction& action) const
             return ValidateScriptAnswer(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return ValidateCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return ValidateStartingStats(*runtime_, value);
+        else if constexpr (std::is_same_v<T, SubmitBattleAction>) return ValidateBattleCommand(*runtime_, value);
+        else if constexpr (std::is_same_v<T, InterruptBattleAutoAction>)
+            return state().battleControl ? ActionResult{} : RejectAction("No active battle controller");
         else if constexpr (std::is_same_v<T, BeginNewGameAction>)
             return legalActions().newGame ? ActionResult{} : RejectAction("A game is already started or has pending work");
         else if constexpr (std::is_same_v<T, InvokeScriptAction>)
@@ -50,6 +55,8 @@ ActionResult Game::beginAction(const GameAction& action)
             return SubmitScriptAnswer(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return SubmitCharacterName(*runtime_, value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return SubmitStartingStats(*runtime_, value);
+        else if constexpr (std::is_same_v<T, SubmitBattleAction>) return SubmitBattleCommand(*runtime_, value);
+        else if constexpr (std::is_same_v<T, InterruptBattleAutoAction>) return InterruptBattleAuto(*runtime_);
         else if constexpr (std::is_same_v<T, BeginNewGameAction>) { BeginCharacterCreation(*runtime_, value.seed); return {}; }
         else if constexpr (std::is_same_v<T, InvokeScriptAction>) { PushScriptFrame(*runtime_, value.script); return {}; }
     }, action);

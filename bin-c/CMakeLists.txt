@@ -47,6 +47,7 @@ add_library(kys_core STATIC
     kys_main.cpp
     kys_event.cpp
     kys_battle.cpp
+    kys_battle_control.cpp
     kys_rules.cpp
     mods/mod.cpp
     mods/registry.cpp

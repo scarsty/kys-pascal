@@ -2,6 +2,7 @@
 #include "kys_character.h"
 #include "kys_native_save.h"
 #include "kys_script.h"
+#include "kys_battle_control.h"
 #include "kys_text.h"
 #include "mods/mod.h"
 #include "filefunc.h"
@@ -158,17 +159,19 @@ bool AdvanceCharacterCreation(GameRuntime& game)
 bool NeedsGameInput(const GameState& state)
 {
     if (state.scriptContinuation.decision || state.scriptContinuation.number || state.scriptContinuation.text) return true;
+    if (state.battleControl && state.battleControl->stage == BattleControlStage::Command) return true;
     return state.characterCreation && (state.characterCreation->stage == CharacterCreationStage::Name ||
         state.characterCreation->stage == CharacterCreationStage::Stats);
 }
 bool HasAutomaticWork(const GameState& state)
 {
-    return !NeedsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation);
+    return !NeedsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation || state.battleControl);
 }
 bool AdvanceGameOperation(GameRuntime& game)
 {
     if (NeedsGameInput(game.state)) return false;
     if (AdvanceScriptInstruction(game)) return true;
+    if (AdvanceBattleControl(game)) return true;
     if (AdvanceSceneEntry(game)) return true;
     return AdvanceCharacterCreation(game);
 }

@@ -45,6 +45,7 @@ template <> struct glz::meta<GameState>
         "GameRandomState", &T::GameRandomState, "SceneJumpGuardX", &T::SceneJumpGuardX, "SceneJumpGuardY", &T::SceneJumpGuardY,
         "EXP_RATE", &T::EXP_RATE, "scriptContinuation", &T::scriptContinuation,
         "characterCreation", &T::characterCreation, "sceneEntry", &T::sceneEntry, "campaignStarted", &T::campaignStarted,
+        "battleControl", &T::battleControl,
         "ruleRuntime", &T::ruleRuntime, "ruleConfig", &T::ruleConfig);
 };
 
@@ -123,6 +124,24 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
             return RejectAction("Invalid saved character creation");
     if (s.sceneEntry && (s.sceneEntry->stage < SceneEntryStage::Opening || s.sceneEntry->stage > SceneEntryStage::Complete))
         return RejectAction("Invalid saved scene entry");
+    if (const auto& control = s.battleControl)
+    {
+        if (s.Where != 2 || control->stage < BattleControlStage::Cycle || control->stage > BattleControlStage::RoundEnd ||
+            control->actor < 0 || control->actor > s.BRoleAmount || !control->nextDecision ||
+            control->decision >= control->nextDecision)
+            return RejectAction("Invalid saved battle controller");
+        if (control->stage == BattleControlStage::Command)
+        {
+            if (!control->decision || control->actor >= s.BRoleAmount || s.Brole[control->actor].Dead ||
+                s.Brole[control->actor].Team != 0 || control->turnStart.rnum != s.Brole[control->actor].rnum ||
+                control->turnStart.X < 0 || control->turnStart.X >= 64 || control->turnStart.Y < 0 || control->turnStart.Y >= 64)
+                return RejectAction("Invalid saved manual battle turn");
+        }
+        for (int actor = 0; actor < s.BRoleAmount; ++actor)
+            if (s.Brole[actor].rnum < 0 || s.Brole[actor].rnum >= s.RoleCount ||
+                s.Brole[actor].X < 0 || s.Brole[actor].X >= 64 || s.Brole[actor].Y < 0 || s.Brole[actor].Y >= 64)
+                return RejectAction("Invalid saved battle participant");
+    }
     return {};
 }
 

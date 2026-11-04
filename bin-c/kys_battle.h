@@ -19,7 +19,7 @@ void CalMoveAbility(GameRuntime& game);
 void ReArrangeBRole(GameRuntime& game);
 int BattleStatus(GameRuntime& game);
 int BattleMenu(GameRuntime& game, int bnum);
-bool MoveAnimation(GameRuntime& game, int bnum);
+bool MoveBattleActor(GameRuntime& game, int bnum);
 bool SelectAim(GameRuntime& game, int bnum, int step, int AreaType = 0, int AreaRange = 0);
 bool SelectDirector(GameRuntime& game, int bnum, int step);
 void CalCanSelect(GameRuntime& game, int bnum, int mode, int step);
