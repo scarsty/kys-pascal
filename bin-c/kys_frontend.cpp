@@ -32,10 +32,39 @@ bool HasLegacyFrontend(const GameRuntime& game) { return game.frontend != nullpt
 namespace
 {
 int previousBattleMusic = -1;
+void PlayScreenFade(GameRuntime& game, bool out)
+{
+    if (game.frontend) return;
+    if (!out) InitialScene(game, 0);
+    for (int step = 0; step <= 5; ++step)
+    {
+        if (!out) Redraw(game);
+        DrawRectangleWithoutFrame(game, screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, out ? step * 20 : 100 - step * 20);
+        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    }
+}
+void PlayItemChange(GameRuntime& game, const ItemChangeEvent& change)
+{
+    if (game.frontend)
+    {
+        game.frontend->text(std::format("item {} {} {:+d}", change.item, change.name, change.amount));
+        return;
+    }
+    const int x = change.inBattle ? 190 : CENTER_X;
+    DrawRectangle(game, screen, x - 85, 98, 170, 76, 0, ColColor(game, 255), 50);
+    DrawShadowText(game, change.amount >= 0 ? "得到物品" : "失去物品", x - 80, 100, ColColor(game, 0x21), ColColor(game, 0x23));
+    DrawShadowText(game, change.name, x - 80, 125, ColColor(game, 0x05), ColColor(game, 0x07));
+    DrawShadowText(game, "數量", x - 80, 150, ColColor(game, 0x64), ColColor(game, 0x66));
+    DrawEngShadowText(game, std::format(" {:5d}", change.amount), x, 150, ColColor(game, 0x64), ColColor(game, 0x66));
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    WaitAnyKey(game);
+    Redraw(game);
+    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+}
 void PlayBattleStarted(GameRuntime& game, const BattleStartedEvent& started)
 {
     if (game.frontend) return;
-    instruct_14(game);
+    PlayScreenFade(game, true);
     InitialBFieldImage(game);
     previousBattleMusic = NowMusic;
     StopMP3(game);
@@ -227,6 +256,20 @@ void PlayLegacyGameEvents(GameRuntime& game)
         std::visit([&](const auto& event) {
             using T = std::decay_t<decltype(event)>;
             if constexpr (std::is_same_v<T, DialogueEvent>) talk_1(game, event.text, event.head, event.mode);
+            else if constexpr (std::is_same_v<T, ItemChangeEvent>) PlayItemChange(game, event);
+            else if constexpr (std::is_same_v<T, ScreenFadeEvent>) PlayScreenFade(game, event.out);
+            else if constexpr (std::is_same_v<T, GameOverEvent>)
+            {
+                if (game.frontend) game.frontend->text("勝敗乃兵家常事，但是…… 地球上又多了一失蹤人口");
+                else
+                {
+                    Redraw(game);
+                    DrawShadowText(game, " 勝敗乃兵家常事，但是……", CENTER_X - 120, 340, ColColor(game, 255), ColColor(game, 255));
+                    DrawShadowText(game, " 地球上又多了一失蹤人口", CENTER_X - 110, 370, ColColor(game, 255), ColColor(game, 255));
+                    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+                    WaitAnyKey(game);
+                }
+            }
             else if constexpr (std::is_same_v<T, ScriptInstructionEvent>)
             {
                 if (game.frontend) game.frontend->instruction(event.script, event.pc, event.opcode);

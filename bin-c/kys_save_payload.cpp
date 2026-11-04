@@ -69,7 +69,7 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
         s.BRoleAmount < 0 || s.BRoleAmount > std::size(s.Brole) ||
         s.RItemList.size() != game.state.RItemList.size())
         return RejectAction("Save record counts differ");
-    if (s.Where < 0 || s.Where > 3 || s.CurScene < -1 || s.CurScene >= static_cast<int>(std::size(s.Rscene)) ||
+    if (s.Where < 0 || s.Where > 4 || s.CurScene < -1 || s.CurScene >= static_cast<int>(std::size(s.Rscene)) ||
         s.SStep < 0 || s.SStep > 6 || (s.SEMIREAL != 0 && s.SEMIREAL != 1) ||
         !std::isfinite(s.EXP_RATE) || s.EXP_RATE < 0)
         return RejectAction("Invalid saved game phase or configuration");
@@ -84,6 +84,13 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
         const int length = game.content.KIdx[frame.script] - offset;
         if (length < 0 || length % 2 || frame.words.size() != length / 2 + 1 || frame.words.back() != 0)
             return RejectAction("Invalid saved script words");
+        if (const auto& tournament = frame.tournament)
+            if (frame.pc < 0 || frame.pc >= static_cast<int>(frame.words.size()) || frame.words[frame.pc] != 58 ||
+                tournament->stage < TournamentStage::Challenge || tournament->stage > TournamentStage::Reward ||
+                tournament->round < 0 || tournament->round > 15 ||
+                (tournament->round == 15 && tournament->stage != TournamentStage::Reward) ||
+                tournament->rewardLine < 0 || tournament->rewardLine > 6)
+                return RejectAction("Invalid saved tournament stage");
     }
     const int decisions = continuation.decision.has_value() + continuation.number.has_value() + continuation.text.has_value();
     if (decisions > 1) return RejectAction("Save has conflicting script decisions");
@@ -95,13 +102,27 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
     if (const auto& decision = continuation.decision)
     {
         if (continuation.frames.empty() || !decision->id || decision->id >= continuation.nextDecision ||
-            decision->options.empty() || (decision->width != 3 && decision->width != 8))
+            decision->options.empty() || (decision->width != 1 && decision->width != 3 && decision->width != 8))
             return RejectAction("Invalid saved script decision");
         const auto& frame = continuation.frames.back();
         if (frame.pc < 0 || frame.pc + decision->width >= static_cast<int>(frame.words.size()))
             return RejectAction("Invalid saved script decision position");
         const auto opcode = frame.words[frame.pc];
-        if (decision->effect == ScriptChoiceEffect::Branch ?
+        if (decision->effect == ScriptChoiceEffect::Shop)
+        {
+            if (decision->width != 1 || opcode != 64 || decision->destination < 0 || decision->destination >= 5 ||
+                decision->options.size() != decision->values.size() || decision->values.size() > 5)
+                return RejectAction("Invalid saved shop decision");
+            int previous = -1;
+            for (int slot : decision->values)
+            {
+                if (slot <= previous || slot >= 5 || s.RShop[decision->destination].Amount[slot] <= 0 ||
+                    s.RShop[decision->destination].Item[slot] < 0 || s.RShop[decision->destination].Item[slot] >= s.ItemCount)
+                    return RejectAction("Invalid saved shop offer");
+                previous = slot;
+            }
+        }
+        else if (decision->effect == ScriptChoiceEffect::Branch ?
             (decision->width != 3 || decision->options.size() != 2 || (opcode != 5 && opcode != 9 && opcode != 11) ||
              frame.words[frame.pc + 1] != decision->yesJump || frame.words[frame.pc + 2] != decision->noJump) :
             (decision->width != 8 || opcode != 50 || decision->destination < 0 || decision->destination >= 0x8000 ||
@@ -148,6 +169,12 @@ ActionResult ValidateGameSave(const GameRuntime& game, const GameSavePayload& sa
                 frame.words[frame.pc - 4] != operation->battle || frame.words[frame.pc - 3] != operation->winJump ||
                 frame.words[frame.pc - 2] != operation->lossJump || frame.words[frame.pc - 1] != operation->getexp)
                 return RejectAction("Saved battle does not match its waiting instruction");
+        }
+        else if (operation->scriptDepth)
+        {
+            const auto& frame = continuation.frames[operation->scriptDepth - 1];
+            if (!frame.tournament || frame.tournament->stage != TournamentStage::Result)
+                return RejectAction("Saved battle has no owned caller");
         }
     }
     if (const auto& control = s.battleControl)

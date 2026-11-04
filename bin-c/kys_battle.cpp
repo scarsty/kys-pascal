@@ -38,13 +38,6 @@ static int GetPositionOnBField(GameRuntime& game, int gridX, int gridY, int coor
 
 // ---- 战斗主控制----
 
-bool Battle(GameRuntime& game, int battlenum, int getexp)
-{
-    BeginBattleOperation(game, battlenum, getexp);
-    while (game.state.battleOperation) DriveLegacyGameStep(game);
-    return game.state.BattleResult == 1;
-}
-
 bool InitialBField(GameRuntime& game)
 {
     const auto validation = ValidateBattleEntry(game, game.state.CurrentBattle);
@@ -249,12 +242,6 @@ int SelectTeamMembers(GameRuntime& game)
         }
     }
     return result;
-}
-
-void BattleMainControl(GameRuntime& game)
-{
-    BeginBattleControl(game);
-    while (game.state.battleControl) DriveLegacyGameStep(game);
 }
 
 BattleCommand SelectGuiBattleCommand(GameRuntime& game, int actor)

@@ -8,11 +8,9 @@ struct GameRuntime;
 #include <string>
 
 // 战斗主流程
-bool Battle(GameRuntime& game, int battlenum, int getexp);
 bool InitialBField(GameRuntime& game);
 void InitialBRole(GameRuntime& game, int i, int rnum, int team, int x, int y);
 int SelectTeamMembers(GameRuntime& game);
-void BattleMainControl(GameRuntime& game);
 
 // 战斗辅助
 void CalMoveAbility(GameRuntime& game);

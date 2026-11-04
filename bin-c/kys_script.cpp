@@ -10,9 +10,89 @@
 #include "mods/mod.h"
 #include <cstring>
 #include <stdexcept>
+#include <format>
 
 namespace
 {
+bool AdvanceTournament(GameRuntime& game, ScriptFrame& frame)
+{
+    auto& tournament = *frame.tournament;
+    switch (tournament.stage)
+    {
+    case TournamentStage::Challenge:
+    {
+        static constexpr int heads[]{8, 21, 23, 31, 32, 43, 7, 11, 14, 20, 33, 34, 10, 12, 19, 22,
+            56, 68, 13, 55, 62, 67, 70, 71, 26, 57, 60, 64, 3, 69};
+        const int opponent = GameRandom(game) % 2;
+        const int side = GameRandom(game) % 2;
+        const int box = GameRandom(game) % 2;
+        instruct_1(game, 2854 + tournament.round * 2 + opponent, heads[tournament.round * 2 + opponent], side * 4 + box);
+        BeginBattleOperation(game, 102 + tournament.round * 2 + opponent, 0);
+        tournament.stage = TournamentStage::Result;
+        return true;
+    }
+    case TournamentStage::Result:
+        if (game.state.BattleResult != 1)
+        {
+            instruct_15(game);
+            tournament.stage = TournamentStage::Reward;
+        }
+        else tournament.stage = TournamentStage::Recover;
+        return true;
+    case TournamentStage::Recover:
+        instruct_14(game);
+        instruct_13(game);
+        if (tournament.round % 3 == 2)
+        {
+            instruct_1(game, 2891, 70, 4);
+            instruct_12(game);
+            instruct_14(game);
+            instruct_13(game);
+        }
+        tournament.stage = ++tournament.round < 15 ? TournamentStage::Challenge : TournamentStage::Reward;
+        return true;
+    case TournamentStage::Reward:
+        // Preserve the original Where != 3 check, including defeat's Where=4.
+        if (game.state.Where != 3 && tournament.rewardLine < 6)
+        {
+            const int line = tournament.rewardLine++;
+            instruct_1(game, 2884 + line, 0, line == 5 ? 1 : 3);
+        }
+        else
+        {
+            if (game.state.Where != 3) instruct_2(game, 0x8F, 1);
+            frame.tournament.reset();
+            ++frame.pc;
+        }
+        return true;
+    }
+    return false;
+}
+
+void BeginScriptShop(GameRuntime& game)
+{
+    const int shop = GameRandom(game) % 5;
+    auto& continuation = game.state.scriptContinuation;
+    ScriptChoiceDecision decision;
+    decision.id = continuation.nextDecision++;
+    decision.title = "選購物品";
+    decision.width = 1;
+    decision.effect = ScriptChoiceEffect::Shop;
+    decision.destination = shop;
+    for (int slot = 0; slot < 5; ++slot)
+        if (game.state.RShop[shop].Amount[slot] > 0)
+        {
+            const int item = game.state.RShop[shop].Item[slot];
+            if (item < 0 || item >= game.state.ItemCount) throw std::runtime_error("Invalid shop item");
+            decision.options.push_back(std::format("{:<20s}{:5d}",
+                cp950toutf8(game.state.Ritem[item].Name, sizeof(game.state.Ritem[item].Name)), game.state.RShop[shop].Price[slot]));
+            decision.values.push_back(slot);
+        }
+    instruct_1(game, 0xB9E, 0x6F, 0);
+    if (decision.options.empty()) ++continuation.frames.back().pc;
+    else continuation.decision = std::move(decision);
+}
+
 void FinishScriptFrame(GameRuntime& game)
 {
     game.state.scriptContinuation.frames.pop_back();
@@ -163,6 +243,21 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& rep
         game.state.x50[decision.destination] = keys[reply.index < 0 ? 1 : reply.index];
         break;
     }
+    case ScriptChoiceEffect::Shop:
+        if (reply.index >= 0)
+        {
+            const int shop = decision.destination, slot = decision.values[reply.index];
+            const int price = game.state.RShop[shop].Price[slot];
+            if (instruct_31(game, price, 1, 0) == 1)
+            {
+                instruct_2(game, game.state.RShop[shop].Item[slot], 1);
+                instruct_32(game, game.content.MONEY_ID, -price);
+                --game.state.RShop[shop].Amount[slot];
+                instruct_1(game, 0xBA0, 0x6F, 0);
+            }
+            else instruct_1(game, 0xB9F, 0x6F, 0);
+        }
+        break;
     }
     continuation.frames.back().pc += decision.width;
     continuation.decision.reset();
@@ -235,6 +330,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
     if (continuation.frames.empty() || continuation.decision || continuation.number || continuation.text) return false;
     if (game.state.battleOperation && continuation.frames.size() <= game.state.battleOperation->scriptDepth) return false;
     auto& frame = continuation.frames.back();
+    if (frame.tournament) return AdvanceTournament(game, frame);
     auto& e = frame.words;
     auto& i = frame.pc;
     const int num = frame.script, len = static_cast<int>(e.size() - 1) * 2;
@@ -525,8 +621,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 1;
         break;
     case 58:
-        instruct_58(game);
-        i += 1;
+        frame.tournament = TournamentContinuation{};
         break;
     case 59:
         instruct_59(game);
@@ -550,8 +645,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 3;
         break;
     case 64:
-        instruct_64(game);
-        i += 1;
+        BeginScriptShop(game);
         break;
     case 65: i += 1; break;    // NOP
     case 66:

@@ -9,6 +9,8 @@
 #include "kys_records.h"
 #include "kys_game.h"
 
+enum class TournamentStage { Challenge, Result, Recover, Reward };
+struct TournamentContinuation { TournamentStage stage = TournamentStage::Challenge; int round = 0, rewardLine = 0; };
 struct ScriptFrame
 {
     int script = -1;
@@ -16,8 +18,9 @@ struct ScriptFrame
     // Includes the historical synthetic terminator. Opcode 50 modifies this
     // frame's copy, so continuation/save must retain the words themselves.
     std::vector<int16_t> words;
+    std::optional<TournamentContinuation> tournament;
 };
-enum class ScriptChoiceEffect { Branch, StoreIndex, StoreKey, YesNoFlag };
+enum class ScriptChoiceEffect { Branch, StoreIndex, StoreKey, YesNoFlag, Shop };
 struct ScriptChoiceDecision
 {
     uint64_t id = 0;
@@ -27,6 +30,7 @@ struct ScriptChoiceDecision
     int yesJump = 0, noJump = 0, width = 0;
     ScriptChoiceEffect effect = ScriptChoiceEffect::Branch;
     int destination = 0;
+    std::vector<int> values;
 };
 struct ScriptNumberDecision
 {
@@ -105,8 +109,12 @@ struct ScriptInstructionEvent { int script, pc, opcode; };
 struct SceneRefreshEvent {};
 struct SceneEnteredEvent { int scene; };
 struct IntroductionEvent { std::string text; };
+struct ItemChangeEvent { int item, amount; std::string name; bool inBattle; };
+struct ScreenFadeEvent { bool out; };
+struct GameOverEvent {};
 using PresentationEvent = std::variant<DialogueEvent, ScriptInstructionEvent, SceneRefreshEvent, SceneEnteredEvent, IntroductionEvent,
-    BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent, BattleStartedEvent, BattleFinishedEvent, RoleProgressEvent>;
+    BattleMovementEvent, BattleDeathsEvent, BattleProgressEvent, BattleStartedEvent, BattleFinishedEvent, RoleProgressEvent,
+    ItemChangeEvent, ScreenFadeEvent, GameOverEvent>;
 
 struct InvokeScriptAction { int script; };
 struct AnswerScriptChoice { uint64_t decision; int index; };

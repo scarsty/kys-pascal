@@ -350,7 +350,8 @@ void sharedCommands(GameRuntime& game)
         check(!tiles.empty() && game.state.GameRandomState == 123 && !std::memcmp(field.data(), game.state.BField, sizeof(game.state.BField)),
             "Reachability inspection must preserve scratch fields and RNG");
         frontend.decisions = frontend.rejections = 0;
-        try { BattleMainControl(game); }
+        BeginBattleControl(game);
+        try { while (game.state.battleControl) DriveLegacyGameStep(game); }
         catch (const std::runtime_error& error) { check(std::string(error.what()) == "scenario complete", error.what()); }
         check(frontend.decisions == 4 && frontend.rejections == 1, "Both schedulers must preserve the manual turn after movement and cancel");
         // This fixture deliberately aborts the turn with an engine exception.
@@ -1101,6 +1102,105 @@ void roundDamage(GameRuntime& game)
     game.content.POISON_HURT = divisor;
 }
 
+void returnedCompoundScripts(GameRuntime&)
+{
+    {
+        Game owned;
+        auto& game = GameAccess::runtime(owned);
+        game.content.MONEY_ID = 0;
+        game.content.MAX_ITEM_AMOUNT = 3;
+        game.state.ItemCount = 3;
+        game.state.RItemList = {{0, 10}, {-1, 0}, {-1, 0}};
+        game.content.KIdx = {4};
+        game.content.KDef = {64, 0, 7, 0};
+        game.content.TIdx.resize(0xBA1);
+        std::memcpy(game.state.Ritem[1].Name, "Medicine", 9);
+        std::memcpy(game.state.Ritem[2].Name, "Weapon", 7);
+        for (int shop = 0; shop < 5; ++shop)
+        {
+            game.state.RShop[shop].Item[1] = 1; game.state.RShop[shop].Price[1] = 5; game.state.RShop[shop].Amount[1] = 2;
+            game.state.RShop[shop].Item[4] = 2; game.state.RShop[shop].Price[4] = 100; game.state.RShop[shop].Amount[4] = 1;
+        }
+        check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.legalActions().answerChoice,
+            "The script shop must return a decision without blocking in a menu");
+        const auto choice = *owned.state().scriptContinuation.decision;
+        check(choice.effect == ScriptChoiceEffect::Shop && choice.values == std::vector<int>{1, 4} &&
+                choice.options[0].find("Medicine") != std::string::npos,
+            "The shop decision must retain its sampled shop and actual stocked slots");
+        auto saved = owned.captureSave();
+        const auto rng = owned.state().GameRandomState;
+        check(!owned.beginAction(AnswerScriptChoice{choice.id, 2}).accepted && owned.state().GameRandomState == rng &&
+                owned.submitAndDrain(AnswerScriptChoice{choice.id, -1}).accepted && OwnedItemQuantity(game, 0) == 10,
+            "An invalid shop choice must preserve state and canceling must spend nothing");
+        check(owned.restoreSave(saved).accepted && owned.submitAndDrain(AnswerScriptChoice{choice.id, 0}).accepted &&
+                OwnedItemQuantity(game, 0) == 5 && OwnedItemQuantity(game, 1) == 1 &&
+                owned.state().RShop[choice.destination].Amount[1] == 1 && owned.state().GameRandomState == rng,
+            "Restoring and buying must use the original shop, debit money and stock once, without resampling RNG");
+        check(owned.restoreSave(saved).accepted && owned.submitAndDrain(AnswerScriptChoice{choice.id, 1}).accepted &&
+                OwnedItemQuantity(game, 0) == 10 && OwnedItemQuantity(game, 2) == 0 &&
+                owned.state().RShop[choice.destination].Amount[4] == 1,
+            "Insufficient money must preserve inventory and stock while finishing the shop script");
+        saved.state->scriptContinuation.decision->values[0] = 0;
+        check(!owned.restoreSave(saved).accepted, "A corrupt saved shop offer must reject before replacing state");
+    }
+    for (bool victory : {false, true})
+    {
+        Game owned;
+        auto& game = GameAccess::runtime(owned);
+        TemporaryIni ini;
+        ini.load(game, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
+        game.state.Where = 1;
+        game.state.RoleCount = 2;
+        game.content.MAX_ITEM_AMOUNT = 1;
+        game.state.RItemList = {{-1, 0}};
+        std::fill(std::begin(game.state.TeamList), std::end(game.state.TeamList), -1);
+        game.state.TeamList[0] = 0;
+        for (int roleId = 0; roleId < 2; ++roleId)
+        {
+            game.state.Rrole[roleId] = role();
+            game.state.Rrole[roleId].PracticeBook = -1;
+            game.state.Rrole[roleId].Speed = roleId ? 15 : 90;
+        }
+        TWarData war;
+        std::memset(&war, -1, sizeof(war));
+        war.BFieldNum = 0; war.ExpGot = 0;
+        war.TeamX[0] = 10; war.TeamY[0] = 10;
+        war.Enemy[0] = 1; war.EnemyX[0] = 20; war.EnemyY[0] = 10;
+        game.content.battles.resize(132, war);
+        game.content.battleFields.resize(8192);
+        game.content.TIdx.resize(3000);
+        const std::vector<int16_t> script{58, 50, 0, 1, 99, 0, 0, 0, 0, 7};
+        game.content.KIdx = {static_cast<int>(script.size() * 2)};
+        game.content.KDef.resize(script.size() * 2);
+        std::memcpy(game.content.KDef.data(), script.data(), script.size() * 2);
+        check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.battleRoster(),
+            "A tournament must return its first battle roster through the same game operation");
+        const int rounds = victory ? 15 : 1;
+        for (int round = 0; round < rounds; ++round)
+        {
+            const auto roster = *owned.battleRoster();
+            check(owned.submitAndDrain(AnswerBattleRoster{roster.id, 1}).accepted && owned.legalActions().battleCommand,
+                "Each tournament battle must use the owned roster and manual scheduler");
+            if (round == 0)
+            {
+                auto save = owned.captureSave();
+                check(owned.restoreSave(save).accepted && owned.state().scriptContinuation.frames.back().tournament->round == 0,
+                    "Saving a tournament battle must preserve its compound script continuation");
+            }
+            const auto decision = owned.state().battleControl->decision;
+            check(owned.beginAction(SubmitBattleAction{decision, {BattleAction::Rest}}).accepted,
+                "Tournament commands must use the shared battle action path");
+            game.state.Rrole[victory ? 1 : 0].CurrentHP = 0;
+            auto advanced = owned.advanceAutomatic({256});
+            check(advanced.state == (round + 1 == rounds ? WorkState::Idle : WorkState::NeedsInput),
+                "Tournament advancement must stop at the next roster or finish its explicit reward stage");
+        }
+        check(owned.state().scriptContinuation.frames.empty() && !owned.state().battleOperation &&
+                owned.state().x50[1] == 99 && OwnedItemQuantity(game, 0x8F) == 1 && owned.state().Where == (victory ? 1 : 4),
+            "Tournament completion must preserve all fifteen rounds and the original defeat/reward behavior before resuming its script");
+    }
+}
+
 void returnedScriptBattle(GameRuntime&)
 {
     for (int scheduler : {0, 1}) for (bool victory : {false, true})
@@ -1494,7 +1594,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         LoadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

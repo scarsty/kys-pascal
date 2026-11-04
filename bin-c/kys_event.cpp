@@ -50,6 +50,8 @@ std::string ReadTalk(GameRuntime& game, int talknum)
         LoadIdxGrp(game, game.content.AppPath + "resource/talk.idx", game.content.AppPath + "resource/talk.grp", game.content.TIdx, game.content.TDef);
     }
 #endif
+    if (talknum < 0 || talknum >= static_cast<int>(game.content.TIdx.size()))
+        throw std::runtime_error("Invalid dialogue record");
     int offset = 0, len = 0;
     if (talknum == 0)
     {
@@ -61,8 +63,10 @@ std::string ReadTalk(GameRuntime& game, int talknum)
         offset = game.content.TIdx[talknum - 1];
         len = game.content.TIdx[talknum] - offset;
     }
+    if (offset < 0 || len < 0 || static_cast<size_t>(offset) + len > game.content.TDef.size())
+        throw std::runtime_error("Invalid dialogue byte range");
     std::vector<uint8_t> buf(len + 1, 0);
-    memcpy(buf.data(), &game.content.TDef[offset], len);
+    if (len) memcpy(buf.data(), game.content.TDef.data() + offset, len);
     for (int i = 0; i < len; i++)
     {
         if (buf[i])
@@ -278,35 +282,14 @@ void talk_1(GameRuntime& game, const std::string& talkstr, int headnum, int dism
 
 void instruct_1(GameRuntime& game, int talknum, int headnum, int dismode)
 {
-    std::string talkstr = ReadTalk(game, talknum);
-    talk_1(game, talkstr, headnum, dismode);
+    game.presentationEvents.emplace_back(DialogueEvent{ReadTalk(game, talknum), headnum, dismode});
 }
 
 void instruct_2(GameRuntime& game, int inum, int amount)
 {
     instruct_32(game, inum, amount);
-    if (HasLegacyFrontend(game))
-    {
-        game.frontend->text(std::format("item {} {} {:+d}", inum, cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), amount));
-        return;
-    }
-    int x = CENTER_X;
-    if (game.state.Where == 2)
-    {
-        x = 190;
-    }
-    DrawRectangle(game, screen, x - 85, 98, 170, 76, 0, ColColor(game, 255), 50);
-    std::string word = (amount >= 0) ? "得到物品" : "失去物品";
-    DrawShadowText(game, word, x - 80, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-    DrawBig5ShadowText(game, game.state.Ritem[inum].Name, x - 80, 125, ColColor(game, 0x05), ColColor(game, 0x07));
-    word = "數量";
-    DrawShadowText(game, word, x - 80, 150, ColColor(game, 0x64), ColColor(game, 0x66));
-    auto buf = std::format(" {:5d}", amount);
-    DrawEngShadowText(game, buf, x, 150, ColColor(game, 0x64), ColColor(game, 0x66));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
-    Redraw(game);
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    game.presentationEvents.emplace_back(ItemChangeEvent{inum, amount,
+        cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), game.state.Where == 2});
 }
 
 void ReArrangeItem(GameRuntime& game, int sort)
@@ -448,38 +431,19 @@ void instruct_12(GameRuntime& game)
 
 void instruct_13(GameRuntime& game)
 {
-    InitialScene(game, 0);
     game.state.NeedRefreshScene = 0;
-    if (HasLegacyFrontend(game)) return;
-    for (int i = 0; i <= 5; i++)
-    {
-        Redraw(game);
-        DrawRectangleWithoutFrame(game, screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, 100 - i * 20);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    }
+    game.presentationEvents.emplace_back(ScreenFadeEvent{false});
 }
 
 void instruct_14(GameRuntime& game)
 {
-    if (HasLegacyFrontend(game))
-    {
-        return;
-    }
-    for (int i = 0; i <= 5; i++)
-    {
-        DrawRectangleWithoutFrame(game, screen, 0, 0, ScreenWidth(), ScreenHeight(), 0, i * 20);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    }
+    game.presentationEvents.emplace_back(ScreenFadeEvent{true});
 }
 
 void instruct_15(GameRuntime& game)
 {
     game.state.Where = 4;
-    Redraw(game);
-    DrawShadowText(game, " 勝敗乃兵家常事，但是……", CENTER_X - 120, 340, ColColor(game, 255), ColColor(game, 255));
-    DrawShadowText(game, " 地球上又多了一失蹤人口", CENTER_X - 110, 370, ColColor(game, 255), ColColor(game, 255));
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
-    WaitAnyKey(game);
+    game.presentationEvents.emplace_back(GameOverEvent{});
 }
 
 int instruct_16(GameRuntime& game, int rnum, int jump1, int jump2)
@@ -1196,40 +1160,6 @@ void instruct_57(GameRuntime& game)
     instruct_44e(game, 2, 3845 * 2, 3873 * 2, 3, 3874 * 2, 4, 3903 * 2);
 }
 
-void instruct_58(GameRuntime& game)
-{
-    static const int headarray[30] = { 8, 21, 23, 31, 32, 43, 7, 11, 14, 20, 33, 34, 10, 12, 19, 22, 56, 68, 13, 55, 62, 67, 70, 71, 26, 57, 60, 64, 3, 69 };
-    for (int i = 0; i < 15; i++)
-    {
-        int p = GameRandom(game) % 2;
-        instruct_1(game, 2854 + i * 2 + p, headarray[i * 2 + p], GameRandom(game) % 2 * 4 + GameRandom(game) % 2);
-        if (!Battle(game, 102 + i * 2 + p, 0))
-        {
-            instruct_15(game);
-            break;
-        }
-        instruct_14(game);
-        instruct_13(game);
-        if (i % 3 == 2)
-        {
-            instruct_1(game, 2891, 70, 4);
-            instruct_12(game);
-            instruct_14(game);
-            instruct_13(game);
-        }
-    }
-    if (game.state.Where != 3)
-    {
-        instruct_1(game, 2884, 0, 3);
-        instruct_1(game, 2885, 0, 3);
-        instruct_1(game, 2886, 0, 3);
-        instruct_1(game, 2887, 0, 3);
-        instruct_1(game, 2888, 0, 3);
-        instruct_1(game, 2889, 0, 1);
-        instruct_2(game, 0x8F, 1);
-    }
-}
-
 void instruct_59(GameRuntime& game)
 {
     for (int i = 1; i < 6; i++)
@@ -1323,45 +1253,6 @@ void EndAmi(GameRuntime& game)
 }
 
 void instruct_63(GameRuntime& game, int rnum, int sexual) { game.state.Rrole[rnum].Sexual = sexual; }
-
-void instruct_64(GameRuntime& game)
-{
-    int shopnum = GameRandom(game) % 5, amount = 0;
-    int list[5];
-    std::string menuStr[5];
-    for (int i = 0; i < 5; i++)
-    {
-        if (game.state.RShop[shopnum].Amount[i] > 0)
-        {
-            auto buf = std::format("{:<20s}{:5d}", cp950toutf8(game.state.Ritem[game.state.RShop[shopnum].Item[i]].Name, sizeof(game.state.Ritem[game.state.RShop[shopnum].Item[i]].Name)), game.state.RShop[shopnum].Price[i]);
-            menuStr[amount] = buf;
-            list[amount] = i;
-            amount++;
-        }
-    }
-    instruct_1(game, 0xB9E, 0x6F, 0);
-    if (amount >= 1)
-    {
-        int menu = CommonMenu(game, CENTER_X - 120, 150, 205, amount - 1, menuStr);
-        Redraw(game);
-        if (menu >= 0)
-        {
-            menu = list[menu];
-            int price = game.state.RShop[shopnum].Price[menu];
-            if (instruct_31(game, price, 1, 0) == 1)
-            {
-                instruct_2(game, game.state.RShop[shopnum].Item[menu], 1);
-                instruct_32(game, game.content.MONEY_ID, -price);
-                game.state.RShop[shopnum].Amount[menu]--;
-                instruct_1(game, 0xBA0, 0x6F, 0);
-            }
-            else
-            {
-                instruct_1(game, 0xB9F, 0x6F, 0);
-            }
-        }
-    }
-}
 
 void instruct_66(GameRuntime& game, int musicnum)
 {

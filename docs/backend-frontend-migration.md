@@ -16,8 +16,11 @@ an explicit auto-battle interruption. Movement/death playback consumes captured
 events. Battle initialization, roster selection, opcode-6 return branches and
 settlement now use owned stages; pending roster/combat saves resume their waiting
 script in both schedulers. Experience, level and book/crafting presentation is
-emitted as captured events. Attack/special-event execution and compound tournament
-scripts still require further conversion.
+emitted as captured events. Tournament progression is retained on its script frame
+and shop decisions retain the sampled shop and stocked slots; cancel, insufficient
+funds and save/resume use the same submission path. The blocking battle controller
+and opcode-6/58/64 handlers have been deleted. Attack/special-event execution still
+requires further conversion.
 The real seeded MCP opening/movement/save smoke also passes.
 These are intermediate results; they do not satisfy the final acceptance below.
 
