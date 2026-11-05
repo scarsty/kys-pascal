@@ -1,14 +1,17 @@
 #pragma once
 
-struct GameView;
-
 #include "kys_records.h"
 
-struct GameRuntime;
 #include <functional>
 #include <optional>
 #include <string>
 #include <vector>
+
+namespace kysppc
+{
+struct GameState;
+struct GameView;
+struct GameRuntime;
 
 // The active mod owns these interfaces and its mechanics, costs and experience.
 // Frontends consume the resolved behavior.
@@ -56,7 +59,7 @@ public:
     virtual int minimumCheckpointVersion() const = 0;
 };
 
-const CombatRules& BattleRules(const GameView& game);
+const CombatRules& battleRules(const GameView& game);
 
 struct LevelGrowth
 {
@@ -66,13 +69,13 @@ struct LevelGrowth
 enum class GrowthMode { Original, FixedRandom, Average, Maximum };
 enum class GrowthMaxPriority { Stats, Mp };
 
-bool HasConfigurableGrowth(const GameView& game);
-GrowthMode GetGrowthMode(const GameView& game);
-GrowthMaxPriority GetGrowthMaxPriority(const GameView& game);
-void SetGrowthMode(GameRuntime& game, GrowthMode mode);
-void SetGrowthMaxPriority(GameRuntime& game, GrowthMaxPriority priority);
-const char* GrowthModeName(GrowthMode mode);
-const char* GrowthMaxPriorityName(GrowthMaxPriority priority);
+bool hasConfigurableGrowth(const GameView& game);
+GrowthMode getGrowthMode(const GameView& game);
+GrowthMaxPriority getGrowthMaxPriority(const GameView& game);
+void setGrowthMode(GameState& state, GrowthMode mode);
+void setGrowthMaxPriority(GameState& state, GrowthMaxPriority priority);
+const char* growthModeName(GrowthMode mode);
+const char* growthMaxPriorityName(GrowthMaxPriority priority);
 
 struct GameRuleDescription
 {
@@ -91,12 +94,14 @@ struct RuleRuntimeState
     int32_t magicCostTier = 0;
 };
 
-RuleRuntimeState CaptureRuleState(GameRuntime& game);
-void RestoreRuleState(GameRuntime& game, RuleRuntimeState state);
-GameRuleDescription DescribeGameRules(const GameView& game);
-void LoadGameRules(GameRuntime& game, const std::string& iniPath);
-int NextLevelExperience(const GameView& game, const TRole& role);    // -1 at cap
-int AdvanceRoleLevels(GameRuntime& game, TRole& role);            // one settlement; zero when no level is due
+RuleRuntimeState captureRuleState(const GameState& state);
+void restoreRuleState(GameState& state, RuleRuntimeState rules);
+GameRuleDescription describeGameRules(const GameView& game);
+void loadGameRules(GameRuntime& game, const std::string& iniPath);
+int nextLevelExperience(const GameView& game, const TRole& role);    // -1 at cap
+int advanceRoleLevels(GameRuntime& game, TRole& role);            // one settlement; zero when no level is due
 
 using RulesRandom = std::function<int(int)>;
-int RulesRandomDraw(GameRuntime& game, int bound);
+int rulesRandomDraw(GameRuntime& game, int bound);
+
+} // namespace kysppc

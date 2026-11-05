@@ -2,6 +2,9 @@
 #include "definitions.h"
 #include "kys_event.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -19,12 +22,12 @@ public:
         if (random(100) < 70) role.Magic[0] = random(93);
         return { };
     }
-    bool applySpecialStartingStats(TRole& role, const std::string& name) const override { return ApplyBaseStartingStats(role, name); }
-    void finishCharacterCreation(GameRuntime& game, const std::string& input_name) const override { ApplyBaseCharacterSetup(game, input_name); }
+    bool applySpecialStartingStats(TRole& role, const std::string& name) const override { return applyBaseStartingStats(role, name); }
+    void finishCharacterCreation(GameRuntime& game, const std::string& input_name) const override { applyBaseCharacterSetup(game, input_name); }
 };
 }    //namespace
 
-bool ApplyBaseStartingStats(TRole& role, const std::string& input_name)
+bool applyBaseStartingStats(TRole& role, const std::string& input_name)
 {
     if (input_name == "TXDX尊使")
     {
@@ -53,23 +56,25 @@ bool ApplyBaseStartingStats(TRole& role, const std::string& input_name)
     return false;
 }
 
-void ApplyBaseCharacterSetup(GameRuntime& game, const std::string& input_name)
+void applyBaseCharacterSetup(GameRuntime& game, const std::string& input_name)
 {
     if (input_name == "TXDX尊使")
     {
-        game.state.Rmagic[62].Attack[9] = 2000;
-        game.state.Ritem[93].Magic = 26;
-        game.state.Ritem[66].OnlyPracRole = -1;
-        game.state.Ritem[79].OnlyPracRole = -1;
+        game.state.magics[62].Attack[9] = 2000;
+        game.state.items[93].Magic = 26;
+        game.state.items[66].OnlyPracRole = -1;
+        game.state.items[79].OnlyPracRole = -1;
         instruct_32(game, 82, 1);
         instruct_32(game, 74, 1);
     }
-    game.state.Rrole[13].Magic[1] = 91;
+    game.state.roles[13].Magic[1] = 91;
 }
 
-const Definition& Base()
+const Definition& base()
 {
     static BaseMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

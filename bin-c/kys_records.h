@@ -4,6 +4,9 @@
 #include <cstddef>
 #include <iterator>
 
+namespace kysppc
+{
+
 // 基本类型别名
 using uint32 = uint32_t;
 using uint16 = uint16_t;
@@ -195,3 +198,5 @@ struct TWarData
 
 inline constexpr size_t RecordStrides[] = { sizeof(TRole), sizeof(TItem), sizeof(TScene), sizeof(TMagic), sizeof(TShop) };
 inline constexpr size_t RecordCapacities[] = {2032, 725, 201, 999, 11};
+
+} // namespace kysppc

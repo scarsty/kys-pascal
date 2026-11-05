@@ -5,6 +5,9 @@
 #include "rules/rules_internal.h"
 #include <random>
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -15,8 +18,8 @@ public:
     int version() const override { return 12; }
     const char* name() const override { return "苍龙逐日"; }
     const char* ruleProfile() const override { return "dragon_dos12"; }
-    const rules::ProgressionRules& progression() const override { return rules::DragonDos12Progression(); }
-    const CombatRules& combat() const override { return rules::DragonDos12Combat(); }
+    const rules::ProgressionRules& progression() const override { return rules::dragonDos12Progression(); }
+    const CombatRules& combat() const override { return rules::dragonDos12Combat(); }
     bool configurableGrowth() const override { return true; }
     const char* titleMenuImage() const override { return "resource/title-menu.webp"; }
     bool renameHomeScene() const override { return false; }
@@ -31,7 +34,7 @@ public:
 
     StartingStatsResult createStartingStats(TRole& role, const std::string&, const RulesRandom& random) const override
     {
-        rules::dragon_dos12::RollStartingStats(role, random);
+        rules::dragon_dos12::rollStartingStats(role, random);
         return { };
     }
 
@@ -55,15 +58,17 @@ public:
     void finishCharacterCreation(GameRuntime& game, const std::string&) const override
     {
         // Growth has its own seed and does not consume battle randomness.
-        uint32_t seed = game.state.GameRandomState;
-        rules::growth::StartCampaign(game, game.state.Rrole, seed);
+        uint32_t seed = game.state.gameRandomState;
+        rules::growth::startCampaign(game, game.state.roles, seed);
     }
 };
 }    //namespace
 
-const Definition& Dragon()
+const Definition& dragon()
 {
     static DragonMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

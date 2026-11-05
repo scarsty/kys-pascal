@@ -5,81 +5,84 @@
 #include "kys_script.h"
 #include "kys_event.h"
 
+namespace kysppc
+{
+
 namespace
 {
-bool BeginExplorationEvent(GameRuntime& game, int event, int column, bool allowZero)
+bool beginExplorationEvent(GameRuntime& game, int event, int column, bool allowZero)
 {
     auto& state = game.state;
     if (event < 0 || event >= 200) return false;
-    const int script = state.DData[state.CurScene][event][column];
+    const int script = state.sceneEvents[state.currentScene][event][column];
     if (script < 0 || (!allowZero && script == 0)) return false;
-    PushScriptFrame(game, script);
+    pushScriptFrame(game, script);
     auto& frame = state.scriptContinuation.frames.back();
     frame.returnEvent = -1;
     frame.checkSceneTransition = true;
-    state.CurEvent = event;
-    state.Cx = state.Sx; state.Cy = state.Sy;
+    state.currentEvent = event;
+    state.cameraX = state.sceneX; state.cameraY = state.sceneY;
     return true;
 }
 }
 
-ActionResult EvaluateExplorationAction(const GameView& game)
+ActionResult evaluateExplorationAction(const GameView& game)
 {
     const auto& state = game.state;
-    if (state.Where != 0 && state.Where != 1) return RejectAction("Action requires a world or scene");
-    if (state.CurEvent >= 0 || HasAutomaticWork(state) || NeedsGameInput(state))
-        return RejectAction("Finish the active event or game operation first");
-    if (state.Where == 1 && (state.CurScene < 0 || state.CurScene >= state.SceneAmount))
-        return RejectAction("Invalid current scene");
+    if (state.location != 0 && state.location != 1) return rejectAction("Action requires a world or scene");
+    if (state.currentEvent >= 0 || hasAutomaticWork(state) || needsGameInput(state))
+        return rejectAction("Finish the active event or game operation first");
+    if (state.location == 1 && (state.currentScene < 0 || state.currentScene >= state.sceneAmount))
+        return rejectAction("Invalid current scene");
     return {};
 }
-ActionResult EvaluateFacing(const GameView& game, int direction)
+ActionResult evaluateFacing(const GameView& game, int direction)
 {
-    if (direction < 0 || direction > 3) return RejectAction("Direction must be 0..3");
-    return EvaluateExplorationAction(game);
+    if (direction < 0 || direction > 3) return rejectAction("Direction must be 0..3");
+    return evaluateExplorationAction(game);
 }
-ActionResult EvaluateStep(const GameView& game, int direction, StepMode mode)
+ActionResult evaluateStep(const GameView& game, int direction, StepMode mode)
 {
-    if (mode != StepMode::Keyboard && mode != StepMode::Path) return RejectAction("Unknown step mode");
-    return EvaluateFacing(game, direction);
+    if (mode != StepMode::Keyboard && mode != StepMode::Path) return rejectAction("Unknown step mode");
+    return evaluateFacing(game, direction);
 }
-ActionResult EvaluateInteraction(const GameView& game, int item)
+ActionResult evaluateInteraction(const GameView& game, int item)
 {
-    const auto evaluation = EvaluateExplorationAction(game);
+    const auto evaluation = evaluateExplorationAction(game);
     if (!evaluation.accepted) return evaluation;
-    if (game.state.Where != 1) return RejectAction("Interaction requires a scene");
-    if (game.state.SFace < 0 || game.state.SFace > 3) return RejectAction("Invalid facing");
-    return item >= 0 ? EvaluateItemUse(game, UseItemAction{item}) : ActionResult{};
+    if (game.state.location != 1) return rejectAction("Interaction requires a scene");
+    if (game.state.sceneFacing < 0 || game.state.sceneFacing > 3) return rejectAction("Invalid facing");
+    return item >= 0 ? evaluateItemUse(game, UseItemAction{item}) : ActionResult{};
 }
 
-void RebuildWorldEntrances(GameRuntime& game)
+void rebuildWorldEntrances(GameRuntime& game)
 {
     for (int i = 0; i < 480; i++)
     {
         for (int j = 0; j < 480; j++)
         {
-            game.content.Entrance[i][j] = -1;
+            game.content.entrance[i][j] = -1;
         }
     }
 
-    for (int i = 0; i < game.state.SceneAmount; i++)
+    for (int i = 0; i < game.state.sceneAmount; i++)
     {
-        if (game.state.Rscene[i].MainEntranceX1 >= 0 && game.state.Rscene[i].MainEntranceX1 < 480 && game.state.Rscene[i].MainEntranceY1 >= 0 && game.state.Rscene[i].MainEntranceY1 < 480)
+        if (game.state.scenes[i].MainEntranceX1 >= 0 && game.state.scenes[i].MainEntranceX1 < 480 && game.state.scenes[i].MainEntranceY1 >= 0 && game.state.scenes[i].MainEntranceY1 < 480)
         {
-            game.content.Entrance[game.state.Rscene[i].MainEntranceX1][game.state.Rscene[i].MainEntranceY1] = i;
+            game.content.entrance[game.state.scenes[i].MainEntranceX1][game.state.scenes[i].MainEntranceY1] = i;
         }
-        if (game.state.Rscene[i].MainEntranceX2 >= 0 && game.state.Rscene[i].MainEntranceX2 < 480 && game.state.Rscene[i].MainEntranceY2 >= 0 && game.state.Rscene[i].MainEntranceY2 < 480)
+        if (game.state.scenes[i].MainEntranceX2 >= 0 && game.state.scenes[i].MainEntranceX2 < 480 && game.state.scenes[i].MainEntranceY2 >= 0 && game.state.scenes[i].MainEntranceY2 < 480)
         {
-            game.content.Entrance[game.state.Rscene[i].MainEntranceX2][game.state.Rscene[i].MainEntranceY2] = i;
+            game.content.entrance[game.state.scenes[i].MainEntranceX2][game.state.scenes[i].MainEntranceY2] = i;
         }
     }
 
 }
 
-bool CheckEntrance(GameRuntime& game)
+bool checkEntrance(GameRuntime& game)
 {
-    int x = game.state.Mx, y = game.state.My;
-    switch (game.state.MFace)
+    int x = game.state.worldX, y = game.state.worldY;
+    switch (game.state.worldFacing)
     {
     case 0: x = x - 1; break;
     case 1: y = y + 1; break;
@@ -90,170 +93,170 @@ bool CheckEntrance(GameRuntime& game)
     {
         return false;
     }
-    if (game.content.Entrance[x][y] >= 0 && game.content.Entrance[x][y] < game.state.SceneAmount)
+    if (game.content.entrance[x][y] >= 0 && game.content.entrance[x][y] < game.state.sceneAmount)
     {
-        int snum = game.content.Entrance[x][y];
-        if (!CheckCanEnter(game, snum))
+        int snum = game.content.entrance[x][y];
+        if (!checkCanEnter(game, snum))
         {
             return false;
         }
         instruct_14(game);
-        game.state.CurScene = game.content.Entrance[x][y];
-        game.state.SFace = game.state.MFace;
-        game.state.MFace = 3 - game.state.MFace;
-        game.state.SStep = 0;
-        game.state.Sx = game.state.Rscene[game.state.CurScene].EntranceX;
-        game.state.Sy = game.state.Rscene[game.state.CurScene].EntranceY;
-        game.state.SceneJumpGuardX = game.state.SceneJumpGuardY = -1;
-        BeginSceneEntry(game);
+        game.state.currentScene = game.content.entrance[x][y];
+        game.state.sceneFacing = game.state.worldFacing;
+        game.state.worldFacing = 3 - game.state.worldFacing;
+        game.state.sceneStep = 0;
+        game.state.sceneX = game.state.scenes[game.state.currentScene].EntranceX;
+        game.state.sceneY = game.state.scenes[game.state.currentScene].EntranceY;
+        game.state.sceneJumpGuardX = game.state.sceneJumpGuardY = -1;
+        beginSceneEntry(game);
         return true;
     }
     return false;
 }
 
-
-
-bool ResolveSceneTransition(GameRuntime& game)
+bool resolveSceneTransition(GameRuntime& game)
 {
-    if (game.state.Where != 1) return false;
-    const auto& scene = game.state.Rscene[game.state.CurScene];
+    if (game.state.location != 1) return false;
+    const auto& scene = game.state.scenes[game.state.currentScene];
     for (int i = 0; i < 3; ++i)
     {
-        if (game.state.Sx == scene.ExitX[i] && game.state.Sy == scene.ExitY[i])
+        if (game.state.sceneX == scene.ExitX[i] && game.state.sceneY == scene.ExitY[i])
         {
             instruct_14(game);
-            game.state.Where = 0;
+            game.state.location = 0;
             if (scene.ExitMusic > 0) game.presentationEvents.emplace_back(MusicEvent{scene.ExitMusic});
             return true;
         }
     }
-    if (game.state.Sx != game.state.SceneJumpGuardX || game.state.Sy != game.state.SceneJumpGuardY)
-        game.state.SceneJumpGuardX = game.state.SceneJumpGuardY = -1;
-    if (game.state.SceneJumpGuardX >= 0 || game.state.Sx != scene.JumpX1 || game.state.Sy != scene.JumpY1 || scene.JumpScene < 0)
+    if (game.state.sceneX != game.state.sceneJumpGuardX || game.state.sceneY != game.state.sceneJumpGuardY)
+        game.state.sceneJumpGuardX = game.state.sceneJumpGuardY = -1;
+    if (game.state.sceneJumpGuardX >= 0 || game.state.sceneX != scene.JumpX1 || game.state.sceneY != scene.JumpY1 || scene.JumpScene < 0)
         return false;
-    if (scene.JumpScene >= game.state.SceneAmount) throw std::runtime_error("Invalid jump scene");
+    if (scene.JumpScene >= game.state.sceneAmount) throw std::runtime_error("Invalid jump scene");
     instruct_14(game);
     bool worldEntrance = scene.MainEntranceX1 != 0;
-    game.state.CurScene = scene.JumpScene;
-    const auto& to = game.state.Rscene[game.state.CurScene];
-    game.state.Sx = worldEntrance ? to.EntranceX : to.JumpX2;
-    game.state.Sy = worldEntrance ? to.EntranceY : to.JumpY2;
-    game.state.SceneJumpGuardX = game.state.Sx;
-    game.state.SceneJumpGuardY = game.state.Sy;
-    BeginSceneEntry(game);
+    game.state.currentScene = scene.JumpScene;
+    const auto& to = game.state.scenes[game.state.currentScene];
+    game.state.sceneX = worldEntrance ? to.EntranceX : to.JumpX2;
+    game.state.sceneY = worldEntrance ? to.EntranceY : to.JumpY2;
+    game.state.sceneJumpGuardX = game.state.sceneX;
+    game.state.sceneJumpGuardY = game.state.sceneY;
+    beginSceneEntry(game);
     return true;
 }
 
-ActionResult ExecuteFacing(GameRuntime& game, int direction)
+ActionResult executeFacing(GameRuntime& game, int direction)
 {
-    const auto evaluation = EvaluateFacing(game, direction);
+    const auto evaluation = evaluateFacing(game, direction);
     if (!evaluation.accepted) return evaluation;
-    if (game.state.Where == 0) game.state.MFace = direction;
-    else game.state.SFace = direction;
+    if (game.state.location == 0) game.state.worldFacing = direction;
+    else game.state.sceneFacing = direction;
     return {};
 }
 
-bool WorldTilePassable(const GameView& game, int x, int y)
+bool worldTilePassable(const GameView& game, int x, int y)
 {
-    return EvaluateWorldStep(game, x, y).passable;
+    return evaluateWorldStep(game, x, y).passable;
 }
 
-StepResult ExecuteStep(GameRuntime& game, int direction, StepMode mode)
+StepResult executeStep(GameRuntime& game, int direction, StepMode mode)
 {
-    const auto validation = EvaluateStep(game, direction, mode);
+    const auto validation = evaluateStep(game, direction, mode);
     if (!validation.accepted) return {false, false, false, validation};
-    auto facing = ExecuteFacing(game, direction);
+    auto facing = executeFacing(game, direction);
     if (!facing.accepted) return {false, false, false, facing};
     constexpr int dx[] = { -1, 0, 0, 1 }, dy[] = { 0, 1, -1, 0 };
     StepResult result;
-    if (game.state.Where == 0)
+    if (game.state.location == 0)
     {
-        int x = game.state.Mx + dx[direction], y = game.state.My + dy[direction];
-        const auto tile = EvaluateWorldStep(game, x, y);
-        game.state.InShip = tile.inShip;
+        int x = game.state.worldX + dx[direction], y = game.state.worldY + dy[direction];
+        const auto tile = evaluateWorldStep(game, x, y);
+        game.state.inShip = tile.inShip;
         result.moved = tile.passable;
-        if (result.moved) { game.state.Mx = x; game.state.My = y; }
-        result.transition = CheckEntrance(game);
+        if (result.moved) { game.state.worldX = x; game.state.worldY = y; }
+        result.transition = checkEntrance(game);
         if (result.transition) result.outcome.status = ActionStatus::Interrupted;
         else if (!result.moved) result.outcome.status = ActionStatus::Blocked;
         return result;
     }
-    if (++game.state.SStep >= 7) game.state.SStep = 1;
-    int x = game.state.Sx + dx[direction], y = game.state.Sy + dy[direction];
-    result.moved = mode == StepMode::Path ? CanWalkInScene(game, game.state.Sx, game.state.Sy, x, y) : CanWalkInScene(game, x, y);
-    if (result.moved) { game.state.Sx = x; game.state.Sy = y; }
-    game.state.Cx = game.state.Sx;
-    game.state.Cy = game.state.Sy;
-    if (game.state.CurEvent < 0) game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
-    int event = game.state.SData[game.state.CurScene][3][game.state.Sx][game.state.Sy];
-    result.event = BeginExplorationEvent(game, event, 4, false);
-    if (!result.event) result.transition = ResolveSceneTransition(game);
+    if (++game.state.sceneStep >= 7) game.state.sceneStep = 1;
+    int x = game.state.sceneX + dx[direction], y = game.state.sceneY + dy[direction];
+    result.moved = mode == StepMode::Path ? canWalkInScene(game, game.state.sceneX, game.state.sceneY, x, y) : canWalkInScene(game, x, y);
+    if (result.moved) { game.state.sceneX = x; game.state.sceneY = y; }
+    game.state.cameraX = game.state.sceneX;
+    game.state.cameraY = game.state.sceneY;
+    if (game.state.currentEvent < 0) game.state.sceneRolePic = game.content.beginWalkPic + game.state.sceneFacing * 7 + game.state.sceneStep;
+    int event = game.state.sceneTiles[game.state.currentScene][3][game.state.sceneX][game.state.sceneY];
+    result.event = beginExplorationEvent(game, event, 4, false);
+    if (!result.event) result.transition = resolveSceneTransition(game);
     if (result.event || result.transition) result.outcome.status = ActionStatus::Interrupted;
     else if (!result.moved) result.outcome.status = ActionStatus::Blocked;
     return result;
 }
 
-InteractionReport ExecuteInteraction(GameRuntime& game, int item)
+InteractionReport executeInteraction(GameRuntime& game, int item)
 {
     InteractionReport result;
     result.item = item;
-    result.outcome = EvaluateInteraction(game, item);
+    result.outcome = evaluateInteraction(game, item);
     if (!result.outcome.accepted) return result;
-    if (game.state.CurEvent < 0) game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7 + game.state.SStep;
+    if (game.state.currentEvent < 0) game.state.sceneRolePic = game.content.beginWalkPic + game.state.sceneFacing * 7 + game.state.sceneStep;
     if (item >= 0)
     {
-        result.outcome = ExecuteItemUse(game, UseItemAction{item});
+        result.outcome = executeItemUse(game, UseItemAction{item});
         result.interacted = result.outcome.accepted && result.outcome.status == ActionStatus::Completed;
     }
     else
     {
         constexpr int dx[]{-1, 0, 0, 1}, dy[]{0, 1, -1, 0};
-        const int x = game.state.Sx + dx[game.state.SFace], y = game.state.Sy + dy[game.state.SFace];
+        const int x = game.state.sceneX + dx[game.state.sceneFacing], y = game.state.sceneY + dy[game.state.sceneFacing];
         if (x >= 0 && x < 64 && y >= 0 && y < 64)
-            result.interacted = BeginExplorationEvent(game, game.state.SData[game.state.CurScene][3][x][y], 2, true);
+            result.interacted = beginExplorationEvent(game, game.state.sceneTiles[game.state.currentScene][3][x][y], 2, true);
     }
     if (!result.interacted && result.outcome.status == ActionStatus::Completed)
         result.outcome = {true, ActionStatus::NoEffect, "Facing tile has no talk trigger"};
-    if (!HasAutomaticWork(game.state) && !NeedsGameInput(game.state) && ResolveSceneTransition(game))
+    if (!hasAutomaticWork(game.state) && !needsGameInput(game.state) && resolveSceneTransition(game))
         result.outcome.status = ActionStatus::Interrupted;
     return result;
 }
 
-ActionResult EvaluateTeleport(const GameView& game, const TeleportAction& action)
+ActionResult evaluateTeleport(const GameView& game, const TeleportAction& action)
 {
-    auto validation = EvaluateExplorationAction(game);
+    auto validation = evaluateExplorationAction(game);
     if (!validation.accepted) return validation;
-    if (game.state.Where != 0) return RejectAction("Teleport starts on the world map");
-    if (action.scene < -1 || action.scene >= game.state.SceneAmount) return RejectAction("Invalid teleport scene");
+    if (game.state.location != 0) return rejectAction("Teleport starts on the world map");
+    if (action.scene < -1 || action.scene >= game.state.sceneAmount) return rejectAction("Invalid teleport scene");
     if (action.scene >= 0)
     {
-        const auto& scene = game.state.Rscene[action.scene];
-        if (!CheckCanEnter(game, action.scene)) return RejectAction("Entry denied by the scene gate");
+        const auto& scene = game.state.scenes[action.scene];
+        if (!checkCanEnter(game, action.scene)) return rejectAction("Entry denied by the scene gate");
         if (scene.EntranceX < 0 || scene.EntranceX >= 64 || scene.EntranceY < 0 || scene.EntranceY >= 64)
-            return RejectAction("Invalid scene entrance");
+            return rejectAction("Invalid scene entrance");
         if (scene.MainEntranceX1 <= 0 || scene.MainEntranceX1 >= 480 || scene.MainEntranceY1 <= 0 || scene.MainEntranceY1 >= 480)
-            return RejectAction("Scene has no world entrance");
+            return rejectAction("Scene has no world entrance");
     }
     else if (action.x < 0 || action.x >= 480 || action.y < 0 || action.y >= 480)
-        return RejectAction("Teleport coordinates must be 0..479");
+        return rejectAction("Teleport coordinates must be 0..479");
     return {};
 }
-ActionResult ExecuteTeleport(GameRuntime& game, const TeleportAction& action)
+ActionResult executeTeleport(GameRuntime& game, const TeleportAction& action)
 {
-    const auto validation = EvaluateTeleport(game, action);
+    const auto validation = evaluateTeleport(game, action);
     if (!validation.accepted) return validation;
     if (action.scene < 0)
     {
-        game.state.Mx = action.x; game.state.My = action.y;
+        game.state.worldX = action.x; game.state.worldY = action.y;
         return {};
     }
-    const auto& scene = game.state.Rscene[action.scene];
-    game.state.Mx = scene.MainEntranceX1; game.state.My = scene.MainEntranceY1;
-    game.state.CurScene = action.scene;
-    game.state.SStep = 0;
-    game.state.Sx = scene.EntranceX; game.state.Sy = scene.EntranceY;
-    game.state.SceneJumpGuardX = game.state.SceneJumpGuardY = -1;
+    const auto& scene = game.state.scenes[action.scene];
+    game.state.worldX = scene.MainEntranceX1; game.state.worldY = scene.MainEntranceY1;
+    game.state.currentScene = action.scene;
+    game.state.sceneStep = 0;
+    game.state.sceneX = scene.EntranceX; game.state.sceneY = scene.EntranceY;
+    game.state.sceneJumpGuardX = game.state.sceneJumpGuardY = -1;
     instruct_14(game);
-    BeginSceneEntry(game);
+    beginSceneEntry(game);
     return {};
 }
+
+} // namespace kysppc

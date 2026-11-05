@@ -1,6 +1,9 @@
 #include "kys_runtime.h"
 #include "definitions.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -218,57 +221,59 @@ public:
         {
             for (int i = 0; i <= 9; i++)
             {
-                game.state.Rmagic[15].Attack[i] = 1400;
-                game.state.Rmagic[16].Attack[i] = 1400;
-                game.state.Rmagic[17].Attack[i] = 1000;
-                game.state.Rmagic[15].AttDistance[i] = 6;
-                game.state.Rmagic[16].AttDistance[i] = 4;
-                game.state.Rmagic[17].AttDistance[i] = 8;
+                game.state.magics[15].Attack[i] = 1400;
+                game.state.magics[16].Attack[i] = 1400;
+                game.state.magics[17].Attack[i] = 1000;
+                game.state.magics[15].AttDistance[i] = 6;
+                game.state.magics[16].AttDistance[i] = 4;
+                game.state.magics[17].AttDistance[i] = 8;
             }
         }
         if (input_name == "南宮夢")
         {
-            game.state.Rmagic[37].AttAreaType = 3;
-            game.state.Rmagic[37].MoveDistance[9] = 4;
-            game.state.Rmagic[37].AttDistance[9] = 4;
+            game.state.magics[37].AttAreaType = 3;
+            game.state.magics[37].MoveDistance[9] = 4;
+            game.state.magics[37].AttDistance[9] = 4;
         }
 
         if (input_name == "9523")
         {
             for (int i = 0; i <= 9; i++)
             {
-                game.state.Rmagic[15].Attack[i] = 1400;
-                game.state.Rmagic[16].Attack[i] = 1400;
-                game.state.Rmagic[17].Attack[i] = 1000;
-                game.state.Rmagic[15].AttDistance[i] = 6;
-                game.state.Rmagic[16].AttDistance[i] = 4;
-                game.state.Rmagic[17].AttDistance[i] = 8;
+                game.state.magics[15].Attack[i] = 1400;
+                game.state.magics[16].Attack[i] = 1400;
+                game.state.magics[17].Attack[i] = 1000;
+                game.state.magics[15].AttDistance[i] = 6;
+                game.state.magics[16].AttDistance[i] = 4;
+                game.state.magics[17].AttDistance[i] = 8;
             }
         }
         if (input_name == "鳳凰ice")
         {
             for (int i = 0; i < 100; i++)
             {
-                if (game.content.LeaveList[i] > 0)
+                if (game.content.leaveList[i] > 0)
                 {
-                    game.state.Rrole[game.content.LeaveList[i]].IncLife = 30;
-                    game.state.Rrole[game.content.LeaveList[i]].MPType = 2;
-                    game.state.Rrole[game.content.LeaveList[i]].Attack = 90;
-                    game.state.Rrole[game.content.LeaveList[i]].Aptitude = 95;
+                    game.state.roles[game.content.leaveList[i]].IncLife = 30;
+                    game.state.roles[game.content.leaveList[i]].MPType = 2;
+                    game.state.roles[game.content.leaveList[i]].Attack = 90;
+                    game.state.roles[game.content.leaveList[i]].Aptitude = 95;
                 }
             }
         }
-        game.state.Rrole[401] = game.state.Rrole[0];
-        game.state.Rrole[402] = game.state.Rrole[0];
-        game.state.Rrole[403] = game.state.Rrole[0];
-        game.state.Rrole[404] = game.state.Rrole[0];
+        game.state.roles[401] = game.state.roles[0];
+        game.state.roles[402] = game.state.roles[0];
+        game.state.roles[403] = game.state.roles[0];
+        game.state.roles[404] = game.state.roles[0];
     }
 };
 }    //namespace
 
-const Definition& Xiaomeng()
+const Definition& xiaomeng()
 {
     static XiaomengMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

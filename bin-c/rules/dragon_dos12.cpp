@@ -6,6 +6,9 @@
 #include <bit>
 #include <stdexcept>
 
+namespace kysppc
+{
+
 namespace rules::dragon_dos12
 {
 namespace
@@ -21,7 +24,7 @@ int noise(const RulesRandom& random, int bound)
 }
 }    //namespace
 
-void RollStartingStats(TRole& role, const RulesRandom& random)
+void rollStartingStats(TRole& role, const RulesRandom& random)
 {
     role.MPType = bounded(random, 2);
     role.MaxMP = 21 + bounded(random, 20);
@@ -38,7 +41,7 @@ void RollStartingStats(TRole& role, const RulesRandom& random)
     role.CurrentMP = role.MaxMP;
 }
 
-int EffectiveLevel(const TRole& role, const TMagic& magic, int trainedLevel)
+int effectiveLevel(const TRole& role, const TMagic& magic, int trainedLevel)
 {
     int level = std::clamp(trainedLevel, 1, 10);
     while (level > 1 && role.CurrentMP < magic.NeedMP * (level / 2))
@@ -48,19 +51,19 @@ int EffectiveLevel(const TRole& role, const TMagic& magic, int trainedLevel)
     return level;
 }
 
-void PayMagicCost(TRole& role, const TMagic& magic, int effectiveLevel)
+void payMagicCost(TRole& role, const TMagic& magic, int effectiveLevel)
 {
     role.CurrentMP = std::max<int>(word(role.CurrentMP - magic.NeedMP * (effectiveLevel / 2)), 0);
 }
 
-int LevelUp(GameRuntime& game, TRole& role, const RulesRandom& random, int roleIndex)
+int levelUp(GameRuntime& game, TRole& role, const RulesRandom& random, int roleIndex)
 {
-    if (role.Level < 1 || role.Level >= game.content.MAX_LEVEL)
+    if (role.Level < 1 || role.Level >= game.content.maxLevel)
     {
         return 0;
     }
     int next = role.Level;
-    while (next < game.content.MAX_LEVEL && role.Exp >= game.state.ruleConfig.xpThresholds.at(next - 1))
+    while (next < game.content.maxLevel && role.Exp >= game.state.ruleConfig.xpThresholds.at(next - 1))
     {
         ++next;
     }
@@ -74,13 +77,13 @@ int LevelUp(GameRuntime& game, TRole& role, const RulesRandom& random, int roleI
         role.Aptitude < 90                                 ? 5 :
                                                              6;
     uint32_t seed = 0;
-    auto mode = GetGrowthMode(game);
+    auto mode = getGrowthMode(game);
     if (mode == GrowthMode::FixedRandom)
     {
-        seed = growth::ReadSeed(game.state.Rrole[0]);
+        seed = growth::readSeed(game.state.roles[0]);
         if (roleIndex < 0)
             for (int i = 0; i < 2032; ++i)
-                if (&role == &game.state.Rrole[i]) { roleIndex = i; break; }
+                if (&role == &game.state.roles[i]) { roleIndex = i; break; }
         if (roleIndex < 0) throw std::runtime_error("Fixed growth requires the role's array index");
     }
     while (role.Level < next)
@@ -89,31 +92,31 @@ int LevelUp(GameRuntime& game, TRole& role, const RulesRandom& random, int roleI
         role.Level += levels;
         auto draw = [&](int group, int bound)
         {
-            if (mode == GrowthMode::FixedRandom) return growth::FixedDraw(seed, roleIndex, role.Level, group, bound);
+            if (mode == GrowthMode::FixedRandom) return growth::fixedDraw(seed, roleIndex, role.Level, group, bound);
             if (mode == GrowthMode::Average) return (bound - 1) / 2;
             if (mode == GrowthMode::Maximum) return bound - 1;
             return bounded(random, bound);
         };
         // Group 0 is the linked three-stat/MP roll, group 1 is HP;
         // ability group IDs are their stable Data indices.
-        int gain = mode == GrowthMode::Maximum && GetGrowthMaxPriority(game) == GrowthMaxPriority::Mp ? 1 : 1 + draw(0, tier);
-        bool half = growth::HasHalf(role);
+        int gain = mode == GrowthMode::Maximum && getGrowthMaxPriority(game) == GrowthMaxPriority::Mp ? 1 : 1 + draw(0, tier);
+        bool half = growth::hasHalf(role);
         auto statGain = [&](int factor)
         {
             return mode == GrowthMode::Average ? ((tier + 1) * factor + int(half)) / 2 : gain * factor * levels;
         };
         int mpGain = mode == GrowthMode::Average ? ((17 - tier) * game.state.ruleConfig.growth.mp + int(!half)) / 2 : game.state.ruleConfig.growth.mp * (9 - gain) * levels;
-        role.MaxHP = std::min<int>(role.MaxHP + levels * game.state.ruleConfig.growth.hp * (role.IncLife + draw(1, 3)), game.content.MAX_HP);
+        role.MaxHP = std::min<int>(role.MaxHP + levels * game.state.ruleConfig.growth.hp * (role.IncLife + draw(1, 3)), game.content.maxHp);
         role.CurrentHP = role.MaxHP;
         role.Hurt = 0;
         role.Poison = 0;
-        role.PhyPower = game.content.MAX_PHYSICAL_POWER;
-        role.MaxMP = std::min<int>(role.MaxMP + mpGain, game.content.MAX_MP);
+        role.PhyPower = game.content.maxPhysicalPower;
+        role.MaxMP = std::min<int>(role.MaxMP + mpGain, game.content.maxMp);
         role.CurrentMP = role.MaxMP;
         role.Attack = word(role.Attack + statGain(game.state.ruleConfig.growth.attack));
         role.Speed = word(role.Speed + statGain(game.state.ruleConfig.growth.speed));
         role.Defence = word(role.Defence + statGain(game.state.ruleConfig.growth.defence));
-        if (mode == GrowthMode::Average) growth::StoreHalf(role, half != (tier % 2 == 0));
+        if (mode == GrowthMode::Average) growth::storeHalf(role, half != (tier % 2 == 0));
         for (int index : { 46, 47, 48, 50, 51, 52 })
         {
             if (role.Data[index] > 20)
@@ -130,7 +133,7 @@ int LevelUp(GameRuntime& game, TRole& role, const RulesRandom& random, int roleI
     return delta;
 }
 
-int HpDamage(const TRole& a, const TRole& d, const TMagic& m, int level, const HitContext& c, const RulesRandom& random)
+int hpDamage(const TRole& a, const TRole& d, const TMagic& m, int level, const HitContext& c, const RulesRandom& random)
 {
     int attack = word((3 * a.Attack + m.Attack[std::clamp(level, 1, 10) - 1]) / 2 + c.attackEquipment + c.weaponMatch + c.attackKnowledge);
     int defence = word(d.Defence + c.defenceEquipment + c.defenceKnowledge);
@@ -149,9 +152,9 @@ int HpDamage(const TRole& a, const TRole& d, const TMagic& m, int level, const H
     return std::max(damage, 1);
 }
 
-int ApplyHpHit(GameRuntime& game, TRole& a, TRole& d, const TMagic& m, int trained, const HitContext& c, int16_t& exp, const RulesRandom& random)
+int applyHpHit(GameRuntime& game, TRole& a, TRole& d, const TMagic& m, int trained, const HitContext& c, int16_t& exp, const RulesRandom& random)
 {
-    int damage = HpDamage(a, d, m, EffectiveLevel(a, m, trained), c, random);
+    int damage = hpDamage(a, d, m, effectiveLevel(a, m, trained), c, random);
     exp = word(exp + damage / 5);
     d.CurrentHP = word(d.CurrentHP - damage);
     if (d.CurrentHP <= 0)
@@ -159,7 +162,7 @@ int ApplyHpHit(GameRuntime& game, TRole& a, TRole& d, const TMagic& m, int train
         d.CurrentHP = 0;
         exp = word(exp + d.Level * 10);
     }
-    d.Hurt = std::min<int>(word(d.Hurt + damage / game.content.LIFE_HURT), 99);
+    d.Hurt = std::min<int>(word(d.Hurt + damage / game.content.lifeHurt), 99);
     int poison = a.AttPoi + trained * m.Poison;
     if (poison > d.DefPoi && d.DefPoi < 90)
     {
@@ -173,19 +176,19 @@ int ApplyHpHit(GameRuntime& game, TRole& a, TRole& d, const TMagic& m, int train
     return damage;
 }
 
-int ApplyMpHit(GameRuntime& game, TRole& a, TRole& d, const TMagic& m, int trained, const RulesRandom& random)
+int applyMpHit(GameRuntime& game, TRole& a, TRole& d, const TMagic& m, int trained, const RulesRandom& random)
 {
     int level = std::clamp(trained, 1, 10) - 1;
     int recoverNoise = noise(random, 3);
     int recovered = a.CurrentMP + m.AddMP[level] + recoverNoise;
-    a.MaxMP = std::min<int>(a.MaxMP + bounded(random, m.AddMP[level] / 2), game.content.MAX_MP);
+    a.MaxMP = std::min<int>(a.MaxMP + bounded(random, m.AddMP[level] / 2), game.content.maxMp);
     a.CurrentMP = std::clamp<int>(recovered, 0, a.MaxMP);
     int lostNoise = noise(random, 3), before = d.CurrentMP;
     d.CurrentMP = std::clamp<int>(d.CurrentMP - m.HurtMP[level] - lostNoise, 0, d.MaxMP);
     return before - d.CurrentMP;
 }
 
-int UsePoison(GameRuntime& game, const TRole& a, TRole& d)
+int usePoison(GameRuntime& game, const TRole& a, TRole& d)
 {
     int amount = std::clamp((a.UsePoi - d.DefPoi) / 4, 0, 99);
     amount = std::min(amount, 99 - d.Poison);
@@ -193,7 +196,7 @@ int UsePoison(GameRuntime& game, const TRole& a, TRole& d)
     return amount;
 }
 
-int Detox(const TRole& a, TRole& d, const RulesRandom& random)
+int detox(const TRole& a, TRole& d, const RulesRandom& random)
 {
     int amount = std::clamp<int>(word(a.MedPoi / 3 + noise(random, 10)), 0, 99);
     if (d.Poison > a.MedPoi + 20)
@@ -209,7 +212,7 @@ int Detox(const TRole& a, TRole& d, const RulesRandom& random)
     return amount;
 }
 
-int Heal(TRole& a, TRole& d, const RulesRandom& random)
+int heal(TRole& a, TRole& d, const RulesRandom& random)
 {
     if (a.PhyPower < 50)
     {
@@ -232,7 +235,7 @@ int Heal(TRole& a, TRole& d, const RulesRandom& random)
     return amount;
 }
 
-int HiddenWeapon(GameRuntime& game, const TRole& a, TRole& d, const TItem& item, const RulesRandom& random)
+int hiddenWeapon(GameRuntime& game, const TRole& a, TRole& d, const TItem& item, const RulesRandom& random)
 {
     int before = d.CurrentHP, divisor = d.Hurt == 0 ? 4 : d.Hurt <= 33 ? 3 :
         d.Hurt <= 66                                                   ? 2 :
@@ -254,9 +257,9 @@ int HiddenWeapon(GameRuntime& game, const TRole& a, TRole& d, const TItem& item,
     return before - d.CurrentHP;
 }
 
-void Rest(GameRuntime& game, TRole& r, int steps, const RulesRandom& random)
+void rest(GameRuntime& game, TRole& r, int steps, const RulesRandom& random)
 {
-    r.PhyPower = std::min<int>(r.PhyPower + (steps == r.Speed / 10 ? 3 : 2) + bounded(random, 3), game.content.MAX_PHYSICAL_POWER);
+    r.PhyPower = std::min<int>(r.PhyPower + (steps == r.Speed / 10 ? 3 : 2) + bounded(random, 3), game.content.maxPhysicalPower);
     if (r.PhyPower >= 30)
     {
         int bound = r.PhyPower / 10 - 2;
@@ -265,13 +268,13 @@ void Rest(GameRuntime& game, TRole& r, int steps, const RulesRandom& random)
     }
 }
 
-void RoundStatus(GameRuntime& game, TRole& r, bool dead)
+void roundStatus(GameRuntime& game, TRole& r, bool dead)
 {
     if (dead || r.CurrentHP <= 0 || (r.Hurt <= 0 && (r.Poison <= 0 || r.PhyPower <= 0)))
     {
         return;
     }
-    int poison = game.content.POISON_HURT ? r.Poison / game.content.POISON_HURT : 0;
+    int poison = game.content.poisonHurt ? r.Poison / game.content.poisonHurt : 0;
     r.CurrentHP = std::max<int>(r.CurrentHP - r.Hurt / 20 - poison, 1);
     if (r.PhyPower < 0)
     {
@@ -285,38 +288,38 @@ namespace rules
 static dragon_dos12::HitContext hitContext(GameRuntime& game, int bnum1, int bnum2, int mnum)
 {
     dragon_dos12::HitContext context;
-    auto& attacker = game.state.Rrole[game.state.Brole[bnum1].rnum];
-    auto& defender = game.state.Rrole[game.state.Brole[bnum2].rnum];
-    context.distance = abs(game.state.Brole[bnum1].X - game.state.Brole[bnum2].X) + abs(game.state.Brole[bnum1].Y - game.state.Brole[bnum2].Y);
+    auto& attacker = game.state.roles[game.state.battleRoles[bnum1].rnum];
+    auto& defender = game.state.roles[game.state.battleRoles[bnum2].rnum];
+    context.distance = abs(game.state.battleRoles[bnum1].X - game.state.battleRoles[bnum2].X) + abs(game.state.battleRoles[bnum1].Y - game.state.battleRoles[bnum2].Y);
     for (int id : attacker.Equip)
     {
         if (id >= 0 && id < 725)
         {
-            context.attackEquipment += game.state.Ritem[id].AddAttack;
+            context.attackEquipment += game.state.items[id].AddAttack;
         }
     }
     for (int id : defender.Equip)
     {
         if (id >= 0 && id < 725)
         {
-            context.defenceEquipment += game.state.Ritem[id].AddDefence;
+            context.defenceEquipment += game.state.items[id].AddDefence;
         }
     }
-    for (int i = 0; i < game.content.MAX_WEAPON_MATCH; ++i)
+    for (int i = 0; i < game.content.maxWeaponMatch; ++i)
     {
-        if (attacker.Equip[0] == game.content.MatchList[i][0] && mnum == game.content.MatchList[i][1])
+        if (attacker.Equip[0] == game.content.matchList[i][0] && mnum == game.content.matchList[i][1])
         {
-            context.weaponMatch = game.content.MatchList[i][2];
+            context.weaponMatch = game.content.matchList[i][2];
         }
     }
-    for (int i = 0; i < game.state.BRoleAmount; ++i)
+    for (int i = 0; i < game.state.battleRoleCount; ++i)
     {
-        auto& role = game.state.Rrole[game.state.Brole[i].rnum];
-        if (game.state.Brole[i].Dead || role.CurrentHP <= 0 || role.Knowledge <= game.content.MIN_KNOWLEDGE)
+        auto& role = game.state.roles[game.state.battleRoles[i].rnum];
+        if (game.state.battleRoles[i].Dead || role.CurrentHP <= 0 || role.Knowledge <= game.content.minKnowledge)
         {
             continue;
         }
-        if (game.state.Brole[i].Team == game.state.Brole[bnum1].Team)
+        if (game.state.battleRoles[i].Team == game.state.battleRoles[bnum1].Team)
         {
             context.attackKnowledge += role.Knowledge * 2;
         }
@@ -345,16 +348,16 @@ public:
 
     int nextExperience(const GameView& game, const TRole& role) const override { return game.state.ruleConfig.xpThresholds.at(role.Level - 1); }
 
-    int advance(GameRuntime& game, TRole& role) const override { return dragon_dos12::LevelUp(game, role, [&game](int bound) { return RulesRandomDraw(game, bound); }); }
+    int advance(GameRuntime& game, TRole& role) const override { return dragon_dos12::levelUp(game, role, [&game](int bound) { return rulesRandomDraw(game, bound); }); }
 
     void describe(const GameView& game, GameRuleDescription& out) const override
     {
         out.cumulativeExperience = true;
-        out.batchGrowth = GetGrowthMode(game) == GrowthMode::Original;
+        out.batchGrowth = getGrowthMode(game) == GrowthMode::Original;
         out.xpThresholds = game.state.ruleConfig.xpThresholds;
         out.growth = game.state.ruleConfig.growth;
-        out.growthMode = GrowthModeName(GetGrowthMode(game));
-        out.growthMaxPriority = GrowthMaxPriorityName(GetGrowthMaxPriority(game));
+        out.growthMode = growthModeName(getGrowthMode(game));
+        out.growthMaxPriority = growthMaxPriorityName(getGrowthMaxPriority(game));
         out.levelStatCaps = "Medicine/use-poison/detox 100; attack/speed/defence/fist/sword/knife/hidden weapon retain original 16-bit growth without a 100 cap. Resistance/unusual do not grow.";
     }
 };
@@ -372,49 +375,49 @@ public:
 
     void finishStrike(GameRuntime& game, TRole& role, int slot) const override
     {
-        role.MagLevel[slot] = std::min<int>(role.MagLevel[slot] + RulesRandomDraw(game, 2) + 1, 999);
+        role.MagLevel[slot] = std::min<int>(role.MagLevel[slot] + rulesRandomDraw(game, 2) + 1, 999);
     }
 
     void finishAttack(TRole& role) const override { role.PhyPower = std::max<int>(role.PhyPower - 3, 0); }
 
     void resolveMagic(GameRuntime& game, int bnum, int mnum, int level) const override
     {
-        int rnum = game.state.Brole[bnum].rnum;
-        auto& attacker = game.state.Rrole[rnum];
-        auto& magic = game.state.Rmagic[mnum];
+        int rnum = game.state.battleRoles[bnum].rnum;
+        auto& attacker = game.state.roles[rnum];
+        auto& magic = game.state.magics[mnum];
         // Snapshot this cast's cost before MP recovery and independently of
         // whether it hits a target. The old DOS cache survives only in saves.
-        int costTier = dragon_dos12::EffectiveLevel(attacker, magic, level);
-        for (int i = 0; i < game.state.BRoleAmount; ++i)
+        int costTier = dragon_dos12::effectiveLevel(attacker, magic, level);
+        for (int i = 0; i < game.state.battleRoleCount; ++i)
         {
-            game.state.Brole[i].ShowNumber = -1;
-            if (game.state.BField[4][game.state.Brole[i].X][game.state.Brole[i].Y] == 0 || game.state.Brole[bnum].Team == game.state.Brole[i].Team || game.state.Brole[i].Dead)
+            game.state.battleRoles[i].ShowNumber = -1;
+            if (game.state.battleField[4][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] == 0 || game.state.battleRoles[bnum].Team == game.state.battleRoles[i].Team || game.state.battleRoles[i].Dead)
             {
                 continue;
             }
-            auto& defender = game.state.Rrole[game.state.Brole[i].rnum];
+            auto& defender = game.state.roles[game.state.battleRoles[i].rnum];
             if (magic.HurtType == 0)
             {
-                game.state.Brole[i].ShowNumber = dragon_dos12::ApplyHpHit(game, attacker, defender, magic, level,
-                    hitContext(game, bnum, i, mnum), game.state.Brole[bnum].ExpGot, [&game](int bound) { return RulesRandomDraw(game, bound); });
+                game.state.battleRoles[i].ShowNumber = dragon_dos12::applyHpHit(game, attacker, defender, magic, level,
+                    hitContext(game, bnum, i, mnum), game.state.battleRoles[bnum].ExpGot, [&game](int bound) { return rulesRandomDraw(game, bound); });
             }
             else if (magic.HurtType == 1)
             {
-                game.state.Brole[i].ShowNumber = dragon_dos12::ApplyMpHit(game, attacker, defender, magic, level, [&game](int bound) { return RulesRandomDraw(game, bound); });
+                game.state.battleRoles[i].ShowNumber = dragon_dos12::applyMpHit(game, attacker, defender, magic, level, [&game](int bound) { return rulesRandomDraw(game, bound); });
             }
         }
-        dragon_dos12::PayMagicCost(attacker, magic, costTier);
-        game.state.Brole[bnum].ExpGot += 2;
+        dragon_dos12::payMagicCost(attacker, magic, costTier);
+        game.state.battleRoles[bnum].ExpGot += 2;
     }
 
     int hpDamage(GameRuntime& game, int attacker, int defender, int magic, int trained) const override
     {
-        auto& role = game.state.Rrole[game.state.Brole[attacker].rnum];
-        return dragon_dos12::HpDamage(role, game.state.Rrole[game.state.Brole[defender].rnum], game.state.Rmagic[magic],
-            dragon_dos12::EffectiveLevel(role, game.state.Rmagic[magic], trained), hitContext(game, attacker, defender, magic), [&game](int bound) { return RulesRandomDraw(game, bound); });
+        auto& role = game.state.roles[game.state.battleRoles[attacker].rnum];
+        return dragon_dos12::hpDamage(role, game.state.roles[game.state.battleRoles[defender].rnum], game.state.magics[magic],
+            dragon_dos12::effectiveLevel(role, game.state.magics[magic], trained), hitContext(game, attacker, defender, magic), [&game](int bound) { return rulesRandomDraw(game, bound); });
     }
 
-    void roundEnd(GameRuntime& game, int actor) const override { dragon_dos12::RoundStatus(game, game.state.Rrole[game.state.Brole[actor].rnum], game.state.Brole[actor].Dead != 0); }
+    void roundEnd(GameRuntime& game, int actor) const override { dragon_dos12::roundStatus(game, game.state.roles[game.state.battleRoles[actor].rnum], game.state.battleRoles[actor].Dead != 0); }
 
     void paySkillCost(GameRuntime& game, TRole& role, BattleSkill skill) const override
     {
@@ -425,25 +428,25 @@ public:
         }
     }
 
-    void awardSkillExperience(GameRuntime& game, int actor, int, int) const override { game.state.Brole[actor].ExpGot++; }
+    void awardSkillExperience(GameRuntime& game, int actor, int, int) const override { game.state.battleRoles[actor].ExpGot++; }
 
-    int poison(GameRuntime& game, TRole& a, TRole& d) const override { return dragon_dos12::UsePoison(game, a, d); }
+    int poison(GameRuntime& game, TRole& a, TRole& d) const override { return dragon_dos12::usePoison(game, a, d); }
 
-    int heal(GameRuntime& game, TRole& a, TRole& d) const override { return dragon_dos12::Heal(a, d, [&game](int bound) { return RulesRandomDraw(game, bound); }); }
+    int heal(GameRuntime& game, TRole& a, TRole& d) const override { return dragon_dos12::heal(a, d, [&game](int bound) { return rulesRandomDraw(game, bound); }); }
 
-    int detox(GameRuntime& game, TRole& a, TRole& d) const override { return dragon_dos12::Detox(a, d, [&game](int bound) { return RulesRandomDraw(game, bound); }); }
+    int detox(GameRuntime& game, TRole& a, TRole& d) const override { return dragon_dos12::detox(a, d, [&game](int bound) { return rulesRandomDraw(game, bound); }); }
 
     int hiddenWeapon(GameRuntime& game, int actor, int target, const TItem& item) const override
     {
-        return dragon_dos12::HiddenWeapon(game, game.state.Rrole[game.state.Brole[actor].rnum], game.state.Rrole[game.state.Brole[target].rnum], item, [&game](int bound) { return RulesRandomDraw(game, bound); });
+        return dragon_dos12::hiddenWeapon(game, game.state.roles[game.state.battleRoles[actor].rnum], game.state.roles[game.state.battleRoles[target].rnum], item, [&game](int bound) { return rulesRandomDraw(game, bound); });
     }
 
-    void rest(GameRuntime& game, int actor) const override { dragon_dos12::Rest(game, game.state.Rrole[game.state.Brole[actor].rnum], game.state.Brole[actor].Step, [&game](int bound) { return RulesRandomDraw(game, bound); }); }
+    void rest(GameRuntime& game, int actor) const override { dragon_dos12::rest(game, game.state.roles[game.state.battleRoles[actor].rnum], game.state.battleRoles[actor].Step, [&game](int bound) { return rulesRandomDraw(game, bound); }); }
 
     MagicRuleInfo inspectMagic(const TRole* role, const TMagic& magic, int trained) const override
     {
-        int effective = magic.HurtType == 0 && role ? dragon_dos12::EffectiveLevel(*role, magic, trained) : trained;
-        int costTier = role ? dragon_dos12::EffectiveLevel(*role, magic, trained) : trained;
+        int effective = magic.HurtType == 0 && role ? dragon_dos12::effectiveLevel(*role, magic, trained) : trained;
+        int costTier = role ? dragon_dos12::effectiveLevel(*role, magic, trained) : trained;
         return { effective, magic.NeedMP * (costTier / 2), 3, 0, true, false };
     }
 
@@ -451,15 +454,17 @@ public:
 };
 }    //namespace
 
-const ProgressionRules& DragonDos12Progression()
+const ProgressionRules& dragonDos12Progression()
 {
     static DragonProgression rules;
     return rules;
 }
 
-const CombatRules& DragonDos12Combat()
+const CombatRules& dragonDos12Combat()
 {
     static DragonCombat rules;
     return rules;
 }
 }    //namespace rules
+
+} // namespace kysppc

@@ -10,6 +10,25 @@
 #include <type_traits>
 #include <iostream>
 
+template <> struct glz::meta<kysppc::ActionStatus>
+{
+    static constexpr auto value = glz::enumerate(
+        "completed", kysppc::ActionStatus::Completed, "rejected", kysppc::ActionStatus::Rejected,
+        "blocked", kysppc::ActionStatus::Blocked, "canceled", kysppc::ActionStatus::Canceled,
+        "interrupted", kysppc::ActionStatus::Interrupted, "no_effect", kysppc::ActionStatus::NoEffect);
+};
+
+// Explicit metadata avoids MSVC instantiating comparisons for vector<variant>
+// during aggregate reflection. Glaze still owns the complete JSON encoding.
+template <> struct glz::meta<kysppc::SearchObservation>
+{
+    static constexpr auto value =
+        glz::object(&kysppc::SearchObservation::results, &kysppc::SearchObservation::total, &kysppc::SearchObservation::offset, &kysppc::SearchObservation::limit);
+};
+
+namespace kysppc
+{
+
 namespace fs = std::filesystem;
 
 struct ChoiceDecision
@@ -65,22 +84,6 @@ struct ActionResponse
     std::optional<bool> execution_failed;
 };
 
-template <> struct glz::meta<ActionStatus>
-{
-    static constexpr auto value = glz::enumerate(
-        "completed", ActionStatus::Completed, "rejected", ActionStatus::Rejected,
-        "blocked", ActionStatus::Blocked, "canceled", ActionStatus::Canceled,
-        "interrupted", ActionStatus::Interrupted, "no_effect", ActionStatus::NoEffect);
-};
-
-// Explicit metadata avoids MSVC instantiating comparisons for vector<variant>
-// during aggregate reflection. Glaze still owns the complete JSON encoding.
-template <> struct glz::meta<SearchObservation>
-{
-    static constexpr auto value =
-        glz::object(&SearchObservation::results, &SearchObservation::total, &SearchObservation::offset, &SearchObservation::limit);
-};
-
 class Session final
 {
     Game ownedGame;
@@ -124,7 +127,7 @@ class Session final
             return result;
         }
         if (state.battleControl && state.battleControl->stage == BattleControlStage::Command)
-            return InspectBattleTurn(game, state.battleControl->actor);
+            return inspectBattleTurn(game, state.battleControl->actor);
         return std::monostate{};
     }
     uint64_t backendDecisionId() const
@@ -166,23 +169,23 @@ class Session final
         auto prompt = toJson(decision());
         if (!prompt.is_null()) prompt["decision_id"] = decisionId();
         value["pending"] = std::move(prompt);
-        value["automatic_work"] = HasAutomaticWork(ownedGame.state());
+        value["automatic_work"] = hasAutomaticWork(ownedGame.state());
         return value;
     }
     JsonValue response()
     {
-        ActionResponse response{state(), std::move(messages), std::move(actionEffects), InspectChanges(game, before), std::move(trace)};
+        ActionResponse response{state(), std::move(messages), std::move(actionEffects), inspectChanges(game, before), std::move(trace)};
         response.action_result = result;
         if (!error.empty()) response.error = error;
         if (executionFailed) response.execution_failed = true;
         auto out = toJson(response);
         messages.clear(); trace.clear(); actionEffects.clear();
-        before = ObserveChangeBaseline(game);
+        before = observeChangeBaseline(game);
         return out;
     }
     JsonValue refuse(const std::string& reason)
     {
-        result = toJson(RejectAction(reason));
+        result = toJson(rejectAction(reason));
         return response();
     }
     void collect(std::vector<PresentationEvent> events)
@@ -198,7 +201,7 @@ class Session final
                     text(std::format("{} {} {}{}", event.name, event.label, event.detail, event.amount ? std::to_string(*event.amount) : ""));
                 else if constexpr (std::is_same_v<T, IntroductionEvent>) text(event.text);
                 else if constexpr (std::is_same_v<T, ScriptInstructionEvent>) instruction(event.script, event.pc, event.opcode);
-                else if constexpr (std::is_same_v<T, BattleCommandResolvedEvent>) actionEffects.push_back(InspectBattleEffect(game, event));
+                else if constexpr (std::is_same_v<T, BattleCommandResolvedEvent>) actionEffects.push_back(inspectBattleEffect(game, event));
                 else if constexpr (std::is_same_v<T, ItemChangeEvent>) text(std::format("item {} {} {:+d}", event.item, event.name, event.amount));
                 else if constexpr (std::is_same_v<T, PartySkillEffectEvent>)
                     text(std::format("{} {} {:+d}", cp950toutf8(event.role.Name, sizeof(event.role.Name)),
@@ -211,7 +214,7 @@ class Session final
     void drain(unsigned budget = 250000)
     {
         collect(ownedGame.advanceAutomatic({0}).events);
-        while (budget && HasAutomaticWork(ownedGame.state()))
+        while (budget && hasAutomaticWork(ownedGame.state()))
         {
             auto advanced = ownedGame.advanceAutomatic({std::min(budget, 256u)});
             collect(std::move(advanced.events));
@@ -222,7 +225,7 @@ class Session final
     template<class Operation> JsonValue perform(Operation operation, unsigned budget = 250000)
     {
         if (executionFailed) return refuse("Native execution failed; load an explicit save or restart");
-        before = ObserveChangeBaseline(game);
+        before = observeChangeBaseline(game);
         error.clear(); result = JsonValue{};
         messages.clear(); trace.clear(); actionEffects.clear();
         try
@@ -299,31 +302,31 @@ class Session final
         if (method == "new_game")
         {
             const auto seed = static_cast<uint32_t>(integer(args, "seed", 1));
-            if (ownedGame.state().campaignStarted || HasAutomaticWork(ownedGame.state()) || NeedsGameInput(ownedGame.state()))
+            if (ownedGame.state().campaignStarted || hasAutomaticWork(ownedGame.state()) || needsGameInput(ownedGame.state()))
                 return refuse("A game is already loaded; load a save or restart the process");
             contentLoaded = true;
             return submit(BeginNewGameAction{seed});
         }
         if (!contentLoaded) return refuse("Call new_game first");
         if (method == "choose") return resume(args);
-        if (method == "rules") return toJson(InspectRules(game));
+        if (method == "rules") return toJson(inspectRules(game));
         if (method == "search")
         {
             static const std::map<std::string, RecordKind> kinds{
                 {"item", RecordKind::Item}, {"scene", RecordKind::Scene}, {"role", RecordKind::Role}, {"magic", RecordKind::Magic}};
             const auto kind = string(args, "kind", "item");
             require(kinds.contains(kind), "kind must be item/scene/role/magic");
-            return toJson(SearchRecords(game, {kinds.at(kind), string(args, "query"), integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 30)}));
+            return toJson(searchRecords(game, {kinds.at(kind), string(args, "query"), integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 30)}));
         }
         if (method == "inspect_battle")
         {
             const int actor = ownedGame.state().battleControl ? ownedGame.state().battleControl->actor : 0;
-            return toJson(InspectBattle(game, integer(args, "actor", actor), integer(args, "x"), integer(args, "y"), integer(args, "radius", 5)));
+            return toJson(inspectBattle(game, integer(args, "actor", actor), integer(args, "x"), integer(args, "y"), integer(args, "radius", 5)));
         }
-        if (method == "inspect_scene") return toJson(InspectScene(game, integer(args, "scene"), integer(args, "include_inactive", 0) != 0, integer(args, "x"), integer(args, "y")));
-        if (method == "inspect_world") return toJson(InspectWorld(game, integer(args, "x"), integer(args, "y"), integer(args, "radius", 1)));
-        if (method == "audit") return toJson(AuditGameData(game));
-        if (method == "inspect_script") return toJson(InspectScript(game, integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 20), integer(args, "include_text", 0) != 0));
+        if (method == "inspect_scene") return toJson(inspectScene(game, integer(args, "scene"), integer(args, "include_inactive", 0) != 0, integer(args, "x"), integer(args, "y")));
+        if (method == "inspect_world") return toJson(inspectWorld(game, integer(args, "x"), integer(args, "y"), integer(args, "radius", 1)));
+        if (method == "audit") return toJson(auditGameData(game));
+        if (method == "inspect_script") return toJson(inspectScript(game, integer(args, "id"), integer(args, "offset", 0), integer(args, "limit", 20), integer(args, "include_text", 0) != 0));
         if (method == "item_choices") return toJson(ownedGame.itemChoices(integer(args, "item")));
         if (method == "party_choices")
         {
@@ -343,7 +346,7 @@ class Session final
             {
                 executionFailed = false; error.clear();
                 collect(ownedGame.advanceAutomatic({0}).events);
-                before = ObserveChangeBaseline(game);
+                before = observeChangeBaseline(game);
             }
             return toJson(checkpoint);
         }
@@ -521,9 +524,12 @@ JsonValue tools()
     return out;
 }
 
+} // namespace kysppc
+
 int main(int argc, char **argv)
 {
-    ConfigureNativeFailureReporting();
+    using namespace kysppc;
+    configureNativeFailureReporting();
     try
     {
         bool debug = false, allowLegacy = false;

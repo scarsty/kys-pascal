@@ -1,24 +1,29 @@
 #pragma once
 
-struct GuiContext;
-struct BattleCommandResolvedEvent;
-
 #include <string>
 #include <vector>
 #include "kys_game.h"
 #include "kys_continuation.h"
 #include "kys_save_slots.h"
 
+namespace kysppc
+{
+class GuiResources;
+struct GuiContext;
+struct BattleCommandResolvedEvent;
+
 // Window dimensions and local event playback belong to the SDL frontend.
-int ScreenWidth();
-int ScreenHeight();
-int VisualRandom();
+int screenWidth(GuiResources& gui);
+int screenHeight(GuiResources& gui);
+int visualRandom();
 
-void PlayGuiGameEvents(GuiContext& game);
-void PlayGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& events);
-void PlayScreenFade(GuiContext& game, bool out);
-void DriveGuiGameStep(GuiContext& game);
-bool AnswerGuiScriptInput(GuiContext& game);
+void playGuiGameEvents(GuiContext& game);
+void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& events);
+void playScreenFade(GuiContext& game, bool out);
+void driveGuiGameStep(GuiContext& game);
+bool answerGuiScriptInput(GuiContext& game);
 
-ActionResult UseGuiItem(GuiContext& game, int item);
-ActionResult UseGuiPartySkill(GuiContext& game, PartySkill skill);
+ActionResult useGuiItem(GuiContext& game, int item);
+ActionResult useGuiPartySkill(GuiContext& game, PartySkill skill);
+
+} // namespace kysppc

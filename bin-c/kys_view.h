@@ -1,5 +1,8 @@
 #pragma once
 
+namespace kysppc
+{
+
 struct GameState;
 struct GameContent;
 
@@ -11,3 +14,5 @@ struct GameView
     const GameContent& content;
     const bool& legacySaveLineage;
 };
+
+} // namespace kysppc

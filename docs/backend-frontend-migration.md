@@ -7,6 +7,12 @@ operations, decisions and save/load. The final GUI cutover is complete:
 `GuiContext` borrows const `GameView` state/content and owns only presentation
 and navigation caches. Both adapters submit changes through the public owner.
 
+The ownership follow-up places project C++ in `kysppc`, gives the GUI resources
+and Web presenter deterministic session lifetimes, narrows state-only helpers,
+and standardizes internal names without changing save schema 7 or MCP fields.
+See [C++ ownership and naming](cpp-ownership-and-style.md) for the conventions
+and compatibility exceptions.
+
 | Boundary | Implemented behavior |
 |---|---|
 | Ordinary commands | Item and party menus collect complete arguments locally; cancellation sends no command. Shared queries supply eligible recipients, actors and confirmations. |

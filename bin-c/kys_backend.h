@@ -7,6 +7,10 @@
 #include <memory>
 #include "kys_save_payload.h"
 
+namespace kysppc
+{
+struct GameState;
+
 // Each instance owns its live campaign. Public state access is read-only.
 class Game
 {
@@ -40,3 +44,5 @@ private:
     std::unique_ptr<GameRuntime> runtime_;
     friend struct GameFixtureAccess;
 };
+
+} // namespace kysppc

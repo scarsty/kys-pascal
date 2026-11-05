@@ -22,116 +22,117 @@
 #include <vector>
 #include <stdexcept>
 
-bool InitialBField(GameRuntime& game)
+namespace kysppc
 {
-    const auto validation = ValidateBattleEntry(game, game.state.CurrentBattle);
+
+bool initialBField(GameRuntime& game)
+{
+    const auto validation = validateBattleEntry(game, game.state.currentBattle);
     if (!validation.accepted) throw std::runtime_error(validation.reason);
-    game.state.WarSta = game.content.battles[game.state.CurrentBattle];
-    const int field = game.state.WarSta.BFieldNum;
+    game.state.battleRecord = game.content.battles[game.state.currentBattle];
+    const int field = game.state.battleRecord.BFieldNum;
     const int offset = field ? game.content.battleFieldOffsets[field - 1] / 2 : 0;
-    std::memcpy(game.state.BField[0], game.content.battleFields.data() + offset, 64 * 64 * 2 * sizeof(int16_t));
+    std::memcpy(game.state.battleField[0], game.content.battleFields.data() + offset, 64 * 64 * 2 * sizeof(int16_t));
 
     for (int i1 = 0; i1 < 64; i1++)
     {
         for (int i2 = 0; i2 < 64; i2++)
         {
-            game.state.BField[2][i1][i2] = -1;
+            game.state.battleField[2][i1][i2] = -1;
         }
     }
-    game.state.BRoleAmount = 0;
+    game.state.battleRoleCount = 0;
     bool result = true;
 
     for (int i = 0; i < 6; i++)
     {
-        int x = game.state.WarSta.TeamX[i], y = game.state.WarSta.TeamY[i];
-        if (game.state.WarSta.AutoTeamMate[i] >= 0)
+        int x = game.state.battleRecord.TeamX[i], y = game.state.battleRecord.TeamY[i];
+        if (game.state.battleRecord.AutoTeamMate[i] >= 0)
         {
-            InitialBRole(game, game.state.BRoleAmount, game.state.WarSta.AutoTeamMate[i], 0, x, y);
-            game.state.BRoleAmount++;
+            initialBRole(game, game.state.battleRoleCount, game.state.battleRecord.AutoTeamMate[i], 0, x, y);
+            game.state.battleRoleCount++;
         }
     }
-    if (game.state.BRoleAmount > 0)
+    if (game.state.battleRoleCount > 0)
     {
         result = false;
     }
 
     for (int i = 0; i < 20; i++)
     {
-        int x = game.state.WarSta.EnemyX[i], y = game.state.WarSta.EnemyY[i];
-        if (game.state.WarSta.Enemy[i] >= 0)
+        int x = game.state.battleRecord.EnemyX[i], y = game.state.battleRecord.EnemyY[i];
+        if (game.state.battleRecord.Enemy[i] >= 0)
         {
-            InitialBRole(game, game.state.BRoleAmount, game.state.WarSta.Enemy[i], 1, x, y);
-            game.state.BRoleAmount++;
+            initialBRole(game, game.state.battleRoleCount, game.state.battleRecord.Enemy[i], 1, x, y);
+            game.state.battleRoleCount++;
         }
     }
     return result;
 }
 
-void InitialBRole(GameRuntime& game, int i, int rnum, int team, int x, int y)
+void initialBRole(GameRuntime& game, int i, int rnum, int team, int x, int y)
 {
     if (i < 0 || i >= 200)
     {
         return;
     }
-    game.state.Brole[i].rnum = rnum;
-    game.state.Brole[i].Team = team;
-    game.state.Brole[i].Y = y;
-    game.state.Brole[i].X = x;
-    game.state.Brole[i].Face = (team == 0) ? 2 : 1;
-    game.state.Brole[i].Dead = 0;
-    game.state.Brole[i].Step = 0;
-    game.state.Brole[i].Acted = 0;
-    game.state.Brole[i].ExpGot = 0;
-    game.state.Brole[i].Auto = 0;
-    game.state.Brole[i].RealSpeed = 0;
-    game.state.Brole[i].RealProgress = GameRandom(game) % 7000;
+    game.state.battleRoles[i].rnum = rnum;
+    game.state.battleRoles[i].Team = team;
+    game.state.battleRoles[i].Y = y;
+    game.state.battleRoles[i].X = x;
+    game.state.battleRoles[i].Face = (team == 0) ? 2 : 1;
+    game.state.battleRoles[i].Dead = 0;
+    game.state.battleRoles[i].Step = 0;
+    game.state.battleRoles[i].Acted = 0;
+    game.state.battleRoles[i].ExpGot = 0;
+    game.state.battleRoles[i].Auto = 0;
+    game.state.battleRoles[i].RealSpeed = 0;
+    game.state.battleRoles[i].RealProgress = gameRandom(game.state) % 7000;
 }
 
-
-
-void CalMoveAbility(GameRuntime& game)
+void calMoveAbility(GameRuntime& game)
 {
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        int rnum = game.state.Brole[i].rnum;
+        int rnum = game.state.battleRoles[i].rnum;
         int addspeed = 0;
-        if (game.state.Rrole[rnum].Equip[0] >= 0)
+        if (game.state.roles[rnum].Equip[0] >= 0)
         {
-            addspeed += game.state.Ritem[game.state.Rrole[rnum].Equip[0]].AddSpeed;
+            addspeed += game.state.items[game.state.roles[rnum].Equip[0]].AddSpeed;
         }
-        if (game.state.Rrole[rnum].Equip[1] >= 0)
+        if (game.state.roles[rnum].Equip[1] >= 0)
         {
-            addspeed += game.state.Ritem[game.state.Rrole[rnum].Equip[1]].AddSpeed;
+            addspeed += game.state.items[game.state.roles[rnum].Equip[1]].AddSpeed;
         }
-        game.state.Brole[i].Step = (game.state.Rrole[rnum].Speed + addspeed) / 15;
-        if (game.state.Brole[i].Step > 15)
+        game.state.battleRoles[i].Step = (game.state.roles[rnum].Speed + addspeed) / 15;
+        if (game.state.battleRoles[i].Step > 15)
         {
-            game.state.Brole[i].Step = 15;
+            game.state.battleRoles[i].Step = 15;
         }
-        if (game.state.SEMIREAL == 1)
+        if (game.state.semiRealTime == 1)
         {
-            game.state.Brole[i].RealSpeed = (int)((game.state.Rrole[rnum].Speed + addspeed) / (log10((double)game.content.MaxProList[44 - 43]) - 1)) - game.state.Rrole[rnum].Hurt / 10 - game.state.Rrole[rnum].Poison / 30;
-            if (game.state.Brole[i].RealSpeed > 200)
+            game.state.battleRoles[i].RealSpeed = (int)((game.state.roles[rnum].Speed + addspeed) / (log10((double)game.content.maxProList[44 - 43]) - 1)) - game.state.roles[rnum].Hurt / 10 - game.state.roles[rnum].Poison / 30;
+            if (game.state.battleRoles[i].RealSpeed > 200)
             {
-                game.state.Brole[i].RealSpeed = 200 + (game.state.Brole[i].RealSpeed - 200) / 3;
+                game.state.battleRoles[i].RealSpeed = 200 + (game.state.battleRoles[i].RealSpeed - 200) / 3;
             }
-            if (game.state.Brole[i].Step > 7)
+            if (game.state.battleRoles[i].Step > 7)
             {
-                game.state.Brole[i].Step = 7;
+                game.state.battleRoles[i].Step = 7;
             }
         }
     }
 }
 
-void ReArrangeBRole(GameRuntime& game)
+void reArrangeBRole(GameRuntime& game)
 {
-    for (int i1 = 0; i1 < game.state.BRoleAmount - 1; i1++)
+    for (int i1 = 0; i1 < game.state.battleRoleCount - 1; i1++)
     {
-        for (int i2 = i1 + 1; i2 < game.state.BRoleAmount; i2++)
+        for (int i2 = i1 + 1; i2 < game.state.battleRoleCount; i2++)
         {
-            if (game.state.Rrole[game.state.Brole[i1].rnum].Speed * 10 + GameRandom(game) % 10 < game.state.Rrole[game.state.Brole[i2].rnum].Speed * 10 + GameRandom(game) % 10)
+            if (game.state.roles[game.state.battleRoles[i1].rnum].Speed * 10 + gameRandom(game.state) % 10 < game.state.roles[game.state.battleRoles[i2].rnum].Speed * 10 + gameRandom(game.state) % 10)
             {
-                std::swap(game.state.Brole[i1], game.state.Brole[i2]);
+                std::swap(game.state.battleRoles[i1], game.state.battleRoles[i2]);
             }
         }
     }
@@ -139,25 +140,25 @@ void ReArrangeBRole(GameRuntime& game)
     {
         for (int i2 = 0; i2 < 64; i2++)
         {
-            game.state.BField[2][i1][i2] = -1;
+            game.state.battleField[2][i1][i2] = -1;
         }
     }
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        game.state.BField[2][game.state.Brole[i].X][game.state.Brole[i].Y] = (game.state.Brole[i].Dead == 0) ? i : -1;
+        game.state.battleField[2][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] = (game.state.battleRoles[i].Dead == 0) ? i : -1;
     }
 }
 
-int BattleStatus(GameRuntime& game)
+int battleStatus(GameState& state)
 {
     int sum0 = 0, sum1 = 0;
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < state.battleRoleCount; i++)
     {
-        if (game.state.Brole[i].Team == 0 && game.state.Brole[i].Dead == 0)
+        if (state.battleRoles[i].Team == 0 && state.battleRoles[i].Dead == 0)
         {
             sum0++;
         }
-        if (game.state.Brole[i].Team == 1 && game.state.Brole[i].Dead == 0)
+        if (state.battleRoles[i].Team == 1 && state.battleRoles[i].Dead == 0)
         {
             sum1++;
         }
@@ -173,26 +174,25 @@ int BattleStatus(GameRuntime& game)
     return 2;
 }
 
-
-bool MoveBattleActor(GameRuntime& game, int bnum)
+bool moveBattleActor(GameRuntime& game, int bnum)
 {
-    bool result = abs(game.state.Ax - game.state.Bx) + abs(game.state.Ay - game.state.By) > 0;
-    if (game.state.BField[3][game.state.Ax][game.state.Ay] > 0)
+    bool result = abs(game.state.battleAimX - game.state.battleCursorX) + abs(game.state.battleAimY - game.state.battleCursorY) > 0;
+    if (game.state.battleField[3][game.state.battleAimX][game.state.battleAimY] > 0)
     {
-        int Xinc[] = { 0, 1, -1, 0, 0 }, Yinc[] = { 0, 0, 0, 1, -1 };
+        int xinc[] = { 0, 1, -1, 0, 0 }, yinc[] = { 0, 0, 0, 1, -1 };
         int16_t linebx[4097], lineby[4097];
-        linebx[0] = game.state.Bx;
-        lineby[0] = game.state.By;
-        linebx[game.state.BField[3][game.state.Ax][game.state.Ay]] = game.state.Ax;
-        lineby[game.state.BField[3][game.state.Ax][game.state.Ay]] = game.state.Ay;
-        int a = game.state.BField[3][game.state.Ax][game.state.Ay] - 1;
+        linebx[0] = game.state.battleCursorX;
+        lineby[0] = game.state.battleCursorY;
+        linebx[game.state.battleField[3][game.state.battleAimX][game.state.battleAimY]] = game.state.battleAimX;
+        lineby[game.state.battleField[3][game.state.battleAimX][game.state.battleAimY]] = game.state.battleAimY;
+        int a = game.state.battleField[3][game.state.battleAimX][game.state.battleAimY] - 1;
         while (a >= 0)
         {
             bool seekError = true;
             for (int i = 1; i <= 4; i++)
             {
-                int tx = linebx[a + 1] + Xinc[i], ty = lineby[a + 1] + Yinc[i];
-                if (tx >= 0 && tx < 64 && ty >= 0 && ty < 64 && game.state.BField[3][tx][ty] == game.state.BField[3][linebx[a + 1]][lineby[a + 1]] - 1)
+                int tx = linebx[a + 1] + xinc[i], ty = lineby[a + 1] + yinc[i];
+                if (tx >= 0 && tx < 64 && ty >= 0 && ty < 64 && game.state.battleField[3][tx][ty] == game.state.battleField[3][linebx[a + 1]][lineby[a + 1]] - 1)
                 {
                     linebx[a] = tx;
                     lineby[a] = ty;
@@ -200,7 +200,7 @@ bool MoveBattleActor(GameRuntime& game, int bnum)
                     // Equal-distance paths may enter an enemy's adjacency.
                     // Prefer a predecessor that can be traversed without
                     // stopping, as in Pascal MoveAmination.
-                    if (game.state.BField[7][tx][ty] == 0 || (game.state.BField[7][tx][ty] == 1 && tx == game.state.Ax && ty == game.state.Ay))
+                    if (game.state.battleField[7][tx][ty] == 0 || (game.state.battleField[7][tx][ty] == 1 && tx == game.state.battleAimX && ty == game.state.battleAimY))
                     {
                         break;
                     }
@@ -212,316 +212,313 @@ bool MoveBattleActor(GameRuntime& game, int bnum)
             }
             a--;
         }
-        BattleMovementEvent movement{bnum, {{game.state.Bx, game.state.By}}, CaptureBattleScene(game)};
+        BattleMovementEvent movement{bnum, {{game.state.battleCursorX, game.state.battleCursorY}}, captureBattleScene(game)};
         int j = 1;
         while (true)
         {
-            if (game.state.Brole[bnum].Step == 0 || (game.state.Bx == game.state.Ax && game.state.By == game.state.Ay))
+            if (game.state.battleRoles[bnum].Step == 0 || (game.state.battleCursorX == game.state.battleAimX && game.state.battleCursorY == game.state.battleAimY))
             {
                 break;
             }
-            if (linebx[j] > game.state.Bx && lineby[j] == game.state.By)
+            if (linebx[j] > game.state.battleCursorX && lineby[j] == game.state.battleCursorY)
             {
-                game.state.Brole[bnum].Face = 3;
+                game.state.battleRoles[bnum].Face = 3;
             }
-            else if (linebx[j] < game.state.Bx && lineby[j] == game.state.By)
+            else if (linebx[j] < game.state.battleCursorX && lineby[j] == game.state.battleCursorY)
             {
-                game.state.Brole[bnum].Face = 0;
+                game.state.battleRoles[bnum].Face = 0;
             }
-            else if (linebx[j] == game.state.Bx && lineby[j] < game.state.By)
+            else if (linebx[j] == game.state.battleCursorX && lineby[j] < game.state.battleCursorY)
             {
-                game.state.Brole[bnum].Face = 2;
+                game.state.battleRoles[bnum].Face = 2;
             }
             else
             {
-                game.state.Brole[bnum].Face = 1;
+                game.state.battleRoles[bnum].Face = 1;
             }
-            if (game.state.BField[2][game.state.Bx][game.state.By] == bnum)
+            if (game.state.battleField[2][game.state.battleCursorX][game.state.battleCursorY] == bnum)
             {
-                game.state.BField[2][game.state.Bx][game.state.By] = -1;
+                game.state.battleField[2][game.state.battleCursorX][game.state.battleCursorY] = -1;
             }
-            game.state.Bx = linebx[j];
-            game.state.By = lineby[j];
-            if (game.state.BField[2][game.state.Bx][game.state.By] == -1)
+            game.state.battleCursorX = linebx[j];
+            game.state.battleCursorY = lineby[j];
+            if (game.state.battleField[2][game.state.battleCursorX][game.state.battleCursorY] == -1)
             {
-                game.state.BField[2][game.state.Bx][game.state.By] = bnum;
+                game.state.battleField[2][game.state.battleCursorX][game.state.battleCursorY] = bnum;
             }
             j++;
-            game.state.Brole[bnum].Step--;
-            movement.path.push_back({game.state.Bx, game.state.By});
+            game.state.battleRoles[bnum].Step--;
+            movement.path.push_back({game.state.battleCursorX, game.state.battleCursorY});
         }
-        game.state.Brole[bnum].X = game.state.Bx;
-        game.state.Brole[bnum].Y = game.state.By;
-        game.state.BField[2][game.state.Bx][game.state.By] = bnum;
-        game.state.Brole[bnum].Acted = 2;
+        game.state.battleRoles[bnum].X = game.state.battleCursorX;
+        game.state.battleRoles[bnum].Y = game.state.battleCursorY;
+        game.state.battleField[2][game.state.battleCursorX][game.state.battleCursorY] = bnum;
+        game.state.battleRoles[bnum].Acted = 2;
         game.presentationEvents.emplace_back(std::move(movement));
     }
     return result;
 }
 
-
-
-void CalCanSelect(GameRuntime& game, int bnum, int mode, int step)
+void calCanSelect(GameState& state, int bnum, int mode, int step)
 {
-    auto selection = BuildBattleSelection(game.state, bnum, mode, step);
-    std::memcpy(game.state.BField[3], selection.distance, sizeof(selection.distance));
+    auto selection = buildBattleSelection(state, bnum, mode, step);
+    std::memcpy(state.battleField[3], selection.distance, sizeof(selection.distance));
     if (mode == 0)
     {
-        std::memcpy(game.state.BField[6], selection.initialRange, sizeof(selection.initialRange));
-        std::memcpy(game.state.BField[7], selection.adjacent, sizeof(selection.adjacent));
+        std::memcpy(state.battleField[6], selection.initialRange, sizeof(selection.initialRange));
+        std::memcpy(state.battleField[7], selection.adjacent, sizeof(selection.adjacent));
     }
 }
 
-void BeginBattleAttack(GameRuntime& game, int bnum, int i, int mnum, int level)
+void beginBattleAttack(GameState& state, int bnum, int i, int mnum, int level)
 {
-    int rnum = game.state.Brole[bnum].rnum;
-    if (i < 0 || i >= 10 || game.state.Brole[bnum].Acted != 1)
+    int rnum = state.battleRoles[bnum].rnum;
+    if (i < 0 || i >= 10 || state.battleRoles[bnum].Acted != 1)
     {
         return;
     }
-    if (game.state.battleAttack) throw std::runtime_error("A battle attack is already executing");
-    game.state.battleAttack = BattleAttackContinuation{bnum, i, mnum, level, 0,
-        game.state.scriptContinuation.frames.size(), BattleAttackStage::Strike};
+    if (state.battleAttack) throw std::runtime_error("A battle attack is already executing");
+    state.battleAttack = BattleAttackContinuation{bnum, i, mnum, level, 0,
+        state.scriptContinuation.frames.size(), BattleAttackStage::Strike};
 }
 
-void AttackAction(GameRuntime& game, int bnum, int mnum, int level)
+void attackAction(GameRuntime& game, int bnum, int mnum, int level)
 {
-    EmitBattleCaption(game, mnum);
-    PrepareBattleActionAnimation(game, bnum, game.state.Rmagic[mnum].MagicType, mnum);
-    EmitBattleEffect(game, bnum, game.state.Rmagic[mnum].AmiNum);
-    CalHurtRole(game, bnum, mnum, level);
-    EmitBattleNumbers(game, game.state.Rmagic[mnum].HurtType);
+    emitBattleCaption(game, mnum);
+    prepareBattleActionAnimation(game, bnum, game.state.magics[mnum].MagicType, mnum);
+    emitBattleEffect(game, bnum, game.state.magics[mnum].AmiNum);
+    calHurtRole(game, bnum, mnum, level);
+    emitBattleNumbers(game, game.state.magics[mnum].HurtType);
 }
 
-void EmitBattleCaption(GameRuntime& game, int record, int mode)
+void emitBattleCaption(GameRuntime& game, int record, int mode)
 {
-    const auto text = mode == 1 ? cp950toutf8(game.state.Ritem[record].Name, sizeof(game.state.Ritem[record].Name))
-        : cp950toutf8(game.state.Rmagic[record].Name, sizeof(game.state.Rmagic[record].Name));
-    game.presentationEvents.emplace_back(BattleCaptionEvent{CaptureBattleScene(game), text});
+    const auto text = mode == 1 ? cp950toutf8(game.state.items[record].Name, sizeof(game.state.items[record].Name))
+        : cp950toutf8(game.state.magics[record].Name, sizeof(game.state.magics[record].Name));
+    game.presentationEvents.emplace_back(BattleCaptionEvent{captureBattleScene(game), text});
 }
 
-
-void SetAnimationPosition(GameRuntime& game, int mode, int step, int range)
+void setAnimationPosition(GameRuntime& game, int mode, int step, int range)
 {
-    SetAnimationPosition2(game, game.state.Bx, game.state.By, game.state.Ax, game.state.Ay, mode, step, range);
+    setAnimationPosition2(game.state, game.state.battleCursorX, game.state.battleCursorY, game.state.battleAimX, game.state.battleAimY, mode, step, range);
 }
 
-void SetAnimationPosition2(GameRuntime& game, int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
+void setAnimationPosition2(GameState& state, int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
 {
-    const auto mask = BuildBattleEffectMask(game.state, bx1, by1, ax1, ay1, mode, step, range);
-    std::memcpy(game.state.BField[4], mask.cells, sizeof(mask.cells));
+    const auto mask = buildBattleEffectMask(state, bx1, by1, ax1, ay1, mode, step, range);
+    std::memcpy(state.battleField[4], mask.cells, sizeof(mask.cells));
 }
 
-void EmitBattleEffect(GameRuntime& game, int actor, int effect, int forTeam)
+void emitBattleEffect(GameRuntime& game, int actor, int effect, int forTeam)
 {
-    game.state.Brole[actor].Pic = 0;
-    if (effect < 0 || effect >= std::size(game.content.EffectList)) return;
-    BattleEffectEvent event{CaptureBattleScene(game), actor, effect, forTeam};
+    game.state.battleRoles[actor].Pic = 0;
+    if (effect < 0 || effect >= std::size(game.content.effectList)) return;
+    BattleEffectEvent event{captureBattleScene(game), actor, effect, forTeam};
     for (int x = 0; x < 64; ++x)
         for (int y = 0; y < 64; ++y)
-            if (game.state.BField[4][x][y] > 0) event.cells.push_back({x, y, game.state.BField[4][x][y]});
+            if (game.state.battleField[4][x][y] > 0) event.cells.push_back({x, y, game.state.battleField[4][x][y]});
     game.presentationEvents.emplace_back(std::move(event));
 }
 
-void CalHurtRole(GameRuntime& game, int bnum, int mnum, int level)
+void calHurtRole(GameRuntime& game, int bnum, int mnum, int level)
 {
-    BattleRules(game).resolveMagic(game, bnum, mnum, level);
+    battleRules(game).resolveMagic(game, bnum, mnum, level);
 }
 
-int CalHurtValue(GameRuntime& game, int bnum1, int bnum2, int mnum, int level)
+int calHurtValue(GameRuntime& game, int bnum1, int bnum2, int mnum, int level)
 {
-    return BattleRules(game).hpDamage(game, bnum1, bnum2, mnum, level);
+    return battleRules(game).hpDamage(game, bnum1, bnum2, mnum, level);
 }
 
-int CalHurtValue2(GameRuntime& game, int bnum1, int bnum2, int mnum, int level)
+int calHurtValue2(GameRuntime& game, int bnum1, int bnum2, int mnum, int level)
 {
-    int result = CalHurtValue(game, bnum1, bnum2, mnum, level);
-    if (result >= game.state.Rrole[game.state.Brole[bnum2].rnum].CurrentHP)
+    int result = calHurtValue(game, bnum1, bnum2, mnum, level);
+    if (result >= game.state.roles[game.state.battleRoles[bnum2].rnum].CurrentHP)
     {
         result = result * 3 / 2;
     }
-    if (game.state.Rmagic[mnum].HurtType == 1)
+    if (game.state.magics[mnum].HurtType == 1)
     {
-        result = game.state.Rmagic[mnum].HurtMP[level - 1] * 3 / 2;
+        result = game.state.magics[mnum].HurtMP[level - 1] * 3 / 2;
     }
     return result;
 }
 
-void EmitBattleNumbers(GameRuntime& game, int mode)
+void emitBattleNumbers(GameRuntime& game, int mode)
 {
-    game.presentationEvents.emplace_back(BattleNumbersEvent{CaptureBattleScene(game), mode});
-    for (int actor = 0; actor < game.state.BRoleAmount; ++actor) game.state.Brole[actor].ShowNumber = -1;
+    game.presentationEvents.emplace_back(BattleNumbersEvent{captureBattleScene(game), mode});
+    for (int actor = 0; actor < game.state.battleRoleCount; ++actor) game.state.battleRoles[actor].ShowNumber = -1;
 }
 
-void CalPoiHurtLife(GameRuntime& game)
+void calPoiHurtLife(GameRuntime& game)
 {
-    for (int i = 0; i < game.state.BRoleAmount; ++i)
+    for (int i = 0; i < game.state.battleRoleCount; ++i)
     {
-        game.state.Brole[i].ShowNumber = -1;
-        BattleRules(game).roundEnd(game, i);
+        game.state.battleRoles[i].ShowNumber = -1;
+        battleRules(game).roundEnd(game, i);
     }
 }
 
-void ClearDeadRolePic(GameRuntime& game)
+void clearDeadRolePic(GameRuntime& game)
 {
     // Pascal: 先检查是否有HP<=0的存活角色需要播放撤退效果
     bool needeffect = false;
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        if (game.state.Rrole[game.state.Brole[i].rnum].CurrentHP <= 0 && game.state.Brole[i].Dead == 0)
+        if (game.state.roles[game.state.battleRoles[i].rnum].CurrentHP <= 0 && game.state.battleRoles[i].Dead == 0)
         {
             needeffect = true;
             break;
         }
     }
-    if (needeffect) game.presentationEvents.emplace_back(BattleDeathsEvent{CaptureBattleScene(game)});
+    if (needeffect) game.presentationEvents.emplace_back(BattleDeathsEvent{captureBattleScene(game)});
     // 设置Dead并清除位置
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        if (game.state.Rrole[game.state.Brole[i].rnum].CurrentHP <= 0)
+        if (game.state.roles[game.state.battleRoles[i].rnum].CurrentHP <= 0)
         {
-            game.state.Brole[i].Dead = 1;
-            game.state.BField[2][game.state.Brole[i].X][game.state.Brole[i].Y] = -1;
+            game.state.battleRoles[i].Dead = 1;
+            game.state.battleField[2][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] = -1;
         }
     }
     // 刷新BField[2]
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        if (game.state.Brole[i].Dead == 0)
+        if (game.state.battleRoles[i].Dead == 0)
         {
-            game.state.BField[2][game.state.Brole[i].X][game.state.Brole[i].Y] = i;
+            game.state.battleField[2][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] = i;
         }
     }
 }
 
-void Wait(GameRuntime& game, int bnum)
+void wait(GameState& state, int bnum)
 {
-    game.state.Brole[bnum].Acted = 0;
-    game.state.Brole[game.state.BRoleAmount] = game.state.Brole[bnum];
+    state.battleRoles[bnum].Acted = 0;
+    state.battleRoles[state.battleRoleCount] = state.battleRoles[bnum];
 
-    for (int i = bnum; i < game.state.BRoleAmount; i++)
+    for (int i = bnum; i < state.battleRoleCount; i++)
     {
-        game.state.Brole[i] = game.state.Brole[i + 1];
+        state.battleRoles[i] = state.battleRoles[i + 1];
     }
 
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < state.battleRoleCount; i++)
     {
-        if (game.state.Brole[i].Dead == 0)
+        if (state.battleRoles[i].Dead == 0)
         {
-            game.state.BField[2][game.state.Brole[i].X][game.state.Brole[i].Y] = i;
+            state.battleField[2][state.battleRoles[i].X][state.battleRoles[i].Y] = i;
         }
         else
         {
-            game.state.BField[2][game.state.Brole[i].X][game.state.Brole[i].Y] = -1;
+            state.battleField[2][state.battleRoles[i].X][state.battleRoles[i].Y] = -1;
         }
     }
 }
 
-void RestoreRoleStatus(GameRuntime& game)
+void restoreRoleStatus(GameRuntime& game)
 {
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        int rnum = game.state.Brole[i].rnum;
+        int rnum = game.state.battleRoles[i].rnum;
         // 我方恢复部分生命、内力；敌方恢复全部
-        if (game.state.Brole[i].Team == 0)
+        if (game.state.battleRoles[i].Team == 0)
         {
-            game.state.Rrole[rnum].CurrentHP = game.state.Rrole[rnum].CurrentHP + game.state.Rrole[rnum].MaxHP / 2;
-            if (game.state.Rrole[rnum].CurrentHP <= 0)
+            game.state.roles[rnum].CurrentHP = game.state.roles[rnum].CurrentHP + game.state.roles[rnum].MaxHP / 2;
+            if (game.state.roles[rnum].CurrentHP <= 0)
             {
-                game.state.Rrole[rnum].CurrentHP = 1;
+                game.state.roles[rnum].CurrentHP = 1;
             }
-            if (game.state.Rrole[rnum].CurrentHP > game.state.Rrole[rnum].MaxHP)
+            if (game.state.roles[rnum].CurrentHP > game.state.roles[rnum].MaxHP)
             {
-                game.state.Rrole[rnum].CurrentHP = game.state.Rrole[rnum].MaxHP;
+                game.state.roles[rnum].CurrentHP = game.state.roles[rnum].MaxHP;
             }
-            game.state.Rrole[rnum].CurrentMP = game.state.Rrole[rnum].CurrentMP + game.state.Rrole[rnum].MaxMP / 20;
-            if (game.state.Rrole[rnum].CurrentMP > game.state.Rrole[rnum].MaxMP)
+            game.state.roles[rnum].CurrentMP = game.state.roles[rnum].CurrentMP + game.state.roles[rnum].MaxMP / 20;
+            if (game.state.roles[rnum].CurrentMP > game.state.roles[rnum].MaxMP)
             {
-                game.state.Rrole[rnum].CurrentMP = game.state.Rrole[rnum].MaxMP;
+                game.state.roles[rnum].CurrentMP = game.state.roles[rnum].MaxMP;
             }
-            game.state.Rrole[rnum].PhyPower = game.state.Rrole[rnum].PhyPower + game.content.MAX_PHYSICAL_POWER / 10;
-            if (game.state.Rrole[rnum].PhyPower > game.content.MAX_PHYSICAL_POWER)
+            game.state.roles[rnum].PhyPower = game.state.roles[rnum].PhyPower + game.content.maxPhysicalPower / 10;
+            if (game.state.roles[rnum].PhyPower > game.content.maxPhysicalPower)
             {
-                game.state.Rrole[rnum].PhyPower = game.content.MAX_PHYSICAL_POWER;
+                game.state.roles[rnum].PhyPower = game.content.maxPhysicalPower;
             }
         }
         else
         {
-            game.state.Rrole[rnum].Hurt = 0;
-            game.state.Rrole[rnum].Poison = 0;
-            game.state.Rrole[rnum].CurrentHP = game.state.Rrole[rnum].MaxHP;
-            game.state.Rrole[rnum].CurrentMP = game.state.Rrole[rnum].MaxMP;
-            game.state.Rrole[rnum].PhyPower = game.content.MAX_PHYSICAL_POWER * 9 / 10;
+            game.state.roles[rnum].Hurt = 0;
+            game.state.roles[rnum].Poison = 0;
+            game.state.roles[rnum].CurrentHP = game.state.roles[rnum].MaxHP;
+            game.state.roles[rnum].CurrentMP = game.state.roles[rnum].MaxMP;
+            game.state.roles[rnum].PhyPower = game.content.maxPhysicalPower * 9 / 10;
         }
     }
 }
 
-void AwardBattleExperience(GameRuntime& game, int i)
+void awardBattleExperience(GameRuntime& game, int i)
 {
     const int pmax = 65535;
-    const int amount = CalRNum(game, 0);
-    int rnum = game.state.Brole[i].rnum;
-    int basicvalue = game.state.Brole[i].ExpGot;
-    int p = std::min(game.state.Rrole[rnum].Exp + basicvalue, pmax);
-    game.state.Rrole[rnum].Exp = p;
-    p = std::min(game.state.Rrole[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
-    game.state.Rrole[rnum].ExpForBook = p;
-    p = std::min(game.state.Rrole[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
-    game.state.Rrole[rnum].ExpForMakeItem = p;
+    const int amount = calRNum(game.state, 0);
+    int rnum = game.state.battleRoles[i].rnum;
+    int basicvalue = game.state.battleRoles[i].ExpGot;
+    int p = std::min(game.state.roles[rnum].Exp + basicvalue, pmax);
+    game.state.roles[rnum].Exp = p;
+    p = std::min(game.state.roles[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
+    game.state.roles[rnum].ExpForBook = p;
+    p = std::min(game.state.roles[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
+    game.state.roles[rnum].ExpForMakeItem = p;
 
     if (amount > 0)
     {
-        basicvalue = game.state.WarSta.ExpGot / amount;
+        basicvalue = game.state.battleRecord.ExpGot / amount;
     }
     else
     {
         basicvalue = 0;
     }
-    basicvalue = (int)(basicvalue * game.state.EXP_RATE);
-    if (game.state.Brole[i].Team == 0 && game.state.Brole[i].Dead == 0)
+    basicvalue = (int)(basicvalue * game.state.expRate);
+    if (game.state.battleRoles[i].Team == 0 && game.state.battleRoles[i].Dead == 0)
     {
-        p = std::min(game.state.Rrole[rnum].Exp + basicvalue, pmax);
-        game.state.Rrole[rnum].Exp = p;
-        p = std::min(game.state.Rrole[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
-        game.state.Rrole[rnum].ExpForBook = p;
-        p = std::min(game.state.Rrole[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
-        game.state.Rrole[rnum].ExpForMakeItem = p;
+        p = std::min(game.state.roles[rnum].Exp + basicvalue, pmax);
+        game.state.roles[rnum].Exp = p;
+        p = std::min(game.state.roles[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
+        game.state.roles[rnum].ExpForBook = p;
+        p = std::min(game.state.roles[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
+        game.state.roles[rnum].ExpForMakeItem = p;
         game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Experience, rnum,
-            game.state.Rrole[rnum], game.state.Brole[i].ExpGot + basicvalue});
+            game.state.roles[rnum], game.state.battleRoles[i].ExpGot + basicvalue});
     }
 }
 
-bool AdvanceBattleLevel(GameRuntime& game, int actor)
+bool advanceBattleLevel(GameRuntime& game, int actor)
 {
-    const int role = game.state.Brole[actor].rnum;
-    const int levels = AdvanceRoleLevels(game, game.state.Rrole[role]);
-    if (levels > 0 && game.state.Brole[actor].Team == 0)
-        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Level, role, game.state.Rrole[role], levels});
+    const int role = game.state.battleRoles[actor].rnum;
+    const int levels = advanceRoleLevels(game, game.state.roles[role]);
+    if (levels > 0 && game.state.battleRoles[actor].Team == 0)
+        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Level, role, game.state.roles[role], levels});
     return levels > 0;
 }
 
-void AdvanceBattleBook(GameRuntime& game, int i)
+void advanceBattleBook(GameRuntime& game, int i)
 {
-    int rnum = game.state.Brole[i].rnum;
-    int inum = game.state.Rrole[rnum].PracticeBook;
+    int rnum = game.state.battleRoles[i].rnum;
+    int inum = game.state.roles[rnum].PracticeBook;
     if (inum < 0)
     {
         return;
     }
-    int mnum = game.state.Ritem[inum].Magic;
+    int mnum = game.state.items[inum].Magic;
     int mlevel = 0;
     if (mnum > 0)
     {
         for (int m = 0; m < 10; m++)
         {
-            if (game.state.Rrole[rnum].Magic[m] == mnum)
+            if (game.state.roles[rnum].Magic[m] == mnum)
             {
-                mlevel = game.state.Rrole[rnum].MagLevel[m] / 100 + 1;
+                mlevel = game.state.roles[rnum].MagLevel[m] / 100 + 1;
                 break;
             }
         }
     }
-    int ap = 7 - game.state.Rrole[rnum].Aptitude / 15;
+    int ap = 7 - game.state.roles[rnum].Aptitude / 15;
     int times = 0;
     // 如果可以练出武功则计算次数
     if (mnum > 0)
@@ -529,14 +526,14 @@ void AdvanceBattleBook(GameRuntime& game, int i)
         int p = 0;
         while (mlevel < 10)
         {
-            int needexp = mlevel * game.state.Ritem[inum].NeedExp * ap;
+            int needexp = mlevel * game.state.items[inum].NeedExp * ap;
             if (mlevel == 0)
             {
-                needexp = game.state.Ritem[inum].NeedExp * ap;
+                needexp = game.state.items[inum].NeedExp * ap;
             }
-            if (game.state.Rrole[rnum].ExpForBook >= needexp && mlevel < 10)
+            if (game.state.roles[rnum].ExpForBook >= needexp && mlevel < 10)
             {
-                game.state.Rrole[rnum].ExpForBook -= needexp;
+                game.state.roles[rnum].ExpForBook -= needexp;
                 instruct_33(game, rnum, mnum, 1);
                 mlevel++;
                 times++;
@@ -553,73 +550,73 @@ void AdvanceBattleBook(GameRuntime& game, int i)
         }
         if (times > 0)
         {
-            const auto before = game.state.Rrole[rnum];
-            EatOneItem(game, rnum, inum, times);
+            const auto before = game.state.roles[rnum];
+            eatOneItem(game, rnum, inum, times);
             game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
-                game.state.Rrole[rnum], times, cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before});
+                game.state.roles[rnum], times, cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), before});
         }
     }
     else
     {
         // 无武功的书：直接消耗经验吃
-        int needexp_val = std::max(1, game.state.Ritem[inum].NeedExp * ap);
-        times = game.state.Rrole[rnum].ExpForBook / needexp_val;
+        int needexp_val = std::max(1, game.state.items[inum].NeedExp * ap);
+        times = game.state.roles[rnum].ExpForBook / needexp_val;
         if (times > 0)
         {
-            const auto before = game.state.Rrole[rnum];
-            int actual = EatOneItem(game, rnum, inum, times);
+            const auto before = game.state.roles[rnum];
+            int actual = eatOneItem(game, rnum, inum, times);
             game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
-                game.state.Rrole[rnum], actual, cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before});
-            game.state.Rrole[rnum].ExpForBook -= game.state.Ritem[inum].NeedExp * ap * actual;
+                game.state.roles[rnum], actual, cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), before});
+            game.state.roles[rnum].ExpForBook -= game.state.items[inum].NeedExp * ap * actual;
         }
     }
     // 是否能够炼出物品
-    if (game.state.Rrole[rnum].ExpForMakeItem >= game.state.Ritem[inum].NeedExpForItem
-        && game.state.Ritem[inum].NeedExpForItem > 0
-        && game.state.Brole[i].Team == 0)
+    if (game.state.roles[rnum].ExpForMakeItem >= game.state.items[inum].NeedExpForItem
+        && game.state.items[inum].NeedExpForItem > 0
+        && game.state.battleRoles[i].Team == 0)
     {
         int p2 = 0;
         for (int i2 = 0; i2 < 5; i2++)
         {
-            if (game.state.Ritem[inum].GetItem[i2] >= 0)
+            if (game.state.items[inum].GetItem[i2] >= 0)
             {
                 p2++;
             }
         }
-        p2 = GameRandom(game) % std::max(1, p2);
-        int needitem = game.state.Ritem[inum].NeedMaterial;
-        if (game.state.Ritem[inum].GetItem[p2] >= 0)
+        p2 = gameRandom(game.state) % std::max(1, p2);
+        int needitem = game.state.items[inum].NeedMaterial;
+        if (game.state.items[inum].GetItem[p2] >= 0)
         {
-            int needitemamount = game.state.Ritem[inum].NeedMatAmount[p2];
+            int needitemamount = game.state.items[inum].NeedMatAmount[p2];
             int itemamount = 0;
-            for (int i2 = 0; i2 < game.content.MAX_ITEM_AMOUNT; i2++)
+            for (int i2 = 0; i2 < game.content.maxItemAmount; i2++)
             {
-                if (game.state.RItemList[i2].Number == needitem)
+                if (game.state.inventory[i2].Number == needitem)
                 {
-                    itemamount = game.state.RItemList[i2].Amount;
+                    itemamount = game.state.inventory[i2].Amount;
                     break;
                 }
             }
             if (needitemamount <= itemamount)
             {
-                const int item = game.state.Ritem[inum].GetItem[p2];
-                const int quantity = 1 + GameRandom(game) % 5;
+                const int item = game.state.items[inum].GetItem[p2];
+                const int quantity = 1 + gameRandom(game.state) % 5;
                 instruct_32(game, item, quantity);
                 game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Crafted, rnum,
-                    game.state.Rrole[rnum], quantity, cp950toutf8(game.state.Ritem[item].Name, sizeof(game.state.Ritem[item].Name))});
+                    game.state.roles[rnum], quantity, cp950toutf8(game.state.items[item].Name, sizeof(game.state.items[item].Name))});
                 instruct_32(game, needitem, -needitemamount);
-                game.state.Rrole[rnum].ExpForMakeItem = 0;
+                game.state.roles[rnum].ExpForMakeItem = 0;
             }
         }
     }
 }
 
-int CalRNum(GameRuntime& game, int team)
+int calRNum(const GameState& state, int team)
 {
     int cnt = 0;
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < state.battleRoleCount; i++)
     {
-        if (game.state.Brole[i].Team == team && game.state.Brole[i].Dead == 0)
+        if (state.battleRoles[i].Team == team && state.battleRoles[i].Dead == 0)
         {
             cnt++;
         }
@@ -627,23 +624,23 @@ int CalRNum(GameRuntime& game, int team)
     return cnt;
 }
 
-void PrepareBattleActionAnimation(GameRuntime& game, int bnum, int mode, int mnum)
+void prepareBattleActionAnimation(GameRuntime& game, int bnum, int mode, int mnum)
 {
     if (mode < 0 || mode >= 5) throw std::runtime_error("Invalid battle animation mode");
-    int rnum = game.state.Brole[bnum].rnum;
+    int rnum = game.state.battleRoles[bnum].rnum;
 
     // 方向至少朝向一个将被打中的敌人
-    int Ax1 = game.state.Ax, Ay1 = game.state.Ay;
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    int ax1 = game.state.battleAimX, ay1 = game.state.battleAimY;
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        if (game.state.Brole[i].Team != game.state.Brole[bnum].Team && game.state.Brole[i].Dead == 0 && game.state.BField[4][game.state.Brole[i].X][game.state.Brole[i].Y] > 0)
+        if (game.state.battleRoles[i].Team != game.state.battleRoles[bnum].Team && game.state.battleRoles[i].Dead == 0 && game.state.battleField[4][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] > 0)
         {
-            Ax1 = game.state.Brole[i].X;
-            Ay1 = game.state.Brole[i].Y;
+            ax1 = game.state.battleRoles[i].X;
+            ay1 = game.state.battleRoles[i].Y;
             break;
         }
     }
-    int d1 = Ax1 - game.state.Bx, d2 = Ay1 - game.state.By;
+    int d1 = ax1 - game.state.battleCursorX, d2 = ay1 - game.state.battleCursorY;
     int dm = abs(d1) - abs(d2);
     if (d1 != 0 || d2 != 0)
     {
@@ -651,27 +648,27 @@ void PrepareBattleActionAnimation(GameRuntime& game, int bnum, int mode, int mnu
         {
             if (d1 < 0)
             {
-                game.state.Brole[bnum].Face = 0;
+                game.state.battleRoles[bnum].Face = 0;
             }
             else
             {
-                game.state.Brole[bnum].Face = 3;
+                game.state.battleRoles[bnum].Face = 3;
             }
         }
         else
         {
             if (d2 < 0)
             {
-                game.state.Brole[bnum].Face = 2;
+                game.state.battleRoles[bnum].Face = 2;
             }
             else
             {
-                game.state.Brole[bnum].Face = 1;
+                game.state.battleRoles[bnum].Face = 1;
             }
         }
     }
 
-    if (game.state.Rrole[rnum].AmiFrameNum[mode] > 0)
+    if (game.state.roles[rnum].AmiFrameNum[mode] > 0)
     {
         int beginPic = 0;
         for (int i = 0; i < 5; i++)
@@ -680,193 +677,193 @@ void PrepareBattleActionAnimation(GameRuntime& game, int bnum, int mode, int mnu
             {
                 break;
             }
-            beginPic += game.state.Rrole[rnum].AmiFrameNum[i] * 4;
+            beginPic += game.state.roles[rnum].AmiFrameNum[i] * 4;
         }
-        beginPic += game.state.Brole[bnum].Face * game.state.Rrole[rnum].AmiFrameNum[mode];
-        int endPic = beginPic + game.state.Rrole[rnum].AmiFrameNum[mode] - 1;
+        beginPic += game.state.battleRoles[bnum].Face * game.state.roles[rnum].AmiFrameNum[mode];
+        int endPic = beginPic + game.state.roles[rnum].AmiFrameNum[mode] - 1;
         if (beginPic < 0 || beginPic > endPic)
         {
             beginPic = 0;
             endPic = 0;
         }
 
-        game.state.Brole[bnum].Pic = endPic;
-        game.presentationEvents.emplace_back(BattleActionAnimationEvent{CaptureBattleScene(game), bnum, beginPic, endPic,
-            beginPic + game.state.Rrole[rnum].SoundDelay[mode] - 1, mnum >= 0 ? game.state.Rmagic[mnum].SoundNum : -1});
+        game.state.battleRoles[bnum].Pic = endPic;
+        game.presentationEvents.emplace_back(BattleActionAnimationEvent{captureBattleScene(game), bnum, beginPic, endPic,
+            beginPic + game.state.roles[rnum].SoundDelay[mode] - 1, mnum >= 0 ? game.state.magics[mnum].SoundNum : -1});
     }
 }
 
-void UsePoison(GameRuntime& game, int bnum, bool targeted)
+void usePoison(GameRuntime& game, int bnum, bool targeted)
 {
-    int rnum = game.state.Brole[bnum].rnum;
-    int poi = game.state.Rrole[rnum].UsePoi;
+    int rnum = game.state.battleRoles[bnum].rnum;
+    int poi = game.state.roles[rnum].UsePoi;
     int step = poi / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    CalCanSelect(game, bnum, 1, step);
+    calCanSelect(game.state, bnum, 1, step);
     bool select = targeted;
     if (!targeted)
     {
         // AI选择: 选防毒最低且未满毒的敌人
         int minDefPoi = 99;
-        for (int i = 0; i < game.state.BRoleAmount; i++)
+        for (int i = 0; i < game.state.battleRoleCount; i++)
         {
-            if (game.state.Brole[i].Dead == 0 && game.state.Brole[i].Team != game.state.Brole[bnum].Team)
+            if (game.state.battleRoles[i].Dead == 0 && game.state.battleRoles[i].Team != game.state.battleRoles[bnum].Team)
             {
-                if (game.state.Rrole[game.state.Brole[i].rnum].DefPoi <= minDefPoi && game.state.Rrole[game.state.Brole[i].rnum].Poison < 99 && game.state.BField[3][game.state.Brole[i].X][game.state.Brole[i].Y] >= 0)
+                if (game.state.roles[game.state.battleRoles[i].rnum].DefPoi <= minDefPoi && game.state.roles[game.state.battleRoles[i].rnum].Poison < 99 && game.state.battleField[3][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] >= 0)
                 {
-                    minDefPoi = game.state.Rrole[game.state.Brole[i].rnum].DefPoi;
+                    minDefPoi = game.state.roles[game.state.battleRoles[i].rnum].DefPoi;
                     select = true;
-                    game.state.Ax = game.state.Brole[i].X;
-                    game.state.Ay = game.state.Brole[i].Y;
+                    game.state.battleAimX = game.state.battleRoles[i].X;
+                    game.state.battleAimY = game.state.battleRoles[i].Y;
                 }
             }
         }
     }
-    if (game.state.BField[2][game.state.Ax][game.state.Ay] >= 0 && select)
+    if (game.state.battleField[2][game.state.battleAimX][game.state.battleAimY] >= 0 && select)
     {
-        game.state.Brole[bnum].Acted = 1;
-        BattleRules(game).paySkillCost(game, game.state.Rrole[rnum], BattleSkill::Poison);
-        int bnum1 = game.state.BField[2][game.state.Ax][game.state.Ay];
-        if (game.state.Brole[bnum1].Team != game.state.Brole[bnum].Team)
+        game.state.battleRoles[bnum].Acted = 1;
+        battleRules(game).paySkillCost(game, game.state.roles[rnum], BattleSkill::Poison);
+        int bnum1 = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
+        if (game.state.battleRoles[bnum1].Team != game.state.battleRoles[bnum].Team)
         {
-            int rnum1 = game.state.Brole[bnum1].rnum;
-            int addpoi = BattleRules(game).poison(game, game.state.Rrole[rnum], game.state.Rrole[rnum1]);
-            BattleRules(game).awardSkillExperience(game, bnum, bnum1, addpoi);
-            game.state.Brole[bnum1].ShowNumber = addpoi;
-            SetAnimationPosition(game, 0, 0);
-            PrepareBattleActionAnimation(game, bnum, 0);
-            EmitBattleEffect(game, bnum, 30, 0);
-            EmitBattleNumbers(game, 2);
+            int rnum1 = game.state.battleRoles[bnum1].rnum;
+            int addpoi = battleRules(game).poison(game, game.state.roles[rnum], game.state.roles[rnum1]);
+            battleRules(game).awardSkillExperience(game, bnum, bnum1, addpoi);
+            game.state.battleRoles[bnum1].ShowNumber = addpoi;
+            setAnimationPosition(game, 0, 0);
+            prepareBattleActionAnimation(game, bnum, 0);
+            emitBattleEffect(game, bnum, 30, 0);
+            emitBattleNumbers(game, 2);
         }
     }
 }
 
-void Medicine(GameRuntime& game, int bnum, bool targeted)
+void medicine(GameRuntime& game, int bnum, bool targeted)
 {
-    int rnum = game.state.Brole[bnum].rnum;
-    int med = game.state.Rrole[rnum].Medicine;
+    int rnum = game.state.battleRoles[bnum].rnum;
+    int med = game.state.roles[rnum].Medicine;
     int step = med / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    CalCanSelect(game, bnum, 1, step);
+    calCanSelect(game.state, bnum, 1, step);
     bool select = targeted;
     if (!targeted)
     {
-        if (game.state.BField[3][game.state.Ax][game.state.Ay] >= 0)
+        if (game.state.battleField[3][game.state.battleAimX][game.state.battleAimY] >= 0)
         {
             select = true;
         }
     }
-    if (game.state.BField[2][game.state.Ax][game.state.Ay] >= 0 && select)
+    if (game.state.battleField[2][game.state.battleAimX][game.state.battleAimY] >= 0 && select)
     {
-        game.state.Brole[bnum].Acted = 1;
-        BattleRules(game).paySkillCost(game, game.state.Rrole[rnum], BattleSkill::Medicine);
-        int bnum1 = game.state.BField[2][game.state.Ax][game.state.Ay];
-        if (game.state.Brole[bnum1].Team == game.state.Brole[bnum].Team)
+        game.state.battleRoles[bnum].Acted = 1;
+        battleRules(game).paySkillCost(game, game.state.roles[rnum], BattleSkill::Medicine);
+        int bnum1 = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
+        if (game.state.battleRoles[bnum1].Team == game.state.battleRoles[bnum].Team)
         {
-            int rnum1 = game.state.Brole[bnum1].rnum;
-            int addlife = EffectMedcine(game, rnum, rnum1);
-            game.state.Brole[bnum1].ShowNumber = addlife;
-            BattleRules(game).awardSkillExperience(game, bnum, bnum1, addlife);
-            SetAnimationPosition(game, 0, 0);
-            PrepareBattleActionAnimation(game, bnum, 0);
-            EmitBattleEffect(game, bnum, 0, 1);
-            EmitBattleNumbers(game, 3);
+            int rnum1 = game.state.battleRoles[bnum1].rnum;
+            int addlife = effectMedcine(game, rnum, rnum1);
+            game.state.battleRoles[bnum1].ShowNumber = addlife;
+            battleRules(game).awardSkillExperience(game, bnum, bnum1, addlife);
+            setAnimationPosition(game, 0, 0);
+            prepareBattleActionAnimation(game, bnum, 0);
+            emitBattleEffect(game, bnum, 0, 1);
+            emitBattleNumbers(game, 3);
         }
     }
 }
 
-void MedPoison(GameRuntime& game, int bnum, bool targeted)
+void medPoison(GameRuntime& game, int bnum, bool targeted)
 {
-    int rnum = game.state.Brole[bnum].rnum;
-    int medpoi = game.state.Rrole[rnum].MedPoi;
+    int rnum = game.state.battleRoles[bnum].rnum;
+    int medpoi = game.state.roles[rnum].MedPoi;
     int step = medpoi / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    CalCanSelect(game, bnum, 1, step);
+    calCanSelect(game.state, bnum, 1, step);
     bool select = targeted;
     if (!targeted)
     {
-        if (game.state.BField[3][game.state.Ax][game.state.Ay] >= 0)
+        if (game.state.battleField[3][game.state.battleAimX][game.state.battleAimY] >= 0)
         {
             select = true;
         }
     }
-    if (game.state.BField[2][game.state.Ax][game.state.Ay] >= 0 && select)
+    if (game.state.battleField[2][game.state.battleAimX][game.state.battleAimY] >= 0 && select)
     {
-        game.state.Brole[bnum].Acted = 1;
-        BattleRules(game).paySkillCost(game, game.state.Rrole[rnum], BattleSkill::Detox);
-        int bnum1 = game.state.BField[2][game.state.Ax][game.state.Ay];
-        if (game.state.Brole[bnum1].Team == game.state.Brole[bnum].Team)
+        game.state.battleRoles[bnum].Acted = 1;
+        battleRules(game).paySkillCost(game, game.state.roles[rnum], BattleSkill::Detox);
+        int bnum1 = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
+        if (game.state.battleRoles[bnum1].Team == game.state.battleRoles[bnum].Team)
         {
-            int rnum1 = game.state.Brole[bnum1].rnum;
-            int minuspoi = EffectMedPoison(game, rnum, rnum1);
-            game.state.Brole[bnum1].ShowNumber = minuspoi;
-            BattleRules(game).awardSkillExperience(game, bnum, bnum1, minuspoi);
-            SetAnimationPosition(game, 0, 0);
-            PrepareBattleActionAnimation(game, bnum, 0);
-            EmitBattleEffect(game, bnum, 36, 1);
-            EmitBattleNumbers(game, 4);
+            int rnum1 = game.state.battleRoles[bnum1].rnum;
+            int minuspoi = effectMedPoison(game, rnum, rnum1);
+            game.state.battleRoles[bnum1].ShowNumber = minuspoi;
+            battleRules(game).awardSkillExperience(game, bnum, bnum1, minuspoi);
+            setAnimationPosition(game, 0, 0);
+            prepareBattleActionAnimation(game, bnum, 0);
+            emitBattleEffect(game, bnum, 36, 1);
+            emitBattleNumbers(game, 4);
         }
     }
 }
 
-void UseHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
+void useHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
 {
-    int rnum = game.state.Brole[bnum].rnum;
-    int hidden = game.state.Rrole[rnum].HidWeapon;
+    int rnum = game.state.battleRoles[bnum].rnum;
+    int hidden = game.state.roles[rnum].HidWeapon;
     int step = hidden / 15 + 1;
-    CalCanSelect(game, bnum, 1, step);
+    calCanSelect(game.state, bnum, 1, step);
     bool select = targeted;
-    int eventnum = (inum < 0) ? -1 : game.state.Ritem[inum].Unknown7;
+    int eventnum = (inum < 0) ? -1 : game.state.items[inum].Unknown7;
     if (eventnum > 0)
     {
-        PushScriptFrame(game, eventnum);
+        pushScriptFrame(game, eventnum);
         return;
     }
 
-    if (!targeted && game.state.BField[3][game.state.Ax][game.state.Ay] >= 0)
+    if (!targeted && game.state.battleField[3][game.state.battleAimX][game.state.battleAimY] >= 0)
     {
         select = true;
     }
 
-    if (game.state.BField[2][game.state.Ax][game.state.Ay] >= 0 && select && game.state.Brole[game.state.BField[2][game.state.Ax][game.state.Ay]].Team != game.state.Brole[bnum].Team)
+    if (game.state.battleField[2][game.state.battleAimX][game.state.battleAimY] >= 0 && select && game.state.battleRoles[game.state.battleField[2][game.state.battleAimX][game.state.battleAimY]].Team != game.state.battleRoles[bnum].Team)
     {
-        if (game.state.Brole[bnum].Team == 0 && game.state.Brole[bnum].Auto != 0)
+        if (game.state.battleRoles[bnum].Team == 0 && game.state.battleRoles[bnum].Auto != 0)
         {
             inum = -1;
             int maxhurt = 0;
-            for (int i = 0; i < game.content.MAX_ITEM_AMOUNT; i++)
+            for (int i = 0; i < game.content.maxItemAmount; i++)
             {
-                if (game.state.RItemList[i].Amount > 0 && game.state.RItemList[i].Number >= 0)
+                if (game.state.inventory[i].Amount > 0 && game.state.inventory[i].Number >= 0)
                 {
-                    if (game.state.Ritem[game.state.RItemList[i].Number].ItemType == 4 && game.state.Ritem[game.state.RItemList[i].Number].AddCurrentHP < maxhurt)
+                    if (game.state.items[game.state.inventory[i].Number].ItemType == 4 && game.state.items[game.state.inventory[i].Number].AddCurrentHP < maxhurt)
                     {
-                        maxhurt = game.state.Ritem[game.state.RItemList[i].Number].AddCurrentHP;
-                        inum = game.state.RItemList[i].Number;
+                        maxhurt = game.state.items[game.state.inventory[i].Number].AddCurrentHP;
+                        inum = game.state.inventory[i].Number;
                     }
                 }
             }
         }
-        if (game.state.Brole[bnum].Team != 0)
+        if (game.state.battleRoles[bnum].Team != 0)
         {
             inum = -1;
             int maxhurt = 0;
             for (int i = 0; i < 4; i++)
             {
-                if (game.state.Rrole[rnum].TakingItemAmount[i] > 0 && game.state.Rrole[rnum].TakingItem[i] >= 0)
+                if (game.state.roles[rnum].TakingItemAmount[i] > 0 && game.state.roles[rnum].TakingItem[i] >= 0)
                 {
-                    int itemNum = game.state.Rrole[rnum].TakingItem[i];
-                    if (game.state.Ritem[itemNum].ItemType == 4 && game.state.Ritem[itemNum].AddCurrentHP < maxhurt)
+                    int itemNum = game.state.roles[rnum].TakingItem[i];
+                    if (game.state.items[itemNum].ItemType == 4 && game.state.items[itemNum].AddCurrentHP < maxhurt)
                     {
-                        maxhurt = game.state.Ritem[itemNum].AddCurrentHP;
+                        maxhurt = game.state.items[itemNum].AddCurrentHP;
                         inum = itemNum;
                     }
                 }
@@ -875,8 +872,8 @@ void UseHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
 
         if (inum >= 0)
         {
-            game.state.Brole[bnum].Acted = 1;
-            if (game.state.Brole[bnum].Team == 0)
+            game.state.battleRoles[bnum].Acted = 1;
+            if (game.state.battleRoles[bnum].Team == 0)
             {
                 instruct_32(game, inum, -1);
             }
@@ -885,123 +882,122 @@ void UseHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
                 instruct_41(game, rnum, inum, -1);
             }
 
-            int bnum1 = game.state.BField[2][game.state.Ax][game.state.Ay];
-            if (game.state.Brole[bnum1].Team != game.state.Brole[bnum].Team)
+            int bnum1 = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
+            if (game.state.battleRoles[bnum1].Team != game.state.battleRoles[bnum].Team)
             {
-                int hurt = BattleRules(game).hiddenWeapon(game, bnum, bnum1, game.state.Ritem[inum]);
-                game.state.Brole[bnum1].ShowNumber = hurt;
-                SetAnimationPosition(game, 0, 0);
-                EmitBattleCaption(game, inum, 1);
-                PrepareBattleActionAnimation(game, bnum, 0);
-                EmitBattleEffect(game, bnum, game.state.Ritem[inum].AmiNum);
-                EmitBattleNumbers(game, 0);
+                int hurt = battleRules(game).hiddenWeapon(game, bnum, bnum1, game.state.items[inum]);
+                game.state.battleRoles[bnum1].ShowNumber = hurt;
+                setAnimationPosition(game, 0, 0);
+                emitBattleCaption(game, inum, 1);
+                prepareBattleActionAnimation(game, bnum, 0);
+                emitBattleEffect(game, bnum, game.state.items[inum].AmiNum);
+                emitBattleNumbers(game, 0);
             }
         }
     }
 }
 
-void Rest(GameRuntime& game, int bnum)
+void rest(GameRuntime& game, int bnum)
 {
-    game.state.Brole[bnum].Acted = 1;
-    BattleRules(game).rest(game, bnum);
+    game.state.battleRoles[bnum].Acted = 1;
+    battleRules(game).rest(game, bnum);
 }
-
 
 // ---- AI ----
 
-void AutoBattle(GameRuntime& game, int bnum)
+void autoBattle(GameRuntime& game, int bnum)
 {
-    int rnum = game.state.Brole[bnum].rnum;
-    game.presentationEvents.emplace_back(BattleActorReadyEvent{CaptureBattleScene(game), bnum});
+    int rnum = game.state.battleRoles[bnum].rnum;
+    game.presentationEvents.emplace_back(BattleActorReadyEvent{captureBattleScene(game), bnum});
 
-    if (((game.state.Brole[bnum].Team == 0) && (game.state.Brole[bnum].AutoMode == 2)) || (game.state.Brole[bnum].Team != 0))
+    if (((game.state.battleRoles[bnum].Team == 0) && (game.state.battleRoles[bnum].AutoMode == 2)) || (game.state.battleRoles[bnum].Team != 0))
     {
-        if (game.state.Brole[bnum].Acted != 1 && game.state.Rrole[rnum].CurrentHP < game.state.Rrole[rnum].MaxHP / 5)
+        if (game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].CurrentHP < game.state.roles[rnum].MaxHP / 5)
         {
-            if (GameRandom(game) % 100 < 70)
+            if (gameRandom(game.state) % 100 < 70)
             {
-                if (game.state.Rrole[rnum].Medicine >= 50 && game.state.Rrole[rnum].PhyPower >= 50 && GameRandom(game) % 100 < 50)
+                if (game.state.roles[rnum].Medicine >= 50 && game.state.roles[rnum].PhyPower >= 50 && gameRandom(game.state) % 100 < 50)
                 {
-                    Medicine(game, bnum);
+                    medicine(game, bnum);
                 }
                 else
                 {
-                    AutoUseItem(game, bnum, 45);
+                    autoUseItem(game, bnum, 45);
                 }
             }
         }
 
-        if (game.state.Brole[bnum].Acted != 1 && game.state.Rrole[rnum].CurrentMP < game.state.Rrole[rnum].MaxMP / 5)
+        if (game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].CurrentMP < game.state.roles[rnum].MaxMP / 5)
         {
-            if (GameRandom(game) % 100 < 60)
+            if (gameRandom(game.state) % 100 < 60)
             {
-                AutoUseItem(game, bnum, 50);
+                autoUseItem(game, bnum, 50);
             }
         }
 
-        if (game.state.Brole[bnum].Acted != 1 && game.state.Rrole[rnum].PhyPower < 20)
+        if (game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].PhyPower < 20)
         {
-            if (GameRandom(game) % 100 < 80)
+            if (gameRandom(game.state) % 100 < 80)
             {
-                AutoUseItem(game, bnum, 48);
+                autoUseItem(game, bnum, 48);
             }
         }
     }
 
-    if (((game.state.Brole[bnum].Team == 0) && (game.state.Brole[bnum].AutoMode == 2)) || (game.state.Brole[bnum].Team != 0))
+    if (((game.state.battleRoles[bnum].Team == 0) && (game.state.battleRoles[bnum].AutoMode == 2)) || (game.state.battleRoles[bnum].Team != 0))
     {
-        int moveX = game.state.Ax;
-        int moveY = game.state.Ay;
+        int moveX = game.state.battleAimX;
+        int moveY = game.state.battleAimY;
         int targetX = -1;
         int targetY = -1;
 
-        if (game.state.Brole[bnum].Acted != 1 && game.state.Rrole[rnum].Medicine > 50 && game.state.Rrole[rnum].PhyPower >= 70)
+        if (game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].Medicine > 50 && game.state.roles[rnum].PhyPower >= 70)
         {
-            if (GameRandom(game) % 100 < 50)
+            if (gameRandom(game.state) % 100 < 50)
             {
-                NearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 1, 0, 17, -1, 1);
+                nearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 1, 0, 17, -1, 1);
                 if (targetX != -1)
                 {
-                    game.state.Ax = moveX;
-                    game.state.Ay = moveY;
-                    MoveBattleActor(game, bnum);
-                    game.state.Ax = targetX;
-                    game.state.Ay = targetY;
-                    Medicine(game, bnum);
+                    game.state.battleAimX = moveX;
+                    game.state.battleAimY = moveY;
+                    moveBattleActor(game, bnum);
+                    game.state.battleAimX = targetX;
+                    game.state.battleAimY = targetY;
+                    medicine(game, bnum);
                 }
             }
         }
 
-        if (game.state.Brole[bnum].Acted != 1 && game.state.Rrole[rnum].MedPoi > 50 && game.state.Rrole[rnum].PhyPower >= 70)
+        if (game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].MedPoi > 50 && game.state.roles[rnum].PhyPower >= 70)
         {
-            if (GameRandom(game) % 100 < 50)
+            if (gameRandom(game.state) % 100 < 50)
             {
-                NearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 1, 0, 20, 1, 2);
+                nearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 1, 0, 20, 1, 2);
                 if (targetX != -1)
                 {
-                    game.state.Ax = moveX;
-                    game.state.Ay = moveY;
-                    MoveBattleActor(game, bnum);
-                    game.state.Ax = targetX;
-                    game.state.Ay = targetY;
-                    MedPoison(game, bnum);
+                    game.state.battleAimX = moveX;
+                    game.state.battleAimY = moveY;
+                    moveBattleActor(game, bnum);
+                    game.state.battleAimX = targetX;
+                    game.state.battleAimY = targetY;
+                    medPoison(game, bnum);
                 }
             }
         }
 
-        if (game.state.Brole[bnum].Acted != 1 && game.state.Rrole[rnum].UsePoi > game.state.Rrole[rnum].Attack && game.state.Rrole[rnum].PhyPower >= 60)
+        if (game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].UsePoi > game.state.roles[rnum].Attack && game.state.roles[rnum].PhyPower >= 60)
         {
-            if (GameRandom(game) % 100 < 50)
+            if (gameRandom(game.state) % 100 < 50)
             {
-                NearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 0, std::min(game.state.Rrole[rnum].UsePoi / 15 + 1, 15), 49, -1, 0);
+                nearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 0, std::min(game.state.roles[rnum].UsePoi / 15 + 1, 15), 49, -1, 0);
                 if (targetX != -1)
                 {
-                    game.state.Ax = moveX;
-                    game.state.Ay = moveY;
-                    MoveBattleActor(game, bnum);
-                    game.state.Ax = targetX;
-                    game.state.Ay = targetY;
-                    UsePoison(game, bnum);
+                    game.state.battleAimX = moveX;
+                    game.state.battleAimY = moveY;
+                    moveBattleActor(game, bnum);
+                    game.state.battleAimX = targetX;
+                    game.state.battleAimY = targetY;
+                    usePoison(game, bnum);
                 }
             }
         }
@@ -1009,49 +1005,49 @@ void AutoBattle(GameRuntime& game, int bnum)
 
     // 暗器：HidWeapon > Attack 或没有攻击武功时使用暗器
     // 适用于策略型(AutoMode==2)、全攻型(AutoMode==1)及敌方
-    if ((((game.state.Brole[bnum].Team == 0) && ((game.state.Brole[bnum].AutoMode == 1) || (game.state.Brole[bnum].AutoMode == 2))) || (game.state.Brole[bnum].Team != 0))
-        && game.state.Brole[bnum].Acted != 1 && game.state.Rrole[rnum].HidWeapon > 0 && game.state.Rrole[rnum].PhyPower >= 30)
+    if ((((game.state.battleRoles[bnum].Team == 0) && ((game.state.battleRoles[bnum].AutoMode == 1) || (game.state.battleRoles[bnum].AutoMode == 2))) || (game.state.battleRoles[bnum].Team != 0))
+        && game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].HidWeapon > 0 && game.state.roles[rnum].PhyPower >= 30)
     {
         bool hasNoMagic = true;
         for (int i = 0; i < 10; i++)
         {
-            if (game.state.Rrole[rnum].Magic[i] > 0)
+            if (game.state.roles[rnum].Magic[i] > 0)
             {
                 hasNoMagic = false;
                 break;
             }
         }
-        if (game.state.Rrole[rnum].HidWeapon > game.state.Rrole[rnum].Attack || hasNoMagic)
+        if (game.state.roles[rnum].HidWeapon > game.state.roles[rnum].Attack || hasNoMagic)
         {
-            int moveX = game.state.Ax, moveY = game.state.Ay, targetX = -1, targetY = -1;
-            NearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 0, 1, 17, -1, 0);
+            int moveX = game.state.battleAimX, moveY = game.state.battleAimY, targetX = -1, targetY = -1;
+            nearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 0, 1, 17, -1, 0);
             if (targetX != -1)
             {
-                game.state.Ax = moveX;
-                game.state.Ay = moveY;
-                MoveBattleActor(game, bnum);
-                game.state.Ax = targetX;
-                game.state.Ay = targetY;
-                UseHiddenWeapon(game, bnum, -1);
+                game.state.battleAimX = moveX;
+                game.state.battleAimY = moveY;
+                moveBattleActor(game, bnum);
+                game.state.battleAimX = targetX;
+                game.state.battleAimY = targetY;
+                useHiddenWeapon(game, bnum, -1);
             }
         }
     }
 
-    if ((((game.state.Brole[bnum].Team == 0) && ((game.state.Brole[bnum].AutoMode == 1) || (game.state.Brole[bnum].AutoMode == 2))) || (game.state.Brole[bnum].Team != 0))
-        && game.state.Brole[bnum].Acted != 1 && game.state.Rrole[rnum].PhyPower >= 10)
+    if ((((game.state.battleRoles[bnum].Team == 0) && ((game.state.battleRoles[bnum].AutoMode == 1) || (game.state.battleRoles[bnum].AutoMode == 2))) || (game.state.battleRoles[bnum].Team != 0))
+        && game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].PhyPower >= 10)
     {
-        CalCanSelect(game, bnum, 0, game.state.Brole[bnum].Step);
+        calCanSelect(game.state, bnum, 0, game.state.battleRoles[bnum].Step);
         int curBx1 = -1, curBy1 = -1, curAx1 = -1, curAy1 = -1;
         int curMnum = -1, curMaxHurt = 0, curlevel = 0, chosenMagicIndex = -1;
         for (int magicIndex = 0; magicIndex < 10; magicIndex++)
         {
-            int mnum = game.state.Rrole[rnum].Magic[magicIndex];
+            int mnum = game.state.roles[rnum].Magic[magicIndex];
             if (mnum > 0)
             {
-                int level = game.state.Rrole[rnum].MagLevel[magicIndex] / 100 + 1;
-                if (game.state.Rrole[rnum].CurrentMP < game.state.Rmagic[mnum].NeedMP * ((level + 1) / 2))
+                int level = game.state.roles[rnum].MagLevel[magicIndex] / 100 + 1;
+                if (game.state.roles[rnum].CurrentMP < game.state.magics[mnum].NeedMP * ((level + 1) / 2))
                 {
-                    level = (game.state.Rrole[rnum].CurrentMP / game.state.Rmagic[mnum].NeedMP) * 2;
+                    level = (game.state.roles[rnum].CurrentMP / game.state.magics[mnum].NeedMP) * 2;
                 }
                 if (level > 10)
                 {
@@ -1062,7 +1058,7 @@ void AutoBattle(GameRuntime& game, int bnum)
                     level = 1;
                 }
                 int moveX = -1, moveY = -1, targetX = -1, targetY = -1, tempmaxhurt = -1;
-                TryMoveAttack(game, moveX, moveY, targetX, targetY, tempmaxhurt, bnum, mnum, level);
+                tryMoveAttack(game, moveX, moveY, targetX, targetY, tempmaxhurt, bnum, mnum, level);
                 if (tempmaxhurt > curMaxHurt)
                 {
                     curBx1 = moveX;
@@ -1079,43 +1075,43 @@ void AutoBattle(GameRuntime& game, int bnum)
 
         if (curMaxHurt > 0)
         {
-            game.state.Ax = curBx1;
-            game.state.Ay = curBy1;
-            MoveBattleActor(game, bnum);
-            game.state.Ax = curAx1;
-            game.state.Ay = curAy1;
-            SetAnimationPosition(game, game.state.Rmagic[curMnum].AttAreaType, game.state.Rmagic[curMnum].MoveDistance[curlevel - 1], game.state.Rmagic[curMnum].AttDistance[curlevel - 1]);
-            game.state.Brole[bnum].Acted = 1;
-            BeginBattleAttack(game, bnum, chosenMagicIndex, curMnum, curlevel);
+            game.state.battleAimX = curBx1;
+            game.state.battleAimY = curBy1;
+            moveBattleActor(game, bnum);
+            game.state.battleAimX = curAx1;
+            game.state.battleAimY = curAy1;
+            setAnimationPosition(game, game.state.magics[curMnum].AttAreaType, game.state.magics[curMnum].MoveDistance[curlevel - 1], game.state.magics[curMnum].AttDistance[curlevel - 1]);
+            game.state.battleRoles[bnum].Acted = 1;
+            beginBattleAttack(game.state, bnum, chosenMagicIndex, curMnum, curlevel);
         }
     }
 
-    if (game.state.Brole[bnum].Acted != 1)
+    if (game.state.battleRoles[bnum].Acted != 1)
     {
-        if (((game.state.Brole[bnum].Team == 0) && ((game.state.Brole[bnum].AutoMode == 1) || (game.state.Brole[bnum].AutoMode == 2))) || (game.state.Brole[bnum].Team != 0))
+        if (((game.state.battleRoles[bnum].Team == 0) && ((game.state.battleRoles[bnum].AutoMode == 1) || (game.state.battleRoles[bnum].AutoMode == 2))) || (game.state.battleRoles[bnum].Team != 0))
         {
-            NearestMove(game, game.state.Ax, game.state.Ay, bnum);
-            MoveBattleActor(game, bnum);
+            nearestMove(game, game.state.battleAimX, game.state.battleAimY, bnum);
+            moveBattleActor(game, bnum);
         }
-        Rest(game, bnum);
+        rest(game, bnum);
     }
 }
 
-void AutoUseItem(GameRuntime& game, int bnum, int list)
+void autoUseItem(GameRuntime& game, int bnum, int list)
 {
-    int rnum = game.state.Brole[bnum].rnum;
+    int rnum = game.state.battleRoles[bnum].rnum;
     int p = -1;
     int temp = 10;
 
-    if (game.state.Brole[bnum].Team != 0)
+    if (game.state.battleRoles[bnum].Team != 0)
     {
         for (int i = 0; i < 4; i++)
         {
-            if (game.state.Rrole[rnum].TakingItem[i] >= 0)
+            if (game.state.roles[rnum].TakingItem[i] >= 0)
             {
-                if (game.state.Ritem[game.state.Rrole[rnum].TakingItem[i]].Data[list] > temp)
+                if (game.state.items[game.state.roles[rnum].TakingItem[i]].Data[list] > temp)
                 {
-                    temp = game.state.Ritem[game.state.Rrole[rnum].TakingItem[i]].Data[list];
+                    temp = game.state.items[game.state.roles[rnum].TakingItem[i]].Data[list];
                     p = i;
                 }
             }
@@ -1123,13 +1119,13 @@ void AutoUseItem(GameRuntime& game, int bnum, int list)
     }
     else
     {
-        for (int i = 0; i < game.content.MAX_ITEM_AMOUNT; i++)
+        for (int i = 0; i < game.content.maxItemAmount; i++)
         {
-            if (game.state.RItemList[i].Amount > 0 && game.state.Ritem[game.state.RItemList[i].Number].ItemType == 3)
+            if (game.state.inventory[i].Amount > 0 && game.state.items[game.state.inventory[i].Number].ItemType == 3)
             {
-                if (game.state.Ritem[game.state.RItemList[i].Number].Data[list] > temp)
+                if (game.state.items[game.state.inventory[i].Number].Data[list] > temp)
                 {
-                    temp = game.state.Ritem[game.state.RItemList[i].Number].Data[list];
+                    temp = game.state.items[game.state.inventory[i].Number].Data[list];
                     p = i;
                 }
             }
@@ -1138,45 +1134,45 @@ void AutoUseItem(GameRuntime& game, int bnum, int list)
 
     if (p >= 0)
     {
-        int inum = (game.state.Brole[bnum].Team != 0) ? game.state.Rrole[rnum].TakingItem[p] : game.state.RItemList[p].Number;
-        const auto before = game.state.Rrole[rnum];
-        EatOneItem(game, rnum, inum, 1);
-        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, rnum, game.state.Rrole[rnum], 1,
-            cp950toutf8(game.state.Ritem[inum].Name, sizeof(game.state.Ritem[inum].Name)), before, false});
-        if (game.state.Brole[bnum].Team != 0)
+        int inum = (game.state.battleRoles[bnum].Team != 0) ? game.state.roles[rnum].TakingItem[p] : game.state.inventory[p].Number;
+        const auto before = game.state.roles[rnum];
+        eatOneItem(game, rnum, inum, 1);
+        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, rnum, game.state.roles[rnum], 1,
+            cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), before, false});
+        if (game.state.battleRoles[bnum].Team != 0)
         {
-            instruct_41(game, rnum, game.state.Rrole[rnum].TakingItem[p], -1);
+            instruct_41(game, rnum, game.state.roles[rnum].TakingItem[p], -1);
         }
         else
         {
-            instruct_32(game, game.state.RItemList[p].Number, -1);
+            instruct_32(game, game.state.inventory[p].Number, -1);
         }
-        game.state.Brole[bnum].Acted = 1;
+        game.state.battleRoles[bnum].Acted = 1;
     }
 }
 
-void TryMoveAttack(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int bnum, int mnum, int level)
+void tryMoveAttack(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int bnum, int mnum, int level)
 {
-    int step = game.state.Brole[bnum].Step;
-    Mx1 = -1;
-    My1 = -1;
-    Ax1 = -1;
-    Ay1 = -1;
+    int step = game.state.battleRoles[bnum].Step;
+    mx1 = -1;
+    my1 = -1;
+    ax1 = -1;
+    ay1 = -1;
     tempmaxhurt = -1;
 
     int aimHurt[64][64];
     memset(aimHurt, 0xFF, sizeof(aimHurt));
 
-    int areaType = game.state.Rmagic[mnum].AttAreaType;
-    int distance = game.state.Rmagic[mnum].MoveDistance[level - 1];
-    int range = game.state.Rmagic[mnum].AttDistance[level - 1];
-    int myteam = game.state.Brole[bnum].Team;
+    int areaType = game.state.magics[mnum].AttAreaType;
+    int distance = game.state.magics[mnum].MoveDistance[level - 1];
+    int range = game.state.magics[mnum].AttDistance[level - 1];
+    int myteam = game.state.battleRoles[bnum].Team;
 
     for (int curX = 0; curX < 64; curX++)
     {
         for (int curY = 0; curY < 64; curY++)
         {
-            if (game.state.BField[3][curX][curY] >= 0 && game.state.BField[3][curX][curY] <= step)
+            if (game.state.battleField[3][curX][curY] >= 0 && game.state.battleField[3][curX][curY] <= step)
             {
                 int dis = 0;
                 switch (areaType)
@@ -1202,7 +1198,7 @@ void TryMoveAttack(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, in
                     {
                         if (areaType != 3)
                         {
-                            SetAnimationPosition2(game, curX, curY, i1, i2, areaType, distance, range);
+                            setAnimationPosition2(game.state, curX, curY, i1, i2, areaType, distance, range);
                         }
 
                         int temphurt = 0;
@@ -1210,18 +1206,18 @@ void TryMoveAttack(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, in
                         {
                             if (aimHurt[i1][i2] > 0)
                             {
-                                temphurt = aimHurt[i1][i2] + GameRandom(game) % 5 - GameRandom(game) % 5;
+                                temphurt = aimHurt[i1][i2] + gameRandom(game.state) % 5 - gameRandom(game.state) % 5;
                             }
                         }
                         else
                         {
-                            for (int i = 0; i < game.state.BRoleAmount; i++)
+                            for (int i = 0; i < game.state.battleRoleCount; i++)
                             {
-                                if (game.state.Brole[i].Team != myteam && game.state.Brole[i].Dead == 0
-                                    && (((areaType != 3) && (game.state.BField[4][game.state.Brole[i].X][game.state.Brole[i].Y] > 0))
-                                        || ((areaType == 3) && (abs(i1 - game.state.Brole[i].X) <= range) && (abs(i2 - game.state.Brole[i].Y) <= range))))
+                                if (game.state.battleRoles[i].Team != myteam && game.state.battleRoles[i].Dead == 0
+                                    && (((areaType != 3) && (game.state.battleField[4][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] > 0))
+                                        || ((areaType == 3) && (abs(i1 - game.state.battleRoles[i].X) <= range) && (abs(i2 - game.state.battleRoles[i].Y) <= range))))
                                 {
-                                    temphurt += CalHurtValue2(game, bnum, i, mnum, level);
+                                    temphurt += calHurtValue2(game, bnum, i, mnum, level);
                                 }
                             }
                             aimHurt[i1][i2] = temphurt;
@@ -1230,10 +1226,10 @@ void TryMoveAttack(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, in
                         if (temphurt > tempmaxhurt)
                         {
                             tempmaxhurt = temphurt;
-                            Mx1 = curX;
-                            My1 = curY;
-                            Ax1 = i1;
-                            Ay1 = i2;
+                            mx1 = curX;
+                            my1 = curY;
+                            ax1 = i1;
+                            ay1 = i2;
                         }
                     }
                 }
@@ -1242,100 +1238,100 @@ void TryMoveAttack(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, in
     }
 }
 
-void CalPoint(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
+void calPoint(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
 {
-    int step = game.state.Rmagic[mnum].MoveDistance[level - 1];
-    int targetTeam = (game.state.Brole[bnum].Team == 0) ? 1 : 0;
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    int step = game.state.magics[mnum].MoveDistance[level - 1];
+    int targetTeam = (game.state.battleRoles[bnum].Team == 0) ? 1 : 0;
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        if (game.state.Brole[i].Team == targetTeam && game.state.Brole[i].Dead == 0)
+        if (game.state.battleRoles[i].Team == targetTeam && game.state.battleRoles[i].Dead == 0)
         {
-            int dist = abs(game.state.Brole[i].X - curX) + abs(game.state.Brole[i].Y - curY);
+            int dist = abs(game.state.battleRoles[i].X - curX) + abs(game.state.battleRoles[i].Y - curY);
             if (dist <= step)
             {
-                int hurt = CalHurtValue2(game, bnum, i, mnum, level);
+                int hurt = calHurtValue2(game, bnum, i, mnum, level);
                 if (hurt > tempmaxhurt)
                 {
                     tempmaxhurt = hurt;
-                    Mx1 = curX;
-                    My1 = curY;
-                    Ax1 = game.state.Brole[i].X;
-                    Ay1 = game.state.Brole[i].Y;
+                    mx1 = curX;
+                    my1 = curY;
+                    ax1 = game.state.battleRoles[i].X;
+                    ay1 = game.state.battleRoles[i].Y;
                 }
             }
         }
     }
 }
 
-void calline(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
+void calline(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
 {
-    CalPoint(game, Mx1, My1, Ax1, Ay1, tempmaxhurt, curX, curY, bnum, mnum, level);
+    calPoint(game, mx1, my1, ax1, ay1, tempmaxhurt, curX, curY, bnum, mnum, level);
 }
 
-void calcross(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
+void calcross(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
 {
-    CalPoint(game, Mx1, My1, Ax1, Ay1, tempmaxhurt, curX, curY, bnum, mnum, level);
+    calPoint(game, mx1, my1, ax1, ay1, tempmaxhurt, curX, curY, bnum, mnum, level);
 }
 
-void CalArea(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
+void calArea(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
 {
-    int step = game.state.Rmagic[mnum].MoveDistance[level - 1];
-    int targetTeam = (game.state.Brole[bnum].Team == 0) ? 1 : 0;
+    int step = game.state.magics[mnum].MoveDistance[level - 1];
+    int targetTeam = (game.state.battleRoles[bnum].Team == 0) ? 1 : 0;
     int totalHurt = 0;
-    for (int i = 0; i < game.state.BRoleAmount; i++)
+    for (int i = 0; i < game.state.battleRoleCount; i++)
     {
-        if (game.state.Brole[i].Team == targetTeam && game.state.Brole[i].Dead == 0)
+        if (game.state.battleRoles[i].Team == targetTeam && game.state.battleRoles[i].Dead == 0)
         {
-            int dist = abs(game.state.Brole[i].X - curX) + abs(game.state.Brole[i].Y - curY);
+            int dist = abs(game.state.battleRoles[i].X - curX) + abs(game.state.battleRoles[i].Y - curY);
             if (dist <= step)
             {
-                totalHurt += CalHurtValue2(game, bnum, i, mnum, level);
+                totalHurt += calHurtValue2(game, bnum, i, mnum, level);
             }
         }
     }
     if (totalHurt > tempmaxhurt)
     {
         tempmaxhurt = totalHurt;
-        Mx1 = curX;
-        My1 = curY;
-        Ax1 = curX;
-        Ay1 = curY;
+        mx1 = curX;
+        my1 = curY;
+        ax1 = curX;
+        ay1 = curY;
     }
 }
 
-void NearestMove(GameRuntime& game, int& Mx1, int& My1, int bnum)
+void nearestMove(GameRuntime& game, int& mx1, int& my1, int bnum)
 {
     int temp1 = -1;
     int temp2 = -1;
-    NearestMoveByPro(game, Mx1, My1, temp1, temp2, bnum, 0, 1, 0, 0, 0);
+    nearestMoveByPro(game, mx1, my1, temp1, temp2, bnum, 0, 1, 0, 0, 0);
 }
 
-void NearestMoveByPro(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1, int bnum, int TeamMate, int KeepDis, int Prolist, int MaxMinPro, int mode)
+void nearestMoveByPro(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int bnum, int teamMate, int keepDis, int prolist, int maxMinPro, int mode)
 {
-    CalCanSelect(game, bnum, 0, game.state.Brole[bnum].Step);
-    int myteam = game.state.Brole[bnum].Team;
+    calCanSelect(game.state, bnum, 0, game.state.battleRoles[bnum].Step);
+    int myteam = game.state.battleRoles[bnum].Team;
     int mindis = 9999;
-    int tempPro = (MaxMinPro < 0) ? 10000 : 0;
+    int tempPro = (maxMinPro < 0) ? 10000 : 0;
     bool select = false;
-    if (KeepDis < 0)
+    if (keepDis < 0)
     {
-        KeepDis = 0;
+        keepDis = 0;
     }
 
-    Mx1 = game.state.Bx;
-    My1 = game.state.By;
+    mx1 = game.state.battleCursorX;
+    my1 = game.state.battleCursorY;
     int aimX = -1;
     int aimY = -1;
 
-    if (MaxMinPro != 0 && Prolist >= 0 && Prolist < (int)(sizeof(game.state.Rrole[0].Data) / sizeof(game.state.Rrole[0].Data[0])))
+    if (maxMinPro != 0 && prolist >= 0 && prolist < (int)(sizeof(game.state.roles[0].Data) / sizeof(game.state.roles[0].Data[0])))
     {
-        for (int i = 0; i < game.state.BRoleAmount; i++)
+        for (int i = 0; i < game.state.battleRoleCount; i++)
         {
-            int rnum = game.state.Brole[i].rnum;
-            bool teamMatch = ((TeamMate == 0) && (myteam != game.state.Brole[i].Team)) || ((TeamMate != 0) && (myteam == game.state.Brole[i].Team));
-            if (teamMatch && game.state.Brole[i].Dead == 0 && game.state.Rrole[rnum].Data[Prolist] * (MaxMinPro > 0 ? 1 : -1) > tempPro * (MaxMinPro > 0 ? 1 : -1))
+            int rnum = game.state.battleRoles[i].rnum;
+            bool teamMatch = ((teamMate == 0) && (myteam != game.state.battleRoles[i].Team)) || ((teamMate != 0) && (myteam == game.state.battleRoles[i].Team));
+            if (teamMatch && game.state.battleRoles[i].Dead == 0 && game.state.roles[rnum].Data[prolist] * (maxMinPro > 0 ? 1 : -1) > tempPro * (maxMinPro > 0 ? 1 : -1))
             {
-                if (abs(game.state.Brole[i].X - game.state.Bx) + abs(game.state.Brole[i].Y - game.state.By) <= KeepDis + game.state.Brole[bnum].Step)
+                if (abs(game.state.battleRoles[i].X - game.state.battleCursorX) + abs(game.state.battleRoles[i].Y - game.state.battleCursorY) <= keepDis + game.state.battleRoles[bnum].Step)
                 {
                     bool check = false;
                     switch (mode)
@@ -1344,17 +1340,17 @@ void NearestMoveByPro(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1,
                         check = true;
                         break;
                     case 1:
-                        check = (game.state.Rrole[rnum].CurrentHP < game.state.Rrole[rnum].MaxHP * 2 / 3);
+                        check = (game.state.roles[rnum].CurrentHP < game.state.roles[rnum].MaxHP * 2 / 3);
                         break;
                     case 2:
-                        check = (game.state.Rrole[rnum].Poison > 33);
+                        check = (game.state.roles[rnum].Poison > 33);
                         break;
                     }
                     if (check)
                     {
-                        aimX = game.state.Brole[i].X;
-                        aimY = game.state.Brole[i].Y;
-                        tempPro = game.state.Rrole[rnum].Data[Prolist];
+                        aimX = game.state.battleRoles[i].X;
+                        aimY = game.state.battleRoles[i].Y;
+                        tempPro = game.state.roles[rnum].Data[prolist];
                         select = true;
                     }
                 }
@@ -1364,17 +1360,17 @@ void NearestMoveByPro(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1,
 
     if (!select && mode == 0)
     {
-        for (int i = 0; i < game.state.BRoleAmount; i++)
+        for (int i = 0; i < game.state.battleRoleCount; i++)
         {
-            bool teamMatch = ((TeamMate == 0) && (myteam != game.state.Brole[i].Team)) || ((TeamMate != 0) && (myteam == game.state.Brole[i].Team));
-            if (teamMatch && game.state.Brole[i].Dead == 0)
+            bool teamMatch = ((teamMate == 0) && (myteam != game.state.battleRoles[i].Team)) || ((teamMate != 0) && (myteam == game.state.battleRoles[i].Team));
+            if (teamMatch && game.state.battleRoles[i].Dead == 0)
             {
-                int tempdis = abs(game.state.Brole[i].X - game.state.Bx) + abs(game.state.Brole[i].Y - game.state.By);
+                int tempdis = abs(game.state.battleRoles[i].X - game.state.battleCursorX) + abs(game.state.battleRoles[i].Y - game.state.battleCursorY);
                 if (tempdis < mindis)
                 {
                     mindis = tempdis;
-                    aimX = game.state.Brole[i].X;
-                    aimY = game.state.Brole[i].Y;
+                    aimX = game.state.battleRoles[i].X;
+                    aimY = game.state.battleRoles[i].Y;
                 }
             }
         }
@@ -1382,25 +1378,27 @@ void NearestMoveByPro(GameRuntime& game, int& Mx1, int& My1, int& Ax1, int& Ay1,
 
     if (aimX >= 0)
     {
-        KeepDis = std::min(KeepDis, abs(game.state.Bx - aimX) + abs(game.state.By - aimY) + game.state.Brole[bnum].Step);
+        keepDis = std::min(keepDis, abs(game.state.battleCursorX - aimX) + abs(game.state.battleCursorY - aimY) + game.state.battleRoles[bnum].Step);
         mindis = 9999;
         for (int curX = 0; curX < 64; curX++)
         {
             for (int curY = 0; curY < 64; curY++)
             {
-                if (game.state.BField[3][curX][curY] >= 0)
+                if (game.state.battleField[3][curX][curY] >= 0)
                 {
                     int tempdis = abs(curX - aimX) + abs(curY - aimY);
-                    if (tempdis < mindis && tempdis >= KeepDis)
+                    if (tempdis < mindis && tempdis >= keepDis)
                     {
                         mindis = tempdis;
-                        Mx1 = curX;
-                        My1 = curY;
+                        mx1 = curX;
+                        my1 = curY;
                     }
                 }
             }
         }
     }
-    Ax1 = aimX;
-    Ay1 = aimY;
+    ax1 = aimX;
+    ay1 = aimY;
 }
+
+} // namespace kysppc

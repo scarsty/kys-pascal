@@ -1,28 +1,32 @@
 #pragma once
 
-struct GameRuntime;
-
 #include "mod.h"
+
+namespace kysppc
+{
+struct GameRuntime;
 
 namespace mods
 {
-const Definition& Base();
-const Definition& Xiaozhu();
-const Definition& Dragon();
-const Definition& TianshuQixia();
-const Definition& BoluoSanguo();
-const Definition& Xiaomeng();
-const Definition& Zaizhan();
-const Definition& Ptt();
-const Definition& Weizheng();
-const Definition& TianshuJie();
-const Definition& ShakeWorld();
-const Definition& Zhenlong();
-const Definition& Wenqing();
-const Definition& Other();
-const Definition& Unspecified(int version);
+const Definition& base();
+const Definition& xiaozhu();
+const Definition& dragon();
+const Definition& tianshuQixia();
+const Definition& boluoSanguo();
+const Definition& xiaomeng();
+const Definition& zaizhan();
+const Definition& ptt();
+const Definition& weizheng();
+const Definition& tianshuJie();
+const Definition& shakeWorld();
+const Definition& zhenlong();
+const Definition& wenqing();
+const Definition& other();
+const Definition& unspecified(int version);
 
 // The base game and MODVersion=100 share these character setup bonuses.
-bool ApplyBaseStartingStats(TRole& role, const std::string& name);
-void ApplyBaseCharacterSetup(GameRuntime& game, const std::string& name);
+bool applyBaseStartingStats(TRole& role, const std::string& name);
+void applyBaseCharacterSetup(GameRuntime& game, const std::string& name);
 }    //namespace mods
+
+} // namespace kysppc

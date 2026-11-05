@@ -6,6 +6,9 @@
 #include "kys_text.h"
 #include <chrono>
 
+namespace kysppc
+{
+
 // Internal procedural execution context. Never selected through process globals.
 
 struct GameRuntime
@@ -19,3 +22,5 @@ struct GameRuntime
     GameContent content;
     operator GameView() const { return {state, content, legacySaveLineage}; }
 };
+
+} // namespace kysppc

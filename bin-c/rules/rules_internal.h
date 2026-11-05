@@ -1,10 +1,11 @@
 #pragma once
 
-struct GameView;
-
-struct GameRuntime;
-
 #include "kys_rules.h"
+
+namespace kysppc
+{
+struct GameView;
+struct GameRuntime;
 
 namespace rules
 {
@@ -15,8 +16,6 @@ struct Configuration
     GrowthMode growthMode = GrowthMode::Original;
     GrowthMaxPriority growthMaxPriority = GrowthMaxPriority::Stats;
 };
-
-
 
 struct ProgressionDefaults
 {
@@ -36,8 +35,10 @@ public:
     virtual void describe(const GameView& game, GameRuleDescription&) const = 0;
 };
 
-const ProgressionRules& RemakeProgression();
-const CombatRules& RemakeCombat();
-const ProgressionRules& DragonDos12Progression();
-const CombatRules& DragonDos12Combat();
+const ProgressionRules& remakeProgression();
+const CombatRules& remakeCombat();
+const ProgressionRules& dragonDos12Progression();
+const CombatRules& dragonDos12Combat();
 }    //namespace rules
+
+} // namespace kysppc

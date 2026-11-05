@@ -1,11 +1,5 @@
 #pragma once
 
-struct GameView;
-
-struct GameRuntime;
-struct BattleCommandResolvedEvent;
-struct TRole;
-
 #include "kys_game.h"
 #include <array>
 #include <map>
@@ -13,6 +7,13 @@ struct TRole;
 #include <string>
 #include <variant>
 #include <vector>
+
+namespace kysppc
+{
+struct GameView;
+struct GameRuntime;
+struct BattleCommandResolvedEvent;
+struct TRole;
 
 // Value snapshots of the procedural engine. These contain no mutable records,
 // frontend state, or serialization-library types.
@@ -320,27 +321,29 @@ struct BattleTurnDecision
     std::string manual = "Use battle_action for a shared game command";
 };
 
-RoleObservation InspectRole(const GameView& game, int id, bool raw = false);
-RoleObservation InspectRole(const GameView& game, int id, const TRole& role, bool raw = false);
-RulesObservation InspectRules(const GameView& game);
-ActiveRulesObservation InspectActiveRules(const GameView& game);
-std::vector<InventoryEntry> InspectInventory(const GameView& game);
-BattleObservation InspectBattleState(const GameView& game);
-BattleInspection InspectBattle(const GameView& game, int actor, int x = -1, int y = -1, int radius = 5);
-SceneObservation InspectScene(const GameView& game, int scene = -1, bool inactive = false, int x = -1, int y = -1);
-WorldObservation InspectWorld(const GameView& game, int x = -1, int y = -1, int radius = 1);
-SearchObservation SearchRecords(const GameView& game, const RecordQuery &query);
-AuditObservation AuditGameData(const GameView& game);
-ScriptObservation InspectScript(const GameView& game, int id, int offset = 0, int limit = 20, bool includeText = false);
-BattleTurnDecision InspectBattleTurn(const GameView& game, int actor);
+RoleObservation inspectRole(const GameView& game, int id, bool raw = false);
+RoleObservation inspectRole(const GameView& game, int id, const TRole& role, bool raw = false);
+RulesObservation inspectRules(const GameView& game);
+ActiveRulesObservation inspectActiveRules(const GameView& game);
+std::vector<InventoryEntry> inspectInventory(const GameView& game);
+BattleObservation inspectBattleState(const GameView& game);
+BattleInspection inspectBattle(const GameView& game, int actor, int x = -1, int y = -1, int radius = 5);
+SceneObservation inspectScene(const GameView& game, int scene = -1, bool inactive = false, int x = -1, int y = -1);
+WorldObservation inspectWorld(const GameView& game, int x = -1, int y = -1, int radius = 1);
+SearchObservation searchRecords(const GameView& game, const RecordQuery &query);
+AuditObservation auditGameData(const GameView& game);
+ScriptObservation inspectScript(const GameView& game, int id, int offset = 0, int limit = 20, bool includeText = false);
+BattleTurnDecision inspectBattleTurn(const GameView& game, int actor);
 
-StateObservation ObserveGame(const GameView& game, bool loaded, bool debug, bool legacyLineage);
+StateObservation observeGame(const GameView& game, bool loaded, bool debug, bool legacyLineage);
 struct ChangeBaseline
 {
     std::vector<std::vector<int16_t>> roles;
     std::vector<int> quantities;
     std::vector<std::array<int16_t, 11>> events;
 };
-ChangeBaseline ObserveChangeBaseline(const GameView& game);
-StateChanges InspectChanges(const GameView& game, const ChangeBaseline& before);
-BattleEffect InspectBattleEffect(const GameView& game, const BattleCommandResolvedEvent& event);
+ChangeBaseline observeChangeBaseline(const GameView& game);
+StateChanges inspectChanges(const GameView& game, const ChangeBaseline& before);
+BattleEffect inspectBattleEffect(const GameView& game, const BattleCommandResolvedEvent& event);
+
+} // namespace kysppc

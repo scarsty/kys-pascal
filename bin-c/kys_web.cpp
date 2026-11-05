@@ -1,48 +1,43 @@
 #include "kys_gui_context.h"
 #include "kys_web.h"
 #include "kys_engine.h"
-#include "kys_type.h"
 #include <SDL3/SDL.h>
 #include <emscripten.h>
 
-namespace
+namespace kysppc
 {
-int pendingTrack = -1;
-int pendingTimes = -1;
-int pendingFromBeginning = 1;
-}    //namespace
 
-void WebLoading(const char* label)
+void webLoading(const char* label)
 {
     EM_ASM({ Module.beginLoading(UTF8ToString($0)); }, label);
     // Give the browser a paint opportunity before CPU scene preparation.
     emscripten_sleep(20);
 }
 
-bool WebMusicReady(int track)
+bool webMusicReady(int track)
 {
     return EM_ASM_INT({ return Module.prepareMusic($0) ? 1 : 0; }, track) != 0;
 }
 
-void WebDeferMusic(int track, int times, int fromBeginning)
+void webDeferMusic(GuiResources& gui, int track, int times, int fromBeginning)
 {
-    pendingTrack = track;
-    pendingTimes = times;
-    pendingFromBeginning = fromBeginning;
+    gui.pendingTrack = track;
+    gui.pendingTimes = times;
+    gui.pendingFromBeginning = fromBeginning;
 }
 
-void WebCancelMusic()
+void webCancelMusic(GuiResources& gui)
 {
-    pendingTrack = -1;
+    gui.pendingTrack = -1;
 }
 
-void WebPollMusic(GuiContext& game)
+void webPollMusic(GuiContext& game)
 {
-    if (pendingTrack >= 0 && WebMusicReady(pendingTrack))
+    if (game.gui->pendingTrack >= 0 && webMusicReady(game.gui->pendingTrack))
     {
-        int track = pendingTrack;
-        pendingTrack = -1;
-        PlayMP3(game, track, pendingTimes, pendingFromBeginning);
+        int track = game.gui->pendingTrack;
+        game.gui->pendingTrack = -1;
+        playMp3(game, track, game.gui->pendingTimes, game.gui->pendingFromBeginning);
     }
 }
 
@@ -58,7 +53,7 @@ EM_ASYNC_JS(int, BrowserEnterText, (char* buffer, int capacity), {
 });
 // clang-format on
 
-bool WebEnterString(std::string& text)
+bool webEnterString(std::string& text)
 {
     char buffer[1024]{ };
     text.copy(buffer, sizeof(buffer) - 1);
@@ -74,11 +69,10 @@ extern "C"
 {
 EMSCRIPTEN_KEEPALIVE void web_resize(int width, int height)
 {
-    if (window)
-    {
-        SDL_SetWindowSize(window, width, height);
-        ResizeWindow(width, height);
-    }
+    int count = 0;
+    SDL_Window** windows = SDL_GetWindows(&count);
+    if (count > 0) SDL_SetWindowSize(windows[0], width, height);
+    SDL_free(windows);
 }
 
 EMSCRIPTEN_KEEPALIVE void web_back()
@@ -97,3 +91,5 @@ EMSCRIPTEN_KEEPALIVE void web_clear_keys()
     SDL_ResetKeyboard();
 }
 }
+
+} // namespace kysppc

@@ -1,6 +1,9 @@
 #include "kys_runtime.h"
 #include "definitions.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -14,9 +17,11 @@ public:
 };
 }    //namespace
 
-const Definition& Zhenlong()
+const Definition& zhenlong()
 {
     static ZhenlongMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

@@ -10,9 +10,12 @@
 #include <stdexcept>
 #include <format>
 
+namespace kysppc
+{
+
 namespace
 {
-bool AdvanceTournament(GameRuntime& game, ScriptFrame& frame)
+bool advanceTournament(GameRuntime& game, ScriptFrame& frame)
 {
     auto& tournament = *frame.tournament;
     switch (tournament.stage)
@@ -21,16 +24,16 @@ bool AdvanceTournament(GameRuntime& game, ScriptFrame& frame)
     {
         static constexpr int heads[]{8, 21, 23, 31, 32, 43, 7, 11, 14, 20, 33, 34, 10, 12, 19, 22,
             56, 68, 13, 55, 62, 67, 70, 71, 26, 57, 60, 64, 3, 69};
-        const int opponent = GameRandom(game) % 2;
-        const int side = GameRandom(game) % 2;
-        const int box = GameRandom(game) % 2;
+        const int opponent = gameRandom(game.state) % 2;
+        const int side = gameRandom(game.state) % 2;
+        const int box = gameRandom(game.state) % 2;
         instruct_1(game, 2854 + tournament.round * 2 + opponent, heads[tournament.round * 2 + opponent], side * 4 + box);
-        BeginBattleOperation(game, 102 + tournament.round * 2 + opponent, 0);
+        beginBattleOperation(game, 102 + tournament.round * 2 + opponent, 0);
         tournament.stage = TournamentStage::Result;
         return true;
     }
     case TournamentStage::Result:
-        if (game.state.BattleResult != 1)
+        if (game.state.battleResult != 1)
         {
             instruct_15(game);
             tournament.stage = TournamentStage::Reward;
@@ -51,14 +54,14 @@ bool AdvanceTournament(GameRuntime& game, ScriptFrame& frame)
         return true;
     case TournamentStage::Reward:
         // Preserve the original Where != 3 check, including defeat's Where=4.
-        if (game.state.Where != 3 && tournament.rewardLine < 6)
+        if (game.state.location != 3 && tournament.rewardLine < 6)
         {
             const int line = tournament.rewardLine++;
             instruct_1(game, 2884 + line, 0, line == 5 ? 1 : 3);
         }
         else
         {
-            if (game.state.Where != 3) instruct_2(game, 0x8F, 1);
+            if (game.state.location != 3) instruct_2(game, 0x8F, 1);
             frame.tournament.reset();
             ++frame.pc;
         }
@@ -67,9 +70,9 @@ bool AdvanceTournament(GameRuntime& game, ScriptFrame& frame)
     return false;
 }
 
-void BeginScriptShop(GameRuntime& game)
+void beginScriptShop(GameRuntime& game)
 {
-    const int shop = GameRandom(game) % 5;
+    const int shop = gameRandom(game.state) % 5;
     auto& continuation = game.state.scriptContinuation;
     ScriptChoiceDecision decision;
     decision.id = continuation.nextDecision++;
@@ -78,12 +81,12 @@ void BeginScriptShop(GameRuntime& game)
     decision.effect = ScriptChoiceEffect::Shop;
     decision.destination = shop;
     for (int slot = 0; slot < 5; ++slot)
-        if (game.state.RShop[shop].Amount[slot] > 0)
+        if (game.state.shops[shop].Amount[slot] > 0)
         {
-            const int item = game.state.RShop[shop].Item[slot];
-            if (item < 0 || item >= game.state.ItemCount) throw std::runtime_error("Invalid shop item");
+            const int item = game.state.shops[shop].Item[slot];
+            if (item < 0 || item >= game.state.itemCount) throw std::runtime_error("Invalid shop item");
             decision.options.push_back(std::format("{:<20s}{:5d}",
-                cp950toutf8(game.state.Ritem[item].Name, sizeof(game.state.Ritem[item].Name)), game.state.RShop[shop].Price[slot]));
+                cp950toutf8(game.state.items[item].Name, sizeof(game.state.items[item].Name)), game.state.shops[shop].Price[slot]));
             decision.values.push_back(slot);
         }
     instruct_1(game, 0xB9E, 0x6F, 0);
@@ -91,58 +94,58 @@ void BeginScriptShop(GameRuntime& game)
     else continuation.decision = std::move(decision);
 }
 
-void FinishScriptFrame(GameRuntime& game)
+void finishScriptFrame(GameRuntime& game)
 {
     const auto returnEvent = game.state.scriptContinuation.frames.back().returnEvent;
     const bool checkTransition = game.state.scriptContinuation.frames.back().checkSceneTransition;
     game.state.scriptContinuation.frames.pop_back();
-    if (returnEvent) game.state.CurEvent = *returnEvent;
-    game.state.NeedRefreshScene = 1;
+    if (returnEvent) game.state.currentEvent = *returnEvent;
+    game.state.needRefreshScene = 1;
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
-    if (checkTransition) ResolveSceneTransition(game);
+    if (checkTransition) resolveSceneTransition(game);
 }
-char* ScriptName(GameState& state, int kind, int record)
+char* scriptName(GameState& state, int kind, int record)
 {
     switch (kind)
     {
-    case 0: return state.Rrole[record].Name;
-    case 1: return state.Ritem[record].Name;
-    case 2: return state.Rmagic[record].Name;
-    case 3: return state.Rscene[record].Name;
+    case 0: return state.roles[record].Name;
+    case 1: return state.items[record].Name;
+    case 2: return state.magics[record].Name;
+    case 3: return state.scenes[record].Name;
     default: throw std::runtime_error("Invalid script name record kind");
     }
 }
-void RequireVariable(int index)
+void requireVariable(int index)
 {
     if (index < 0 || index >= 0x8000) throw std::runtime_error("Script variable is out of bounds");
 }
-bool YieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
+bool yieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
 {
-    if (mods::Active(game).instruction50UsesItemCheck(args[0])) return false;
+    if (mods::active(game).instruction50UsesItemCheck(args[0])) return false;
     auto& continuation = game.state.scriptContinuation;
-    auto value = [&](int argument, int bit) { return e_GetValue(game, bit, args[1], args[argument]); };
+    auto value = [&](int argument, int bit) { return scriptValue(game.state, bit, args[1], args[argument]); };
     switch (args[0])
     {
     case 29:
     {
         if (args[5] != 0) return false;
         const int actor = value(2, 0), range = value(3, 1);
-        RequireVariable(args[4]);
-        if (actor < 0 || actor >= game.state.BRoleAmount || range < 0 ||
-            game.state.Bx < 0 || game.state.Bx >= 64 || game.state.By < 0 || game.state.By >= 64)
+        requireVariable(args[4]);
+        if (actor < 0 || actor >= game.state.battleRoleCount || range < 0 ||
+            game.state.battleCursorX < 0 || game.state.battleCursorX >= 64 || game.state.battleCursorY < 0 || game.state.battleCursorY >= 64)
             throw std::runtime_error("Invalid script aim request");
-        continuation.aim = ScriptAimDecision{continuation.nextDecision++, actor, range, args[4], game.state.Bx, game.state.By};
+        continuation.aim = ScriptAimDecision{continuation.nextDecision++, actor, range, args[4], game.state.battleCursorX, game.state.battleCursorY};
         return true;
     }
     case 35:
-        RequireVariable(args[1]);
+        requireVariable(args[1]);
         continuation.decision = ScriptChoiceDecision{continuation.nextDecision++, "Script key input",
             {"Enter", "Escape", "Left", "Right", "Up", "Down", "Y", "N"}, true,
             0, 0, 8, ScriptChoiceEffect::StoreKey, args[1]};
         return true;
     case 36:
     {
-        RequireVariable(args[2]);
+        requireVariable(args[2]);
         // Splitting '*' into lines historically writes NULs into x50. Preserve
         // those writes even though text drawing now belongs to presentation.
         char* text = reinterpret_cast<char*>(&game.state.x50[args[2]]);
@@ -162,13 +165,13 @@ bool YieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
     case 40:
     {
         const int count = value(2, 0);
-        RequireVariable(args[3]); RequireVariable(args[4]);
+        requireVariable(args[3]); requireVariable(args[4]);
         if (count < 1 || args[3] + count > 0x8000) throw std::runtime_error("Invalid script menu size");
         std::vector<std::string> options;
         for (int index = 0; index < count; ++index)
         {
             const int start = game.state.x50[args[3] + index];
-            RequireVariable(start);
+            requireVariable(start);
             options.push_back(cp950toutf8(reinterpret_cast<const char*>(&game.state.x50[start]), (0x8000 - start) * 2));
         }
         continuation.decision = ScriptChoiceDecision{continuation.nextDecision++, "menu", std::move(options), true,
@@ -176,7 +179,7 @@ bool YieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
         return true;
     }
     case 43:
-        if (mods::Active(game).eventRequestsNumber(value(2, 0)))
+        if (mods::active(game).eventRequestsNumber(value(2, 0)))
         {
             for (int argument = 0; argument < 4; ++argument) game.state.x50[0x7100 + argument] = value(argument + 3, argument + 1);
             continuation.number = ScriptNumberDecision{continuation.nextDecision++, 0, 32767, 0, 10032, true};
@@ -186,18 +189,18 @@ bool YieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
     case 50:
     {
         const int kind = value(2, 0), record = value(3, 1);
-        const int counts[] = {game.state.RoleCount, game.state.ItemCount, game.state.MagicCount, game.state.SceneAmount};
+        const int counts[] = {game.state.roleCount, game.state.itemCount, game.state.magicCount, game.state.sceneAmount};
         if (kind < 0 || kind > 3) return false;
         if (record < 0 || record >= counts[kind]) throw std::runtime_error("Invalid script name record");
         const int maximum = value(5, 3);
         const int capacity = kind == 1 ? 20 : 10;
         if (maximum < 0 || maximum > capacity) throw std::runtime_error("Invalid script name length");
         continuation.text = ScriptTextDecision{continuation.nextDecision++, "請輸入名字：",
-            cp950toutf8(ScriptName(game.state, kind, record), capacity), kind, record, maximum};
+            cp950toutf8(scriptName(game.state, kind, record), capacity), kind, record, maximum};
         return true;
     }
     case 51:
-        RequireVariable(args[1]);
+        requireVariable(args[1]);
         continuation.number = ScriptNumberDecision{continuation.nextDecision++, 0, 32767, 0, args[1], false};
         return true;
     default: return false;
@@ -205,33 +208,33 @@ bool YieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
 }
 }
 
-void PushScriptFrame(GameRuntime& game, int num)
+void pushScriptFrame(GameRuntime& game, int num)
 {
-    if (num < 0 || num >= static_cast<int>(game.content.KIdx.size()))
+    if (num < 0 || num >= static_cast<int>(game.content.scriptOffsets.size()))
         throw std::runtime_error("Invalid event script: " + std::to_string(num));
-    const int offset = num == 0 ? 0 : game.content.KIdx[num - 1];
-    const int len = game.content.KIdx[num] - offset;
-    if (offset < 0 || len < 0 || len % 2 || static_cast<size_t>(offset) + len > game.content.KDef.size())
+    const int offset = num == 0 ? 0 : game.content.scriptOffsets[num - 1];
+    const int len = game.content.scriptOffsets[num] - offset;
+    if (offset < 0 || len < 0 || len % 2 || static_cast<size_t>(offset) + len > game.content.scriptBytes.size())
         throw std::runtime_error("Invalid event byte range: script " + std::to_string(num));
     ScriptFrame frame{num, 0, std::vector<int16_t>(len / 2 + 1, 0)};
-    if (len) std::memcpy(frame.words.data(), game.content.KDef.data() + offset, len);
+    if (len) std::memcpy(frame.words.data(), game.content.scriptBytes.data() + offset, len);
     game.state.scriptContinuation.frames.push_back(std::move(frame));
-    game.state.SStep = 0;
-    game.state.SceneRolePic = game.content.BEGIN_WALKPIC + game.state.SFace * 7;
-    game.state.NeedRefreshScene = 0;
+    game.state.sceneStep = 0;
+    game.state.sceneRolePic = game.content.beginWalkPic + game.state.sceneFacing * 7;
+    game.state.needRefreshScene = 0;
 }
 
-ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptChoice& reply)
+ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptChoice& reply)
 {
     const auto& decision = game.state.scriptContinuation.decision;
-    if (!decision || decision->id != reply.decision) return RejectAction("No matching pending script decision");
+    if (!decision || decision->id != reply.decision) return rejectAction("No matching pending script decision");
     if (reply.index == -1 && decision->cancelAllowed) return {};
-    if (reply.index < 0 || reply.index >= static_cast<int>(decision->options.size())) return RejectAction("Choice is outside the available options");
+    if (reply.index < 0 || reply.index >= static_cast<int>(decision->options.size())) return rejectAction("Choice is outside the available options");
     return {};
 }
-ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& reply)
+ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& reply)
 {
-    auto validation = ValidateScriptAnswer(game, reply);
+    auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
     auto& continuation = game.state.scriptContinuation;
     const auto decision = *continuation.decision;
@@ -253,12 +256,12 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& rep
         if (reply.index >= 0)
         {
             const int shop = decision.destination, slot = decision.values[reply.index];
-            const int price = game.state.RShop[shop].Price[slot];
+            const int price = game.state.shops[shop].Price[slot];
             if (instruct_31(game, price, 1, 0) == 1)
             {
-                instruct_2(game, game.state.RShop[shop].Item[slot], 1);
-                instruct_32(game, game.content.MONEY_ID, -price);
-                --game.state.RShop[shop].Amount[slot];
+                instruct_2(game, game.state.shops[shop].Item[slot], 1);
+                instruct_32(game, game.content.moneyId, -price);
+                --game.state.shops[shop].Amount[slot];
                 instruct_1(game, 0xBA0, 0x6F, 0);
             }
             else instruct_1(game, 0xB9F, 0x6F, 0);
@@ -269,31 +272,31 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& rep
     continuation.decision.reset();
     return {};
 }
-ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptNumber& reply)
+ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptNumber& reply)
 {
     const auto& decision = game.state.scriptContinuation.number;
-    if (!decision || decision->id != reply.decision) return RejectAction("No matching script number decision");
-    if (reply.value < decision->minimum || reply.value > decision->maximum) return RejectAction("Number is outside the allowed range");
+    if (!decision || decision->id != reply.decision) return rejectAction("No matching script number decision");
+    if (reply.value < decision->minimum || reply.value > decision->maximum) return rejectAction("Number is outside the allowed range");
     return {};
 }
-ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptKey& reply)
+ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptKey& reply)
 {
     const auto& decision = game.state.scriptContinuation.decision;
     if (!decision || decision->id != reply.decision || decision->effect != ScriptChoiceEffect::StoreKey)
-        return RejectAction("No matching script key decision");
-    if (reply.value < -32768 || reply.value > 32767) return RejectAction("Script key is outside the legacy key range");
+        return rejectAction("No matching script key decision");
+    if (reply.value < -32768 || reply.value > 32767) return rejectAction("Script key is outside the legacy key range");
     return {};
 }
-ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptText& reply)
+ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptText& reply)
 {
     const auto& decision = game.state.scriptContinuation.text;
-    if (!decision || decision->id != reply.decision) return RejectAction("No matching script text decision");
-    if (reply.text.size() > 1024) return RejectAction("Script text exceeds the input limit");
+    if (!decision || decision->id != reply.decision) return rejectAction("No matching script text decision");
+    if (reply.text.size() > 1024) return rejectAction("Script text exceeds the input limit");
     return {};
 }
-ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptNumber& reply)
+ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptNumber& reply)
 {
-    auto validation = ValidateScriptAnswer(game, reply);
+    auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
     const auto decision = *game.state.scriptContinuation.number;
     game.state.x50[decision.destination] = reply.value;
@@ -302,9 +305,9 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptNumber& rep
     game.state.scriptContinuation.number.reset();
     return {};
 }
-ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptKey& reply)
+ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptKey& reply)
 {
-    auto validation = ValidateScriptAnswer(game, reply);
+    auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
     const auto& decision = *game.state.scriptContinuation.decision;
     game.state.x50[decision.destination] = reply.value;
@@ -312,16 +315,16 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptKey& reply)
     game.state.scriptContinuation.decision.reset();
     return {};
 }
-ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply)
+ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply)
 {
-    auto validation = ValidateScriptAnswer(game, reply);
+    auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
     const auto decision = *game.state.scriptContinuation.text;
     if (!reply.cancel)
     {
         const auto text = utf8tocp950(reply.text);
         const auto count = std::min(static_cast<size_t>(decision.maximumBytes), text.size());
-        char* destination = ScriptName(game.state, decision.recordKind, decision.record);
+        char* destination = scriptName(game.state, decision.recordKind, decision.record);
         std::memcpy(destination, text.data(), count);
         if (count < 10) destination[count] = '\0';
     }
@@ -330,47 +333,47 @@ ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply
     return {};
 }
 
-bool ValidScriptAimTarget(const GameView& game, const ScriptAimDecision& decision, int x, int y)
+bool validScriptAimTarget(const GameView& game, const ScriptAimDecision& decision, int x, int y)
 {
     return x >= 0 && x < 64 && y >= 0 && y < 64 &&
-        std::abs(x - decision.originX) + std::abs(y - decision.originY) <= decision.range && game.state.BField[3][x][y] >= 0;
+        std::abs(x - decision.originX) + std::abs(y - decision.originY) <= decision.range && game.state.battleField[3][x][y] >= 0;
 }
-ActionResult ValidateScriptAnswer(const GameView& game, const AnswerScriptAim& reply)
+ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptAim& reply)
 {
     const auto& decision = game.state.scriptContinuation.aim;
-    if (!decision || decision->id != reply.decision) return RejectAction("No matching script aim decision");
+    if (!decision || decision->id != reply.decision) return rejectAction("No matching script aim decision");
     if (reply.cancel && ((reply.x == -1 && reply.y == -1) ||
         (reply.x == decision->originX && reply.y == decision->originY))) return {};
-    return ValidScriptAimTarget(game, *decision, reply.x, reply.y) ? ActionResult{} : RejectAction("Invalid script aim target");
+    return validScriptAimTarget(game, *decision, reply.x, reply.y) ? ActionResult{} : rejectAction("Invalid script aim target");
 }
-ActionResult SubmitScriptAnswer(GameRuntime& game, const AnswerScriptAim& reply)
+ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptAim& reply)
 {
-    const auto validation = ValidateScriptAnswer(game, reply);
+    const auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
     const auto decision = *game.state.scriptContinuation.aim;
-    game.state.Ax = reply.x < 0 ? decision.originX : reply.x;
-    game.state.Ay = reply.y < 0 ? decision.originY : reply.y;
+    game.state.battleAimX = reply.x < 0 ? decision.originX : reply.x;
+    game.state.battleAimY = reply.y < 0 ? decision.originY : reply.y;
     game.state.x50[28927] = reply.cancel ? 0 : 1;
-    SetAnimationPosition(game, 0, decision.range);
-    game.state.x50[decision.destination] = game.state.BField[2][game.state.Ax][game.state.Ay];
+    setAnimationPosition(game, 0, decision.range);
+    game.state.x50[decision.destination] = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
     game.state.scriptContinuation.frames.back().pc += 8;
     game.state.scriptContinuation.aim.reset();
     return {true, reply.cancel ? ActionStatus::Canceled : ActionStatus::Completed, {}};
 }
 
-bool AdvanceScriptInstruction(GameRuntime& game)
+bool advanceScriptInstruction(GameRuntime& game)
 {
     auto& continuation = game.state.scriptContinuation;
     if (continuation.frames.empty() || continuation.decision || continuation.number || continuation.text || continuation.aim) return false;
     if (game.state.battleOperation && continuation.frames.size() <= game.state.battleOperation->scriptDepth) return false;
     if (game.state.battleAttack && continuation.frames.size() <= game.state.battleAttack->scriptDepth) return false;
     auto& frame = continuation.frames.back();
-    if (frame.tournament) return AdvanceTournament(game, frame);
+    if (frame.tournament) return advanceTournament(game, frame);
     auto& e = frame.words;
     auto& i = frame.pc;
     const int num = frame.script, len = static_cast<int>(e.size() - 1) * 2;
-    if (i < 0 || i >= len / 2 || e[i] < 0) { FinishScriptFrame(game); return true; }
-    if (e[i] >= EventWidths.size() || i + EventWidths[e[i]] > len / 2)
+    if (i < 0 || i >= len / 2 || e[i] < 0) { finishScriptFrame(game); return true; }
+    if (e[i] >= eventWidths.size() || i + eventWidths[e[i]] > len / 2)
         throw std::runtime_error("Invalid/truncated event opcode at script " + std::to_string(num) + " pc " + std::to_string(i));
     game.presentationEvents.emplace_back(ScriptInstructionEvent{num, i, e[i]});
     switch (e[i])
@@ -380,7 +383,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 1;
         break;
     case 1:
-        game.presentationEvents.emplace_back(DialogueEvent{ReadTalk(game, e[i + 1]), e[i + 2], e[i + 3]});
+        game.presentationEvents.emplace_back(DialogueEvent{readTalk(game, e[i + 1]), e[i + 2], e[i + 3]});
         i += 4;
         break;
     case 2:
@@ -399,7 +402,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         break;
     }
     case 4:
-        i += instruct_4(game, e[i + 1], e[i + 2], e[i + 3]);
+        i += instruct_4(game.state, e[i + 1], e[i + 2], e[i + 3]);
         i += 4;
         break;
     case 5:
@@ -407,15 +410,15 @@ bool AdvanceScriptInstruction(GameRuntime& game)
             e[i + 1], e[i + 2], 3};
         return true;
     case 6:
-        BeginBattleOperation(game, e[i + 1], e[i + 4], true, e[i + 2], e[i + 3]);
+        beginBattleOperation(game, e[i + 1], e[i + 4], true, e[i + 2], e[i + 3]);
         i += 5;
         break;
     case 7:
         i += 1;
-        FinishScriptFrame(game);
+        finishScriptFrame(game);
         return true;
     case 8:
-        instruct_8(game, e[i + 1]);
+        instruct_8(game.state, e[i + 1]);
         i += 2;
         break;
     case 9:
@@ -427,7 +430,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 2;
         break;
     case 11:
-        continuation.decision = ScriptChoiceDecision{continuation.nextDecision++, mods::Active(game).confirmationPrompt(), {" 否", " 是"}, true,
+        continuation.decision = ScriptChoiceDecision{continuation.nextDecision++, mods::active(game).confirmationPrompt(), {" 否", " 是"}, true,
             e[i + 1], e[i + 2], 3};
         return true;
     case 12:
@@ -445,10 +448,10 @@ bool AdvanceScriptInstruction(GameRuntime& game)
     case 15:
         instruct_15(game);
         i += 1;
-        FinishScriptFrame(game);
+        finishScriptFrame(game);
         return true;
     case 16:
-        i += instruct_16(game, e[i + 1], e[i + 2], e[i + 3]);
+        i += instruct_16(game.state, e[i + 1], e[i + 2], e[i + 3]);
         i += 4;
         break;
     case 17:
@@ -458,7 +461,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         {
             list[j] = e[i + 1 + j];
         }
-        instruct_17(game, list);
+        instruct_17(game.state, list);
         i += 6;
         break;
     }
@@ -471,19 +474,19 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 3;
         break;
     case 20:
-        i += instruct_20(game, e[i + 1], e[i + 2]);
+        i += instruct_20(game.state, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 21:
-        instruct_21(game, e[i + 1]);
+        instruct_21(game.state, e[i + 1]);
         i += 2;
         break;
     case 22:
-        instruct_22(game);
+        instruct_22(game.state);
         i += 1;
         break;
     case 23:
-        instruct_23(game, e[i + 1], e[i + 2]);
+        instruct_23(game.state, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 24:
@@ -503,7 +506,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 4;
         break;
     case 28:
-        i += instruct_28(game, e[i + 1], e[i + 2], e[i + 3], e[i + 4], e[i + 5]);
+        i += instruct_28(game.state, e[i + 1], e[i + 2], e[i + 3], e[i + 4], e[i + 5]);
         i += 6;
         break;
     case 29:
@@ -531,15 +534,15 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 3;
         break;
     case 35:
-        instruct_35(game, e[i + 1], e[i + 2], e[i + 3], e[i + 4]);
+        instruct_35(game.state, e[i + 1], e[i + 2], e[i + 3], e[i + 4]);
         i += 5;
         break;
     case 36:
-        i += instruct_36(game, e[i + 1], e[i + 2], e[i + 3]);
+        i += instruct_36(game.state, e[i + 1], e[i + 2], e[i + 3]);
         i += 4;
         break;
     case 37:
-        instruct_37(game, e[i + 1]);
+        instruct_37(game.state, e[i + 1]);
         i += 2;
         break;
     case 38:
@@ -547,7 +550,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 5;
         break;
     case 39:
-        instruct_39(game, e[i + 1]);
+        instruct_39(game.state, e[i + 1]);
         i += 2;
         break;
     case 40:
@@ -559,7 +562,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 4;
         break;
     case 42:
-        i += instruct_42(game, e[i + 1], e[i + 2]);
+        i += instruct_42(game.state, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 43:
@@ -587,7 +590,7 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 3;
         break;
     case 49:
-        instruct_49(game, e[i + 1], e[i + 2]);
+        instruct_49(game.state, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 50:
@@ -597,16 +600,16 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         {
             list[j] = e[i + 1 + j];
         }
-        if (YieldExtendedScriptInput(game, list)) return true;
-        if (list[0] == 43 && !mods::Active(game).instruction50UsesItemCheck(list[0]))
+        if (yieldExtendedScriptInput(game, list)) return true;
+        if (list[0] == 43 && !mods::active(game).instruction50UsesItemCheck(list[0]))
         {
-            const int child = e_GetValue(game, 0, list[1], list[2]);
-            if (child != 201 && child != 202 && !mods::Active(game).eventRequestsNumber(child))
+            const int child = scriptValue(game.state, 0, list[1], list[2]);
+            if (child != 201 && child != 202 && !mods::active(game).eventRequestsNumber(child))
             {
                 for (int arg = 0; arg < 4; ++arg)
-                    game.state.x50[0x7100 + arg] = e_GetValue(game, arg + 1, list[1], list[arg + 3]);
+                    game.state.x50[0x7100 + arg] = scriptValue(game.state, arg + 1, list[1], list[arg + 3]);
                 i += 8;
-                PushScriptFrame(game, child);
+                pushScriptFrame(game, child);
                 break;
             }
         }
@@ -640,11 +643,11 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         i += 1;
         break;
     case 54:
-        instruct_54(game);
+        instruct_54(game.state);
         i += 1;
         break;
     case 55:
-        i += instruct_55(game, e[i + 1], e[i + 2], e[i + 3], e[i + 4]);
+        i += instruct_55(game.state, e[i + 1], e[i + 2], e[i + 3], e[i + 4]);
         i += 5;
         break;
     case 56:
@@ -659,28 +662,28 @@ bool AdvanceScriptInstruction(GameRuntime& game)
         frame.tournament = TournamentContinuation{};
         break;
     case 59:
-        instruct_59(game);
+        instruct_59(game.state);
         i += 1;
         break;
     case 60:
-        i += instruct_60(game, e[i + 1], e[i + 2], e[i + 3], e[i + 4], e[i + 5]);
+        i += instruct_60(game.state, e[i + 1], e[i + 2], e[i + 3], e[i + 4], e[i + 5]);
         i += 6;
         break;
     case 61:
-        i += instruct_61(game, e[i + 1], e[i + 2]);
+        i += instruct_61(game.state, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 62:
         instruct_62(game, e[i + 1], e[i + 2], e[i + 3], e[i + 4], e[i + 5], e[i + 6]);
         i += 7;
-        FinishScriptFrame(game);
+        finishScriptFrame(game);
         return true;
     case 63:
-        instruct_63(game, e[i + 1], e[i + 2]);
+        instruct_63(game.state, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 64:
-        BeginScriptShop(game);
+        beginScriptShop(game);
         break;
     case 65: i += 1; break;    // NOP
     case 66:
@@ -698,3 +701,5 @@ bool AdvanceScriptInstruction(GameRuntime& game)
 
 // Temporary adapter driver: the interpreter itself returns at every instruction
 // and decision boundary. Exploration/item/battle callers are cut over next.
+
+} // namespace kysppc

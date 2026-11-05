@@ -10,6 +10,9 @@
 #include "kys_records.h"
 #include "kys_game.h"
 
+namespace kysppc
+{
+
 enum class TournamentStage { Challenge, Result, Recover, Reward };
 struct TournamentContinuation { TournamentStage stage = TournamentStage::Challenge; int round = 0, rewardLine = 0; };
 struct ScriptFrame
@@ -233,5 +236,7 @@ struct LegalActions
 };
 
 struct GameState;
-bool HasAutomaticWork(const GameState& state);
-bool NeedsGameInput(const GameState& state);
+bool hasAutomaticWork(const GameState& state);
+bool needsGameInput(const GameState& state);
+
+} // namespace kysppc

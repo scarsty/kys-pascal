@@ -1,6 +1,9 @@
 #include "kys_runtime.h"
 #include "definitions.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -170,33 +173,35 @@ public:
         {
             for (int i = 1; i <= 14; i++)
             {
-                game.state.Rrole[i].MaxHP = 500;
-                game.state.Rrole[i].CurrentHP = 500;
-                game.state.Rrole[i].MaxMP = 500;
-                game.state.Rrole[i].CurrentMP = 500;
-                game.state.Rrole[i].MPType = 2;
-                game.state.Rrole[i].IncLife = 30;
-                game.state.Rrole[i].Attack = 300;
-                game.state.Rrole[i].Speed = 100;
-                game.state.Rrole[i].Defence = 130;
-                game.state.Rrole[i].Medicine = 130;
-                game.state.Rrole[i].UsePoi = 130;
-                game.state.Rrole[i].MedPoi = 130;
-                game.state.Rrole[i].Fist = 130;
-                game.state.Rrole[i].Sword = 130;
-                game.state.Rrole[i].Knife = 130;
-                game.state.Rrole[i].Unusual = 130;
-                game.state.Rrole[i].HidWeapon = 130;
-                game.state.Rrole[i].Aptitude = 100;
+                game.state.roles[i].MaxHP = 500;
+                game.state.roles[i].CurrentHP = 500;
+                game.state.roles[i].MaxMP = 500;
+                game.state.roles[i].CurrentMP = 500;
+                game.state.roles[i].MPType = 2;
+                game.state.roles[i].IncLife = 30;
+                game.state.roles[i].Attack = 300;
+                game.state.roles[i].Speed = 100;
+                game.state.roles[i].Defence = 130;
+                game.state.roles[i].Medicine = 130;
+                game.state.roles[i].UsePoi = 130;
+                game.state.roles[i].MedPoi = 130;
+                game.state.roles[i].Fist = 130;
+                game.state.roles[i].Sword = 130;
+                game.state.roles[i].Knife = 130;
+                game.state.roles[i].Unusual = 130;
+                game.state.roles[i].HidWeapon = 130;
+                game.state.roles[i].Aptitude = 100;
             }
         }
     }
 };
 }    //namespace
 
-const Definition& BoluoSanguo()
+const Definition& boluoSanguo()
 {
     static BoluoSanguoMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

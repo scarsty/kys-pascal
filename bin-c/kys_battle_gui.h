@@ -3,12 +3,15 @@
 #include "kys_game.h"
 #include "kys_queries.h"
 
+namespace kysppc
+{
+
 struct GuiContext;
-int SelectTeamMembers(GuiContext& game);
-BattleCommand SelectGuiBattleCommand(GuiContext& game, int actor);
-int BattleMenu(GuiContext& game, int actor);
-int SelectMagic(GuiContext& game, int role);
-bool TeamModeMenu(GuiContext& game, std::vector<BattleAutoMode>& choices);
+int selectTeamMembers(GuiContext& game);
+BattleCommand selectGuiBattleCommand(GuiContext& game, int actor);
+int battleMenu(GuiContext& game, int actor);
+int selectMagic(GuiContext& game, int role);
+bool teamModeMenu(GuiContext& game, std::vector<BattleAutoMode>& choices);
 
 struct GuiBattleAim
 {
@@ -16,4 +19,6 @@ struct GuiBattleAim
     BattleSelection selection;
 };
 struct GuiBattleAimResult { bool accepted = false; int x = 0, y = 0; };
-GuiBattleAimResult SelectGuiBattleAim(GuiContext& game, const GuiBattleAim& request);
+GuiBattleAimResult selectGuiBattleAim(GuiContext& game, const GuiBattleAim& request);
+
+} // namespace kysppc

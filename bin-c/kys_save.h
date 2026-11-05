@@ -1,10 +1,13 @@
 #pragma once
 
-struct GameRuntime;
-class Game;
 #include "kys_observation.h"
 #include <filesystem>
 #include <memory>
+
+namespace kysppc
+{
+struct GameRuntime;
+class Game;
 
 struct CheckpointReport
 {
@@ -26,3 +29,5 @@ public:
     ~GameSaveStore();
     CheckpointReport checkpoint(Game& game, const std::string& label, bool load);
 };
+
+} // namespace kysppc

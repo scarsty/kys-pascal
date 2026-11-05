@@ -10,10 +10,13 @@
 #include <initializer_list>
 #endif
 
+namespace kysppc
+{
+
 // MCP and test automation must fail back to its caller rather than wait in a
 // Windows or debug-CRT dialog. The interactive GUI keeps its default behavior.
 // Keep assertion diagnostics on stderr for CTest/MCP logs.
-inline void ConfigureNativeFailureReporting()
+inline void configureNativeFailureReporting()
 {
 #if defined(_WIN32)
     SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
@@ -28,3 +31,5 @@ inline void ConfigureNativeFailureReporting()
 #endif
 #endif
 }
+
+} // namespace kysppc

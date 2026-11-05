@@ -2,6 +2,9 @@
 #include "definitions.h"
 #include "kys_event.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -73,9 +76,11 @@ public:
 };
 }    //namespace
 
-const Definition& Xiaozhu()
+const Definition& xiaozhu()
 {
     static XiaozhuMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

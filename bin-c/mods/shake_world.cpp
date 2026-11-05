@@ -1,6 +1,9 @@
 #include "kys_runtime.h"
 #include "definitions.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -14,9 +17,11 @@ public:
 };
 }    //namespace
 
-const Definition& ShakeWorld()
+const Definition& shakeWorld()
 {
     static ShakeWorldMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

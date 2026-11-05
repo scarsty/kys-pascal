@@ -2,6 +2,9 @@
 #include "definitions.h"
 #include <map>
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -12,8 +15,8 @@ public:
     int version() const override { return 100; }
     const char* name() const override { return "其他"; }
     PresentationDefaults presentationDefaults() const override { return {{}, {}, 270, {}, 200}; }
-    bool applySpecialStartingStats(TRole& role, const std::string& name) const override { return ApplyBaseStartingStats(role, name); }
-    void finishCharacterCreation(GameRuntime& game, const std::string& name) const override { ApplyBaseCharacterSetup(game, name); }
+    bool applySpecialStartingStats(TRole& role, const std::string& name) const override { return applyBaseStartingStats(role, name); }
+    void finishCharacterCreation(GameRuntime& game, const std::string& name) const override { applyBaseCharacterSetup(game, name); }
 };
 
 class UnspecifiedMod final : public Definition
@@ -27,15 +30,17 @@ public:
 };
 }    //namespace
 
-const Definition& Other()
+const Definition& other()
 {
     static OtherMod mod;
     return mod;
 }
 
-const Definition& Unspecified(int version)
+const Definition& unspecified(int version)
 {
     static std::map<int, UnspecifiedMod> definitions;
     return definitions.try_emplace(version, version).first->second;
 }
 }    //namespace mods
+
+} // namespace kysppc

@@ -1,6 +1,9 @@
 #include "kys_runtime.h"
 #include "definitions.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -48,9 +51,11 @@ public:
 };
 }    //namespace
 
-const Definition& Zaizhan()
+const Definition& zaizhan()
 {
     static ZaizhanMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

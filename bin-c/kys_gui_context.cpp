@@ -1,9 +1,12 @@
 #include "kys_gui_context.h"
 #include "kys_presentation.h"
 
+namespace kysppc
+{
+
 SceneImage GuiContext::sceneImage() const
 {
-    auto image = *CaptureSceneImage(state);
+    auto image = *captureSceneImage(state);
     if (image.event >= 0) return image;
     if (sceneIdle) image.step = 0;
     // Ambient animation is a display clock. The script-defined current/start/end
@@ -20,3 +23,5 @@ SceneImage GuiContext::sceneImage() const
     }
     return image;
 }
+
+} // namespace kysppc

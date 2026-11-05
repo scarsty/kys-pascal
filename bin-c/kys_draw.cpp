@@ -11,7 +11,6 @@
 #include "kys_engine.h"
 #include "kys_main.h"
 #include "mods/mod.h"
-#include "kys_type.h"
 #ifdef __EMSCRIPTEN__
 #include "kys_web.h"
 #endif
@@ -23,94 +22,97 @@
 #include <memory>
 #include <vector>
 
+namespace kysppc
+{
+
 // ---- 贴图绘制包装 ----
 
-void DrawTitlePic(GuiContext& game, int num, int px, int py)
+void drawTitlePic(GuiContext& game, int num, int px, int py)
 {
 
 #ifdef __EMSCRIPTEN__
-    if (const char* menuImage = mods::Active(game).titleMenuImage(); menuImage && num >= 0 && num <= 3)
+    if (const char* menuImage = mods::active(game).titleMenuImage(); menuImage && num >= 0 && num <= 3)
     {
-        static std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> labels(
-            LoadSurfaceFromFile(checkFileName(game, menuImage)), SDL_DestroySurface);
+        auto*& labels = game.gui->titleLabels;
+        if (!labels) labels = loadSurfaceFromFile(checkFileName(game, menuImage));
         if (labels && labels->h % 3 == 0)
         {
-            SDL_SetSurfaceBlendMode(labels.get(), SDL_BLENDMODE_BLEND);
-            SDL_SetSurfaceColorMod(labels.get(), num == 0 ? 195 : 255, num == 0 ? 73 : 115, num == 0 ? 53 : 77);
+            SDL_SetSurfaceBlendMode(labels, SDL_BLENDMODE_BLEND);
+            SDL_SetSurfaceColorMod(labels, num == 0 ? 195 : 255, num == 0 ? 73 : 115, num == 0 ? 53 : 77);
             for (int row = num == 0 ? 0 : num - 1; row < (num == 0 ? 3 : num); ++row)
             {
                 SDL_Rect source = { 0, row * labels->h / 3, labels->w, labels->h / 3 };
                 SDL_Rect target = { px, py + (num == 0 ? row * 20 : 0), 84, 20 };
-                Presentation::blitScaled(labels.get(), &source, screen, &target);
+                game.gui->presenter.blitScaled(labels, &source, game.gui->screen, &target);
             }
             return;
         }
     }
 #endif
     // 主标题图使用 smp 贴图
-    if (num < 0 || num >= SPicAmount)
+    if (num < 0 || num >= game.gui->sPicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, TitleIdx.data(), TitlePic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->titleIdx.data(), game.gui->titlePic.data(),
         nullptr, nullptr, 0, 0, 0, 0, 0);
 }
 
-void DrawMPic(GuiContext& game, int num, int px, int py)
+void drawMPic(GuiContext& game, int num, int px, int py)
 {
 
-    DrawMPic(game, num, px, py, 0, 0, 0, 0);
+    drawMPic(game, num, px, py, 0, 0, 0, 0);
 }
 
-void DrawMPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void drawMPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
-    DrawMPic(game, num, px, py, shadow, alpha, mixColor, mixAlpha, 0);
+    drawMPic(game, num, px, py, shadow, alpha, mixColor, mixAlpha, 0);
 }
 
-void DrawMPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha, int totalpix)
+void drawMPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha, int totalpix)
 {
 
-    EnsureMapTiles(game, MapTiles::World);
-    if (num < 0 || num >= MPicAmount)
+    ensureMapTiles(game, MapTiles::World);
+    if (num < 0 || num >= game.gui->mPicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, MIdx.data(), MPic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->mIdx.data(), game.gui->mPic.data(),
         nullptr, nullptr, 0, 0, 0, shadow, alpha,
         nullptr, nullptr, 0, 0, 0, 4096, mixColor, mixAlpha, totalpix);
 }
 
-void DrawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh)
+void drawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh)
 {
 
-    DrawSPic(game, num, px, py, xx, yy, xw, yh, 0, 0, 0, 0);
+    drawSPic(game, num, px, py, xx, yy, xw, yh, 0, 0, 0, 0);
 }
 
-void DrawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha)
+void drawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha)
 {
 
-    DrawSPic(game, num, px, py, xx, yy, xw, yh, shadow, alpha, 0, 0);
+    drawSPic(game, num, px, py, xx, yy, xw, yh, shadow, alpha, 0, 0);
 }
 
-void DrawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void drawSPic(GuiContext& game, int num, int px, int py, int xx, int yy, int xw, int yh, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
-    EnsureMapTiles(game, MapTiles::Scene);
-    if (num < 0 || num >= SPicAmount)
+    ensureMapTiles(game, MapTiles::Scene);
+    if (num < 0 || num >= game.gui->sPicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
-        nullptr, screen, ScreenWidth(), ScreenHeight(), screen->pitch,
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->sIdx.data(), game.gui->sPic.data(),
+        nullptr, game.gui->screen, screenWidth(*game.gui), screenHeight(*game.gui), game.gui->screen->pitch,
         shadow, alpha, nullptr, nullptr, 0, 0, 0, 0, mixColor, mixAlpha);
 }
 
-void DrawSPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void drawSPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
-    EnsureMapTiles(game, MapTiles::Scene);
-    if (num < 0 || num >= SPicAmount)
+    ensureMapTiles(game, MapTiles::Scene);
+    if (num < 0 || num >= game.gui->sPicAmount)
     {
         return;
     }
@@ -119,49 +121,49 @@ void DrawSPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, 
         num = 0;
         py -= 50;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->sIdx.data(), game.gui->sPic.data(),
         nullptr, nullptr, 0, 0, 0, shadow, alpha,
-        (char*)BlockImg.data(), (const char*)&BlockScreen,
-        ImageWidth, ImageHeight, (int)sizeof(int16_t), depth, mixColor, mixAlpha);
+        (char*)game.gui->blockImg.data(), (const char*)&game.gui->blockScreen,
+        game.gui->imageWidth, game.gui->imageHeight, (int)sizeof(int16_t), depth, mixColor, mixAlpha);
 }
 
-void InitialSPic(GuiContext& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
+void initialSPic(GuiContext& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
     char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
 {
 
-    EnsureMapTiles(game, MapTiles::Scene);
-    if (num < 0 || num >= SPicAmount)
+    ensureMapTiles(game, MapTiles::Scene);
+    if (num < 0 || num >= game.gui->sPicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->sIdx.data(), game.gui->sPic.data(),
         nullptr, img, widthI, heightI, (int)sizeof(int16_t),
         0, 0, blockW, nullptr, widthW, heightW, 0, depth, mixColor, mixAlpha);
 }
 
 // 带裁剪区域的InitialSPic - 匹配Pascal版 InitialSPic(num, px, py, x, y, w, h, needBlock, depth, temp)
-void InitialSPic(GuiContext& game, int num, int px, int py, int areaX, int areaY, int areaW, int areaH,
+void initialSPic(GuiContext& game, int num, int px, int py, int areaX, int areaY, int areaW, int areaH,
     int needBlock, int depth, int temp)
 {
 
-    EnsureMapTiles(game, MapTiles::Scene);
-    if (num < 0 || num >= SPicAmount)
+    ensureMapTiles(game, MapTiles::Scene);
+    if (num < 0 || num >= game.gui->sPicAmount)
     {
         return;
     }
-    SDL_Surface* pImg = (temp == 0) ? ImgScene : ImgSceneBack;
-    char* pBlock = (temp == 0) ? (char*)BlockImg.data() : (char*)BlockImg2.data();
+    SDL_Surface* pImg = (temp == 0) ? game.gui->imgScene : game.gui->imgSceneBack;
+    char* pBlock = (temp == 0) ? (char*)game.gui->blockImg.data() : (char*)game.gui->blockImg2.data();
     if (!pImg)
     {
         return;
     }
-    if (areaX + areaW > ImageWidth)
+    if (areaX + areaW > game.gui->imageWidth)
     {
-        areaW = ImageWidth - areaX - 1;
+        areaW = game.gui->imageWidth - areaX - 1;
     }
-    if (areaY + areaH > ImageHeight)
+    if (areaY + areaH > game.gui->imageHeight)
     {
-        areaH = ImageHeight - areaY - 1;
+        areaH = game.gui->imageHeight - areaY - 1;
     }
     SDL_Rect area = { areaX, areaY, areaW, areaH };
     if (num == 1941)
@@ -171,274 +173,274 @@ void InitialSPic(GuiContext& game, int num, int px, int py, int areaX, int areaY
     }
     if (needBlock != 0)
     {
-        DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
-            (const char*)&area, pImg, ImageWidth, ImageHeight, (int)sizeof(int16_t),
+        drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->sIdx.data(), game.gui->sPic.data(),
+            (const char*)&area, pImg, game.gui->imageWidth, game.gui->imageHeight, (int)sizeof(int16_t),
             0, 0, pBlock, nullptr, 0, 0, 0, depth, 0, 0);
     }
     else
     {
-        DrawRLE8Pic(game, (const char*)ACol, num, px, py, SIdx.data(), SPic.data(),
-            (const char*)&area, pImg, ImageWidth, ImageHeight, (int)sizeof(int16_t),
+        drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->sIdx.data(), game.gui->sPic.data(),
+            (const char*)&area, pImg, game.gui->imageWidth, game.gui->imageHeight, (int)sizeof(int16_t),
             0);
     }
 }
 
-void DrawHeadPic(GuiContext& game, int num, int px, int py)
+void drawHeadPic(GuiContext& game, int num, int px, int py)
 {
 
-    DrawHeadPic(game, num, px, py, 0, 0, 0, 0, 0);
+    drawHeadPic(game, num, px, py, 0, 0, 0, 0, 0);
 }
 
-void DrawHeadPic(GuiContext& game, int num, int px, int py, SDL_Surface* scr)
+void drawHeadPic(GuiContext& game, int num, int px, int py, SDL_Surface* scr)
 {
 
     if (num < 0 || !scr)
     {
         return;
     }
-    std::string str = game.content.AppPath + "head/" + std::to_string(num) + ".png";
+    std::string str = game.content.appPath + "head/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
-        SDL_Surface* image = (num < (int)HeadSurface.size()) ? HeadSurface[num] : nullptr;
+        SDL_Surface* image = (num < (int)game.gui->headSurface.size()) ? game.gui->headSurface[num] : nullptr;
         if (!image)
         {
-            image = LoadSurfaceFromFile(str);
-            if (num < (int)HeadSurface.size())
+            image = loadSurfaceFromFile(str);
+            if (num < (int)game.gui->headSurface.size())
             {
-                HeadSurface[num] = image;
+                game.gui->headSurface[num] = image;
             }
         }
         if (image)
         {
             SDL_Rect dest = { px, py, image->w, image->h };
-            Presentation::blit(image, nullptr, scr, &dest);
+            game.gui->presenter.blit(image, nullptr, scr, &dest);
         }
     }
     else
     {
-        EnsurePortraits(game);
-        if (num >= 0 && num < HPicAmount && !HPic.empty())
+        ensurePortraits(game);
+        if (num >= 0 && num < game.gui->hPicAmount && !game.gui->hPic.empty())
         {
-            int offset = (num > 0) ? HIdx[num - 1] : 0;
-            int16_t ys = *(const int16_t*)(&HPic[offset + 6]);
+            int offset = (num > 0) ? game.gui->hIdx[num - 1] : 0;
+            int16_t ys = *(const int16_t*)(&game.gui->hPic[offset + 6]);
             SDL_Rect area = { 0, 0, scr->w, scr->h };
-            DrawRLE8Pic(game, (const char*)ACol1, num, px, py + ys, HIdx.data(), HPic.data(),
+            drawRle8Pic(game, (const char*)game.gui->aCol1, num, px, py + ys, game.gui->hIdx.data(), game.gui->hPic.data(),
                 (const char*)&area, scr, scr->w, scr->h, 0, 0, 0,
                 nullptr, nullptr, 0, 0, 0, 0, 0, 0);
         }
     }
 }
 
-void DrawHeadPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void drawHeadPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     if (num < 0)
     {
         return;
     }
-    std::string str = game.content.AppPath + "head/" + std::to_string(num) + ".png";
+    std::string str = game.content.appPath + "head/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
-        SDL_Surface* image = (num < (int)HeadSurface.size()) ? HeadSurface[num] : nullptr;
+        SDL_Surface* image = (num < (int)game.gui->headSurface.size()) ? game.gui->headSurface[num] : nullptr;
         if (!image)
         {
-            image = LoadSurfaceFromFile(str);
-            if (num < (int)HeadSurface.size())
+            image = loadSurfaceFromFile(str);
+            if (num < (int)game.gui->headSurface.size())
             {
-                HeadSurface[num] = image;
+                game.gui->headSurface[num] = image;
             }
         }
         if (image)
         {
             SDL_Rect dest = { px, py - 60, image->w, image->h };
-            Presentation::blit(image, nullptr, screen, &dest);
+            game.gui->presenter.blit(image, nullptr, game.gui->screen, &dest);
         }
     }
     else
     {
-        EnsurePortraits(game);
-        if (num >= 0 && num < HPicAmount && !HPic.empty())
+        ensurePortraits(game);
+        if (num >= 0 && num < game.gui->hPicAmount && !game.gui->hPic.empty())
         {
-            DrawRLE8Pic(game, (const char*)ACol1, num, px, py, HIdx.data(), HPic.data(),
+            drawRle8Pic(game, (const char*)game.gui->aCol1, num, px, py, game.gui->hIdx.data(), game.gui->hPic.data(),
                 nullptr, nullptr, 0, 0, 0, shadow, alpha,
                 nullptr, nullptr, 0, 0, 0, depth, mixColor, mixAlpha);
         }
     }
 }
 
-void DrawIPic(GuiContext& game, int num, int px, int py)
+void drawIPic(GuiContext& game, int num, int px, int py)
 {
 
-    DrawIPic(game, num, px, py, 0, 0, 0, 0);
+    drawIPic(game, num, px, py, 0, 0, 0, 0);
 }
 
-void DrawIPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void drawIPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
     if (num < 0)
     {
         return;
     }
-    std::string str = game.content.AppPath + "item/" + std::to_string(num) + ".png";
+    std::string str = game.content.appPath + "item/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
-        SDL_Surface* image = (num < (int)ItemSurface.size()) ? ItemSurface[num] : nullptr;
+        SDL_Surface* image = (num < (int)game.gui->itemSurface.size()) ? game.gui->itemSurface[num] : nullptr;
         if (!image)
         {
-            image = LoadSurfaceFromFile(str);
-            if (num < (int)ItemSurface.size())
+            image = loadSurfaceFromFile(str);
+            if (num < (int)game.gui->itemSurface.size())
             {
-                ItemSurface[num] = image;
+                game.gui->itemSurface[num] = image;
             }
         }
         if (image)
         {
             SDL_Rect dest = { px, py, image->w, image->h };
-            Presentation::blit(image, nullptr, screen, &dest);
+            game.gui->presenter.blit(image, nullptr, game.gui->screen, &dest);
         }
     }
     else
     {
-        DrawMPic(game, game.content.ITEM_BEGIN_PIC + num, px, py, shadow, alpha, mixColor, mixAlpha);
+        drawMPic(game, game.content.itemBeginPic + num, px, py, shadow, alpha, mixColor, mixAlpha);
     }
 }
 
-void DrawBPic(GuiContext& game, int num, int px, int py, int shadow)
+void drawBPic(GuiContext& game, int num, int px, int py, int shadow)
 {
 
-    DrawBPic(game, num, px, py, shadow, 0, 0, 0, 0);
+    drawBPic(game, num, px, py, shadow, 0, 0, 0, 0);
 }
 
-void DrawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha)
+void drawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha)
 {
 
-    DrawBPic(game, num, px, py, shadow, alpha, 0, 0, 0);
+    drawBPic(game, num, px, py, shadow, alpha, 0, 0, 0);
 }
 
-void DrawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void drawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
-    DrawBPic(game, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
+    drawBPic(game, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
 }
 
-void DrawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void drawBPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
-    EnsureMapTiles(game, MapTiles::Battle);
+    ensureMapTiles(game, MapTiles::Battle);
     // 战斗图使用 WIdx/WPic (wdx/wmp), 严格按Pascal版
-    if (num <= 0 || num >= BPicAmount)
+    if (num <= 0 || num >= game.gui->bPicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, WIdx.data(), WPic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->wIdx.data(), game.gui->wPic.data(),
         nullptr, nullptr, 0, 0, 0,
         shadow, alpha,
-        (char*)BlockImg2.data(), (const char*)&BlockScreen,
-        ImageWidth, ImageHeight, sizeof(int16_t),
+        (char*)game.gui->blockImg2.data(), (const char*)&game.gui->blockScreen,
+        game.gui->imageWidth, game.gui->imageHeight, sizeof(int16_t),
         depth, mixColor, mixAlpha);
 }
 
-void InitialBPic(GuiContext& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
+void initialBPic(GuiContext& game, int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
     char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
 {
 
-    EnsureMapTiles(game, MapTiles::Battle);
-    if (num <= 0 || num >= BPicAmount)
+    ensureMapTiles(game, MapTiles::Battle);
+    if (num <= 0 || num >= game.gui->bPicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, WIdx.data(), WPic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->wIdx.data(), game.gui->wPic.data(),
         nullptr, img, widthI, heightI, (int)sizeof(int16_t),
         0, 0, blockW, nullptr, widthW, heightW, 0, depth, mixColor, mixAlpha);
 }
 
-void DrawEPic(GuiContext& game, int num, int px, int py)
+void drawEPic(GuiContext& game, int num, int px, int py)
 {
 
-    EnsureEffects(game);
-    if (num < 0 || num >= EPicAmount)
+    ensureEffects(game);
+    if (num < 0 || num >= game.gui->ePicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, EIdx.data(), EPic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->eIdx.data(), game.gui->ePic.data(),
         nullptr, nullptr, 0, 0, 0, 0, 0);
 }
 
-void DrawEPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void drawEPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
-    EnsureEffects(game);
-    if (num < 0 || num >= EPicAmount)
+    ensureEffects(game);
+    if (num < 0 || num >= game.gui->ePicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, EIdx.data(), EPic.data(),
-        nullptr, screen, ScreenWidth(), ScreenHeight(), screen->pitch,
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->eIdx.data(), game.gui->ePic.data(),
+        nullptr, game.gui->screen, screenWidth(*game.gui), screenHeight(*game.gui), game.gui->screen->pitch,
         shadow, alpha,
-        (char*)BlockImg2.data(), (const char*)&BlockScreen,
-        ImageWidth, ImageHeight, sizeof(int16_t),
+        (char*)game.gui->blockImg2.data(), (const char*)&game.gui->blockScreen,
+        game.gui->imageWidth, game.gui->imageHeight, sizeof(int16_t),
         depth, mixColor, mixAlpha);
 }
 
-void DrawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha)
+void drawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha)
 {
 
-    DrawFPic(game, headnum, num, px, py, shadow, alpha, 0, 0, 0);
+    drawFPic(game, headnum, num, px, py, shadow, alpha, 0, 0, 0);
 }
 
-void DrawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void drawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
-    DrawFPic(game, headnum, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
+    drawFPic(game, headnum, num, px, py, shadow, alpha, 0, mixColor, mixAlpha);
 }
 
-void DrawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
+void drawFPic(GuiContext& game, int headnum, int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     if (headnum < 0 || headnum >= 1000)
     {
         return;
     }
-    if (FPic[headnum].empty())
+    if (game.gui->fPic[headnum].empty())
     {
         return;
     }
-    if (num < 0 || num >= (int)FIdx[headnum].size())
+    if (num < 0 || num >= (int)game.gui->fIdx[headnum].size())
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, FIdx[headnum].data(), FPic[headnum].data(),
-        nullptr, screen, ScreenWidth(), ScreenHeight(), screen->pitch,
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->fIdx[headnum].data(), game.gui->fPic[headnum].data(),
+        nullptr, game.gui->screen, screenWidth(*game.gui), screenHeight(*game.gui), game.gui->screen->pitch,
         shadow, alpha,
-        (char*)BlockImg2.data(), (const char*)&BlockScreen,
-        ImageWidth, ImageHeight, sizeof(int16_t),
+        (char*)game.gui->blockImg2.data(), (const char*)&game.gui->blockScreen,
+        game.gui->imageWidth, game.gui->imageHeight, sizeof(int16_t),
         depth, mixColor, mixAlpha);
 }
 
-void DrawCPic(GuiContext& game, int num, int px, int py, int shadow, int alpha)
+void drawCPic(GuiContext& game, int num, int px, int py, int shadow, int alpha)
 {
 
-    if (num < 0 || num >= CPicAmount)
+    if (num < 0 || num >= game.gui->cPicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, CIdx.data(), CPic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->cIdx.data(), game.gui->cPic.data(),
         nullptr, nullptr, 0, 0, 0, shadow, alpha);
 }
 
-void DrawCPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
+void drawCPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
 {
 
-    if (num < 0 || num >= CPicAmount)
+    if (num < 0 || num >= game.gui->cPicAmount)
     {
         return;
     }
-    DrawRLE8Pic(game, (const char*)ACol, num, px, py, CIdx.data(), CPic.data(),
+    drawRle8Pic(game, (const char*)game.gui->aCol, num, px, py, game.gui->cIdx.data(), game.gui->cPic.data(),
         nullptr, nullptr, 0, 0, 0, shadow, alpha,
         nullptr, nullptr, 0, 0, 0, 0, mixColor, mixAlpha);
 }
 
-void GetPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, int& xs, int& ys)
+void getPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, int& xs, int& ys)
 {
     w = 0;
     h = 0;
@@ -458,62 +460,62 @@ void GetPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, i
 
 // ---- 主绘制调度 ----
 
-void Redraw(GuiContext& game)
+void redraw(GuiContext& game)
 {
 
-    switch (game.state.Where)
+    switch (game.state.location)
     {
-    case 0: DrawMMap(game); break;
-    case 1: DrawScene(game); break;
-    case 2: DrawBField(game); break;
+    case 0: drawMMap(game); break;
+    case 1: drawScene(game); break;
+    case 2: drawBField(game); break;
     case 3:
-        Presentation::fill(screen, nullptr, 0xff000000);
-        display_img(game, "resource/open.png", OpenPicPosition.x, OpenPicPosition.y);
-        DrawVirtualKey(game);
+        game.gui->presenter.fill(game.gui->screen, nullptr, 0xff000000);
+        displayImage(game, "resource/open.png", game.gui->openPicPosition.x, game.gui->openPicPosition.y);
+        drawVirtualKey(game);
         break;
     case 4:
-        Presentation::fill(screen, nullptr, 0xff000000);
-        display_img(game, "resource/dead.png", OpenPicPosition.x, OpenPicPosition.y);
+        game.gui->presenter.fill(game.gui->screen, nullptr, 0xff000000);
+        displayImage(game, "resource/dead.png", game.gui->openPicPosition.x, game.gui->openPicPosition.y);
         break;
     }
 }
 
-void RecordFreshScreen(GuiContext& game, int x, int y, int w, int h)
+void recordFreshScreen(GuiContext& game, int x, int y, int w, int h)
 {
 
-    if (!screen || !freshscreen)
+    if (!game.gui->screen || !game.gui->freshScreen)
     {
         return;
     }
     if (w == 0)
     {
-        w = ScreenWidth();
+        w = screenWidth(*game.gui);
     }
     if (h == 0)
     {
-        h = ScreenHeight();
+        h = screenHeight(*game.gui);
     }
     SDL_Rect r = { x, y, w, h };
-    Presentation::blit(screen, &r, freshscreen, &r);
+    game.gui->presenter.blit(game.gui->screen, &r, game.gui->freshScreen, &r);
 }
 
-void LoadFreshScreen(GuiContext& game, int x, int y, int w, int h)
+void loadFreshScreen(GuiContext& game, int x, int y, int w, int h)
 {
 
-    if (!screen || !freshscreen)
+    if (!game.gui->screen || !game.gui->freshScreen)
     {
         return;
     }
     if (w == 0)
     {
-        w = ScreenWidth();
+        w = screenWidth(*game.gui);
     }
     if (h == 0)
     {
-        h = ScreenHeight();
+        h = screenHeight(*game.gui);
     }
     SDL_Rect r = { x, y, w, h };
-    Presentation::blit(freshscreen, &r, screen, &r);
+    game.gui->presenter.blit(game.gui->freshScreen, &r, game.gui->screen, &r);
 }
 
 // ---- 大地图绘制 ----
@@ -541,11 +543,11 @@ TPosition WorldMapOverview::mapPosition(float x, float y) const
 
 void WorldMapOverview::draw(GuiContext& game) const
 {
-    EnsureMapTiles(game, MapTiles::World);
+    ensureMapTiles(game, MapTiles::World);
     // The overview is a single raster layer. Decode each terrain color once,
     // independently of the full-size sprite's offsets and clipping.
-    std::vector<uint32_t> colors(MIdx.size(), 0);
-    auto TerrainColor = [&](int num)
+    std::vector<uint32_t> colors(game.gui->mIdx.size(), 0);
+    auto terrainColor = [&](int num)
     {
         if (num < 0 || num >= (int)colors.size())
         {
@@ -557,24 +559,24 @@ void WorldMapOverview::draw(GuiContext& game) const
             return color;
         }
         color = 0xFF000000;
-        size_t offset = num == 0 ? 0 : MIdx[num - 1];
-        size_t end = std::min<size_t>(MIdx[num], MPic.size());
+        size_t offset = num == 0 ? 0 : game.gui->mIdx[num - 1];
+        size_t end = std::min<size_t>(game.gui->mIdx[num], game.gui->mPic.size());
         if (offset + 8 > end)
         {
             return color;
         }
         for (size_t row = offset + 8; row < end;)
         {
-            size_t length = MPic[row++];
+            size_t length = game.gui->mPic[row++];
             size_t next = std::min(row + length, end);
             while (row + 2 <= next)
             {
                 row++;    // transparent run
-                int count = MPic[row++];
+                int count = game.gui->mPic[row++];
                 if (count > 0 && row + count <= next)
                 {
-                    int index = MPic[row] * 3;
-                    color = SDL_MapSurfaceRGB(screen, ACol[index] * 4, ACol[index + 1] * 4, ACol[index + 2] * 4);
+                    int index = game.gui->mPic[row] * 3;
+                    color = SDL_MapSurfaceRGB(game.gui->screen, game.gui->aCol[index] * 4, game.gui->aCol[index + 1] * 4, game.gui->aCol[index + 2] * 4);
                     return color;
                 }
             }
@@ -583,94 +585,94 @@ void WorldMapOverview::draw(GuiContext& game) const
         return color;
     };
 
-    Presentation::clear(screen);
-    for (int y = 0; y < screen->h; y++)
+    game.gui->presenter.clear(game.gui->screen);
+    for (int y = 0; y < game.gui->screen->h; y++)
     {
-        auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(screen->pixels) + y * screen->pitch);
-        for (int x = 0; x < screen->w; x++)
+        auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(game.gui->screen->pixels) + y * game.gui->screen->pitch);
+        for (int x = 0; x < game.gui->screen->w; x++)
         {
             auto tile = mapPosition((float)x, (float)y);
             if (tile.x >= 0 && tile.x < 480 && tile.y >= 0 && tile.y < 480)
             {
-                row[x] = TerrainColor(game.content.Earth[tile.x][tile.y] / 2);
+                row[x] = terrainColor(game.content.earth[tile.x][tile.y] / 2);
             }
         }
     }
 }
 
-void DrawMMap(GuiContext& game)
+void drawMMap(GuiContext& game)
 {
 
-    EnsureMapTiles(game, MapTiles::World);
-    if (!screen)
+    ensureMapTiles(game, MapTiles::World);
+    if (!game.gui->screen)
     {
         return;
     }
-    Presentation::fill(screen, nullptr, 0);
+    game.gui->presenter.fill(game.gui->screen, nullptr, 0);
 
-    const int MAX_BUILD = 2001;
+    const int maxBuild = 2001;
     TBuildInfo BuildArray[2001];
     int k = 0;
-    int widthregion = CENTER_X / 36 + 3;
-    int sumregion = CENTER_Y / 9 + 2;
+    int widthregion = game.gui->centerX / 36 + 3;
+    int sumregion = game.gui->centerY / 9 + 2;
 
     for (int sum = -sumregion; sum <= sumregion + 15; sum++)
     {
         for (int i = -widthregion; i <= widthregion; i++)
         {
-            if (k >= MAX_BUILD)
+            if (k >= maxBuild)
             {
                 break;
             }
-            int i1 = game.state.Mx + i + (sum / 2);
-            int i2 = game.state.My - i + (sum - sum / 2);
-            TPosition pos = GetPositionOnScreen(i1, i2, game.state.Mx, game.state.My);
+            int i1 = game.state.worldX + i + (sum / 2);
+            int i2 = game.state.worldY - i + (sum - sum / 2);
+            TPosition pos = getPositionOnScreen(*game.gui, i1, i2, game.state.worldX, game.state.worldY);
 
             if (i1 >= 0 && i1 < 480 && i2 >= 0 && i2 < 480)
             {
-                if (BIG_PNG_TILE == 0)
+                if (game.gui->bigPngTile == 0)
                 {
-                    DrawMPic(game, game.content.Earth[i1][i2] / 2, pos.x, pos.y);
-                    if (game.content.Surface[i1][i2] > 0)
+                    drawMPic(game, game.content.earth[i1][i2] / 2, pos.x, pos.y);
+                    if (game.content.surface[i1][i2] > 0)
                     {
-                        DrawMPic(game, game.content.Surface[i1][i2] / 2, pos.x, pos.y);
+                        drawMPic(game, game.content.surface[i1][i2] / 2, pos.x, pos.y);
                     }
                 }
 
-                int num = game.content.Building[i1][i2] / 2;
+                int num = game.content.building[i1][i2] / 2;
                 // 在玩家位置替换为角色图
-                if (i1 == game.state.Mx && i2 == game.state.My)
+                if (i1 == game.state.worldX && i2 == game.state.worldY)
                 {
-                    if (game.state.InShip == 0)
+                    if (game.state.inShip == 0)
                     {
-                        if (game.MainMapStill == 0)
+                        if (game.mainMapStill == 0)
                         {
-                            num = 2501 + game.state.MFace * 7 + game.MainMapStep;
+                            num = 2501 + game.state.worldFacing * 7 + game.mainMapStep;
                         }
                         else
                         {
-                            num = 2528 + game.state.MFace * 6 + game.MainMapStep;
+                            num = 2528 + game.state.worldFacing * 6 + game.mainMapStep;
                         }
                     }
                     else
                     {
-                        num = 3715 + game.state.MFace * 4 + (game.MainMapStep + 1) / 2;
+                        num = 3715 + game.state.worldFacing * 4 + (game.mainMapStep + 1) / 2;
                     }
                 }
 
-                if (num > 0 && num < MPicAmount)
+                if (num > 0 && num < game.gui->mPicAmount)
                 {
                     BuildArray[k].x = i1;
                     BuildArray[k].y = i2;
                     BuildArray[k].b = num;
 
                     // 按Pascal版计算排序深度
-                    int16_t Width = *(int16_t*)(&MPic[MIdx[num - 1]]);
-                    int16_t Height = *(int16_t*)(&MPic[MIdx[num - 1] + 2]);
-                    int16_t xoffset = *(int16_t*)(&MPic[MIdx[num - 1] + 4]);
-                    int16_t yoffset = *(int16_t*)(&MPic[MIdx[num - 1] + 6]);
-                    BuildArray[k].c = ((i1 + i2) - (Width + 35) / 36 - (yoffset - Height + 1) / 9) * 1024 + i2;
-                    if (i1 == game.state.Mx && i2 == game.state.My)
+                    int16_t width = *(int16_t*)(&game.gui->mPic[game.gui->mIdx[num - 1]]);
+                    int16_t height = *(int16_t*)(&game.gui->mPic[game.gui->mIdx[num - 1] + 2]);
+                    int16_t xoffset = *(int16_t*)(&game.gui->mPic[game.gui->mIdx[num - 1] + 4]);
+                    int16_t yoffset = *(int16_t*)(&game.gui->mPic[game.gui->mIdx[num - 1] + 6]);
+                    BuildArray[k].c = ((i1 + i2) - (width + 35) / 36 - (yoffset - height + 1) / 9) * 1024 + i2;
+                    if (i1 == game.state.worldX && i2 == game.state.worldY)
                     {
                         BuildArray[k].c = (i1 + i2) * 1024 + i2;
                     }
@@ -679,147 +681,147 @@ void DrawMMap(GuiContext& game)
             }
             else
             {
-                DrawMPic(game, 0, pos.x, pos.y);
+                drawMPic(game, 0, pos.x, pos.y);
             }
         }
     }
 
-    QuickSortB(BuildArray, 0, k - 1);
+    quickSortB(BuildArray, 0, k - 1);
     for (int i = 0; i < k; i++)
     {
-        TPosition pos = GetPositionOnScreen(BuildArray[i].x, BuildArray[i].y, game.state.Mx, game.state.My);
-        DrawMPic(game, BuildArray[i].b, pos.x, pos.y);
+        TPosition pos = getPositionOnScreen(*game.gui, BuildArray[i].x, BuildArray[i].y, game.state.worldX, game.state.worldY);
+        drawMPic(game, BuildArray[i].b, pos.x, pos.y);
     }
 
-    if (SHOW_SUBSCENE_NAME != 0)
+    if (game.gui->showSubsceneName != 0)
     {
-        for (int snum = 0; snum < game.state.SceneAmount; snum++)
+        for (int snum = 0; snum < game.state.sceneAmount; snum++)
         {
-            int sx = game.state.Rscene[snum].MainEntranceX1;
-            int sy = game.state.Rscene[snum].MainEntranceY1;
+            int sx = game.state.scenes[snum].MainEntranceX1;
+            int sy = game.state.scenes[snum].MainEntranceY1;
             if (sx < 0 || sx >= 480 || sy < 0 || sy >= 480)
             {
                 continue;
             }
 
-            TPosition pos = GetPositionOnScreen(sx, sy, game.state.Mx, game.state.My);
-            std::string name = cp950toutf8(game.state.Rscene[snum].Name, sizeof(game.state.Rscene[snum].Name));
-            if (DrawLength(name) <= 0)
+            TPosition pos = getPositionOnScreen(*game.gui, sx, sy, game.state.worldX, game.state.worldY);
+            std::string name = cp950toutf8(game.state.scenes[snum].Name, sizeof(game.state.scenes[snum].Name));
+            if (drawLength(name) <= 0)
             {
                 continue;
             }
-            int nameWidth = DrawLength(name) * 10 + 7;
+            int nameWidth = drawLength(name) * 10 + 7;
             int nameX = pos.x - nameWidth / 2 + 18;
             int nameY = pos.y - 26;
 
-            if (nameX + nameWidth < 0 || nameX >= CENTER_X * 2 || nameY + 28 < 0 || nameY >= CENTER_Y * 2)
+            if (nameX + nameWidth < 0 || nameX >= game.gui->centerX * 2 || nameY + 28 < 0 || nameY >= game.gui->centerY * 2)
             {
                 continue;
             }
 
-            DrawTextWithRectNoUpdate(game, name, nameX, nameY, nameWidth, ColColor(game, 5), ColColor(game, 7));
+            drawTextWithRectNoUpdate(game, name, nameX, nameY, nameWidth, colColor(game, 5), colColor(game, 7));
         }
     }
 
-    DrawClouds(game);
-    DrawVirtualKey(game);
+    drawClouds(game);
+    drawVirtualKey(game);
 }
 
 // ---- 场景绘制 ----
 
-TPosition CalPosOnImage(int x, int y)
+TPosition calPosOnImage(GuiResources& gui, int x, int y)
 {
     TPosition p;
-    p.x = -x * 18 + y * 18 + ImageWidth / 2;
-    p.y = x * 9 + y * 9 + 9 + CENTER_Y;
+    p.x = -x * 18 + y * 18 + gui.imageWidth / 2;
+    p.y = x * 9 + y * 9 + 9 + gui.centerY;
     return p;
 }
 
-TPosition CalLTPosOnImageByCenter(int cx, int cy)
+TPosition calLtPosOnImageByCenter(GuiResources& gui, int cx, int cy)
 {
     TPosition p;
-    p.x = -cx * 18 + cy * 18 + ImageWidth / 2 - CENTER_X;
+    p.x = -cx * 18 + cy * 18 + gui.imageWidth / 2 - gui.centerX;
     p.y = cx * 9 + cy * 9 + 9;
     return p;
 }
 
-void DrawScene(GuiContext& game) { DrawScene(game, game.sceneImage()); }
+void drawScene(GuiContext& game) { drawScene(game, game.sceneImage()); }
 
-void DrawScene(GuiContext& game, const SceneImage& image)
+void drawScene(GuiContext& game, const SceneImage& image)
 {
 
     if (image.event < 0)
     {
-        DrawSceneWithoutRole(game, image.x, image.y);
-        DrawRoleOnScene(game, image, image.x, image.y);
+        drawSceneWithoutRole(game, image.x, image.y);
+        drawRoleOnScene(game, image, image.x, image.y);
     }
     else
     {
-        DrawSceneWithoutRole(game, image.cameraX, image.cameraY);
+        drawSceneWithoutRole(game, image.cameraX, image.cameraY);
         if (image.objects[image.event][10] == image.x && image.objects[image.event][9] == image.y)
         {
             if (image.objects[image.event][5] <= 0)
             {
-                DrawRoleOnScene(game, image, image.cameraX, image.cameraY);
+                drawRoleOnScene(game, image, image.cameraX, image.cameraY);
             }
         }
         else
         {
-            DrawRoleOnScene(game, image, image.cameraX, image.cameraY);
+            drawRoleOnScene(game, image, image.cameraX, image.cameraY);
         }
     }
-    DrawVirtualKey(game);
+    drawVirtualKey(game);
 }
 
-void DrawSceneWithoutRole(GuiContext& game)
+void drawSceneWithoutRole(GuiContext& game)
 {
 
-    DrawSceneWithoutRole(game, game.state.Sx, game.state.Sy);
+    drawSceneWithoutRole(game, game.state.sceneX, game.state.sceneY);
 }
 
-void DrawSceneWithoutRole(GuiContext& game, int cx, int cy)
+void drawSceneWithoutRole(GuiContext& game, int cx, int cy)
 {
 
-    if (!ImgScene)
+    if (!game.gui->imgScene)
     {
         return;
     }
-    TPosition lt = CalLTPosOnImageByCenter(cx, cy);
-    LoadScenePart(game, lt.x, lt.y);
+    TPosition lt = calLtPosOnImageByCenter(*game.gui, cx, cy);
+    loadScenePart(game, lt.x, lt.y);
 }
 
-void DrawRoleOnScene(GuiContext& game)
+void drawRoleOnScene(GuiContext& game)
 {
 
-    DrawRoleOnScene(game, game.state.Sx, game.state.Sy);
+    drawRoleOnScene(game, game.state.sceneX, game.state.sceneY);
 }
 
-void DrawRoleOnScene(GuiContext& game, int cx, int cy) { DrawRoleOnScene(game, game.sceneImage(), cx, cy); }
+void drawRoleOnScene(GuiContext& game, int cx, int cy) { drawRoleOnScene(game, game.sceneImage(), cx, cy); }
 
-void DrawRoleOnScene(GuiContext& game, const SceneImage& image, int cx, int cy)
+void drawRoleOnScene(GuiContext& game, const SceneImage& image, int cx, int cy)
 {
 
-    TPosition pos = GetPositionOnScreen(image.x, image.y, cx, cy);
-    int pic = image.event < 0 ? game.content.BEGIN_WALKPIC + image.face * 7 + image.step : image.picture;
+    TPosition pos = getPositionOnScreen(*game.gui, image.x, image.y, cx, cy);
+    int pic = image.event < 0 ? game.content.beginWalkPic + image.face * 7 + image.step : image.picture;
     if (pic <= 0)
     {
-        pic = game.content.BEGIN_WALKPIC + image.face * 7 + image.step;
+        pic = game.content.beginWalkPic + image.face * 7 + image.step;
     }
-    DrawSPic(game, pic, pos.x, pos.y - image.tiles[4][image.x][image.y], 0, 100, CalBlock(image.x, image.y), 0, 0);
+    drawSPic(game, pic, pos.x, pos.y - image.tiles[4][image.x][image.y], 0, 100, calBlock(image.x, image.y), 0, 0);
 }
 
-void InitialScene(GuiContext& game)
+void initialScene(GuiContext& game)
 {
 
-    InitialScene(game, 0);
+    initialScene(game, 0);
 }
 
-void InitialScene(GuiContext& game, int onlyvisible) { InitialScene(game, game.sceneImage(), onlyvisible); }
+void initialScene(GuiContext& game, int onlyvisible) { initialScene(game, game.sceneImage(), onlyvisible); }
 
-void InitialScene(GuiContext& game, const SceneImage& image, int onlyvisible)
+void initialScene(GuiContext& game, const SceneImage& image, int onlyvisible)
 {
 
-    if (!ImgScene)
+    if (!game.gui->imgScene)
     {
         return;
     }
@@ -827,38 +829,38 @@ void InitialScene(GuiContext& game, const SceneImage& image, int onlyvisible)
 #ifdef __EMSCRIPTEN__
     if (onlyvisible == 0)
     {
-        WebLoading("正在准备场景…");
+        webLoading("正在准备场景…");
     }
 #endif
-    SDL_LockMutex(mutex);
-    LoadingScene = true;
+    SDL_LockMutex(game.gui->mutex);
+    game.gui->loadingScene = true;
 
-    int x1 = 0, y1 = 0, w = ImageWidth, h = ImageHeight;
+    int x1 = 0, y1 = 0, w = game.gui->imageWidth, h = game.gui->imageHeight;
 
     if (onlyvisible == 0)
     {
-        Presentation::fill(ImgScene, nullptr, 0xFF000000);
-        if (ImgSceneBack)
+        game.gui->presenter.fill(game.gui->imgScene, nullptr, 0xFF000000);
+        if (game.gui->imgSceneBack)
         {
-            Presentation::fill(ImgSceneBack, nullptr, 1);
+            game.gui->presenter.fill(game.gui->imgSceneBack, nullptr, 1);
         }
-        ExpandGroundOnImg(game, ImgScene, ImageWidth, ImageHeight, image.tiles[0], true);
+        expandGroundOnImg(game, game.gui->imgScene, game.gui->imageWidth, game.gui->imageHeight, image.tiles[0], true);
     }
     else
     {
         TPosition lt;
         if (image.event >= 0)
         {
-            lt = CalLTPosOnImageByCenter(image.cameraX, image.cameraY);
+            lt = calLtPosOnImageByCenter(*game.gui, image.cameraX, image.cameraY);
         }
         else
         {
-            lt = CalLTPosOnImageByCenter(image.x, image.y);
+            lt = calLtPosOnImageByCenter(*game.gui, image.x, image.y);
         }
         x1 = lt.x;
         y1 = lt.y;
-        w = ScreenWidth();
-        h = ScreenHeight();
+        w = screenWidth(*game.gui);
+        h = screenHeight(*game.gui);
     }
 
     int onback = (onlyvisible > 0 && image.scene >= 0) ? 1 : 0;
@@ -873,8 +875,8 @@ void InitialScene(GuiContext& game, const SceneImage& image, int onlyvisible)
                 int num = image.tiles[0][i1][i2] / 2;
                 if (num > 0)
                 {
-                    TPosition pos = CalPosOnImage(i1, i2);
-                    InitialSPic(game, num, pos.x, pos.y, x1, y1, w, h, 1, 0, onback);
+                    TPosition pos = calPosOnImage(*game.gui, i1, i2);
+                    initialSPic(game, num, pos.x, pos.y, x1, y1, w, h, 1, 0, onback);
                 }
             }
         }
@@ -883,74 +885,74 @@ void InitialScene(GuiContext& game, const SceneImage& image, int onlyvisible)
     // 按对角线顺序绘制建筑层（保证正确遮挡）
     for (int mini = 0; mini < 64; mini++)
     {
-        InitialSceneOnePosition(game, image, mini, mini, x1, y1, w, h, CalBlock(mini, mini), onback);
+        initialSceneOnePosition(game, image, mini, mini, x1, y1, w, h, calBlock(mini, mini), onback);
         for (int maxi = mini + 1; maxi < 64; maxi++)
         {
-            InitialSceneOnePosition(game, image, maxi, mini, x1, y1, w, h, CalBlock(maxi, mini), onback);
-            InitialSceneOnePosition(game, image, mini, maxi, x1, y1, w, h, CalBlock(mini, maxi), onback);
+            initialSceneOnePosition(game, image, maxi, mini, x1, y1, w, h, calBlock(maxi, mini), onback);
+            initialSceneOnePosition(game, image, mini, maxi, x1, y1, w, h, calBlock(mini, maxi), onback);
         }
     }
 
     if (onlyvisible > 0 && image.scene >= 0 && x1 >= 0 && y1 >= 0)
     {
         // 遮挡值仅更新主角附近的即可
-        TPosition spos = CalPosOnImage(image.x, image.y);
+        TPosition spos = calPosOnImage(*game.gui, image.x, image.y);
         int bx = spos.x - 36;
         int by = spos.y - 100;
         for (int i1 = bx; i1 <= bx + 72; i1++)
         {
-            if (i1 >= 0 && i1 < ImageWidth)
+            if (i1 >= 0 && i1 < game.gui->imageWidth)
             {
-                int num = i1 * ImageHeight + by;
-                if (by >= 0 && num >= 0 && num + 200 <= (int)BlockImg.size())
+                int num = i1 * game.gui->imageHeight + by;
+                if (by >= 0 && num >= 0 && num + 200 <= (int)game.gui->blockImg.size())
                 {
-                    memcpy(&BlockImg[num], &BlockImg2[num], 200 * sizeof(int16_t));
+                    memcpy(&game.gui->blockImg[num], &game.gui->blockImg2[num], 200 * sizeof(int16_t));
                 }
             }
         }
         // 将ImgSceneBack的可见区域拷贝到ImgScene
-        if (ImgSceneBack)
+        if (game.gui->imgSceneBack)
         {
             SDL_Rect rect = { x1, y1, w, h };
-            Presentation::blit(ImgSceneBack, &rect, ImgScene, &rect);
+            game.gui->presenter.blit(game.gui->imgSceneBack, &rect, game.gui->imgScene, &rect);
         }
     }
 
-    LoadingScene = false;
-    SDL_UnlockMutex(mutex);
+    game.gui->loadingScene = false;
+    SDL_UnlockMutex(game.gui->mutex);
 }
 
 // 匹配Pascal版: InitialSceneOnePosition(i1, i2, x1, y1, w, h, depth, temp)
-void InitialSceneOnePosition(GuiContext& game, int x, int y, int x1, int y1, int w, int h, int depth, int temp) { InitialSceneOnePosition(game, game.sceneImage(), x, y, x1, y1, w, h, depth, temp); }
+void initialSceneOnePosition(GuiContext& game, int x, int y, int x1, int y1, int w, int h, int depth, int temp) { initialSceneOnePosition(game, game.sceneImage(), x, y, x1, y1, w, h, depth, temp); }
 
-void InitialSceneOnePosition(GuiContext& game, const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
+void initialSceneOnePosition(GuiContext& game, const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
 {
 
     if (image.scene < 0)
     {
         return;
     }
-    TPosition pos = CalPosOnImage(x, y);
+    TPosition pos = calPosOnImage(*game.gui, x, y);
 
     // 地面层（当 SData[4] > 0 时也在此绘制）
     if (image.tiles[4][x][y] > 0)
     {
         int num = image.tiles[0][x][y] / 2;
-        InitialSPic(game, num, pos.x, pos.y, x1, y1, w, h, 1, depth, temp);
+        initialSPic(game, num, pos.x, pos.y, x1, y1, w, h, 1, depth, temp);
     }
 
     // 建筑层1 (偏移 SData[4])
     if (image.tiles[1][x][y] > 0)
     {
         int num = image.tiles[1][x][y] / 2;
-        InitialSPic(game, num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth, temp);
+        initialSPic(game, num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth, temp);
     }
 
     // 建筑层2 (偏移 SData[5])
     if (image.tiles[2][x][y] > 0)
     {
         int num = image.tiles[2][x][y] / 2;
-        InitialSPic(game, num, pos.x, pos.y - image.tiles[5][x][y], x1, y1, w, h, 1, depth, temp);
+        initialSPic(game, num, pos.x, pos.y - image.tiles[5][x][y], x1, y1, w, h, 1, depth, temp);
     }
 
     // 事件图 (偏移 SData[4])
@@ -960,41 +962,41 @@ void InitialSceneOnePosition(GuiContext& game, const SceneImage& image, int x, i
         int num = image.objects[eventIdx][5] / 2;
         if (num > 0)
         {
-            if (SCENEAMI == 2)
+            if (game.gui->sceneAnimationMode == 2)
             {
-                InitialSPic(game, num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth, temp);
+                initialSPic(game, num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth, temp);
             }
         }
     }
 }
 
-int CalBlock(int x, int y)
+int calBlock(int x, int y)
 {
     return 128 * (x + y) + y;
 }
 
-void ExpandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH)
+void expandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH)
 {
-    if (game.state.Where == 1 && game.state.CurScene >= 0)
-        ExpandGroundOnImg(game, img, imgW, imgH, game.state.SData[game.state.CurScene][0], true);
-    else if (game.state.Where == 2)
-        ExpandGroundOnImg(game, img, imgW, imgH, game.state.BField[0], false);
+    if (game.state.location == 1 && game.state.currentScene >= 0)
+        expandGroundOnImg(game, img, imgW, imgH, game.state.sceneTiles[game.state.currentScene][0], true);
+    else if (game.state.location == 2)
+        expandGroundOnImg(game, img, imgW, imgH, game.state.battleField[0], false);
 }
 
-void ExpandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode)
+void expandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode)
 {
 
-    if (EXPAND_GROUND == 0 || !img)
+    if (game.gui->expandGround == 0 || !img)
     {
         return;
     }
 
-    memset(ExGround, 0, sizeof(ExGround));
+    memset(game.gui->extendedGround, 0, sizeof(game.gui->extendedGround));
     for (int x = 0; x <= 63; x++)
     {
         for (int y = 0; y <= 63; y++)
         {
-            ExGround[x][y] = ground[x][y];
+            game.gui->extendedGround[x][y] = ground[x][y];
         }
     }
 
@@ -1006,41 +1008,41 @@ void ExpandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH, c
         int bottom = 32 + radius;
         for (int y = top + 1; y < bottom; y++)
         {
-            if (ExGround[left][y] <= 0)
+            if (game.gui->extendedGround[left][y] <= 0)
             {
-                ExGround[left][y] = ExGround[left + 1][y];
+                game.gui->extendedGround[left][y] = game.gui->extendedGround[left + 1][y];
             }
-            if (ExGround[right][y] <= 0)
+            if (game.gui->extendedGround[right][y] <= 0)
             {
-                ExGround[right][y] = ExGround[right - 1][y];
+                game.gui->extendedGround[right][y] = game.gui->extendedGround[right - 1][y];
             }
         }
         for (int x = left + 1; x < right; x++)
         {
-            if (ExGround[x][top] <= 0)
+            if (game.gui->extendedGround[x][top] <= 0)
             {
-                ExGround[x][top] = ExGround[x][top + 1];
+                game.gui->extendedGround[x][top] = game.gui->extendedGround[x][top + 1];
             }
-            if (ExGround[x][bottom] <= 0)
+            if (game.gui->extendedGround[x][bottom] <= 0)
             {
-                ExGround[x][bottom] = ExGround[x][bottom - 1];
+                game.gui->extendedGround[x][bottom] = game.gui->extendedGround[x][bottom - 1];
             }
         }
-        if (ExGround[left][top] <= 0)
+        if (game.gui->extendedGround[left][top] <= 0)
         {
-            ExGround[left][top] = ExGround[left + 1][top] > 0 ? ExGround[left + 1][top] : ExGround[left][top + 1];
+            game.gui->extendedGround[left][top] = game.gui->extendedGround[left + 1][top] > 0 ? game.gui->extendedGround[left + 1][top] : game.gui->extendedGround[left][top + 1];
         }
-        if (ExGround[right][top] <= 0)
+        if (game.gui->extendedGround[right][top] <= 0)
         {
-            ExGround[right][top] = ExGround[right - 1][top] > 0 ? ExGround[right - 1][top] : ExGround[right][top + 1];
+            game.gui->extendedGround[right][top] = game.gui->extendedGround[right - 1][top] > 0 ? game.gui->extendedGround[right - 1][top] : game.gui->extendedGround[right][top + 1];
         }
-        if (ExGround[left][bottom] <= 0)
+        if (game.gui->extendedGround[left][bottom] <= 0)
         {
-            ExGround[left][bottom] = ExGround[left + 1][bottom] > 0 ? ExGround[left + 1][bottom] : ExGround[left][bottom - 1];
+            game.gui->extendedGround[left][bottom] = game.gui->extendedGround[left + 1][bottom] > 0 ? game.gui->extendedGround[left + 1][bottom] : game.gui->extendedGround[left][bottom - 1];
         }
-        if (ExGround[right][bottom] <= 0)
+        if (game.gui->extendedGround[right][bottom] <= 0)
         {
-            ExGround[right][bottom] = ExGround[right - 1][bottom] > 0 ? ExGround[right - 1][bottom] : ExGround[right][bottom - 1];
+            game.gui->extendedGround[right][bottom] = game.gui->extendedGround[right - 1][bottom] > 0 ? game.gui->extendedGround[right - 1][bottom] : game.gui->extendedGround[right][bottom - 1];
         }
     }
 
@@ -1048,88 +1050,88 @@ void ExpandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH, c
     {
         for (int y = 0; y <= 63; y++)
         {
-            TPosition pos = CalPosOnImage(x, y);
-            int num = ExGround[x][y] / 2;
+            TPosition pos = calPosOnImage(*game.gui, x, y);
+            int num = game.gui->extendedGround[x][y] / 2;
             if (sceneMode)
             {
-                InitialSPic(game, num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
+                initialSPic(game, num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
             }
             else if (!sceneMode)
             {
-                InitialBPic(game, num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
+                initialBPic(game, num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
             }
         }
     }
 }
 
-void LoadScenePart(GuiContext& game, int x1, int y1)
+void loadScenePart(GuiContext& game, int x1, int y1)
 {
 
-    if (!ImgScene || !screen)
+    if (!game.gui->imgScene || !game.gui->screen)
     {
         return;
     }
-    BlockScreen.x = x1;
-    BlockScreen.y = y1;
-    SDL_Rect src = { x1, y1, CENTER_X * 2, CENTER_Y * 2 };
-    SDL_Rect dst = { 0, 0, CENTER_X * 2, CENTER_Y * 2 };
-    Presentation::clear(screen);
-    Presentation::blit(ImgScene, &src, screen, &dst);
+    game.gui->blockScreen.x = x1;
+    game.gui->blockScreen.y = y1;
+    SDL_Rect src = { x1, y1, game.gui->centerX * 2, game.gui->centerY * 2 };
+    SDL_Rect dst = { 0, 0, game.gui->centerX * 2, game.gui->centerY * 2 };
+    game.gui->presenter.clear(game.gui->screen);
+    game.gui->presenter.blit(game.gui->imgScene, &src, game.gui->screen, &dst);
 }
 
 // ---- 战场绘制 ----
 
 // 严格按Pascal版: 遍历64x64地图, 按坐标顺序绘制角色以保证遮挡正确
-void DrawBField(GuiContext& game, int needProgress)
+void drawBField(GuiContext& game, int needProgress)
 {
 
-    DrawBfieldWithoutRole(game);
+    drawBfieldWithoutRole(game);
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (game.state.BField[2][i1][i2] >= 0 && game.state.Brole[game.state.BField[2][i1][i2]].Dead == 0)
+            if (game.state.battleField[2][i1][i2] >= 0 && game.state.battleRoles[game.state.battleField[2][i1][i2]].Dead == 0)
             {
-                DrawRoleOnBfield(game, i1, i2);
+                drawRoleOnBfield(game, i1, i2);
             }
         }
     }
     if (needProgress == 1)
     {
-        DrawProgress(game);
+        drawProgress(game);
     }
-    DrawVirtualKey(game);
+    drawVirtualKey(game);
 }
 
-void DrawBfieldWithoutRole(GuiContext& game)
+void drawBfieldWithoutRole(GuiContext& game)
 {
 
-    if (!ImgBField)
+    if (!game.gui->imgBField)
     {
         return;
     }
-    LoadBfieldPart(game, game.state.Bx, game.state.By);
+    loadBfieldPart(game, game.state.battleCursorX, game.state.battleCursorY);
 }
 
 // 严格按Pascal版: 按地图坐标(x,y)绘制角色, 包含depth遮挡
-void DrawRoleOnBfield(GuiContext& game, int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
+void drawRoleOnBfield(GuiContext& game, int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
 {
-    if (game.state.BField[2][x][y] < 0) return;
-    const auto actor = game.state.Brole[game.state.BField[2][x][y]];
-    DrawBattleActorImage(game, {actor, game.state.Rrole[actor.rnum]}, x, y, game.state.Bx, game.state.By,
+    if (game.state.battleField[2][x][y] < 0) return;
+    const auto actor = game.state.battleRoles[game.state.battleField[2][x][y]];
+    drawBattleActorImage(game, {actor, game.state.roles[actor.rnum]}, x, y, game.state.battleCursorX, game.state.battleCursorY,
         actor.Face, mixColor, mixAlpha, alpha_);
 }
 
-void DrawBattleActorImage(GuiContext& game, const BattleActorImage& image, int x, int y, int cameraX, int cameraY,
+void drawBattleActorImage(GuiContext& game, const BattleActorImage& image, int x, int y, int cameraX, int cameraY,
     int face, uint32_t mixColor, int mixAlpha, int alpha_)
 {
-    TPosition pos = GetPositionOnScreen(x, y, cameraX, cameraY);
-    int depth = CalBlock(x, y);
+    TPosition pos = getPositionOnScreen(*game.gui, x, y, cameraX, cameraY);
+    int depth = calBlock(x, y);
     int headnum = image.role.HeadNum;
-    if (WMP_4_PIC != 0)
+    if (game.gui->wmp4Pic != 0)
     {
-        int pic = game.content.BEGIN_BATTLE_ROLE_PIC + headnum * 4 + face;
-        DrawBPic(game, pic, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
+        int pic = game.content.beginBattleRolePic + headnum * 4 + face;
+        drawBPic(game, pic, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
     }
     else
     {
@@ -1142,9 +1144,9 @@ void DrawBattleActorImage(GuiContext& game, const BattleActorImage& image, int x
                 break;
             }
         }
-        DrawFPic(game, headnum, num, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
+        drawFPic(game, headnum, num, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
     }
-    if (SHOW_BATTLE_HP != 0)
+    if (game.gui->showBattleHp != 0)
     {
         // HP bar above head
         int maxHP = image.role.MaxHP;
@@ -1155,7 +1157,7 @@ void DrawBattleActorImage(GuiContext& game, const BattleActorImage& image, int x
             if (hpAlpha > 0)
             {
                 int bx = pos.x - 10, by = pos.y - 52;
-                DrawRectangleWithoutFrame(game, screen, bx, by, 20, 4, 0, hpAlpha);
+                drawRectangleWithoutFrame(game, game.gui->screen, bx, by, 20, 4, 0, hpAlpha);
                 int fw = 20 * curHP / maxHP;
                 if (fw < 0)
                 {
@@ -1167,39 +1169,39 @@ void DrawBattleActorImage(GuiContext& game, const BattleActorImage& image, int x
                 }
                 if (fw > 0)
                 {
-                    uint32_t bc = (image.actor.Team == 0) ? ColColor(game, 0x30) : ColColor(game, 0x14);
-                    DrawRectangleWithoutFrame(game, screen, bx, by, fw, 4, bc, hpAlpha);
+                    uint32_t bc = (image.actor.Team == 0) ? colColor(game, 0x30) : colColor(game, 0x14);
+                    drawRectangleWithoutFrame(game, game.gui->screen, bx, by, fw, 4, bc, hpAlpha);
                 }
             }
         }
     }
 }
 
-void InitialBFieldImage(GuiContext& game)
+void initialBFieldImage(GuiContext& game)
 {
     BattleMapImage map;
-    std::memcpy(map.tiles, game.state.BField, sizeof(map.tiles));
-    InitialBFieldImage(game, map);
+    std::memcpy(map.tiles, game.state.battleField, sizeof(map.tiles));
+    initialBFieldImage(game, map);
 }
 
-void InitialBFieldImage(GuiContext& game, const BattleMapImage& map)
+void initialBFieldImage(GuiContext& game, const BattleMapImage& map)
 {
 
-    if (!ImgBField)
+    if (!game.gui->imgBField)
     {
         return;
     }
-    Presentation::fill(ImgBField, nullptr, 0);
-    if (ImgBBuild)
+    game.gui->presenter.fill(game.gui->imgBField, nullptr, 0);
+    if (game.gui->imgBBuild)
     {
-        Presentation::fill(ImgBBuild, nullptr, SDL_MapSurfaceRGBA(ImgBBuild, 0, 0, 0, 1));
+        game.gui->presenter.fill(game.gui->imgBBuild, nullptr, SDL_MapSurfaceRGBA(game.gui->imgBBuild, 0, 0, 0, 1));
     }
-    if (!BlockImg2.empty())
+    if (!game.gui->blockImg2.empty())
     {
         // Pascal: FillChar($FF) → 每个 int16_t = -1, 表示"无建筑"(最小深度)
-        memset(BlockImg2.data(), 0xFF, BlockImg2.size() * sizeof(int16_t));
+        memset(game.gui->blockImg2.data(), 0xFF, game.gui->blockImg2.size() * sizeof(int16_t));
     }
-    ExpandGroundOnImg(game, ImgBField, ImageWidth, ImageHeight, map.tiles[0], false);
+    expandGroundOnImg(game, game.gui->imgBField, game.gui->imageWidth, game.gui->imageHeight, map.tiles[0], false);
 
     // Pascal: diagonal order for sumi=0..126, i1=63 downto 0, i2=sumi-i1
     for (int sumi = 0; sumi <= 126; sumi++)
@@ -1209,132 +1211,130 @@ void InitialBFieldImage(GuiContext& game, const BattleMapImage& map)
             int i2 = sumi - i1;
             if (i2 >= 0 && i2 <= 63)
             {
-                InitialBFieldPosition(game, map, i1, i2);
+                initialBFieldPosition(game, map, i1, i2);
             }
         }
     }
 }
 
-
-
-void InitialBFieldPosition(GuiContext& game, const BattleMapImage& map, int x, int y)
+void initialBFieldPosition(GuiContext& game, const BattleMapImage& map, int x, int y)
 {
 
-    TPosition pos = CalPosOnImage(x, y);
+    TPosition pos = calPosOnImage(*game.gui, x, y);
     int groundPic = map.tiles[0][x][y] / 2;
-    if (EXPAND_GROUND == 0 && groundPic > 0)
+    if (game.gui->expandGround == 0 && groundPic > 0)
     {
-        InitialBPic(game, groundPic, pos.x, pos.y, ImgBField, ImageWidth, ImageHeight, nullptr, 0, 0, 0);
+        initialBPic(game, groundPic, pos.x, pos.y, game.gui->imgBField, game.gui->imageWidth, game.gui->imageHeight, nullptr, 0, 0, 0);
     }
 
     int buildPic = map.tiles[1][x][y] / 2;
     if (buildPic > 0)
     {
         // Pascal: depth = CalBlock(i1, i2), 与DrawRoleOnBfield中角色depth同一尺度
-        int depth = CalBlock(x, y);
+        int depth = calBlock(x, y);
         // Pascal: buildings go to ImgBBuild (needBlock=1)
-        InitialBPic(game, buildPic, pos.x, pos.y, ImgBBuild, ImageWidth, ImageHeight,
-            (char*)BlockImg2.data(), ImageWidth, ImageHeight, depth);
+        initialBPic(game, buildPic, pos.x, pos.y, game.gui->imgBBuild, game.gui->imageWidth, game.gui->imageHeight,
+            (char*)game.gui->blockImg2.data(), game.gui->imageWidth, game.gui->imageHeight, depth);
     }
 }
 
-void LoadBfieldPart(GuiContext& game, int cx, int cy, int noBuild)
+void loadBfieldPart(GuiContext& game, int cx, int cy, int noBuild)
 {
 
-    if (!ImgBField || !screen)
+    if (!game.gui->imgBField || !game.gui->screen)
     {
         return;
     }
-    TPosition lt = CalLTPosOnImageByCenter(cx, cy);
-    BlockScreen.x = lt.x;
-    BlockScreen.y = lt.y;
-    SDL_Rect src = { lt.x, lt.y, CENTER_X * 2, CENTER_Y * 2 };
-    SDL_Rect dst = { 0, 0, CENTER_X * 2, CENTER_Y * 2 };
-    Presentation::clear(screen);
-    Presentation::blit(ImgBField, &src, screen, &dst);
+    TPosition lt = calLtPosOnImageByCenter(*game.gui, cx, cy);
+    game.gui->blockScreen.x = lt.x;
+    game.gui->blockScreen.y = lt.y;
+    SDL_Rect src = { lt.x, lt.y, game.gui->centerX * 2, game.gui->centerY * 2 };
+    SDL_Rect dst = { 0, 0, game.gui->centerX * 2, game.gui->centerY * 2 };
+    game.gui->presenter.clear(game.gui->screen);
+    game.gui->presenter.blit(game.gui->imgBField, &src, game.gui->screen, &dst);
     if (noBuild == 0)
     {
-        LoadBFieldPart2(game, lt.x, lt.y, 0);
+        loadBFieldPart2(game, lt.x, lt.y, 0);
     }
 }
 
-void LoadBFieldPart2(GuiContext& game, int x, int y, int alpha)
+void loadBFieldPart2(GuiContext& game, int x, int y, int alpha)
 {
 
-    if (!ImgBBuild || !screen)
+    if (!game.gui->imgBBuild || !game.gui->screen)
     {
         return;
     }
-    SDL_Rect src = { x, y, CENTER_X * 2, CENTER_Y * 2 };
-    SDL_Rect dst = { 0, 0, CENTER_X * 2, CENTER_Y * 2 };
-    SDL_SetSurfaceAlphaMod(ImgBBuild, 255 - alpha * 255 / 100);
-    Presentation::blit(ImgBBuild, &src, screen, &dst);
+    SDL_Rect src = { x, y, game.gui->centerX * 2, game.gui->centerY * 2 };
+    SDL_Rect dst = { 0, 0, game.gui->centerX * 2, game.gui->centerY * 2 };
+    SDL_SetSurfaceAlphaMod(game.gui->imgBBuild, 255 - alpha * 255 / 100);
+    game.gui->presenter.blit(game.gui->imgBBuild, &src, game.gui->screen, &dst);
 }
 
-void DrawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, int aimY)
+void drawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, int aimY)
 {
 
-    const auto effect = BuildBattleEffectMask(game.state, request.originX, request.originY, aimX, aimY,
+    const auto effect = buildBattleEffectMask(game.state, request.originX, request.originY, aimX, aimY,
         request.area, request.range, request.radius);
     const int step = request.area == 1 || request.area == 2 ? -1 : request.range;
     // Pascal: LoadBfieldPart(x, y, 1) — ground only, no buildings
-    TPosition lt = CalLTPosOnImageByCenter(request.originX, request.originY);
+    TPosition lt = calLtPosOnImageByCenter(*game.gui, request.originX, request.originY);
     int x = lt.x, y = lt.y;
     // Blit ground without building layer
-    if (ImgBField && screen)
+    if (game.gui->imgBField && game.gui->screen)
     {
-        BlockScreen.x = x;
-        BlockScreen.y = y;
-        SDL_Rect src = { x, y, CENTER_X * 2, CENTER_Y * 2 };
-        SDL_Rect dst = { 0, 0, CENTER_X * 2, CENTER_Y * 2 };
-        Presentation::clear(screen);
-        Presentation::blit(ImgBField, &src, screen, &dst);
+        game.gui->blockScreen.x = x;
+        game.gui->blockScreen.y = y;
+        SDL_Rect src = { x, y, game.gui->centerX * 2, game.gui->centerY * 2 };
+        SDL_Rect dst = { 0, 0, game.gui->centerX * 2, game.gui->centerY * 2 };
+        game.gui->presenter.clear(game.gui->screen);
+        game.gui->presenter.blit(game.gui->imgBField, &src, game.gui->screen, &dst);
     }
     // Dim the entire screen
-    TransBlackScreen(game);
+    transBlackScreen(game);
     // Draw ground tiles: BField[4]>0 gets shadow=1 (highlight), BField[3]>=0 in step range gets shadow=0
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (game.state.BField[0][i1][i2] > 0)
+            if (game.state.battleField[0][i1][i2] > 0)
             {
-                TPosition pos = GetPositionOnScreen(i1, i2, request.originX, request.originY);
+                TPosition pos = getPositionOnScreen(*game.gui, i1, i2, request.originX, request.originY);
                 if (effect.cells[i1][i2] > 0)
                 {
-                    DrawBPic(game, game.state.BField[0][i1][i2] / 2, pos.x, pos.y, 1);
+                    drawBPic(game, game.state.battleField[0][i1][i2] / 2, pos.x, pos.y, 1);
                 }
                 else if (request.selection.distance[i1][i2] >= 0 && abs(i1 - request.originX) + abs(i2 - request.originY) <= step)
                 {
-                    DrawBPic(game, game.state.BField[0][i1][i2] / 2, pos.x, pos.y, 0);
+                    drawBPic(game, game.state.battleField[0][i1][i2] / 2, pos.x, pos.y, 0);
                 }
             }
         }
     }
     // Overlay building layer with alpha
-    LoadBFieldPart2(game, x, y, 35);
+    loadBFieldPart2(game, x, y, 35);
     // Draw roles with highlight for enemies in BField[4] area
     for (int i1 = 0; i1 <= 63; i1++)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            int bnum2 = game.state.BField[2][i1][i2];
-            if (bnum2 >= 0 && game.state.Brole[bnum2].Dead == 0)
+            int bnum2 = game.state.battleField[2][i1][i2];
+            if (bnum2 >= 0 && game.state.battleRoles[bnum2].Dead == 0)
             {
                 uint32_t mixcolor = 0;
                 int mixalpha = 0;
-                if (game.state.Brole[bnum2].Team != game.state.Brole[request.actor].Team && effect.cells[i1][i2] > 0)
+                if (game.state.battleRoles[bnum2].Team != game.state.battleRoles[request.actor].Team && effect.cells[i1][i2] > 0)
                 {
                     mixcolor = 0xFFFFFFFF;
                     mixalpha = 20;
                 }
-                TPosition pos = GetPositionOnScreen(i1, i2, request.originX, request.originY);
-                int depth = CalBlock(i1, i2);
-                int rnum = game.state.Brole[bnum2].rnum;
-                int headnum = game.state.Rrole[rnum].HeadNum;
-                if (WMP_4_PIC != 0)
+                TPosition pos = getPositionOnScreen(*game.gui, i1, i2, request.originX, request.originY);
+                int depth = calBlock(i1, i2);
+                int rnum = game.state.battleRoles[bnum2].rnum;
+                int headnum = game.state.roles[rnum].HeadNum;
+                if (game.gui->wmp4Pic != 0)
                 {
-                    DrawBPic(game, headnum * 4 + game.state.Brole[bnum2].Face + game.content.BEGIN_BATTLE_ROLE_PIC,
+                    drawBPic(game, headnum * 4 + game.state.battleRoles[bnum2].Face + game.content.beginBattleRolePic,
                         pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
                 }
                 else
@@ -1342,23 +1342,23 @@ void DrawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, i
                     int num = 0;
                     for (int i = 0; i < 5; i++)
                     {
-                        if (game.state.Rrole[rnum].AmiFrameNum[i] > 0)
+                        if (game.state.roles[rnum].AmiFrameNum[i] > 0)
                         {
-                            num = game.state.Brole[bnum2].Face * game.state.Rrole[rnum].AmiFrameNum[i];
+                            num = game.state.battleRoles[bnum2].Face * game.state.roles[rnum].AmiFrameNum[i];
                             break;
                         }
                     }
-                    DrawFPic(game, headnum, num, pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
+                    drawFPic(game, headnum, num, pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
                 }
-                if (SHOW_BATTLE_HP != 0)
+                if (game.gui->showBattleHp != 0)
                 {
                     // HP bar above head
-                    int maxHP = game.state.Rrole[rnum].MaxHP;
-                    int curHP = game.state.Rrole[rnum].CurrentHP;
+                    int maxHP = game.state.roles[rnum].MaxHP;
+                    int curHP = game.state.roles[rnum].CurrentHP;
                     if (maxHP > 0)
                     {
                         int bx = pos.x - 10, by = pos.y - 52;
-                        DrawRectangleWithoutFrame(game, screen, bx, by, 20, 4, 0, 100);
+                        drawRectangleWithoutFrame(game, game.gui->screen, bx, by, 20, 4, 0, 100);
                         int fw = 20 * curHP / maxHP;
                         if (fw < 0)
                         {
@@ -1370,43 +1370,43 @@ void DrawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, i
                         }
                         if (fw > 0)
                         {
-                            uint32_t bc = (game.state.Brole[bnum2].Team == 0) ? ColColor(game, 0x30) : ColColor(game, 0x14);
-                            DrawRectangleWithoutFrame(game, screen, bx, by, fw, 4, bc, 100);
+                            uint32_t bc = (game.state.battleRoles[bnum2].Team == 0) ? colColor(game, 0x30) : colColor(game, 0x14);
+                            drawRectangleWithoutFrame(game, game.gui->screen, bx, by, fw, 4, bc, 100);
                         }
                     }
                 }
             }
         }
     }
-    DrawProgress(game);
-    DrawVirtualKey(game);
+    drawProgress(game);
+    drawVirtualKey(game);
 }
 
 // ---- 云、进度条、虚拟按键 ----
 
-void DrawClouds(GuiContext& game)
+void drawClouds(GuiContext& game)
 {
 
-    for (int i = 0; i < CLOUD_AMOUNT && i < (int)Cloud.size(); i++)
+    for (int i = 0; i < game.gui->cloudAmount && i < (int)game.gui->cloud.size(); i++)
     {
-        if (Cloud[i].Picnum >= 0 && Cloud[i].Picnum < CPicAmount)
+        if (game.gui->cloud[i].Picnum >= 0 && game.gui->cloud[i].Picnum < game.gui->cPicAmount)
         {
-            int x = Cloud[i].Positionx - (-game.state.Mx * 18 + game.state.My * 18 + 8640 - CENTER_X);
-            int y = Cloud[i].Positiony - (game.state.Mx * 9 + game.state.My * 9 + 9 - CENTER_Y);
-            DrawCPic(game, Cloud[i].Picnum, x, y, Cloud[i].Shadow, Cloud[i].Alpha,
-                Cloud[i].mixColor, Cloud[i].mixAlpha);
+            int x = game.gui->cloud[i].Positionx - (-game.state.worldX * 18 + game.state.worldY * 18 + 8640 - game.gui->centerX);
+            int y = game.gui->cloud[i].Positiony - (game.state.worldX * 9 + game.state.worldY * 9 + 9 - game.gui->centerY);
+            drawCPic(game, game.gui->cloud[i].Picnum, x, y, game.gui->cloud[i].Shadow, game.gui->cloud[i].Alpha,
+                game.gui->cloud[i].mixColor, game.gui->cloud[i].mixAlpha);
         }
     }
 }
 
-void DrawProgress(GuiContext& game)
+void drawProgress(GuiContext& game)
 {
-    DrawProgress(game, {game.state.Brole, static_cast<size_t>(game.state.BRoleAmount)});
+    drawProgress(game, {game.state.battleRoles, static_cast<size_t>(game.state.battleRoleCount)});
 }
 
-void DrawProgress(GuiContext& game, std::span<const TBattleRole> actors) { DrawProgress(game, actors, game.state.SEMIREAL == 1); }
+void drawProgress(GuiContext& game, std::span<const TBattleRole> actors) { drawProgress(game, actors, game.state.semiRealTime == 1); }
 
-void DrawProgress(GuiContext& game, std::span<const TBattleRole> actors, bool progressMode)
+void drawProgress(GuiContext& game, std::span<const TBattleRole> actors, bool progressMode)
 {
 
     // 绘制半即时制进度条 - 匹配Pascal版
@@ -1415,9 +1415,9 @@ void DrawProgress(GuiContext& game, std::span<const TBattleRole> actors, bool pr
         return;
     }
     int x = 50;
-    int y = CENTER_Y * 2 - 80;
-    DrawRectangleWithoutFrame(game, screen, 0, CENTER_Y * 2 - 50, CENTER_X * 2, 50, 0, 50);
-    if ((int)BHead.size() == static_cast<int>(actors.size()) && static_cast<int>(actors.size()) > 0)
+    int y = game.gui->centerY * 2 - 80;
+    drawRectangleWithoutFrame(game, game.gui->screen, 0, game.gui->centerY * 2 - 50, game.gui->centerX * 2, 50, 0, 50);
+    if ((int)game.gui->bHead.size() == static_cast<int>(actors.size()) && static_cast<int>(actors.size()) > 0)
     {
         std::vector<int> range(static_cast<int>(actors.size())), p(static_cast<int>(actors.size()));
         for (int i = 0; i < static_cast<int>(actors.size()); i++)
@@ -1443,31 +1443,31 @@ void DrawProgress(GuiContext& game, std::span<const TBattleRole> actors, bool pr
             {
                 SDL_Rect dest = { p[i] + x, y, 0, 0 };
                 int bhead = actors[range[i]].BHead;
-                if (bhead >= 0 && bhead < (int)BHead.size() && BHead[bhead])
+                if (bhead >= 0 && bhead < (int)game.gui->bHead.size() && game.gui->bHead[bhead])
                 {
-                    Presentation::blit(BHead[bhead], nullptr, screen, &dest);
+                    game.gui->presenter.blit(game.gui->bHead[bhead], nullptr, game.gui->screen, &dest);
                 }
             }
         }
     }
 }
 
-void DrawVirtualKey(GuiContext& game)
+void drawVirtualKey(GuiContext& game)
 {
 
     return;
-    if (ShowVirtualKey == 0)
+    if (game.gui->showVirtualKey == 0)
     {
         return;
     }
 
-    if (!screen || ScreenWidth() <= 0 || ScreenHeight() <= 0)
+    if (!game.gui->screen || screenWidth(*game.gui) <= 0 || screenHeight(*game.gui) <= 0)
     {
         return;
     }
 
     int mx = 0, my = 0;
-    SDL_GetMouseState2(mx, my);
+    getMouseState(*game.gui, mx, my);
     int alphaU = 128;
     int alphaL = 128;
     int alphaD = 128;
@@ -1476,7 +1476,7 @@ void DrawVirtualKey(GuiContext& game)
     int alphaB = 128;
 
     uint32_t key;
-    inVirtualKey(mx, my, key);
+    inVirtualKey(*game.gui, mx, my, key);
     //kyslog("VirtualKey: key=%u, mx=%d, my=%d", key, mx, my);
     if (key == SDLK_UP)
     {
@@ -1494,11 +1494,11 @@ void DrawVirtualKey(GuiContext& game)
     {
         alphaR = 192;
     }
-    if (inReturn(mx, my))
+    if (inReturn(*game.gui, mx, my))
     {
         alphaA = 192;
     }
-    if (inEscape(mx, my))
+    if (inEscape(*game.gui, mx, my))
     {
         alphaB = 192;
     }
@@ -1511,13 +1511,15 @@ void DrawVirtualKey(GuiContext& game)
         }
         SDL_SetSurfaceAlphaMod(surf, (uint8_t)std::clamp(alpha, 0, 255));
         SDL_Rect rect = { x, y, 0, 0 };
-        Presentation::blit(surf, nullptr, screen, &rect);
+        game.gui->presenter.blit(surf, nullptr, game.gui->screen, &rect);
     };
 
-    blitKey(VirtualKeyU, VirtualCrossX, VirtualCrossY, alphaU);
-    blitKey(VirtualKeyL, VirtualCrossX - VirtualKeySize, VirtualCrossY + VirtualKeySize, alphaL);
-    blitKey(VirtualKeyD, VirtualCrossX, VirtualCrossY + VirtualKeySize * 2, alphaD);
-    blitKey(VirtualKeyR, VirtualCrossX + VirtualKeySize, VirtualCrossY + VirtualKeySize, alphaR);
-    blitKey(VirtualKeyA, VirtualAX, VirtualAY, alphaA);
-    blitKey(VirtualKeyB, VirtualBX, VirtualBY, alphaB);
+    blitKey(game.gui->virtualKeyU, game.gui->virtualCrossX, game.gui->virtualCrossY, alphaU);
+    blitKey(game.gui->virtualKeyL, game.gui->virtualCrossX - game.gui->virtualKeySize, game.gui->virtualCrossY + game.gui->virtualKeySize, alphaL);
+    blitKey(game.gui->virtualKeyD, game.gui->virtualCrossX, game.gui->virtualCrossY + game.gui->virtualKeySize * 2, alphaD);
+    blitKey(game.gui->virtualKeyR, game.gui->virtualCrossX + game.gui->virtualKeySize, game.gui->virtualCrossY + game.gui->virtualKeySize, alphaR);
+    blitKey(game.gui->virtualKeyA, game.gui->virtualAx, game.gui->virtualAy, alphaA);
+    blitKey(game.gui->virtualKeyB, game.gui->virtualBx, game.gui->virtualBy, alphaB);
 }
+
+} // namespace kysppc

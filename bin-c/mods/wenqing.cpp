@@ -1,6 +1,9 @@
 #include "kys_runtime.h"
 #include "definitions.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -15,9 +18,11 @@ public:
 };
 }    //namespace
 
-const Definition& Wenqing()
+const Definition& wenqing()
 {
     static WenqingMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

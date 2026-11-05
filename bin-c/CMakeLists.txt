@@ -110,7 +110,7 @@ if(KYS_BUILD_GUI)
     find_package(SDL3_ttf REQUIRED)
     find_package(SDL3_mixer REQUIRED)
     add_library(kys_gui STATIC
-        kys_frontend.cpp kys_gui_context.cpp kys_script_gui.cpp kys_type.cpp
+        kys_frontend.cpp kys_gui_context.cpp kys_gui_resources.cpp kys_script_gui.cpp
         kys_engine.cpp kys_draw.cpp kys_main.cpp kys_battle_gui.cpp)
     target_link_libraries(kys_gui PUBLIC kys_backend SDL3::SDL3 SDL3_ttf::SDL3_ttf SDL3_mixer::SDL3_mixer)
     add_executable(kys main.cpp)

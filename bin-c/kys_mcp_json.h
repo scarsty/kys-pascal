@@ -5,6 +5,9 @@
 #include <stdexcept>
 #include <string>
 
+namespace kysppc
+{
+
 using JsonValue = glz::generic;
 using JsonArray = JsonValue::array_t;
 
@@ -82,3 +85,5 @@ template <class Value> JsonValue toJson(const Value &value)
     if (error) throw std::runtime_error("Cannot serialize MCP response");
     return json;
 }
+
+} // namespace kysppc

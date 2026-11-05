@@ -1,12 +1,17 @@
 #pragma once
 
-struct GuiContext;
-
 #include <string>
 
-bool WebEnterString(std::string& text);
-void WebLoading(const char* label);
-bool WebMusicReady(int track);
-void WebDeferMusic(int track, int times, int fromBeginning);
-void WebPollMusic(GuiContext& game);
-void WebCancelMusic();
+namespace kysppc
+{
+class GuiResources;
+struct GuiContext;
+
+bool webEnterString(std::string& text);
+void webLoading(const char* label);
+bool webMusicReady(int track);
+void webDeferMusic(GuiResources& gui, int track, int times, int fromBeginning);
+void webPollMusic(GuiContext& game);
+void webCancelMusic(GuiResources& gui);
+
+} // namespace kysppc

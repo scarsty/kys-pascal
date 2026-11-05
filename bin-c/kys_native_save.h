@@ -1,16 +1,20 @@
 #pragma once
 
-struct GameView;
-
 #include <array>
+
+namespace kysppc
+{
+struct GameView;
 struct GameRuntime;
 struct GameSavePayload;
 
 // Native record files are compatibility codecs. Their format has no complete
 // gameplay RNG or suspended operation; current saves use GameSavePayload.
-std::array<int, 6> ReadNativeRecordLayout(const GameView& game);
-void LoadR(GameRuntime& game, int slot);
-void SaveR(GameRuntime& game, int slot);
+std::array<int, 6> readNativeRecordLayout(const GameView& game);
+void loadR(GameRuntime& game, int slot);
+void saveR(GameRuntime& game, int slot);
 // Import a complete legacy r/s/d slot into an isolated owned-state payload.
 // Omitted transient/script/battle state starts empty; gameplay RNG starts at 1.
-GameSavePayload ReadNativeGameSave(const GameView& game, int slot);
+GameSavePayload readNativeGameSave(const GameView& game, int slot);
+
+} // namespace kysppc

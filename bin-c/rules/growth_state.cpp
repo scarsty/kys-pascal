@@ -4,6 +4,9 @@
 #include <cstddef>
 #include <stdexcept>
 
+namespace kysppc
+{
+
 namespace rules::growth
 {
 namespace
@@ -42,7 +45,7 @@ uint64_t packed(const TRole& hero)
 bool tagged(const TRole& hero) { return (packed(hero) >> 48) == (tag >> 4); }
 }
 
-bool HasSeed(const TRole& hero)
+bool hasSeed(const TRole& hero)
 {
     if (!emptyInventory(hero)) return false;
     for (int count : hero.TakingItemAmount) if (count < 0) return false;
@@ -50,26 +53,26 @@ bool HasSeed(const TRole& hero)
     return (value >> 44) == tag && ((value >> 32) & 0xfff) == checksum(uint32_t(value));
 }
 
-uint32_t ReadSeed(const TRole& hero)
+uint32_t readSeed(const TRole& hero)
 {
-    if (!HasSeed(hero)) throw std::runtime_error("Missing or damaged growth RNG metadata in role 0 personal item quantities");
+    if (!hasSeed(hero)) throw std::runtime_error("Missing or damaged growth RNG metadata in role 0 personal item quantities");
     return uint32_t(packed(hero));
 }
 
-void WriteSeed(TRole& hero, uint32_t seed)
+void writeSeed(TRole& hero, uint32_t seed)
 {
     if (!emptyInventory(hero)) throw std::runtime_error("Fixed growth RNG requires all four role 0 personal item IDs to be -1");
     uint64_t value = uint64_t(seed) | (uint64_t(checksum(seed)) << 32) | (tag << 44);
     for (int i = 0; i < 4; ++i) hero.TakingItemAmount[i] = int16_t((value >> (15 * i)) & 0x7fff);
 }
 
-void PrepareLoadedRoles(GameRuntime& game, std::span<TRole> roles)
+void prepareLoadedRoles(GameRuntime& game, std::span<TRole> roles)
 {
-    if (!HasConfigurableGrowth(game) || roles.empty() || HasSeed(roles[0])) return;
+    if (!hasConfigurableGrowth(game) || roles.empty() || hasSeed(roles[0])) return;
     if (tagged(roles[0])) throw std::runtime_error("Damaged or unsupported growth RNG metadata; restore an unmodified save");
     if (!emptyInventory(roles[0]))
     {
-        if (GetGrowthMode(game) == GrowthMode::FixedRandom)
+        if (getGrowthMode(game) == GrowthMode::FixedRandom)
             throw std::runtime_error("Role 0 personal inventory conflicts with fixed growth RNG storage");
         return;
     }
@@ -77,27 +80,27 @@ void PrepareLoadedRoles(GameRuntime& game, std::span<TRole> roles)
     // Reopening the same old save therefore imports exactly the same seed.
     uint32_t hash = 2166136261u;
     for (std::byte byte : std::as_bytes(roles)) hash = (hash ^ std::to_integer<uint8_t>(byte)) * 16777619u;
-    WriteSeed(roles[0], mix(hash));
+    writeSeed(roles[0], mix(hash));
 }
 
-void StartCampaign(GameRuntime& game, std::span<TRole> roles, uint32_t seed)
+void startCampaign(GameRuntime& game, std::span<TRole> roles, uint32_t seed)
 {
-    if (!HasConfigurableGrowth(game) || roles.empty()) return;
+    if (!hasConfigurableGrowth(game) || roles.empty()) return;
     if (!emptyInventory(roles[0]))
     {
-        if (GetGrowthMode(game) == GrowthMode::FixedRandom)
+        if (getGrowthMode(game) == GrowthMode::FixedRandom)
             throw std::runtime_error("Role 0 personal inventory conflicts with fixed growth RNG storage");
         return;
     }
-    WriteSeed(roles[0], seed);
+    writeSeed(roles[0], seed);
     for (auto& role : roles)
-        if (uint16_t(role.UnUse) == halfTag || uint16_t(role.UnUse) == (halfTag | 1)) StoreHalf(role, false);
+        if (uint16_t(role.UnUse) == halfTag || uint16_t(role.UnUse) == (halfTag | 1)) storeHalf(role, false);
 }
 
-bool HasHalf(const TRole& role) { return uint16_t(role.UnUse) == (halfTag | 1); }
-void StoreHalf(TRole& role, bool half) { role.UnUse = int16_t(halfTag | int(half)); }
+bool hasHalf(const TRole& role) { return uint16_t(role.UnUse) == (halfTag | 1); }
+void storeHalf(TRole& role, bool half) { role.UnUse = int16_t(halfTag | int(half)); }
 
-int FixedDraw(uint32_t seed, int roleIndex, int targetLevel, int group, int bound)
+int fixedDraw(uint32_t seed, int roleIndex, int targetLevel, int group, int bound)
 {
     if (roleIndex < 0 || roleIndex >= 2032 || targetLevel < 1 || targetLevel > 100 || group < 0)
         throw std::runtime_error("Invalid fixed growth draw identity");
@@ -113,9 +116,11 @@ int FixedDraw(uint32_t seed, int roleIndex, int targetLevel, int group, int boun
     return int(value % uint32_t(bound));
 }
 
-void CheckPersonalItemWrite(GameRuntime& game, int roleIndex)
+void checkPersonalItemWrite(GameRuntime& game, int roleIndex)
 {
-    if (roleIndex == 0 && HasConfigurableGrowth(game) && tagged(game.state.Rrole[0]))
+    if (roleIndex == 0 && hasConfigurableGrowth(game) && tagged(game.state.roles[0]))
         throw std::runtime_error("Instruction 41 cannot use role 0 personal inventory reserved for growth RNG; use the shared inventory");
 }
 }
+
+} // namespace kysppc

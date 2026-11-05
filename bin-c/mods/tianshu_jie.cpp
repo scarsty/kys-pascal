@@ -1,6 +1,9 @@
 #include "kys_runtime.h"
 #include "definitions.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -14,9 +17,11 @@ public:
 };
 }    //namespace
 
-const Definition& TianshuJie()
+const Definition& tianshuJie()
 {
     static TianshuJieMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

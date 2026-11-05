@@ -5,6 +5,9 @@
 #include "filefunc.h"
 #include <cstring>
 
+namespace kysppc
+{
+
 std::string cp950toutf8(const char* str, int len)
 {
     if (!str)
@@ -58,10 +61,10 @@ std::string ChineseConversion::toSimplified(const GameView& game, const std::str
 
 std::string checkFileName(const GameView& game, const std::string& f)
 {
-    std::string result = game.content.AppPath + f;
+    std::string result = game.content.appPath + f;
     if (!filefunc::fileExist(result))
     {
-        result = game.content.AppPathCommon + f;
+        result = game.content.appPathCommon + f;
     }
     return result;
 }
@@ -87,3 +90,5 @@ int utf8follow(char c1)
     }
     return 4;
 }
+
+} // namespace kysppc

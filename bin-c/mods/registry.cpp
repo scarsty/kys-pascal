@@ -2,20 +2,25 @@
 #include "definitions.h"
 #include <array>
 
+namespace kysppc
+{
+
 namespace mods
 {
-const Definition& Find(int version)
+const Definition& find(int version)
 {
     using Factory = const Definition& (*)();
     static constexpr std::array<Factory, 14> definitions{
-        Base, Xiaozhu, Dragon, TianshuQixia, BoluoSanguo, Xiaomeng, Zaizhan,
-        Ptt, Weizheng, TianshuJie, ShakeWorld, Zhenlong, Wenqing, Other
+        base, xiaozhu, dragon, tianshuQixia, boluoSanguo, xiaomeng, zaizhan,
+        ptt, weizheng, tianshuJie, shakeWorld, zhenlong, wenqing, other
     };
     for (auto definition : definitions)
     {
         const auto& mod = definition();
         if (mod.version() == version) return mod;
     }
-    return Unspecified(version);
+    return unspecified(version);
 }
 }    //namespace mods
+
+} // namespace kysppc

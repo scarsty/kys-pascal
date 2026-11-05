@@ -1,8 +1,11 @@
 #pragma once
 
 #include <string>
-struct GameView;
 #include "SimpleCC.h"
+
+namespace kysppc
+{
+struct GameView;
 struct ChineseConversion
 {
     SimpleCC sccS2T, sccT2S;
@@ -15,3 +18,5 @@ std::string utf8tocp950(const std::string& str);
 std::string checkFileName(const GameView& game, const std::string& file);
 
 int utf8follow(char c);
+
+} // namespace kysppc

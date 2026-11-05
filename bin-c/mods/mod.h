@@ -1,11 +1,12 @@
 #pragma once
 
-struct GameView;
-
-struct GameRuntime;
-
 #include "kys_rules.h"
 #include <span>
+
+namespace kysppc
+{
+struct GameView;
+struct GameRuntime;
 
 namespace rules { class ProgressionRules; }
 
@@ -59,7 +60,9 @@ public:
     virtual bool eventRequestsNumber(int event) const { return false; }
 };
 
-const Definition& Active(const GameView& game);
-const Definition& Find(int version);
-void LoadDefinition(GameRuntime& game, const std::string& iniPath);
+const Definition& active(const GameView& game);
+const Definition& find(int version);
+void loadDefinition(GameRuntime& game, const std::string& iniPath);
 }    //namespace mods
+
+} // namespace kysppc

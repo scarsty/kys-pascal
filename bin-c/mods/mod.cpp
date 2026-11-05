@@ -8,12 +8,15 @@
 #include <cstdlib>
 #include <stdexcept>
 
+namespace kysppc
+{
+
 namespace mods
 {
 
-const rules::ProgressionRules& Definition::progression() const { return rules::RemakeProgression(); }
-const CombatRules& Definition::combat() const { return rules::RemakeCombat(); }
-const Definition& Active(const GameView& game) { return Find(game.content.MODVersion); }
+const rules::ProgressionRules& Definition::progression() const { return rules::remakeProgression(); }
+const CombatRules& Definition::combat() const { return rules::remakeCombat(); }
+const Definition& active(const GameView& game) { return find(game.content.modVersion); }
 
 StartingStatsResult Definition::createStartingStats(TRole& role, const std::string&, const RulesRandom& random) const
 {
@@ -48,7 +51,7 @@ bool Definition::attackRequirementMet(int attack, int minimum, int maximum) cons
     return attack >= minimum && attack <= maximum;
 }
 
-void LoadDefinition(GameRuntime& game, const std::string& iniPath)
+void loadDefinition(GameRuntime& game, const std::string& iniPath)
 {
     INIReaderNormal ini;
     ini.loadFile(iniPath);
@@ -72,22 +75,24 @@ void LoadDefinition(GameRuntime& game, const std::string& iniPath)
         if (!ini.hasKey("rules", keys[i])) continue;
         auto value = ini.getString("rules", keys[i]);
         if (value == "legacy") value = "remake";
-        if (value != "remake" && value != Dragon().ruleProfile())
+        if (value != "remake" && value != dragon().ruleProfile())
             throw std::runtime_error(std::string("Unknown [rules] ") + keys[i] + ": " + value);
-        requestsDragon |= value == Dragon().ruleProfile();
+        requestsDragon |= value == dragon().ruleProfile();
         selectors[i] = value;
     }
-    if (requestsDragon && explicitVersion && version != Dragon().version())
+    if (requestsDragon && explicitVersion && version != dragon().version())
         throw std::runtime_error("dragon_dos12 belongs to Canglong; remove the conflicting MODVersion or set it to 12");
-    const bool dragon = version == Dragon().version() || requestsDragon;
-    const Definition* selected = &Find(version);
-    if (dragon)
+    const bool useDragon = version == dragon().version() || requestsDragon;
+    const Definition* selected = &find(version);
+    if (useDragon)
     {
         for (size_t i = 0; i < keys.size(); ++i)
-            if (!selectors[i].empty() && selectors[i] != Dragon().ruleProfile())
+            if (!selectors[i].empty() && selectors[i] != dragon().ruleProfile())
                 throw std::runtime_error(std::string("Canglong uses DOS 1.2 rules only; remove [rules] ") + keys[i] + "=" + selectors[i]);
-        selected = &Dragon();
+        selected = &dragon();
     }
-    game.content.MODVersion = selected->version();
+    game.content.modVersion = selected->version();
 }
 }    //namespace mods
+
+} // namespace kysppc

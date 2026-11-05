@@ -16,25 +16,28 @@
 #include <stdexcept>
 #include <queue>
 
-int OwnedItemQuantity(const GameView& game, int item)
+namespace kysppc
 {
-    for (const auto& entry : game.state.RItemList)
+
+int ownedItemQuantity(const GameView& game, int item)
+{
+    for (const auto& entry : game.state.inventory)
         if (entry.Number == item) return entry.Amount;
     return 0;
 }
 
-std::vector<BattleTile> ReachableBattleTiles(const GameView& game, int actor)
+std::vector<BattleTile> reachableBattleTiles(const GameView& game, int actor)
 {
-    if (actor < 0 || actor >= game.state.BRoleAmount || game.state.Brole[actor].Dead) return {};
-    const auto selection = BuildBattleSelection(game.state, actor, 0, game.state.Brole[actor].Step);
+    if (actor < 0 || actor >= game.state.battleRoleCount || game.state.battleRoles[actor].Dead) return {};
+    const auto selection = buildBattleSelection(game.state, actor, 0, game.state.battleRoles[actor].Step);
     std::vector<BattleTile> out;
     for (int x = 0; x < 64; ++x)
         for (int y = 0; y < 64; ++y)
-            if (selection.distance[x][y] > 0 && game.state.BField[2][x][y] < 0) out.push_back({x, y, selection.distance[x][y]});
+            if (selection.distance[x][y] > 0 && game.state.battleField[2][x][y] < 0) out.push_back({x, y, selection.distance[x][y]});
     return out;
 }
 
-BattleActionInfo EvaluateBattleAction(const GameView& game, int actor, const BattleCommand &c, bool validateTarget)
+BattleActionInfo evaluateBattleAction(const GameView& game, int actor, const BattleCommand &c, bool validateTarget)
 {
     BattleActionInfo info;
     auto reject = [&](const char *reason) {
@@ -43,20 +46,20 @@ BattleActionInfo EvaluateBattleAction(const GameView& game, int actor, const Bat
         return info;
     };
     if (c.action < BattleAction::Move || c.action > BattleAction::None) return reject("Unknown battle action");
-    if (actor < 0 || actor >= game.state.BRoleAmount || game.state.Brole[actor].Dead) return reject("Choose a living battle actor");
+    if (actor < 0 || actor >= game.state.battleRoleCount || game.state.battleRoles[actor].Dead) return reject("Choose a living battle actor");
     if (c.x < -1 || c.x >= 64 || c.y < -1 || c.y >= 64) return reject("Battle coordinates must be 0..63");
     if (c.action != BattleAction::Auto && !c.autoModes.empty()) return reject("Auto modes require an auto command");
     std::vector<int> modeActors;
     for (const auto& choice : c.autoModes)
     {
-        if (choice.actor < 0 || choice.actor >= game.state.BRoleAmount || game.state.Brole[choice.actor].Dead ||
-            game.state.Brole[choice.actor].Team != 0 || choice.mode < 0 || choice.mode > 3 ||
+        if (choice.actor < 0 || choice.actor >= game.state.battleRoleCount || game.state.battleRoles[choice.actor].Dead ||
+            game.state.battleRoles[choice.actor].Team != 0 || choice.mode < 0 || choice.mode > 3 ||
             std::find(modeActors.begin(), modeActors.end(), choice.actor) != modeActors.end())
             return reject("Choose one valid auto mode per living party actor");
         modeActors.push_back(choice.actor);
     }
-    const auto &b = game.state.Brole[actor];
-    const auto &r = game.state.Rrole[b.rnum];
+    const auto &b = game.state.battleRoles[actor];
+    const auto &r = game.state.roles[b.rnum];
     switch (c.action)
     {
     case BattleAction::Move:
@@ -74,13 +77,13 @@ BattleActionInfo EvaluateBattleAction(const GameView& game, int actor, const Bat
                     slot = i;
                     break;
                 }
-        if (slot < 0 || slot >= 10 || r.Magic[slot] <= 0 || r.Magic[slot] >= game.state.MagicCount) return reject("Magic slot is unavailable");
+        if (slot < 0 || slot >= 10 || r.Magic[slot] <= 0 || r.Magic[slot] >= game.state.magicCount) return reject("Magic slot is unavailable");
         int level = std::clamp<int>(r.MagLevel[slot] / 100, 0, 9);
-        const auto &m = game.state.Rmagic[r.Magic[slot]];
+        const auto &m = game.state.magics[r.Magic[slot]];
         info.range = m.MoveDistance[level];
         info.area = m.AttAreaType;
         info.radius = m.AttDistance[level];
-        info.mpCost = BattleRules(game).inspectMagic(&r, m, level + 1).mpCost;
+        info.mpCost = battleRules(game).inspectMagic(&r, m, level + 1).mpCost;
         if (info.area < 0 || info.area > 3) return reject("Unknown native attack area");
         info.needsTarget = info.area != 2;
         break;
@@ -102,24 +105,24 @@ BattleActionInfo EvaluateBattleAction(const GameView& game, int actor, const Bat
     }
     case BattleAction::Item: {
         if (!validateTarget && c.item < 0) break;
-        if (c.item < 0 || c.item >= game.state.ItemCount) return reject("Invalid item");
-        bool owned = OwnedItemQuantity(game, c.item) > 0;
+        if (c.item < 0 || c.item >= game.state.itemCount) return reject("Invalid item");
+        bool owned = ownedItemQuantity(game, c.item) > 0;
         if (!owned) return reject("Item is not owned");
-        int type = game.state.Ritem[c.item].ItemType;
+        int type = game.state.items[c.item].ItemType;
         if (type != 3 && type != 4) return reject("Battle items must be medicine/food or hidden weapons");
         if (type == 4)
         {
             info.range = r.HidWeapon / 15 + 1;
             // The native scripted-item hook runs before target selection.
-            info.needsTarget = game.state.Ritem[c.item].Unknown7 <= 0;
+            info.needsTarget = game.state.items[c.item].Unknown7 <= 0;
         }
         break;
     }
     case BattleAction::Wait:
-        if (game.state.SEMIREAL) return reject("Waiting is unavailable in the progress scheduler");
+        if (game.state.semiRealTime) return reject("Waiting is unavailable in the progress scheduler");
         break;
     case BattleAction::Special:
-        if (mods::Active(game).battleSpecialEvent() < 0) return reject("This mod has no special battle event");
+        if (mods::active(game).battleSpecialEvent() < 0) return reject("This mod has no special battle event");
         break;
     default:
         break;
@@ -130,7 +133,7 @@ BattleActionInfo EvaluateBattleAction(const GameView& game, int actor, const Bat
     int distance = std::abs(c.x - b.X) + std::abs(c.y - b.Y);
     if (c.action == BattleAction::Move)
     {
-        auto tiles = ReachableBattleTiles(game, actor);
+        auto tiles = reachableBattleTiles(game, actor);
         if (std::none_of(tiles.begin(), tiles.end(), [&](const auto &t) { return t.x == c.x && t.y == c.y; }))
             return reject("Unreachable/occupied battle destination");
     }
@@ -140,84 +143,84 @@ BattleActionInfo EvaluateBattleAction(const GameView& game, int actor, const Bat
     }
     else
     {
-        int target = game.state.BField[2][c.x][c.y];
-        if (target < 0 || game.state.Brole[target].Dead) return reject("Target must be a living actor");
+        int target = game.state.battleField[2][c.x][c.y];
+        if (target < 0 || game.state.battleRoles[target].Dead) return reject("Target must be a living actor");
         bool friendly = c.action == BattleAction::Medicine || c.action == BattleAction::Detox;
-        if ((game.state.Brole[target].Team == b.Team) != friendly) return reject("Target on wrong team");
+        if ((game.state.battleRoles[target].Team == b.Team) != friendly) return reject("Target on wrong team");
         if (distance > info.range) return reject("Target outside native skill range");
     }
     return info;
 }
 
-ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleCommand &c)
+ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleCommand &c)
 {
-    auto info = EvaluateBattleAction(game, actor, c);
-    if (!info.available) return RejectAction(info.reason);
+    auto info = evaluateBattleAction(game, actor, c);
+    if (!info.available) return rejectAction(info.reason);
     if (c.action == BattleAction::Status || c.action == BattleAction::None)
         return {true, c.action == BattleAction::None ? ActionStatus::Canceled : ActionStatus::Completed, {}};
-    auto &b = game.state.Brole[actor];
+    auto &b = game.state.battleRoles[actor];
     int role = b.rnum;
-    game.state.Bx = b.X;
-    game.state.By = b.Y;
-    game.state.Ax = c.x >= 0 ? c.x : game.state.Bx;
-    game.state.Ay = c.y >= 0 ? c.y : game.state.By;
+    game.state.battleCursorX = b.X;
+    game.state.battleCursorY = b.Y;
+    game.state.battleAimX = c.x >= 0 ? c.x : game.state.battleCursorX;
+    game.state.battleAimY = c.y >= 0 ? c.y : game.state.battleCursorY;
     switch (c.action)
     {
     case BattleAction::Move:
-        CalCanSelect(game, actor, 0, b.Step);
-        MoveBattleActor(game, actor);
+        calCanSelect(game.state, actor, 0, b.Step);
+        moveBattleActor(game, actor);
         break;
     case BattleAction::Attack:
-        SetAnimationPosition(game, info.area, info.range, info.radius);
+        setAnimationPosition(game, info.area, info.range, info.radius);
         b.Acted = 1;
-        BeginBattleAttack(game, actor, c.magicSlot, game.state.Rrole[role].Magic[c.magicSlot], game.state.Rrole[role].MagLevel[c.magicSlot] / 100 + 1);
+        beginBattleAttack(game.state, actor, c.magicSlot, game.state.roles[role].Magic[c.magicSlot], game.state.roles[role].MagLevel[c.magicSlot] / 100 + 1);
         break;
     case BattleAction::Poison:
-        UsePoison(game, actor, true);
+        usePoison(game, actor, true);
         break;
     case BattleAction::Detox:
-        MedPoison(game, actor, true);
+        medPoison(game, actor, true);
         break;
     case BattleAction::Medicine:
-        Medicine(game, actor, true);
+        medicine(game, actor, true);
         break;
     case BattleAction::Item:
-        game.state.CurItem = c.item;
-        if (game.state.Ritem[c.item].ItemType == 3)
+        game.state.currentItem = c.item;
+        if (game.state.items[c.item].ItemType == 3)
         {
-            const auto before = game.state.Rrole[role];
-            EatOneItem(game, role, c.item, 1);
-            game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, game.state.Rrole[role], 1,
-                cp950toutf8(game.state.Ritem[c.item].Name, sizeof(game.state.Ritem[c.item].Name)), before});
+            const auto before = game.state.roles[role];
+            eatOneItem(game, role, c.item, 1);
+            game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, game.state.roles[role], 1,
+                cp950toutf8(game.state.items[c.item].Name, sizeof(game.state.items[c.item].Name)), before});
             instruct_32(game, c.item, -1);
             b.Acted = 1;
         }
-        else UseHiddenWeapon(game, actor, c.item, true);
+        else useHiddenWeapon(game, actor, c.item, true);
         break;
     case BattleAction::Wait:
-        Wait(game, actor);
+        wait(game.state, actor);
         break;
     case BattleAction::Rest:
-        Rest(game, actor);
+        rest(game, actor);
         break;
     case BattleAction::Status:
         break;
     case BattleAction::Special:
-        PushScriptFrame(game, mods::Active(game).battleSpecialEvent());
+        pushScriptFrame(game, mods::active(game).battleSpecialEvent());
         break;
     case BattleAction::AiTurn:
         b.Auto = 1;
-        AutoBattle(game, actor);
+        autoBattle(game, actor);
         if (game.state.battleControl) game.state.battleControl->restoreAutoAfterAction = true;
         else b.Auto = 0;
         b.Acted = 1;
         break;
     case BattleAction::Auto:
     case BattleAction::AiBattle:
-        for (const auto& choice : c.autoModes) game.state.Brole[choice.actor].AutoMode = choice.mode;
-        for (int i = 0; i < game.state.BRoleAmount; ++i)
-            if (game.state.Brole[i].Team == 0 && !game.state.Brole[i].Dead)
-                game.state.Brole[i].Auto = c.action == BattleAction::AiBattle ? 1 : (game.state.Brole[i].AutoMode > 0 ? 1 : game.state.Brole[i].AutoMode < 0 ? -1 : 0);
+        for (const auto& choice : c.autoModes) game.state.battleRoles[choice.actor].AutoMode = choice.mode;
+        for (int i = 0; i < game.state.battleRoleCount; ++i)
+            if (game.state.battleRoles[i].Team == 0 && !game.state.battleRoles[i].Dead)
+                game.state.battleRoles[i].Auto = c.action == BattleAction::AiBattle ? 1 : (game.state.battleRoles[i].AutoMode > 0 ? 1 : game.state.battleRoles[i].AutoMode < 0 ? -1 : 0);
         break;
     case BattleAction::Cancel:
         break; // Turn-start movement restoration belongs to the controller.
@@ -229,15 +232,15 @@ ActionResult ExecuteBattleCommand(GameRuntime& game, int actor, const BattleComm
 
 namespace
 {
-NavigationResult NavigateScene(GameRuntime& game, int tx, int ty)
+NavigationResult navigateScene(GameRuntime& game, int tx, int ty)
 {
-    const auto availability = EvaluateExplorationAction(game);
+    const auto availability = evaluateExplorationAction(game);
     if (!availability.accepted) return {false, {}, {}, {}, availability};
-    if (game.state.Where != 1) return {false, {}, {}, {}, RejectAction("Scene navigation requires a scene")};
-    if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) return {false, {}, {}, {}, RejectAction("Coordinates must be 0..63")};
+    if (game.state.location != 1) return {false, {}, {}, {}, rejectAction("Scene navigation requires a scene")};
+    if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) return {false, {}, {}, {}, rejectAction("Coordinates must be 0..63")};
     int previous[4096];
     std::fill(std::begin(previous), std::end(previous), -1);
-    int start = game.state.Sx * 64 + game.state.Sy, goal = tx * 64 + ty;
+    int start = game.state.sceneX * 64 + game.state.sceneY, goal = tx * 64 + ty;
     std::queue<int> q;
     q.push(start);
     previous[start] = start;
@@ -255,14 +258,14 @@ NavigationResult NavigateScene(GameRuntime& game, int tx, int ty)
                 continue;
             }
             int n = nx * 64 + ny;
-            if (previous[n] < 0 && CanWalkInScene(game, x, y, nx, ny))
+            if (previous[n] < 0 && canWalkInScene(game, x, y, nx, ny))
             {
                 previous[n] = v;
                 q.push(n);
             }
         }
     }
-    if (previous[goal] < 0) return {false, {}, {}, {}, RejectAction("Destination unreachable through native path/height rules")};
+    if (previous[goal] < 0) return {false, {}, {}, {}, rejectAction("Destination unreachable through native path/height rules")};
     std::vector<int> path;
     for (int v = goal; v != start; v = previous[v])
     {
@@ -272,23 +275,23 @@ NavigationResult NavigateScene(GameRuntime& game, int tx, int ty)
     for (int v : path)
     {
         int nx = v / 64, ny = v % 64;
-        int direction = nx < game.state.Sx ? 0 : ny > game.state.Sy ? 1 : ny < game.state.Sy ? 2 : 3;
-        auto step = ExecuteStep(game, direction, StepMode::Path);
+        int direction = nx < game.state.sceneX ? 0 : ny > game.state.sceneY ? 1 : ny < game.state.sceneY ? 2 : 3;
+        auto step = executeStep(game, direction, StepMode::Path);
         if (!step.moved || step.transition || step.event) return {false, {}, {}, "native scene path", step.outcome};
     }
     return {true, {}, {}, "native scene path"};
 }
 
-NavigationResult NavigateWorld(GameRuntime& game, int tx, int ty, int destinationScene = -1)
+NavigationResult navigateWorld(GameRuntime& game, int tx, int ty, int destinationScene = -1)
 {
-    const auto availability = EvaluateExplorationAction(game);
+    const auto availability = evaluateExplorationAction(game);
     if (!availability.accepted) return {false, {}, {}, {}, availability};
-    if (game.state.Where != 0) return {false, {}, {}, {}, RejectAction("World navigation requires the world map")};
-    if (tx < 0 || tx >= 480 || ty < 0 || ty >= 480) return {false, {}, {}, {}, RejectAction("World coordinates must be 0..479")};
+    if (game.state.location != 0) return {false, {}, {}, {}, rejectAction("World navigation requires the world map")};
+    if (tx < 0 || tx >= 480 || ty < 0 || ty >= 480) return {false, {}, {}, {}, rejectAction("World coordinates must be 0..479")};
     constexpr int dx[] = {-1, 0, 0, 1}, dy[] = {0, 1, -1, 0};
     std::vector<int> previous(480 * 480, -1);
     std::queue<int> q;
-    int start = game.state.Mx * 480 + game.state.My, goal = -1, entryFace = -1;
+    int start = game.state.worldX * 480 + game.state.worldY, goal = -1, entryFace = -1;
     previous[start] = start;
     q.push(start);
     while (!q.empty())
@@ -306,7 +309,7 @@ NavigationResult NavigateWorld(GameRuntime& game, int tx, int ty, int destinatio
             for (int d = 0; d < 4; ++d)
             {
                 int ex = x + dx[d], ey = y + dy[d];
-                if (ex >= 0 && ex < 480 && ey >= 0 && ey < 480 && game.content.Entrance[ex][ey] == destinationScene)
+                if (ex >= 0 && ex < 480 && ey >= 0 && ey < 480 && game.content.entrance[ex][ey] == destinationScene)
                 {
                     goal = v;
                     entryFace = d;
@@ -330,19 +333,19 @@ NavigationResult NavigateWorld(GameRuntime& game, int tx, int ty, int destinatio
             // chooses a route around them. Execution still calls the
             // native entry check after every actual keyboard step.
             int ex = nx + dx[d], ey = ny + dy[d];
-            int other = ex >= 0 && ex < 480 && ey >= 0 && ey < 480 ? game.content.Entrance[ex][ey] : -1;
-            if (other >= 0 && other != destinationScene && CheckCanEnter(game, other))
+            int other = ex >= 0 && ex < 480 && ey >= 0 && ey < 480 ? game.content.entrance[ex][ey] : -1;
+            if (other >= 0 && other != destinationScene && checkCanEnter(game, other))
             {
                 continue;
             }
-            if (previous[n] < 0 && WorldTilePassable(game, nx, ny))
+            if (previous[n] < 0 && worldTilePassable(game, nx, ny))
             {
                 previous[n] = v;
                 q.push(n);
             }
         }
     }
-    if (goal < 0) return {false, {}, {}, {}, RejectAction("No reachable world approach")};
+    if (goal < 0) return {false, {}, {}, {}, rejectAction("No reachable world approach")};
     std::vector<int> path;
     for (int v = goal; v != start; v = previous[v])
     {
@@ -352,12 +355,12 @@ NavigationResult NavigateWorld(GameRuntime& game, int tx, int ty, int destinatio
     int steps = 0;
     for (int v : path)
     {
-        int x = v / 480, y = v % 480, d = x < game.state.Mx ? 0 : y > game.state.My ? 1 : y < game.state.My ? 2 : 3;
+        int x = v / 480, y = v % 480, d = x < game.state.worldX ? 0 : y > game.state.worldY ? 1 : y < game.state.worldY ? 2 : 3;
         ++steps;
-        auto step = ExecuteStep(game, d);
+        auto step = executeStep(game, d);
         if (step.transition)
         {
-            return {destinationScene >= 0 && game.state.CurScene == destinationScene, game.state.CurScene, steps, "native world approach", step.outcome};
+            return {destinationScene >= 0 && game.state.currentScene == destinationScene, game.state.currentScene, steps, "native world approach", step.outcome};
         }
         if (!step.moved) return {false, {}, steps, "native world approach", step.outcome};
     }
@@ -365,12 +368,12 @@ NavigationResult NavigateWorld(GameRuntime& game, int tx, int ty, int destinatio
     std::optional<int> enteredScene;
     if (entryFace >= 0)
     {
-        auto step = ExecuteStep(game, entryFace);
+        auto step = executeStep(game, entryFace);
         outcome = step.outcome;
-        if (step.transition) enteredScene = game.state.CurScene;
+        if (step.transition) enteredScene = game.state.currentScene;
         ++steps;
     }
-    return {destinationScene >= 0 ? game.state.Where == 1 && game.state.CurScene == destinationScene : game.state.Where == 0 && game.state.Mx == tx && game.state.My == ty,
+    return {destinationScene >= 0 ? game.state.location == 1 && game.state.currentScene == destinationScene : game.state.location == 0 && game.state.worldX == tx && game.state.worldY == ty,
             enteredScene,
             steps,
             "native world approach",
@@ -379,20 +382,20 @@ NavigationResult NavigateWorld(GameRuntime& game, int tx, int ty, int destinatio
 
 }
 
-InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item)
+InteractionReport interactWithEvent(GameRuntime& game, int slot, int item)
 {
-    const auto availability = EvaluateInteraction(game, item);
+    const auto availability = evaluateInteraction(game, item);
     if (!availability.accepted) return {false, slot, item, "approach event", availability};
-    if (game.state.Where != 1) return {false, slot, item, "approach event", RejectAction("Interaction requires a scene")};
-    if (slot < -1 || slot >= 200) return {false, slot, item, "approach event", RejectAction("Invalid event slot")};
+    if (game.state.location != 1) return {false, slot, item, "approach event", rejectAction("Interaction requires a scene")};
+    if (slot < -1 || slot >= 200) return {false, slot, item, "approach event", rejectAction("Invalid event slot")};
     if (item >= 0)
     {
-        auto eligibility = EvaluateItemUse(game, UseItemAction{item});
+        auto eligibility = evaluateItemUse(game, UseItemAction{item});
         if (!eligibility.accepted) return {false, slot, item, "approach event", eligibility};
     }
     if (slot < 0)
     {
-        return ExecuteInteraction(game, item);
+        return executeInteraction(game, item);
     }
     // Approach the closest reachable adjacent tile, using the actual event map.
     int best = 10000, bx = -1, by = -1, ex = -1, ey = -1;
@@ -401,8 +404,8 @@ InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item)
     int dist[64][64];
     std::fill(&dist[0][0], &dist[0][0] + 4096, -1);
     std::queue<TPosition> q;
-    q.push({game.state.Sx, game.state.Sy});
-    dist[game.state.Sx][game.state.Sy] = 0;
+    q.push({game.state.sceneX, game.state.sceneY});
+    dist[game.state.sceneX][game.state.sceneY] = 0;
     while (!q.empty())
     {
         auto p = q.front();
@@ -414,7 +417,7 @@ InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item)
             {
                 continue;
             }
-            if (dist[x][y] < 0 && CanWalkInScene(game, p.x, p.y, x, y))
+            if (dist[x][y] < 0 && canWalkInScene(game, p.x, p.y, x, y))
             {
                 dist[x][y] = dist[p.x][p.y] + 1;
                 q.push({x, y});
@@ -425,7 +428,7 @@ InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item)
     {
         for (int y = 0; y < 64; ++y)
         {
-            if (game.state.SData[game.state.CurScene][3][x][y] == slot)
+            if (game.state.sceneTiles[game.state.currentScene][3][x][y] == slot)
             {
                 for (int d = 0; d < 4; ++d)
                 {
@@ -446,108 +449,110 @@ InteractionReport InteractWithEvent(GameRuntime& game, int slot, int item)
             }
         }
     }
-    if (bx < 0) return {false, slot, item, "approach event", RejectAction("No reachable adjacent tile through native path/height rules")};
-    auto approach = NavigateScene(game, bx, by);
+    if (bx < 0) return {false, slot, item, "approach event", rejectAction("No reachable adjacent tile through native path/height rules")};
+    auto approach = navigateScene(game, bx, by);
     if (!approach.reached)
     {
         return {false, slot, item, "approach event", approach.outcome};
     }
-    ExecuteFacing(game, ex < game.state.Sx ? 0 : ey > game.state.Sy ? 1 : ey < game.state.Sy ? 2 : 3);
-    auto result = ExecuteInteraction(game, item);
+    executeFacing(game, ex < game.state.sceneX ? 0 : ey > game.state.sceneY ? 1 : ey < game.state.sceneY ? 2 : 3);
+    auto result = executeInteraction(game, item);
     result.interacted_slot = slot;
     result.mode = "approach event";
     return result;
 }
 
-void InitializeGameFiles(GameRuntime& game, const std::filesystem::path& mod)
+void initializeGameFiles(GameRuntime& game, const std::filesystem::path& mod)
 {
-    game.content.AppPath = std::filesystem::absolute(mod).generic_string() + "/";
-    game.content.AppPathCommon = game.content.AppPath;
-    ReadGameplayContent(game);
+    game.content.appPath = std::filesystem::absolute(mod).generic_string() + "/";
+    game.content.appPathCommon = game.content.appPath;
+    readGameplayContent(game);
 }
-NavigationResult NavigateGame(GameRuntime& game, int x, int y)
+NavigationResult navigateGame(GameRuntime& game, int x, int y)
 {
-    return game.state.Where == 0 ? NavigateWorld(game, x, y) : NavigateScene(game, x, y);
+    return game.state.location == 0 ? navigateWorld(game, x, y) : navigateScene(game, x, y);
 }
-NavigationResult TravelGame(GameRuntime& game, int scene)
+NavigationResult travelGame(GameRuntime& game, int scene)
 {
-    if (game.state.Where != 0) return {false, {}, {}, {}, RejectAction("Travel starts on world map")};
-    if (scene < 0 || scene >= game.state.SceneAmount) return {false, {}, {}, {}, RejectAction("Invalid scene ID")};
-    if (!CheckCanEnter(game, scene)) return {false, {}, {}, {}, RejectAction("Entry denied by the scene gate")};
-    if (game.state.Rscene[scene].MainEntranceX1 <= 0 && game.state.Rscene[scene].MainEntranceX2 <= 0)
-        return {false, {}, {}, {}, RejectAction("Scene has no world entrance; use its linked scene transition")};
-    return NavigateWorld(game, game.state.Rscene[scene].MainEntranceX1, game.state.Rscene[scene].MainEntranceY1, scene);
+    if (game.state.location != 0) return {false, {}, {}, {}, rejectAction("Travel starts on world map")};
+    if (scene < 0 || scene >= game.state.sceneAmount) return {false, {}, {}, {}, rejectAction("Invalid scene ID")};
+    if (!checkCanEnter(game, scene)) return {false, {}, {}, {}, rejectAction("Entry denied by the scene gate")};
+    if (game.state.scenes[scene].MainEntranceX1 <= 0 && game.state.scenes[scene].MainEntranceX2 <= 0)
+        return {false, {}, {}, {}, rejectAction("Scene has no world entrance; use its linked scene transition")};
+    return navigateWorld(game, game.state.scenes[scene].MainEntranceX1, game.state.scenes[scene].MainEntranceY1, scene);
 }
-StepReport StepGame(GameRuntime& game, int direction, int count)
+StepReport stepGame(GameRuntime& game, int direction, int count)
 {
     StepReport result{0, count};
     if (count < 1 || count > 100)
     {
-        result.outcome = RejectAction("Step count must be 1..100");
+        result.outcome = rejectAction("Step count must be 1..100");
         return result;
     }
     for (int index = 0; index < count; ++index)
     {
-        auto step = ExecuteStep(game, direction);
+        auto step = executeStep(game, direction);
         result.outcome = step.outcome;
         result.moved += step.moved;
         if (!step.moved || step.event || step.transition) break;
     }
     return result;
 }
-DismissResult DismissPartyMember(GameRuntime& game, int role)
+DismissResult dismissPartyMember(GameRuntime& game, int role)
 {
     DismissResult result{role};
-    result.outcome = EvaluateExplorationAction(game);
+    result.outcome = evaluateExplorationAction(game);
     if (!result.outcome.accepted) return result;
-    if ((game.state.Where != 0 && game.state.Where != 1) || role <= 0 || role >= game.state.RoleCount || instruct_16(game, role, 1, 0) != 1)
+    if ((game.state.location != 0 && game.state.location != 1) || role <= 0 || role >= game.state.roleCount || instruct_16(game.state, role, 1, 0) != 1)
     {
-        result.outcome = RejectAction("Choose a non-protagonist party member outside battle");
+        result.outcome = rejectAction("Choose a non-protagonist party member outside battle");
         return result;
     }
-    auto leave = std::find(std::begin(game.content.LeaveList), std::end(game.content.LeaveList), role);
-    if (leave == std::end(game.content.LeaveList)) result.outcome = RejectAction("Role has no native leave event");
+    auto leave = std::find(std::begin(game.content.leaveList), std::end(game.content.leaveList), role);
+    if (leave == std::end(game.content.leaveList)) result.outcome = rejectAction("Role has no native leave event");
     else
     {
-        PushScriptFrame(game, game.content.BEGIN_LEAVE_EVENT + static_cast<int>(leave - std::begin(game.content.LeaveList)) * 2);
+        pushScriptFrame(game, game.content.beginLeaveEvent + static_cast<int>(leave - std::begin(game.content.leaveList)) * 2);
         game.state.scriptContinuation.frames.back().returnEvent = -1;
         game.state.scriptContinuation.frames.back().checkSceneTransition = true;
     }
     return result;
 }
-DebugResult ExecuteDebugCommand(GameRuntime& game, const DebugCommand &command)
+DebugResult executeDebugCommand(GameRuntime& game, const DebugCommand &command)
 {
-    const auto availability = EvaluateExplorationAction(game);
+    const auto availability = evaluateExplorationAction(game);
     if (!availability.accepted) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", availability};
-    int scene = command.scene == -1 ? game.state.CurScene : command.scene;
-    if (!(scene >= 0 && scene < game.state.SceneAmount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", RejectAction("Invalid scene")};
-    int x = command.x == -1 ? game.state.Rscene[scene].EntranceX : command.x;
-    int y = command.y == -1 ? game.state.Rscene[scene].EntranceY : command.y;
-    if (!(x >= 0 && x < 64 && y >= 0 && y < 64)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", RejectAction("Invalid coordinates")};
-    if (!(command.role >= 0 && command.role < game.state.RoleCount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", RejectAction("Invalid role")};
-    if (!(command.field >= -1 && command.field < static_cast<int>(std::size(game.state.Rrole[0].Data)) && command.value >= -32768 &&
-                command.value <= 32767)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", RejectAction("Invalid role field/value")};
-    if (!(command.script >= -1 && command.script < static_cast<int>(game.content.KIdx.size()))) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", RejectAction("Invalid script")};
-    game.state.CurScene = scene;
-    game.state.Where = 1;
-    game.state.Sx = x;
-    game.state.Sy = y;
-    game.state.Cx = x;
-    game.state.Cy = y;
-    game.state.SceneJumpGuardX = game.state.SceneJumpGuardY = -1;
-    if (command.field >= 0) game.state.Rrole[command.role].Data[command.field] = command.value;
-    if (command.script >= 0) PushScriptFrame(game, command.script);
+    int scene = command.scene == -1 ? game.state.currentScene : command.scene;
+    if (!(scene >= 0 && scene < game.state.sceneAmount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid scene")};
+    int x = command.x == -1 ? game.state.scenes[scene].EntranceX : command.x;
+    int y = command.y == -1 ? game.state.scenes[scene].EntranceY : command.y;
+    if (!(x >= 0 && x < 64 && y >= 0 && y < 64)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid coordinates")};
+    if (!(command.role >= 0 && command.role < game.state.roleCount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid role")};
+    if (!(command.field >= -1 && command.field < static_cast<int>(std::size(game.state.roles[0].Data)) && command.value >= -32768 &&
+                command.value <= 32767)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid role field/value")};
+    if (!(command.script >= -1 && command.script < static_cast<int>(game.content.scriptOffsets.size()))) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid script")};
+    game.state.currentScene = scene;
+    game.state.location = 1;
+    game.state.sceneX = x;
+    game.state.sceneY = y;
+    game.state.cameraX = x;
+    game.state.cameraY = y;
+    game.state.sceneJumpGuardX = game.state.sceneJumpGuardY = -1;
+    if (command.field >= 0) game.state.roles[command.role].Data[command.field] = command.value;
+    if (command.script >= 0) pushScriptFrame(game, command.script);
     return {};
 }
-bool ValidAimTarget(const GameView& game, int x, int y, int range)
+bool validAimTarget(const GameView& game, int x, int y, int range)
 {
-    return x >= 0 && x < 64 && y >= 0 && y < 64 && std::abs(x - game.state.Bx) + std::abs(y - game.state.By) <= range && game.state.BField[3][x][y] >= 0;
+    return x >= 0 && x < 64 && y >= 0 && y < 64 && std::abs(x - game.state.battleCursorX) + std::abs(y - game.state.battleCursorY) <= range && game.state.battleField[3][x][y] >= 0;
 }
 
-int GameRandom(GameRuntime& game)
+int gameRandom(GameState& state)
 {
-    game.state.GameRandomState = game.state.GameRandomState * 1664525u + 1013904223u;
-    return static_cast<int>(game.state.GameRandomState >> 1);
+    state.gameRandomState = state.gameRandomState * 1664525u + 1013904223u;
+    return static_cast<int>(state.gameRandomState >> 1);
 }
 
-void SeedGameRandom(GameRuntime& game, uint32_t seed) { game.state.GameRandomState = seed; }
+void seedGameRandom(GameState& state, uint32_t seed) { state.gameRandomState = seed; }
+
+} // namespace kysppc

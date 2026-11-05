@@ -1,6 +1,9 @@
 #include "kys_runtime.h"
 #include "definitions.h"
 
+namespace kysppc
+{
+
 namespace mods
 {
 namespace
@@ -47,9 +50,11 @@ public:
 };
 }    //namespace
 
-const Definition& Ptt()
+const Definition& ptt()
 {
     static PttMod mod;
     return mod;
 }
 }    //namespace mods
+
+} // namespace kysppc

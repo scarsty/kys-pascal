@@ -1,23 +1,25 @@
 #pragma once
 
-struct GameView;
-
 #include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
+
+namespace kysppc
+{
+struct GameView;
 struct GameRuntime;
 
-char* ReadFileToBuffer(char* buffer, const std::string& path, int size, int allocate);
-void FreeFileBuffer(char*& buffer);
-int LoadIdxGrp(const std::string& indexPath, const std::string& dataPath,
+char* readFileToBuffer(char* buffer, const std::string& path, int size, int allocate);
+void freeFileBuffer(char*& buffer);
+int loadIdxGrp(const std::string& indexPath, const std::string& dataPath,
     std::vector<int>& indices, std::vector<uint8_t>& data);
-void ReadGameplayContent(GameRuntime& game);
+void readGameplayContent(GameRuntime& game);
 struct ContentFingerprint { uint64_t current = 0, legacy = 0; };
-ContentFingerprint FingerprintGameContent(const GameView& game);
+ContentFingerprint fingerprintGameContent(const GameView& game);
 
 template <class T>
-void ReadBinaryVector(const std::string& path, std::vector<T>& data)
+void readBinaryVector(const std::string& path, std::vector<T>& data)
 {
     FILE* file = fopen(path.c_str(), "rb");
     if (!file)
@@ -32,3 +34,5 @@ void ReadBinaryVector(const std::string& path, std::vector<T>& data)
     data.resize(fread(data.data(), sizeof(T), data.size(), file));
     fclose(file);
 }
+
+} // namespace kysppc

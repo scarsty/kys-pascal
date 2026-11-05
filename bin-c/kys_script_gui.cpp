@@ -8,15 +8,18 @@
 #include <format>
 #include <cstring>
 
-void PlaySceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
+namespace kysppc
 {
-    if (!animation.scene || !screen) return;
+
+void playSceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
+{
+    if (!animation.scene || !game.gui->screen) return;
     auto image = *animation.scene;
-    InitialScene(game, image, 0);
+    initialScene(game, image, 0);
     auto draw = [&](int milliseconds) {
-        CheckBasicEvent(game);
-        DrawScene(game, image);
-        UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+        checkBasicEvent(game);
+        drawScene(game, image);
+        updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
         SDL_Delay(milliseconds);
     };
     if (animation.kind == SceneAnimationKind::Pictures)
@@ -33,7 +36,7 @@ void PlaySceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
                     for (int field = 5; field <= (sprite.fullRange ? 7 : 5); ++field)
                         image.objects[sprite.event][field] = sprite.begin + frame;
             }
-            InitialScene(game, image, 1);
+            initialScene(game, image, 1);
             draw(20);
         }
         return;
@@ -45,7 +48,7 @@ void PlaySceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
             image.face = nextX != x ? (nextX > x ? 3 : 0) : (nextY > y ? 1 : 2);
             image.x = nextX; image.y = nextY;
             image.step = image.step % 6 + 1;
-            image.picture = game.content.BEGIN_WALKPIC + image.face * 7 + image.step;
+            image.picture = game.content.beginWalkPic + image.face * 7 + image.step;
         }
         image.cameraX = nextX; image.cameraY = nextY;
         x = nextX; y = nextY;
@@ -61,22 +64,22 @@ void PlaySceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
     }
 }
 
-void PlayScriptNotice(GuiContext& game, const ScriptNoticeEvent& notice)
+void playScriptNotice(GuiContext& game, const ScriptNoticeEvent& notice)
 {
     const bool hasName = !notice.name.empty();
     const int width = hasName ? 145 : 220;
-    const int x = CENTER_X - width / 2;
-    DrawRectangle(game, screen, x, 98, width, notice.detail.empty() ? (hasName ? 51 : 26) : 76, 0, ColColor(game, 255), 50);
-    if (hasName) DrawShadowText(game, notice.name, x + 5, 100, ColColor(game, 0x21), ColColor(game, 0x23));
-    DrawShadowText(game, notice.label, x + 5, hasName ? 125 : 100, ColColor(game, 5), ColColor(game, 7));
-    if (notice.amount) DrawEngShadowText(game, std::format("{:4d}", *notice.amount), x + width - 50, hasName ? 125 : 100, ColColor(game, 0x64), ColColor(game, 0x66));
-    if (!notice.detail.empty()) DrawShadowText(game, notice.detail, x + 5, 150, ColColor(game, 0x64), ColColor(game, 0x66));
-    UpdateAllScreen(game);
-    WaitAnyKey(game);
-    Redraw(game);
+    const int x = game.gui->centerX - width / 2;
+    drawRectangle(game, game.gui->screen, x, 98, width, notice.detail.empty() ? (hasName ? 51 : 26) : 76, 0, colColor(game, 255), 50);
+    if (hasName) drawShadowText(game, notice.name, x + 5, 100, colColor(game, 0x21), colColor(game, 0x23));
+    drawShadowText(game, notice.label, x + 5, hasName ? 125 : 100, colColor(game, 5), colColor(game, 7));
+    if (notice.amount) drawEngShadowText(game, std::format("{:4d}", *notice.amount), x + width - 50, hasName ? 125 : 100, colColor(game, 0x64), colColor(game, 0x66));
+    if (!notice.detail.empty()) drawShadowText(game, notice.detail, x + 5, 150, colColor(game, 0x64), colColor(game, 0x66));
+    updateAllScreen(game);
+    waitAnyKey(game);
+    redraw(game);
 }
 
-static int WaitDialogueAdvance(GuiContext& game)
+static int waitDialogueAdvance(GuiContext& game)
 {
     static uint64_t nextRepeat = 0;
     static bool repeated = false;
@@ -85,35 +88,35 @@ static int WaitDialogueAdvance(GuiContext& game)
 
     while (true)
     {
-        while (SDL_PollEvent(&event))
+        while (SDL_PollEvent(&game.gui->event))
         {
-            CheckBasicEvent(game);
-            if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+            checkBasicEvent(game);
+            if (game.gui->event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
             {
                 nextRepeat = 0;
                 repeated = false;
             }
-            if (event.type == SDL_EVENT_KEY_UP || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+            if (game.gui->event.type == SDL_EVENT_KEY_UP || game.gui->event.type == SDL_EVENT_MOUSE_BUTTON_UP)
             {
-                const bool confirm = (event.type == SDL_EVENT_KEY_UP &&
-                    (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_SPACE)) ||
-                    (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT);
-                int key = event.key.key;
-                if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+                const bool confirm = (game.gui->event.type == SDL_EVENT_KEY_UP &&
+                    (game.gui->event.key.key == SDLK_RETURN || game.gui->event.key.key == SDLK_KP_ENTER || game.gui->event.key.key == SDLK_SPACE)) ||
+                    (game.gui->event.type == SDL_EVENT_MOUSE_BUTTON_UP && game.gui->event.button.button == SDL_BUTTON_LEFT);
+                int key = game.gui->event.key.key;
+                if (game.gui->event.type == SDL_EVENT_MOUSE_BUTTON_UP)
                 {
                     key = 0;
-                    if (event.button.button == SDL_BUTTON_LEFT)
+                    if (game.gui->event.button.button == SDL_BUTTON_LEFT)
                     {
                         key = SDLK_SPACE;
-                        if (CellPhone == 1)
+                        if (game.gui->cellPhone == 1)
                         {
                             int x, y;
-                            SDL_GetMouseState2(x, y);
-                            if (x > CENTER_X * 2 - 100 && y < 100)
+                            getMouseState(*game.gui, x, y);
+                            if (x > game.gui->centerX * 2 - 100 && y < 100)
                                 key = SDLK_Y;
                         }
                     }
-                    else if (event.button.button == SDL_BUTTON_RIGHT)
+                    else if (game.gui->event.button.button == SDL_BUTTON_RIGHT)
                         key = SDLK_ESCAPE;
                 }
                 if (confirm && repeated)
@@ -152,8 +155,7 @@ static int WaitDialogueAdvance(GuiContext& game)
     }
 }
 
-
-void PlayDialogue(GuiContext& game, const std::string& talkstr, int headnum, int dismode)
+void playDialogue(GuiContext& game, const std::string& talkstr, int headnum, int dismode)
 {
     int headx, heady, diagx, diagy;
     switch (dismode)
@@ -166,9 +168,9 @@ void PlayDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
         break;
     case 1:
         headx = 546;
-        heady = CENTER_Y * 2 - 75;
+        heady = game.gui->centerY * 2 - 75;
         diagx = 10;
-        diagy = CENTER_Y * 2 - 130;
+        diagy = game.gui->centerY * 2 - 130;
         break;
     case 2:
         headx = -1;
@@ -178,9 +180,9 @@ void PlayDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
         break;
     case 5:
         headx = 40;
-        heady = CENTER_Y * 2 - 75;
+        heady = game.gui->centerY * 2 - 75;
         diagx = 100;
-        diagy = CENTER_Y * 2 - 130;
+        diagy = game.gui->centerY * 2 - 130;
         break;
     case 4:
         headx = 546;
@@ -192,13 +194,13 @@ void PlayDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
         headx = -1;
         heady = -1;
         diagx = 100;
-        diagy = CENTER_Y * 2 - 130;
+        diagy = game.gui->centerY * 2 - 130;
         break;
     }
-    DrawRectangleWithoutFrame(game, screen, 0, diagy - 10, CENTER_X * 2, 120, 0, 60);
+    drawRectangleWithoutFrame(game, game.gui->screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
     if (headx > 0)
     {
-        DrawHeadPic(game, headnum, headx, heady);
+        drawHeadPic(game, headnum, headx, heady);
     }
 
     // 分行
@@ -244,136 +246,136 @@ void PlayDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
     int li = 0;
     for (size_t i = 0; i < lines.size(); i++)
     {
-        DrawShadowText(game, lines[i], diagx + 20, diagy + li * 22, ColColor(game, 0xFF), ColColor(game, 0));
+        drawShadowText(game, lines[i], diagx + 20, diagy + li * 22, colColor(game, 0xFF), colColor(game, 0));
         li++;
         if (li >= 4 && i < lines.size() - 1)
         {
-            UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+            updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
             int key;
             do
             {
-                key = WaitDialogueAdvance(game);
+                key = waitDialogueAdvance(game);
             } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-            Redraw(game);
-            DrawRectangleWithoutFrame(game, screen, 0, diagy - 10, CENTER_X * 2, 120, 0, 60);
+            redraw(game);
+            drawRectangleWithoutFrame(game, game.gui->screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
             if (headx > 0)
             {
-                DrawHeadPic(game, headnum, headx, heady);
+                drawHeadPic(game, headnum, headx, heady);
             }
             li = 0;
         }
     }
-    UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     int key;
     do
     {
-        key = WaitDialogueAdvance(game);
+        key = waitDialogueAdvance(game);
     } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-    Redraw(game);
+    redraw(game);
 }
 
-int EnterNumber(GuiContext& game, int MinValue, int MaxValue, int x, int y, int Default)
+int enterNumber(GuiContext& game, int minValue, int maxValue, int x, int y, int initialValue)
 {
-    CleanKeyValue();
-    int Value = Default;
-    if (MinValue < -32768)
+    cleanKeyValue(*game.gui);
+    int value = initialValue;
+    if (minValue < -32768)
     {
-        MinValue = -32768;
+        minValue = -32768;
     }
-    if (MaxValue > 32767)
+    if (maxValue > 32767)
     {
-        MaxValue = 32767;
+        maxValue = 32767;
     }
 
     // 13个按钮：0-9=数字, 10=±, 11=←, 12=AC, 13=OK
     std::string str[14];
-    SDL_Rect Button[14];
+    SDL_Rect buttons[14];
     for (int i = 0; i <= 9; i++)
     {
         str[i] = std::to_string(i);
-        Button[i].x = x + (i + 2) % 3 * 35 + 20;
-        Button[i].y = y + (3 - (i + 2) / 3) * 30 + 50;
-        Button[i].w = 25;
-        Button[i].h = 23;
+        buttons[i].x = x + (i + 2) % 3 * 35 + 20;
+        buttons[i].y = y + (3 - (i + 2) / 3) * 30 + 50;
+        buttons[i].w = 25;
+        buttons[i].h = 23;
     }
     str[10] = "  ±";
-    Button[10].x = x + 20;
-    Button[10].y = y + 140;
-    Button[10].w = 60;
-    Button[10].h = 23;
+    buttons[10].x = x + 20;
+    buttons[10].y = y + 140;
+    buttons[10].w = 60;
+    buttons[10].h = 23;
     str[11] = "←";
-    Button[11].x = x + 125;
-    Button[11].y = y + 50;
-    Button[11].w = 35;
-    Button[11].h = 23;
+    buttons[11].x = x + 125;
+    buttons[11].y = y + 50;
+    buttons[11].w = 35;
+    buttons[11].h = 23;
     str[12] = "AC";
-    Button[12].x = x + 125;
-    Button[12].y = y + 80;
-    Button[12].w = 35;
-    Button[12].h = 23;
+    buttons[12].x = x + 125;
+    buttons[12].y = y + 80;
+    buttons[12].w = 35;
+    buttons[12].h = 23;
     str[13] = "OK";
-    Button[13].x = x + 125;
-    Button[13].y = y + 110;
-    Button[13].w = 35;
-    Button[13].h = 53;
-    int highButton = 13;
+    buttons[13].x = x + 125;
+    buttons[13].y = y + 110;
+    buttons[13].w = 35;
+    buttons[13].h = 53;
+    int lastButton = 13;
 
     // 绘制底板和按钮框
-    DrawRectangle(game, screen, x, y, 180, 180, 0, ColColor(game, 255), 50);
-    DrawRectangle(game, screen, x + 20, y + 10, 140, 23, 0, ColColor(game, 255), 75);
-    for (int i = 0; i <= highButton; i++)
+    drawRectangle(game, game.gui->screen, x, y, 180, 180, 0, colColor(game, 255), 50);
+    drawRectangle(game, game.gui->screen, x + 20, y + 10, 140, 23, 0, colColor(game, 255), 75);
+    for (int i = 0; i <= lastButton; i++)
     {
-        DrawRectangle(game, screen, Button[i].x, Button[i].y, Button[i].w, Button[i].h, 0, ColColor(game, 255), 50);
+        drawRectangle(game, game.gui->screen, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h, 0, colColor(game, 255), 50);
     }
-    UpdateAllScreen(game);
-    RecordFreshScreen(game, x, y, 181, 181);
+    updateAllScreen(game);
+    recordFreshScreen(game, x, y, 181, 181);
 
     // 显示范围提示
-    auto strv = std::format("{}~{}", MinValue, MaxValue);
-    DrawTextWithRect(game, strv, x, y - 35, DrawLength(strv) * 10 + 7, ColColor(game, 0x21), ColColor(game, 0x27));
+    auto strv = std::format("{}~{}", minValue, maxValue);
+    drawTextWithRect(game, strv, x, y - 35, drawLength(strv) * 10 + 7, colColor(game, 0x21), colColor(game, 0x27));
 
     int menu = -1;
     int sure = 0;    // 1=键盘, 2=鼠标
-    int pvalue = -1;
-    int pmenu = -1;
+    int previousValue = -1;
+    int previousMenu = -1;
 
-    while (SDL_PollEvent(&event) || true)
+    while (SDL_PollEvent(&game.gui->event) || true)
     {
-        CheckBasicEvent(game);
-        switch (event.type)
+        checkBasicEvent(game);
+        switch (game.gui->event.type)
         {
         case SDL_EVENT_KEY_UP:
-            if (event.key.key >= SDLK_0 && event.key.key <= SDLK_9)
+            if (game.gui->event.key.key >= SDLK_0 && game.gui->event.key.key <= SDLK_9)
             {
-                menu = event.key.key - SDLK_0;
+                menu = game.gui->event.key.key - SDLK_0;
             }
-            else if (event.key.key >= SDLK_KP_1 && event.key.key <= SDLK_KP_9)
+            else if (game.gui->event.key.key >= SDLK_KP_1 && game.gui->event.key.key <= SDLK_KP_9)
             {
-                menu = event.key.key - SDLK_KP_1 + 1;
+                menu = game.gui->event.key.key - SDLK_KP_1 + 1;
             }
-            else if (event.key.key == SDLK_KP_0)
+            else if (game.gui->event.key.key == SDLK_KP_0)
             {
                 menu = 0;
             }
-            else if (event.key.key == SDLK_MINUS || event.key.key == SDLK_KP_MINUS)
+            else if (game.gui->event.key.key == SDLK_MINUS || game.gui->event.key.key == SDLK_KP_MINUS)
             {
                 menu = 10;
             }
-            else if (event.key.key == SDLK_DELETE || event.key.key == SDLK_BACKSPACE)
+            else if (game.gui->event.key.key == SDLK_DELETE || game.gui->event.key.key == SDLK_BACKSPACE)
             {
                 menu = 11;
             }
-            else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE || event.key.key == SDLK_KP_ENTER)
+            else if (game.gui->event.key.key == SDLK_RETURN || game.gui->event.key.key == SDLK_SPACE || game.gui->event.key.key == SDLK_KP_ENTER)
             {
-                menu = highButton;
+                menu = lastButton;
             }
             sure = 1;
             break;
         case SDL_EVENT_MOUSE_MOTION:
             menu = -1;
-            for (int i = 0; i <= highButton; i++)
+            for (int i = 0; i <= lastButton; i++)
             {
-                if (MouseInRegion(Button[i].x, Button[i].y, Button[i].w, Button[i].h))
+                if (mouseInRegion(*game.gui, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h))
                 {
                     menu = i;
                     break;
@@ -381,18 +383,18 @@ int EnterNumber(GuiContext& game, int MinValue, int MaxValue, int x, int y, int 
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (event.button.button == SDL_BUTTON_LEFT)
+            if (game.gui->event.button.button == SDL_BUTTON_LEFT)
             {
                 menu = -1;
-                for (int i = 0; i <= highButton; i++)
+                for (int i = 0; i <= lastButton; i++)
                 {
-                    if (MouseInRegion(Button[i].x, Button[i].y, Button[i].w, Button[i].h))
+                    if (mouseInRegion(*game.gui, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h))
                     {
                         menu = i;
                         break;
                     }
                 }
-                if (menu >= 0 && menu <= highButton)
+                if (menu >= 0 && menu <= lastButton)
                 {
                     sure = 2;
                 }
@@ -400,49 +402,49 @@ int EnterNumber(GuiContext& game, int MinValue, int MaxValue, int x, int y, int 
             break;
         }
         // 刷新界面
-        if (Value != pvalue || menu != pmenu)
+        if (value != previousValue || menu != previousMenu)
         {
-            LoadFreshScreen(game, x, y, 181, 181);
-            auto vbuf = std::format("{:6d}", Value);
-            DrawShadowText(game, vbuf, x + 80, y + 10, ColColor(game, 0x64), ColColor(game, 0x66));
-            if (menu >= 0 && menu <= highButton)
+            loadFreshScreen(game, x, y, 181, 181);
+            auto vbuf = std::format("{:6d}", value);
+            drawShadowText(game, vbuf, x + 80, y + 10, colColor(game, 0x64), colColor(game, 0x66));
+            if (menu >= 0 && menu <= lastButton)
             {
-                DrawRectangle(game, screen, Button[menu].x, Button[menu].y, Button[menu].w, Button[menu].h,
-                    ColColor(game, VisualRandom() % 20), ColColor(game, 255), 50);
+                drawRectangle(game, game.gui->screen, buttons[menu].x, buttons[menu].y, buttons[menu].w, buttons[menu].h,
+                    colColor(game, visualRandom() % 20), colColor(game, 255), 50);
             }
-            for (int i = 0; i <= highButton; i++)
+            for (int i = 0; i <= lastButton; i++)
             {
-                DrawShadowText(game, str[i], Button[i].x + 8, Button[i].y + Button[i].h / 2 - 11,
-                    ColColor(game, 5), ColColor(game, 7));
+                drawShadowText(game, str[i], buttons[i].x + 8, buttons[i].y + buttons[i].h / 2 - 11,
+                    colColor(game, 5), colColor(game, 7));
             }
-            UpdateAllScreen(game);
-            pvalue = Value;
-            pmenu = menu;
+            updateAllScreen(game);
+            previousValue = value;
+            previousMenu = menu;
         }
-        CleanKeyValue();
+        cleanKeyValue(*game.gui);
         // 计算数值变化
         if (sure > 0)
         {
             if (menu >= 0 && menu <= 9)
             {
-                if ((double)Value * 10 < 1E5)
+                if ((double)value * 10 < 1E5)
                 {
-                    Value = 10 * Value + menu;
+                    value = 10 * value + menu;
                 }
             }
             else if (menu == 10)
             {
-                Value = -Value;
+                value = -value;
             }
             else if (menu == 11)
             {
-                Value = Value / 10;
+                value = value / 10;
             }
             else if (menu == 12)
             {
-                Value = 0;
+                value = 0;
             }
-            else if (menu == highButton)
+            else if (menu == lastButton)
             {
                 break;
             }
@@ -454,22 +456,22 @@ int EnterNumber(GuiContext& game, int MinValue, int MaxValue, int x, int y, int 
         sure = 0;
         SDL_Delay(25);
     }
-    int Result = RegionParameter(Value, MinValue, MaxValue);
-    if (Result != Value)
+    int result = regionParameter(value, minValue, maxValue);
+    if (result != value)
     {
-        Redraw(game);
-        UpdateAllScreen(game);
-        auto msg = std::format("依據範圍自動調整為{}！", Result);
-        DrawTextWithRect(game, msg, x, y, DrawLength(msg) * 10 + 7, ColColor(game, 0x64), ColColor(game, 0x66));
-        WaitAnyKey(game);
+        redraw(game);
+        updateAllScreen(game);
+        auto msg = std::format("依據範圍自動調整為{}！", result);
+        drawTextWithRect(game, msg, x, y, drawLength(msg) * 10 + 7, colColor(game, 0x64), colColor(game, 0x66));
+        waitAnyKey(game);
     }
-    CleanKeyValue();
-    return Result;
+    cleanKeyValue(*game.gui);
+    return result;
 }
 
-void PlayEnding(GuiContext& game, const EndingEvent& ending)
+void playEnding(GuiContext& game, const EndingEvent& ending)
 {
-    Redraw(game);
+    redraw(game);
     std::string str = ending.text;
     if (str.empty())
     {
@@ -477,7 +479,7 @@ void PlayEnding(GuiContext& game, const EndingEvent& ending)
     }
     int len = (int)str.size();
     int x = 30, y = 80;
-    DrawRectangleWithoutFrame(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 60);
+    drawRectangleWithoutFrame(game, game.gui->screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
     std::string line;
     for (int i = 0; i <= len; i++)
     {
@@ -485,8 +487,8 @@ void PlayEnding(GuiContext& game, const EndingEvent& ending)
         {
             if (!line.empty())
             {
-                DrawShadowText(game, line, x, y, ColColor(game, 0xFF), ColColor(game, 0xFF));
-                UpdateScreen(game, screen, 0, 0, ScreenWidth(), ScreenHeight());
+                drawShadowText(game, line, x, y, colColor(game, 0xFF), colColor(game, 0xFF));
+                updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
                 y += 25;
             }
             line.clear();
@@ -498,47 +500,47 @@ void PlayEnding(GuiContext& game, const EndingEvent& ending)
         else if (str[i] == '*')
         {
             y = 80;
-            Redraw(game);
-            WaitAnyKey(game);
-            DrawRectangleWithoutFrame(game, screen, 0, 0, CENTER_X * 2, CENTER_Y * 2, 0, 60);
+            redraw(game);
+            waitAnyKey(game);
+            drawRectangleWithoutFrame(game, game.gui->screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
         }
         else if (str[i] != '\n')
         {
             line += str[i];
         }
     }
-    WaitAnyKey(game);
+    waitAnyKey(game);
 }
 
-void PlayExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogue)
+void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogue)
 {
     const int headnum = dialogue.head, showhead = dialogue.showHead;
     int place = dialogue.place, color = dialogue.color;
-    const int RowSpacing = 25;
-    const int ColSpacing = 20;
-    const int MaxRow = 5;
-    const int ExpressionMin = 412;
-    const int ExpressionMax = 429;
-    const std::string FullNameCode = "&&";
-    const std::string SurNameCode = "$$";
-    const std::string GivenNameCode = "%%";
-    const std::string WaitAnyKeyCode = "@@";
-    const std::string DelayCode = "##";
-    const std::string NextLineCode = "**";
-    const std::string ChangeColorCode = "^";
+    const int rowSpacing = 25;
+    const int colSpacing = 20;
+    const int maxRow = 5;
+    const int expressionMin = 412;
+    const int expressionMax = 429;
+    const std::string fullNameCode = "&&";
+    const std::string surNameCode = "$$";
+    const std::string givenNameCode = "%%";
+    const std::string waitAnyKeyCode = "@@";
+    const std::string delayCode = "##";
+    const std::string nextLineCode = "**";
+    const std::string changeColorCode = "^";
 
-    int MaxCol = 25;
-    MaxCol = (int)((CENTER_X * 2 - (768 - MaxCol * ColSpacing)) / ColSpacing);
+    int maxCol = 25;
+    maxCol = (int)((game.gui->centerX * 2 - (768 - maxCol * colSpacing)) / colSpacing);
 
-    int Frame_X = 50;
-    int Frame_Y = CENTER_Y * 2 - 180;
-    int Talk_X = Frame_X + 50;
-    int Talk_Y = Frame_Y + 35;
-    int Talk_W = MaxCol;
-    int Talk_H = MaxRow;
-    int Name_X = Talk_X;
-    int Name_Y = Frame_Y + 7;
-    int Head_X = 30, Head_Y = CENTER_Y * 2 - 120;
+    int frameX = 50;
+    int frameY = game.gui->centerY * 2 - 180;
+    int talkX = frameX + 50;
+    int talkY = frameY + 35;
+    int talkW = maxCol;
+    int talkH = maxRow;
+    int nameX = talkX;
+    int nameY = frameY + 7;
+    int headX = 30, Head_Y = game.gui->centerY * 2 - 120;
 
     if (place > 2)
     {
@@ -546,20 +548,20 @@ void PlayExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
     }
     if (place == 0)
     {
-        Head_X = 30;
-        Head_Y = CENTER_Y * 2 - 120;
+        headX = 30;
+        Head_Y = game.gui->centerY * 2 - 120;
     }
     else if (place == 1)
     {
-        Head_X = CENTER_X * 2 - 200;
-        Head_Y = CENTER_Y * 2 - 120;
-        Talk_X = 30;
-        Name_X = Talk_X;
-        Name_Y = Frame_Y + 7;
+        headX = game.gui->centerX * 2 - 200;
+        Head_Y = game.gui->centerY * 2 - 120;
+        talkX = 30;
+        nameX = talkX;
+        nameY = frameY + 7;
     }
     else if (place == 2)
     {
-        Talk_X = Frame_X + 70;
+        talkX = frameX + 70;
     }
 
     // 特殊颜色值
@@ -572,81 +574,81 @@ void PlayExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
     case 4: color = 28466; break;
     case 5: color = 28450; break;
     }
-    uint8_t ForeGroundCol = color & 0xFF;
-    uint8_t BackGroundCol = (color & 0xFF00) >> 8;
+    uint8_t foreGroundCol = color & 0xFF;
+    uint8_t backGroundCol = (color & 0xFF00) >> 8;
 
-    std::string TalkStr = " " + dialogue.text;
-    const auto& NameStr = dialogue.name;
+    std::string talkStr = " " + dialogue.text;
+    const auto& nameStr = dialogue.name;
 
     // 显示对话
-    Redraw(game);
-    uint32_t DrawForeGroundCol = ColColor(game, ForeGroundCol);
-    uint32_t DrawBackGroundCol = ColColor(game, BackGroundCol);
-    int len = (int)TalkStr.size();
-    int I = 0;    // 0-based index in C++
-    CleanKeyValue();
+    redraw(game);
+    uint32_t drawForeGroundCol = colColor(game, foreGroundCol);
+    uint32_t drawBackGroundCol = colColor(game, backGroundCol);
+    int len = (int)talkStr.size();
+    int i = 0;    // 0-based index in C++
+    cleanKeyValue(*game.gui);
     while (true)
     {
-        Redraw(game);
-        DrawRectangleWithoutFrame(game, screen, 0, Frame_Y, CENTER_X * 2, 170, 0, 40);
+        redraw(game);
+        drawRectangleWithoutFrame(game, game.gui->screen, 0, frameY, game.gui->centerX * 2, 170, 0, 40);
         if (showhead == 0 && headnum >= 0)
         {
-            DrawHeadPic(game, headnum, Head_X, Head_Y);
+            drawHeadPic(game, headnum, headX, Head_Y);
         }
-        if (!NameStr.empty() || showhead != 0)
+        if (!nameStr.empty() || showhead != 0)
         {
-            DrawShadowText(game, NameStr, Name_X, Name_Y, ColColor(game, 5), ColColor(game, 7));
+            drawShadowText(game, nameStr, nameX, nameY, colColor(game, 5), colColor(game, 7));
         }
-        UpdateAllScreen(game);
+        updateAllScreen(game);
 
         int ix = 0, iy = 0;
         bool skipSync = false;
-        while (SDL_PollEvent(&event) || true)
+        while (SDL_PollEvent(&game.gui->event) || true)
         {
-            CheckBasicEvent(game);
+            checkBasicEvent(game);
             // ESC / 右键 - 跳过
-            if ((event.type == SDL_EVENT_KEY_UP && event.key.key == SDLK_ESCAPE) || (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_RIGHT))
+            if ((game.gui->event.type == SDL_EVENT_KEY_UP && game.gui->event.key.key == SDLK_ESCAPE) || (game.gui->event.type == SDL_EVENT_MOUSE_BUTTON_UP && game.gui->event.button.button == SDL_BUTTON_RIGHT))
             {
                 skipSync = true;
-                SkipTalk = 1;
+                game.gui->skipTalk = 1;
                 break;
             }
             // Enter/Space/左键 - 加速
-            if ((event.type == SDL_EVENT_KEY_UP && (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)) || (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT))
+            if ((game.gui->event.type == SDL_EVENT_KEY_UP && (game.gui->event.key.key == SDLK_RETURN || game.gui->event.key.key == SDLK_SPACE)) || (game.gui->event.type == SDL_EVENT_MOUSE_BUTTON_UP && game.gui->event.button.button == SDL_BUTTON_LEFT))
             {
                 skipSync = true;
-                SkipTalk = 0;
+                game.gui->skipTalk = 0;
             }
-            if (!(ix < Talk_W && iy < Talk_H && I < len))
+            if (!(ix < talkW && iy < talkH && i < len))
             {
                 break;
             }
 
             // 检查@@等待按键
-            if (I + 1 < len && TalkStr.substr(I, 2) == WaitAnyKeyCode)
+            if (i + 1 < len && talkStr.substr(i, 2) == waitAnyKeyCode)
             {
-                I += 2;
-                WaitDialogueAdvance(game);
+                i += 2;
+                waitDialogueAdvance(game);
                 continue;
             }
             // 检查##延时
-            if (I + 1 < len && TalkStr.substr(I, 2) == DelayCode)
+            if (i + 1 < len && talkStr.substr(i, 2) == delayCode)
             {
-                I += 2;
+                i += 2;
                 SDL_Delay(500);
                 continue;
             }
             // 检查**换行
-            if (I + 1 < len && TalkStr.substr(I, 2) == NextLineCode)
+            if (i + 1 < len && talkStr.substr(i, 2) == nextLineCode)
             {
                 iy++;
                 ix = 0;
-                I += 2;
-                if (iy >= Talk_H)
+                i += 2;
+                if (iy >= talkH)
                 {
-                    if (I < len)
+                    if (i < len)
                     {
-                        WaitDialogueAdvance(game);
+                        waitDialogueAdvance(game);
                     }
                     break;
                 }
@@ -657,19 +659,19 @@ void PlayExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
             for (int i2 = 0; i2 <= 5; i2++)
             {
                 char code[3] = { '^', (char)('0' + i2), 0 };
-                if (I + 1 < len && TalkStr.substr(I, 2) == code)
+                if (i + 1 < len && talkStr.substr(i, 2) == code)
                 {
-                    DrawBackGroundCol = ColColor(game, 0x6F);
+                    drawBackGroundCol = colColor(game, 0x6F);
                     switch (i2)
                     {
-                    case 0: DrawForeGroundCol = ColColor(game, 0x63); break;
-                    case 1: DrawForeGroundCol = ColColor(game, 0x05); break;
-                    case 2: DrawForeGroundCol = ColColor(game, 0x13); break;
-                    case 3: DrawForeGroundCol = ColColor(game, 0x93); break;
-                    case 4: DrawForeGroundCol = ColColor(game, 0x32); break;
-                    case 5: DrawForeGroundCol = ColColor(game, 0x22); break;
+                    case 0: drawForeGroundCol = colColor(game, 0x63); break;
+                    case 1: drawForeGroundCol = colColor(game, 0x05); break;
+                    case 2: drawForeGroundCol = colColor(game, 0x13); break;
+                    case 3: drawForeGroundCol = colColor(game, 0x93); break;
+                    case 4: drawForeGroundCol = colColor(game, 0x32); break;
+                    case 5: drawForeGroundCol = colColor(game, 0x22); break;
                     }
-                    I += 2;
+                    i += 2;
                     changed = true;
                     break;
                 }
@@ -679,66 +681,68 @@ void PlayExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
                 continue;
             }
             // 检查^^ 恢复默认颜色
-            if (I + 1 < len && TalkStr.substr(I, 2) == "^^")
+            if (i + 1 < len && talkStr.substr(i, 2) == "^^")
             {
-                DrawBackGroundCol = ColColor(game, BackGroundCol);
-                DrawForeGroundCol = ColColor(game, ForeGroundCol);
-                I += 2;
+                drawBackGroundCol = colColor(game, backGroundCol);
+                drawForeGroundCol = colColor(game, foreGroundCol);
+                i += 2;
                 continue;
             }
             // 写字符
-            if (I < len)
+            if (i < len)
             {
-                int len_utf8 = utf8follow(TalkStr[I]);
-                std::string tempstr = TalkStr.substr(I, len_utf8);
-                int xtemp = Talk_X + ColSpacing * ix;
+                int len_utf8 = utf8follow(talkStr[i]);
+                std::string tempstr = talkStr.substr(i, len_utf8);
+                int xtemp = talkX + colSpacing * ix;
                 // Pascal: uint16(tempstr[1]) < $1000 始终为真, 所有字符都 +5
                 xtemp += 5;
-                DrawShadowText(game, tempstr, xtemp, Talk_Y + RowSpacing * iy, DrawForeGroundCol, DrawBackGroundCol);
-                I += len_utf8;
+                drawShadowText(game, tempstr, xtemp, talkY + rowSpacing * iy, drawForeGroundCol, drawBackGroundCol);
+                i += len_utf8;
             }
-            if (!skipSync && SkipTalk == 0)
+            if (!skipSync && game.gui->skipTalk == 0)
             {
                 SDL_Delay(5);
-                UpdateAllScreen(game);
+                updateAllScreen(game);
             }
             ix++;
-            if (ix >= Talk_W || iy >= Talk_H)
+            if (ix >= talkW || iy >= talkH)
             {
                 ix = 0;
                 iy++;
-                if (iy >= Talk_H)
+                if (iy >= talkH)
                 {
-                    if (I < len)
+                    if (i < len)
                     {
-                        UpdateAllScreen(game);
-                        if (SkipTalk == 0)
+                        updateAllScreen(game);
+                        if (game.gui->skipTalk == 0)
                         {
-                            WaitDialogueAdvance(game);
+                            waitDialogueAdvance(game);
                             if (skipSync)
                             {
-                                WaitDialogueAdvance(game);
+                                waitDialogueAdvance(game);
                             }
                             skipSync = false;
                         }
                     }
-                    UpdateAllScreen(game);
+                    updateAllScreen(game);
                     break;
                 }
             }
         }
-        if (I >= len)
+        if (i >= len)
         {
             break;
         }
     }
-    UpdateAllScreen(game);
-    if (SkipTalk == 0)
+    updateAllScreen(game);
+    if (game.gui->skipTalk == 0)
     {
-        WaitDialogueAdvance(game);
+        waitDialogueAdvance(game);
         if (false)
         {
-            WaitDialogueAdvance(game);    // skipSync is local, already handled
+            waitDialogueAdvance(game);    // skipSync is local, already handled
         }
     }
 }
+
+} // namespace kysppc
