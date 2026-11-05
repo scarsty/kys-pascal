@@ -36,6 +36,7 @@
 #include <stdexcept>
 #include <utility>
 #include <tuple>
+#include <type_traits>
 
 namespace kysppc
 {
@@ -64,8 +65,8 @@ struct GuiTestSurface
     explicit GuiTestSurface(GuiContext& game)
     {
         check(SDL_Init(SDL_INIT_EVENTS), "Native input events must initialize");
-        game.gui->screen = SDL_CreateSurface(800, 450, SDL_PIXELFORMAT_ARGB8888);
-        check(game.gui->screen != nullptr, "GUI translation needs an offscreen surface");
+        game.gui->surfaces().screen = SDL_CreateSurface(800, 450, SDL_PIXELFORMAT_ARGB8888);
+        check(game.gui->surfaces().screen != nullptr, "GUI translation needs an offscreen surface");
     }
     ~GuiTestSurface() { SDL_QuitSubSystem(SDL_INIT_EVENTS); }
 };
@@ -74,6 +75,8 @@ struct GuiTestSurface
 void guiResourceOwnership(GameRuntime&)
 {
 #ifdef KYS_GUI_TESTS
+    static_assert(!std::is_copy_constructible_v<SurfaceHandle> && std::is_move_constructible_v<SurfaceHandle>);
+    static_assert(!std::is_copy_constructible_v<AudioHandle> && std::is_move_constructible_v<AudioHandle>);
     auto surface = [] { return SDL_CreateSurface(8, 8, SDL_PIXELFORMAT_ARGB8888); };
     // Warm SDL's allocation bookkeeping before checking repeated lifetimes.
     SDL_DestroySurface(surface());
@@ -84,15 +87,22 @@ void guiResourceOwnership(GameRuntime&)
         {
             auto first = std::make_unique<GuiResources>();
             auto second = std::make_unique<GuiResources>();
-            first->screen = surface();
-            first->titleLabels = surface();
-            first->headSurface.push_back(surface());
-            first->bHead = first->headSurface;
-            first->glyphSurfaces.emplace(1, surface());
-            first->fightPngTiles[3].push_back(surface());
-            first->virtualKeyA = surface();
-            check(first->screen && first->headSurface[0], "Offscreen resources must allocate");
-            check(!second->screen && second->glyphSurfaces.empty() && second->bHead.empty(),
+            first->surfaces().screen = surface();
+            first->surfaces().titleLabels = surface();
+            first->surfaces().headSurface.push_back(surface());
+            first->bHead.push_back(first->surfaces().headSurface[0]);
+            first->surfaces().glyphSurfaces.set(1, surface());
+            first->surfaces().glyphSurfaces.set(1, surface()); // Replacing a cache entry releases its old surface.
+            first->surfaces().virtualKeyA = surface();
+            first->surfaces().virtualKeyA = surface();
+            first->audio.music.resize(3);
+            first->audio.eSound.resize(2);
+            first->releaseAudio();
+            first->releaseAudio();
+            check(first->audio.music.size() == 3 && first->audio.eSound.size() == 2,
+                "Resetting audio retains its configured cache sizes");
+            check(first->surfaces().screen && first->surfaces().headSurface[0], "Offscreen resources must allocate");
+            check(!second->surfaces().screen && second->surfaces().glyphSurfaces.empty() && second->bHead.empty(),
                 "GUI sessions must not share resources or presentation caches");
             second->volume = 7;
             check(first->volume == 30, "GUI settings must belong to their session");
@@ -100,8 +110,8 @@ void guiResourceOwnership(GameRuntime&)
             {
                 first->releaseSurfaces();
                 first->releaseSurfaces();
-                check(!first->screen && !first->titleLabels && first->glyphSurfaces.empty() &&
-                        first->headSurface.empty() && first->bHead.empty() && first->fightPngTiles[3].empty(),
+                check(!first->surfaces().screen && !first->surfaces().titleLabels && first->surfaces().glyphSurfaces.empty() &&
+                        first->surfaces().headSurface.empty() && first->bHead.empty(),
                     "Resource cleanup must clear owners and borrowed portrait references and be repeatable");
             }
             // Exercise the same unwinding used by a nested quit or failed startup.
@@ -116,6 +126,22 @@ void guiResourceOwnership(GameRuntime&)
         }
         check(SDL_GetNumAllocations() == baseline,
             "Partial startup and repeated GUI lifetimes must release all offscreen SDL allocations");
+    }
+    {
+        GuiResources resources;
+        check(resources.initializeAudio(), "Mixer must initialize");
+        const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, 22050};
+        const int16_t samples[8] = {};
+        resources.audio.music.resize(1);
+        resources.audio.mixer = MIX_CreateMixer(&spec);
+        resources.audio.music[0] = MIX_LoadRawAudio(nullptr, samples, sizeof(samples), &spec);
+        check(resources.audio.mixer && resources.audio.music[0], "In-memory audio resources must allocate");
+        resources.audio.musicTrack = MIX_CreateTrack(resources.audio.mixer);
+        check(resources.audio.musicTrack && MIX_SetTrackAudio(resources.audio.musicTrack, resources.audio.music[0]),
+            "Track must borrow cached audio");
+        resources.releaseAudio();
+        check(!resources.audio.mixer && !resources.audio.musicTrack && !resources.audio.music[0],
+            "Resetting audio must discard tracks before their cached audio");
     }
 #endif
 }

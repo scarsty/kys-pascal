@@ -13,13 +13,13 @@ namespace kysppc
 
 void playSceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
 {
-    if (!animation.scene || !game.gui->screen) return;
+    if (!animation.scene || !game.gui->surfaces().screen) return;
     auto image = *animation.scene;
     initialScene(game, image, 0);
     auto draw = [&](int milliseconds) {
         checkBasicEvent(game);
         drawScene(game, image);
-        updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
         SDL_Delay(milliseconds);
     };
     if (animation.kind == SceneAnimationKind::Pictures)
@@ -69,7 +69,7 @@ void playScriptNotice(GuiContext& game, const ScriptNoticeEvent& notice)
     const bool hasName = !notice.name.empty();
     const int width = hasName ? 145 : 220;
     const int x = game.gui->centerX - width / 2;
-    drawRectangle(game, game.gui->screen, x, 98, width, notice.detail.empty() ? (hasName ? 51 : 26) : 76, 0, colColor(game, 255), 50);
+    drawRectangle(game, game.gui->surfaces().screen, x, 98, width, notice.detail.empty() ? (hasName ? 51 : 26) : 76, 0, colColor(game, 255), 50);
     if (hasName) drawShadowText(game, notice.name, x + 5, 100, colColor(game, 0x21), colColor(game, 0x23));
     drawShadowText(game, notice.label, x + 5, hasName ? 125 : 100, colColor(game, 5), colColor(game, 7));
     if (notice.amount) drawEngShadowText(game, std::format("{:4d}", *notice.amount), x + width - 50, hasName ? 125 : 100, colColor(game, 0x64), colColor(game, 0x66));
@@ -197,7 +197,7 @@ void playDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
         diagy = game.gui->centerY * 2 - 130;
         break;
     }
-    drawRectangleWithoutFrame(game, game.gui->screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
+    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
     if (headx > 0)
     {
         drawHeadPic(game, headnum, headx, heady);
@@ -250,14 +250,14 @@ void playDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
         li++;
         if (li >= 4 && i < lines.size() - 1)
         {
-            updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
             int key;
             do
             {
                 key = waitDialogueAdvance(game);
             } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
             redraw(game);
-            drawRectangleWithoutFrame(game, game.gui->screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
+            drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
             if (headx > 0)
             {
                 drawHeadPic(game, headnum, headx, heady);
@@ -265,7 +265,7 @@ void playDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
             li = 0;
         }
     }
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     int key;
     do
     {
@@ -321,11 +321,11 @@ int enterNumber(GuiContext& game, int minValue, int maxValue, int x, int y, int 
     int lastButton = 13;
 
     // 绘制底板和按钮框
-    drawRectangle(game, game.gui->screen, x, y, 180, 180, 0, colColor(game, 255), 50);
-    drawRectangle(game, game.gui->screen, x + 20, y + 10, 140, 23, 0, colColor(game, 255), 75);
+    drawRectangle(game, game.gui->surfaces().screen, x, y, 180, 180, 0, colColor(game, 255), 50);
+    drawRectangle(game, game.gui->surfaces().screen, x + 20, y + 10, 140, 23, 0, colColor(game, 255), 75);
     for (int i = 0; i <= lastButton; i++)
     {
-        drawRectangle(game, game.gui->screen, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h, 0, colColor(game, 255), 50);
+        drawRectangle(game, game.gui->surfaces().screen, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h, 0, colColor(game, 255), 50);
     }
     updateAllScreen(game);
     recordFreshScreen(game, x, y, 181, 181);
@@ -409,7 +409,7 @@ int enterNumber(GuiContext& game, int minValue, int maxValue, int x, int y, int 
             drawShadowText(game, vbuf, x + 80, y + 10, colColor(game, 0x64), colColor(game, 0x66));
             if (menu >= 0 && menu <= lastButton)
             {
-                drawRectangle(game, game.gui->screen, buttons[menu].x, buttons[menu].y, buttons[menu].w, buttons[menu].h,
+                drawRectangle(game, game.gui->surfaces().screen, buttons[menu].x, buttons[menu].y, buttons[menu].w, buttons[menu].h,
                     colColor(game, visualRandom() % 20), colColor(game, 255), 50);
             }
             for (int i = 0; i <= lastButton; i++)
@@ -479,7 +479,7 @@ void playEnding(GuiContext& game, const EndingEvent& ending)
     }
     int len = (int)str.size();
     int x = 30, y = 80;
-    drawRectangleWithoutFrame(game, game.gui->screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
+    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
     std::string line;
     for (int i = 0; i <= len; i++)
     {
@@ -488,7 +488,7 @@ void playEnding(GuiContext& game, const EndingEvent& ending)
             if (!line.empty())
             {
                 drawShadowText(game, line, x, y, colColor(game, 0xFF), colColor(game, 0xFF));
-                updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
                 y += 25;
             }
             line.clear();
@@ -502,7 +502,7 @@ void playEnding(GuiContext& game, const EndingEvent& ending)
             y = 80;
             redraw(game);
             waitAnyKey(game);
-            drawRectangleWithoutFrame(game, game.gui->screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
+            drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
         }
         else if (str[i] != '\n')
         {
@@ -590,7 +590,7 @@ void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
     while (true)
     {
         redraw(game);
-        drawRectangleWithoutFrame(game, game.gui->screen, 0, frameY, game.gui->centerX * 2, 170, 0, 40);
+        drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, frameY, game.gui->centerX * 2, 170, 0, 40);
         if (showhead == 0 && headnum >= 0)
         {
             drawHeadPic(game, headnum, headX, Head_Y);

@@ -11,6 +11,111 @@
 
 namespace kysppc
 {
+// Assigning a raw pointer transfers ownership; conversions and get() only borrow it.
+template<class T, auto Destroy>
+class ResourceHandle
+{
+    struct Deleter { void operator()(T* p) const { if (p) Destroy(p); } };
+    std::unique_ptr<T, Deleter> value_;
+public:
+    ResourceHandle() = default;
+    ResourceHandle(ResourceHandle&&) = default;
+    ResourceHandle& operator=(ResourceHandle&&) = default;
+    ResourceHandle& operator=(T* p) { if (p != value_.get()) value_.reset(p); return *this; }
+    T* get() const { return value_.get(); }
+    operator T*() const { return get(); }
+    T* operator->() const { return get(); }
+    void reset() { value_.reset(); }
+};
+using FontHandle = ResourceHandle<TTF_Font, TTF_CloseFont>;
+using TextureHandle = ResourceHandle<SDL_Texture, SDL_DestroyTexture>;
+using WindowHandle = ResourceHandle<SDL_Window, SDL_DestroyWindow>;
+using RendererHandle = ResourceHandle<SDL_Renderer, SDL_DestroyRenderer>;
+using MutexHandle = ResourceHandle<SDL_Mutex, SDL_DestroyMutex>;
+using AudioHandle = ResourceHandle<MIX_Audio, MIX_DestroyAudio>;
+using MixerHandle = ResourceHandle<MIX_Mixer, MIX_DestroyMixer>;
+
+class SurfaceHandle
+{
+    SurfacePtr value_;
+public:
+    explicit SurfaceHandle(Presenter& presenter) : value_(nullptr, SurfaceDeleter{&presenter}) {}
+    SurfaceHandle(SurfaceHandle&&) = default;
+    SurfaceHandle& operator=(SurfaceHandle&&) = default;
+    SurfaceHandle& operator=(SDL_Surface* p) { if (p != value_.get()) value_.reset(p); return *this; }
+    SDL_Surface* get() const { return value_.get(); }
+    operator SDL_Surface*() const { return get(); }
+    SDL_Surface* operator->() const { return get(); }
+};
+
+class SpriteCache
+{
+    Presenter& presenter_;
+    std::vector<SurfaceHandle> images_;
+public:
+    explicit SpriteCache(Presenter& presenter) : presenter_(presenter) {}
+    void resize(size_t n)
+    {
+        while (images_.size() < n) images_.emplace_back(presenter_);
+        if (n < images_.size()) images_.erase(images_.begin() + n, images_.end());
+    }
+    void push_back(SDL_Surface* image)
+    {
+        SurfacePtr incoming(image, SurfaceDeleter{&presenter_});
+        images_.emplace_back(presenter_);
+        images_.back() = incoming.release();
+    }
+    size_t size() const { return images_.size(); }
+    bool empty() const { return images_.empty(); }
+    SurfaceHandle& operator[](size_t i) { return images_[i]; }
+    SDL_Surface* operator[](size_t i) const { return images_[i].get(); }
+};
+
+class GlyphCache
+{
+    Presenter& presenter_;
+    std::map<int, SurfaceHandle> images_;
+public:
+    explicit GlyphCache(Presenter& presenter) : presenter_(presenter) {}
+    SDL_Surface* get(int key) const { auto it = images_.find(key); return it == images_.end() ? nullptr : it->second.get(); }
+    void set(int key, SDL_Surface* image)
+    {
+        SurfacePtr incoming(image, SurfaceDeleter{&presenter_});
+        images_.try_emplace(key, presenter_).first->second = incoming.release();
+    }
+    bool empty() const { return images_.empty(); }
+};
+
+struct SurfaceResources
+{
+    explicit SurfaceResources(Presenter& p) : titleLabels(p), screen(p), freshScreen(p), imgScene(p), imgSceneBack(p),
+        imgBField(p), imgBBuild(p), mSurface(p), sSurface(p), cachedImage(p), virtualKeyU(p), virtualKeyD(p),
+        virtualKeyL(p), virtualKeyR(p), virtualKeyA(p), virtualKeyB(p), headSurface(p), itemSurface(p), glyphSurfaces(p) {}
+    SurfaceHandle titleLabels, screen, freshScreen, imgScene, imgSceneBack, imgBField, imgBBuild, mSurface, sSurface,
+        cachedImage, virtualKeyU, virtualKeyD, virtualKeyL, virtualKeyR, virtualKeyA, virtualKeyB;
+    SpriteCache headSurface, itemSurface;
+    GlyphCache glyphSurfaces;
+    std::string cachedImageName;
+};
+
+struct AudioSystem
+{
+    // Mixer destruction invalidates its tracks before the audio objects are freed.
+    std::vector<AudioHandle> music, eSound, aSound;
+    AudioHandle fileMusic;
+    MixerHandle mixer;
+    MIX_Track* musicTrack = nullptr;
+    MIX_Track* sfxTracks[10] = {};
+    int sfxNextTrack = 0;
+    void reset();
+};
+
+struct SdlSubsystems
+{
+    bool video = false, fonts = false, audio = false;
+    ~SdlSubsystems();
+};
+
 // One frontend session owns its settings, caches and native resources.
 // Never copied: every SDL handle has exactly one teardown owner.
 class GuiResources
@@ -26,15 +131,30 @@ public:
     void watchEvents(void* context);
     void releaseSurfaces();
     void releaseAudio();
+private:
+    // Declaration order keeps SDL and the presenter alive until their dependants die.
+    SdlSubsystems subsystems_;
+public:
     Presenter presenter;
-    SDL_Surface* titleLabels = nullptr;
-    MIX_Audio* fileMusic = nullptr;
+private:
+    std::unique_ptr<SurfaceResources> surfaces_;
+public:
+    SurfaceResources& surfaces() { return *surfaces_; }
+    const SurfaceResources& surfaces() const { return *surfaces_; }
+    AudioSystem audio;
+    WindowHandle window;
+    RendererHandle renderer;
+    TextureHandle screenTexture;
+    FontHandle chineseFont, englishFont;
+#ifdef __EMSCRIPTEN__
+    FontHandle fullChineseFont;
+#endif
+    MutexHandle mutex;
     int pendingTrack = -1, pendingTimes = -1, pendingFromBeginning = 1;
     bool sortInventoryById = false;
     int previousBattleMusic = -1;
     std::shared_ptr<const BattleMapImage> displayedBattleMap;
 private:
-    bool videoInitialized_ = false, fontsInitialized_ = false, audioInitialized_ = false;
     void* eventContext_ = nullptr;
 public:
     std::string title = "All Heros in Kam Yung's Stories";
@@ -63,20 +183,9 @@ public:
 
     SDL_Event event = { };
     bool battleAutoEscapePressed = false;    // 自动战斗中ESC被按下的标志（防止事件被后续事件覆盖）
-    TTF_Font* chineseFont = nullptr;
-    TTF_Font* englishFont = nullptr;
 
     uint32 screenFlag = 0;
-    SDL_Surface* screen = nullptr;         // 主画面
-    SDL_Surface* freshScreen = nullptr;    // 用于菜单/事件中快速重画的画面
-    SDL_Window* window = nullptr;
-    SDL_Renderer* renderer = nullptr;
-    SDL_Texture* screenTexture = nullptr;
 
-    SDL_Surface* imgScene = nullptr;
-    SDL_Surface* imgSceneBack = nullptr;
-    SDL_Surface* imgBField = nullptr;
-    SDL_Surface* imgBBuild = nullptr;
     std::vector<int16_t> blockImg;    // 场景和战场的遮挡信息
     std::vector<int16_t> blockImg2;
     TPosition blockScreen;
@@ -90,21 +199,9 @@ public:
     std::vector<uint8_t> fPic[1000];
     std::vector<int> fIdx[1000];
 
-    std::vector<SDL_Surface*> worldPngTiles, scenePngTiles, battlePngTiles, effectPngTiles, cloudPngTiles, titlePngTiles;
-    std::vector<SDL_Surface*> fightPngTiles[1000];
-
-    SDL_Surface* mSurface = nullptr;
-    SDL_Surface* sSurface = nullptr;
-    std::vector<SDL_Surface*> headSurface;    // 用于画头像
-    std::vector<SDL_Surface*> bHead;
-    std::vector<SDL_Surface*> itemSurface;
-
-    std::map<int, SDL_Surface*> glyphSurfaces;
+    std::vector<SDL_Surface*> bHead; // Borrows from surfaces().headSurface.
 
     int volume = 30, soundVolume = 30, sound3D = 1;    // 音乐音量, 音效音量, 是否启用3D音效
-    std::vector<MIX_Audio*> music;
-    std::vector<MIX_Audio*> eSound;
-    std::vector<MIX_Audio*> aSound;
     int startMusic = 16;
     int nowMusic = -1;            // 正在播放的音乐
 
@@ -124,7 +221,6 @@ public:
     TPosition titlePosition = { };
     TPosition openPicPosition = { -1, -1 };
 
-    SDL_Mutex* mutex = nullptr;
     uint32 changeColorList[2][21] = { };    // 替换色表, 无用
     bool askingQuit = false;                // 是否正在提问退出
     int beginTime = 0;                      // 游戏开始时间, 单位为分钟, 0~1439
@@ -154,28 +250,12 @@ public:
     int virtualKeySize = 60;
     int virtualAx = 0, virtualAy = 0;
     int virtualBx = 0, virtualBy = 0;
-    SDL_Surface* virtualKeyU = nullptr;    // 虚拟按键图像
-    SDL_Surface* virtualKeyD = nullptr;
-    SDL_Surface* virtualKeyL = nullptr;
-    SDL_Surface* virtualKeyR = nullptr;
-    SDL_Surface* virtualKeyA = nullptr;
-    SDL_Surface* virtualKeyB = nullptr;
 
     int rendererDriverIndex = 0;
     int touchWalk = 1;
     int skipTalk = 0;
 
-    SDL_Surface* cachedImage = nullptr;
-    std::string cachedImageName;
-    MIX_Mixer* mixer = nullptr;
-    MIX_Track* musicTrack = nullptr;
-    MIX_Track* sfxTracks[10] = { };
-    int sfxNextTrack = 0;
-
     uint64_t timerStart = 0;
-#ifdef __EMSCRIPTEN__
-    TTF_Font* fullChineseFont = nullptr;
-#endif
 };
 
 constexpr uint32 rMask = 0xFF0000;

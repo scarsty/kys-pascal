@@ -44,17 +44,17 @@ static MIX_Track* acquireSfxTrack(GuiResources& gui, MIX_Audio* audio)
     {
         return nullptr;
     }
-    int idx = gui.sfxNextTrack;
-    gui.sfxNextTrack++;
-    if (gui.sfxNextTrack > 9)
+    int idx = gui.audio.sfxNextTrack;
+    gui.audio.sfxNextTrack++;
+    if (gui.audio.sfxNextTrack > 9)
     {
-        gui.sfxNextTrack = 0;
+        gui.audio.sfxNextTrack = 0;
     }
-    if (!MIX_SetTrackAudio(gui.sfxTracks[idx], audio))
+    if (!MIX_SetTrackAudio(gui.audio.sfxTracks[idx], audio))
     {
         return nullptr;
     }
-    return gui.sfxTracks[idx];
+    return gui.audio.sfxTracks[idx];
 }
 
 static uint8_t blendByteByPercent(uint8_t a, uint8_t b, int percent)
@@ -117,27 +117,22 @@ void initialMusic(GuiContext& game)
     spec.freq = 22500;
     spec.format = SDL_AUDIO_S16;
     spec.channels = 2;
-    game.gui->mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
-    if (!game.gui->mixer) return;
-    game.gui->musicTrack = MIX_CreateTrack(game.gui->mixer);
+    game.gui->audio.mixer = MIX_CreateMixerDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
+    if (!game.gui->audio.mixer) return;
+    game.gui->audio.musicTrack = MIX_CreateTrack(game.gui->audio.mixer);
     for (int i = 0; i < 10; i++)
     {
-        game.gui->sfxTracks[i] = MIX_CreateTrack(game.gui->mixer);
+        game.gui->audio.sfxTracks[i] = MIX_CreateTrack(game.gui->audio.mixer);
     }
-    game.gui->sfxNextTrack = 0;
+    game.gui->audio.sfxNextTrack = 0;
 
 #ifndef __EMSCRIPTEN__
-    for (int i = 0; i < (int)game.gui->music.size(); i++)
+    for (int i = 0; i < (int)game.gui->audio.music.size(); i++)
     {
-        if (game.gui->music[i])
-        {
-            MIX_DestroyAudio(game.gui->music[i]);
-            game.gui->music[i] = nullptr;
-        }
         std::string str = game.content.appPath + "music/" + std::to_string(i) + ".mp3";
         if (filefunc::fileExist(str))
         {
-            game.gui->music[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
+            game.gui->audio.music[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
         }
         else
         {
@@ -158,77 +153,67 @@ void initialMusic(GuiContext& game)
                         sf2 = game.content.appPathCommon + "music/mid.sf2";
                     }
                     SDL_SetStringProperty(id, "SDL_mixer.decoder.fluidsynth.soundfont_path", sf2.c_str());
-                    game.gui->music[i] = MIX_LoadAudioWithProperties(id);
+                    game.gui->audio.music[i] = MIX_LoadAudioWithProperties(id);
                     SDL_DestroyProperties(id);
                     // io is closed by MIX_LoadAudioWithProperties due to closeio=true
                 }
             }
             else
             {
-                game.gui->music[i] = nullptr;
+                game.gui->audio.music[i] = nullptr;
             }
         }
     }
-    for (int i = 0; i < (int)game.gui->eSound.size(); i++)
+    for (int i = 0; i < (int)game.gui->audio.eSound.size(); i++)
     {
-        if (game.gui->eSound[i])
-        {
-            MIX_DestroyAudio(game.gui->eSound[i]);
-            game.gui->eSound[i] = nullptr;
-        }
         std::string str = game.content.appPath + std::format("sound/e{:02d}.wav", i);
         if (filefunc::fileExist(str))
         {
-            game.gui->eSound[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
+            game.gui->audio.eSound[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
         }
         else
         {
-            game.gui->eSound[i] = nullptr;
+            game.gui->audio.eSound[i] = nullptr;
         }
     }
-    for (int i = 0; i < (int)game.gui->aSound.size(); i++)
+    for (int i = 0; i < (int)game.gui->audio.aSound.size(); i++)
     {
-        if (game.gui->aSound[i])
-        {
-            MIX_DestroyAudio(game.gui->aSound[i]);
-            game.gui->aSound[i] = nullptr;
-        }
         std::string str = game.content.appPath + std::format("sound/atk{:02d}.wav", i);
         if (filefunc::fileExist(str))
         {
-            game.gui->aSound[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
+            game.gui->audio.aSound[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
         }
         else
         {
-            game.gui->aSound[i] = nullptr;
+            game.gui->audio.aSound[i] = nullptr;
         }
     }
     // 调试: 统计加载数量
     {
         int mc = 0, ec = 0, ac = 0;
-        for (int i = 0; i < (int)game.gui->music.size(); i++)
+        for (int i = 0; i < (int)game.gui->audio.music.size(); i++)
         {
-            if (game.gui->music[i])
+            if (game.gui->audio.music[i])
             {
                 mc++;
             }
         }
-        for (int i = 0; i < (int)game.gui->eSound.size(); i++)
+        for (int i = 0; i < (int)game.gui->audio.eSound.size(); i++)
         {
-            if (game.gui->eSound[i])
+            if (game.gui->audio.eSound[i])
             {
                 ec++;
             }
         }
-        for (int i = 0; i < (int)game.gui->aSound.size(); i++)
+        for (int i = 0; i < (int)game.gui->audio.aSound.size(); i++)
         {
-            if (game.gui->aSound[i])
+            if (game.gui->audio.aSound[i])
             {
                 ac++;
             }
         }
         fprintf(stderr, "[InitialMusic] loaded: Music=%d/%d  ESound=%d/%d  ASound=%d/%d  gMixer=%p\n",
-            mc, (int)game.gui->music.size(), ec, (int)game.gui->eSound.size(), ac, (int)game.gui->aSound.size(), (void*)game.gui->mixer);
+            mc, (int)game.gui->audio.music.size(), ec, (int)game.gui->audio.eSound.size(), ac, (int)game.gui->audio.aSound.size(), (void*)game.gui->audio.mixer);
     }
 #endif
 }
@@ -236,11 +221,11 @@ void initialMusic(GuiContext& game)
 void applyAudioVolume(GuiContext& game)
 {
 
-    if (game.gui->musicTrack)
+    if (game.gui->audio.musicTrack)
     {
-        MIX_SetTrackGain(game.gui->musicTrack, (float)game.gui->volume / 100.0f);
+        MIX_SetTrackGain(game.gui->audio.musicTrack, (float)game.gui->volume / 100.0f);
     }
-    for (MIX_Track* track : game.gui->sfxTracks)
+    for (MIX_Track* track : game.gui->audio.sfxTracks)
     {
         if (track)
         {
@@ -252,15 +237,15 @@ void applyAudioVolume(GuiContext& game)
 void playMp3(GuiContext& game, int musicNum, int times, int fromBeginning)
 {
 
-    if (!game.gui->mixer)
+    if (!game.gui->audio.mixer)
     {
         return;
     }
-    if (!game.gui->musicTrack)
+    if (!game.gui->audio.musicTrack)
     {
         return;
     }
-    if (musicNum < 0 || musicNum >= (int)game.gui->music.size())
+    if (musicNum < 0 || musicNum >= (int)game.gui->audio.music.size())
     {
         return;
     }
@@ -275,28 +260,28 @@ void playMp3(GuiContext& game, int musicNum, int times, int fromBeginning)
         return;
     }
     webCancelMusic(*game.gui);
-    if (!game.gui->music[musicNum])
+    if (!game.gui->audio.music[musicNum])
     {
-        game.gui->music[musicNum] = loadMusicAudio(game, musicNum);
+        game.gui->audio.music[musicNum] = loadMusicAudio(game, musicNum);
     }
 #endif
-    if (!game.gui->music[musicNum])
+    if (!game.gui->audio.music[musicNum])
     {
         return;
     }
     int loops = (times == -1) ? -1 : 0;
-    MIX_StopTrack(game.gui->musicTrack, 0);
-    MIX_SetTrackAudio(game.gui->musicTrack, game.gui->music[musicNum]);
+    MIX_StopTrack(game.gui->audio.musicTrack, 0);
+    MIX_SetTrackAudio(game.gui->audio.musicTrack, game.gui->audio.music[musicNum]);
     if (fromBeginning == 1)
     {
-        MIX_SetTrackPlaybackPosition(game.gui->musicTrack, 0);
+        MIX_SetTrackPlaybackPosition(game.gui->audio.musicTrack, 0);
     }
-    MIX_SetTrackGain(game.gui->musicTrack, (float)game.gui->volume / 100.0f);
-    MIX_SetTrackLoops(game.gui->musicTrack, loops);
+    MIX_SetTrackGain(game.gui->audio.musicTrack, (float)game.gui->volume / 100.0f);
+    MIX_SetTrackLoops(game.gui->audio.musicTrack, loops);
     SDL_PropertiesID id = SDL_CreateProperties();
     SDL_SetNumberProperty(id, MIX_PROP_PLAY_FADE_IN_MILLISECONDS_NUMBER, 50);
     SDL_SetNumberProperty(id, MIX_PROP_PLAY_LOOPS_NUMBER, loops);
-    MIX_PlayTrack(game.gui->musicTrack, id);
+    MIX_PlayTrack(game.gui->audio.musicTrack, id);
     SDL_DestroyProperties(id);
     game.gui->nowMusic = musicNum;
 }
@@ -304,11 +289,11 @@ void playMp3(GuiContext& game, int musicNum, int times, int fromBeginning)
 void playMp3(GuiContext& game, const char* filename, int times)
 {
 
-    if (!game.gui->mixer)
+    if (!game.gui->audio.mixer)
     {
         return;
     }
-    if (!game.gui->musicTrack)
+    if (!game.gui->audio.musicTrack)
     {
         return;
     }
@@ -321,18 +306,17 @@ void playMp3(GuiContext& game, const char* filename, int times)
     {
         return;
     }
-    MIX_StopTrack(game.gui->musicTrack, 0);
-    MIX_SetTrackAudio(game.gui->musicTrack, nullptr);
-    if (game.gui->fileMusic) MIX_DestroyAudio(game.gui->fileMusic);
-    game.gui->fileMusic = audio;
-    MIX_SetTrackAudio(game.gui->musicTrack, audio);
-    MIX_SetTrackGain(game.gui->musicTrack, (float)game.gui->volume / 100.0f);
+    MIX_StopTrack(game.gui->audio.musicTrack, 0);
+    MIX_SetTrackAudio(game.gui->audio.musicTrack, nullptr);
+    game.gui->audio.fileMusic = audio;
+    MIX_SetTrackAudio(game.gui->audio.musicTrack, audio);
+    MIX_SetTrackGain(game.gui->audio.musicTrack, (float)game.gui->volume / 100.0f);
     int loops = (times == -1) ? -1 : 0;
-    MIX_SetTrackLoops(game.gui->musicTrack, loops);
+    MIX_SetTrackLoops(game.gui->audio.musicTrack, loops);
     SDL_PropertiesID id = SDL_CreateProperties();
     SDL_SetNumberProperty(id, MIX_PROP_PLAY_FADE_IN_MILLISECONDS_NUMBER, 50);
     SDL_SetNumberProperty(id, MIX_PROP_PLAY_LOOPS_NUMBER, loops);
-    MIX_PlayTrack(game.gui->musicTrack, id);
+    MIX_PlayTrack(game.gui->audio.musicTrack, id);
     SDL_DestroyProperties(id);
 }
 
@@ -342,12 +326,12 @@ void stopMp3(GuiContext& game, int fromBeginning)
     webCancelMusic(*game.gui);
 #endif
 
-    if (game.gui->musicTrack)
+    if (game.gui->audio.musicTrack)
     {
-        MIX_StopTrack(game.gui->musicTrack, 0);
+        MIX_StopTrack(game.gui->audio.musicTrack, 0);
         if (fromBeginning == 1)
         {
-            MIX_SetTrackPlaybackPosition(game.gui->musicTrack, 0);
+            MIX_SetTrackPlaybackPosition(game.gui->audio.musicTrack, 0);
         }
     }
 }
@@ -355,22 +339,22 @@ void stopMp3(GuiContext& game, int fromBeginning)
 void playSound(GuiContext& game, int soundNum, int times)
 {
 
-    if (soundNum < 0 || soundNum >= (int)game.gui->eSound.size())
+    if (soundNum < 0 || soundNum >= (int)game.gui->audio.eSound.size())
     {
         return;
     }
 #ifdef __EMSCRIPTEN__
-    if (!game.gui->eSound[soundNum])
+    if (!game.gui->audio.eSound[soundNum])
     {
         auto path = game.content.appPath + std::format("sound/e{:02d}.wav", soundNum);
-        game.gui->eSound[soundNum] = MIX_LoadAudio(nullptr, path.c_str(), false);
+        game.gui->audio.eSound[soundNum] = MIX_LoadAudio(nullptr, path.c_str(), false);
     }
 #endif
-    if (!game.gui->eSound[soundNum])
+    if (!game.gui->audio.eSound[soundNum])
     {
         return;
     }
-    MIX_Track* trk = acquireSfxTrack(*game.gui, game.gui->eSound[soundNum]);
+    MIX_Track* trk = acquireSfxTrack(*game.gui, game.gui->audio.eSound[soundNum]);
     if (trk)
     {
         MIX_SetTrackGain(trk, (float)game.gui->soundVolume / 100.0f);
@@ -393,23 +377,23 @@ void playSound(GuiContext& game, int soundNum, int times, int x, int y, int z)
 void playSoundA(GuiContext& game, int soundNum, int times)
 {
 
-    if (soundNum < 0 || soundNum >= (int)game.gui->aSound.size())
+    if (soundNum < 0 || soundNum >= (int)game.gui->audio.aSound.size())
     {
         return;
     }
 #ifdef __EMSCRIPTEN__
-    if (!game.gui->aSound[soundNum])
+    if (!game.gui->audio.aSound[soundNum])
     {
         auto path = game.content.appPath + std::format("sound/atk{:02d}.wav", soundNum);
-        game.gui->aSound[soundNum] = MIX_LoadAudio(nullptr, path.c_str(), false);
+        game.gui->audio.aSound[soundNum] = MIX_LoadAudio(nullptr, path.c_str(), false);
     }
 #endif
-    if (!game.gui->aSound[soundNum])
+    if (!game.gui->audio.aSound[soundNum])
     {
         return;
     }
     int loops = (times == -1) ? -1 : 0;
-    MIX_Track* trk = acquireSfxTrack(*game.gui, game.gui->aSound[soundNum]);
+    MIX_Track* trk = acquireSfxTrack(*game.gui, game.gui->audio.aSound[soundNum]);
     if (trk)
     {
         MIX_SetTrackGain(trk, (float)game.gui->soundVolume / 100.0f);
@@ -551,11 +535,11 @@ void initialFonts(GuiContext& game)
     game.gui->chineseFont = TTF_OpenFont(checkFileName(game, game.gui->chineseFontPath).c_str(), game.gui->chineseFontSize);
     game.gui->englishFont = TTF_OpenFont(checkFileName(game, game.gui->englishFontPath).c_str(), game.gui->englishFontSize);
     SDL_Color white = { 255, 255, 255, 255 };
-    SDL_Surface* text = TTF_RenderText_Solid(game.gui->chineseFont, " ", 1, white);
+    SurfacePtr textOwner(TTF_RenderText_Solid(game.gui->chineseFont, " ", 1, white), SurfaceDeleter{&game.gui->presenter});
+    SDL_Surface* text = textOwner.get();
     if (text)
     {
         game.gui->chineseFontSpaceWidth = text->w;
-        game.gui->presenter.destroy(text);
     }
 }
 
@@ -596,20 +580,16 @@ void displayImage(GuiContext& game, const char* fileName, int x, int y)
 
     std::string name(fileName);
     SDL_Surface* img = nullptr;
-    if (name == game.gui->cachedImageName && game.gui->cachedImage)
+    if (name == game.gui->surfaces().cachedImageName && game.gui->surfaces().cachedImage)
     {
-        img = game.gui->cachedImage;
+        img = game.gui->surfaces().cachedImage;
     }
     else
     {
-        if (game.gui->cachedImage)
-        {
-            game.gui->presenter.destroy(game.gui->cachedImage);
-        }
         std::string fullpath = checkFileName(game, name);
         img = loadSurfaceFromFile(fullpath);
-        game.gui->cachedImage = img;
-        game.gui->cachedImageName = name;
+        game.gui->surfaces().cachedImage = img;
+        game.gui->surfaces().cachedImageName = name;
     }
     if (!img)
     {
@@ -624,7 +604,7 @@ void displayImage(GuiContext& game, const char* fileName, int x, int y)
         y = game.gui->centerY - img->h / 2;
     }
     SDL_Rect dst = { x, y, img->w, img->h };
-    game.gui->presenter.blit(img, nullptr, game.gui->screen, &dst);
+    game.gui->presenter.blit(img, nullptr, game.gui->surfaces().screen, &dst);
 }
 
 uint32_t colColor(GuiContext& game, uint8_t num)
@@ -634,8 +614,8 @@ uint32_t colColor(GuiContext& game, uint8_t num)
     {
         return 0;
     }
-    return SDL_MapRGB(SDL_GetPixelFormatDetails(game.gui->screen->format),
-        SDL_GetSurfacePalette(game.gui->screen),
+    return SDL_MapRGB(SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format),
+        SDL_GetSurfacePalette(game.gui->surfaces().screen),
         game.gui->aCol[num * 3] * 4, game.gui->aCol[num * 3 + 1] * 4, game.gui->aCol[num * 3 + 2] * 4);
 }
 
@@ -647,8 +627,9 @@ void drawRectangle(GuiContext& game, SDL_Surface* sur, int x, int y, int w, int 
     {
         return;
     }
-    SDL_Surface* tempscr = SDL_CreateSurface(w + 1, h + 1,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+    SurfacePtr tempscrOwner(SDL_CreateSurface(w + 1, h + 1,
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask)), SurfaceDeleter{&game.gui->presenter});
+    SDL_Surface* tempscr = tempscrOwner.get();
     if (!tempscr)
     {
         return;
@@ -689,7 +670,6 @@ void drawRectangle(GuiContext& game, SDL_Surface* sur, int x, int y, int w, int 
 
     SDL_Rect dst = { x, y, 0, 0 };
     game.gui->presenter.blit(tempscr, nullptr, sur, &dst);
-    game.gui->presenter.destroy(tempscr);
 }
 
 void drawRectangleWithoutFrame(GuiContext& game, SDL_Surface* sur, int x, int y, int w, int h,
@@ -700,8 +680,9 @@ void drawRectangleWithoutFrame(GuiContext& game, SDL_Surface* sur, int x, int y,
     {
         return;
     }
-    SDL_Surface* temp = SDL_CreateSurface(w, h,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+    SurfacePtr tempOwner(SDL_CreateSurface(w, h,
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask)), SurfaceDeleter{&game.gui->presenter});
+    SDL_Surface* temp = tempOwner.get();
     if (!temp)
     {
         return;
@@ -710,7 +691,6 @@ void drawRectangleWithoutFrame(GuiContext& game, SDL_Surface* sur, int x, int y,
     SDL_SetSurfaceAlphaMod(temp, (uint8_t)(alpha * 255 / 100));
     SDL_Rect dst = { x, y, 0, 0 };
     game.gui->presenter.blit(temp, nullptr, sur, &dst);
-    game.gui->presenter.destroy(temp);
 }
 
 // ---- RLE8绘图 ----
@@ -806,7 +786,7 @@ void drawRle8Pic(GuiContext& game, const char* colorPanel, int num, int px, int 
 
     if (Image == nullptr)
     {
-        Image = game.gui->screen;
+        Image = game.gui->surfaces().screen;
     }
     if (!Image)
     {
@@ -836,12 +816,12 @@ void drawRle8Pic(GuiContext& game, const char* colorPanel, int num, int px, int 
     }
 
     // 预解析混合色
-    bool hasMixColor = (Image == game.gui->screen) && (mixAlpha != 0);
+    bool hasMixColor = (Image == game.gui->surfaces().screen) && (mixAlpha != 0);
     uint8_t mixColor1 = 0, mixColor2 = 0, mixColor3 = 0, mixColor4 = 0;
     if (hasMixColor)
     {
-        SDL_GetRGBA(mixColor, SDL_GetPixelFormatDetails(game.gui->screen->format),
-            SDL_GetSurfacePalette(game.gui->screen),
+        SDL_GetRGBA(mixColor, SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format),
+            SDL_GetSurfacePalette(game.gui->surfaces().screen),
             &mixColor1, &mixColor2, &mixColor3, &mixColor4);
     }
 
@@ -892,7 +872,7 @@ void drawRle8Pic(GuiContext& game, const char* colorPanel, int num, int px, int 
                     uint8_t pix3 = colPanel[l1 * 3 + 2] * (4 + shadow);
                     uint8_t pix4 = 0;
 
-                    if (Image == game.gui->screen)
+                    if (Image == game.gui->surfaces().screen)
                     {
                         // 画到屏幕
                         if (hasMixColor)
@@ -933,10 +913,10 @@ void drawRle8Pic(GuiContext& game, const char* colorPanel, int num, int px, int 
 
                             if (isAlpha == 1 && alpha < 100)
                             {
-                                uint32_t colorin = getPixel(game.gui->screen, x, y);
+                                uint32_t colorin = getPixel(game.gui->surfaces().screen, x, y);
                                 uint8_t color1, color2, color3, color4;
-                                SDL_GetRGBA(colorin, SDL_GetPixelFormatDetails(game.gui->screen->format),
-                                    SDL_GetSurfacePalette(game.gui->screen),
+                                SDL_GetRGBA(colorin, SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format),
+                                    SDL_GetSurfacePalette(game.gui->surfaces().screen),
                                     &color1, &color2, &color3, &color4);
                                 // BlendRGBAByPercent(pix, color, alpha)
                                 int a = alpha;
@@ -948,10 +928,10 @@ void drawRle8Pic(GuiContext& game, const char* colorPanel, int num, int px, int 
 
                             if (isAlpha == 0 && alpha1 > 0 && alpha1 <= 100)
                             {
-                                uint32_t colorin = getPixel(game.gui->screen, x, y);
+                                uint32_t colorin = getPixel(game.gui->surfaces().screen, x, y);
                                 uint8_t color1, color2, color3, color4;
-                                SDL_GetRGBA(colorin, SDL_GetPixelFormatDetails(game.gui->screen->format),
-                                    SDL_GetSurfacePalette(game.gui->screen),
+                                SDL_GetRGBA(colorin, SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format),
+                                    SDL_GetSurfacePalette(game.gui->surfaces().screen),
                                     &color1, &color2, &color3, &color4);
                                 pix1 = (uint8_t)((alpha1 * color1 + (100 - alpha1) * pix1) / 100);
                                 pix2 = (uint8_t)((alpha1 * color2 + (100 - alpha1) * pix2) / 100);
@@ -960,10 +940,10 @@ void drawRle8Pic(GuiContext& game, const char* colorPanel, int num, int px, int 
                             }
                         }
 
-                        uint32_t pix = SDL_MapSurfaceRGBA(game.gui->screen, pix1, pix2, pix3, 255);
+                        uint32_t pix = SDL_MapSurfaceRGBA(game.gui->surfaces().screen, pix1, pix2, pix3, 255);
                         if (alpha < 100 || pixdepth <= curdepth)
                         {
-                            putPixel(game, game.gui->screen, x, y, pix);
+                            putPixel(game, game.gui->surfaces().screen, x, y, pix);
                             total++;
                             if (totalpix > 0 && total >= totalpix)
                             {
@@ -980,7 +960,7 @@ void drawRle8Pic(GuiContext& game, const char* colorPanel, int num, int px, int 
                             {
                                 *(int16_t*)(blockImageW + (x * heightI + y) * sizeI) = (int16_t)depth;
                             }
-                            uint32_t pix = SDL_MapSurfaceRGBA(game.gui->screen, pix1, pix2, pix3, 255);
+                            uint32_t pix = SDL_MapSurfaceRGBA(game.gui->surfaces().screen, pix1, pix2, pix3, 255);
                             putPixel(game, Image, x, y, pix);
                             total++;
                             if (totalpix > 0 && total >= totalpix)
@@ -1031,7 +1011,7 @@ static TTF_Font* chineseGlyphFont(GuiContext& game, uint32_t codepoint)
 void drawText(GuiContext& game, const std::string& word, int xPos, int yPos, uint32_t color)
 {
 
-    SDL_Surface* sur = game.gui->screen;
+    SDL_Surface* sur = game.gui->surfaces().screen;
     if (!sur || word.empty())
     {
         return;
@@ -1060,21 +1040,19 @@ void drawText(GuiContext& game, const std::string& word, int xPos, int yPos, uin
         {
             // ASCII字符 - 使用EnglishFont
             int k = c;
-            auto it = game.gui->glyphSurfaces.find(k);
-            if (it == game.gui->glyphSurfaces.end())
+            SDL_Surface* glyph = game.gui->surfaces().glyphSurfaces.get(k);
+            if (!glyph)
             {
                 SDL_Color white = { 255, 255, 255, 255 };
                 char buf[2] = { (char)c, 0 };
-                SDL_Surface* glyph = TTF_RenderText_Blended(game.gui->englishFont, buf, 1, white);
+                glyph = TTF_RenderText_Blended(game.gui->englishFont, buf, 1, white);
                 if (glyph)
                 {
-                    game.gui->glyphSurfaces[k] = glyph;
+                    game.gui->surfaces().glyphSurfaces.set(k, glyph);
                 }
-                it = game.gui->glyphSurfaces.find(k);
             }
-            if (it != game.gui->glyphSurfaces.end())
+            if (glyph)
             {
-                SDL_Surface* glyph = it->second;
                 SDL_SetSurfaceColorMod(glyph, r, g, b);
                 SDL_SetSurfaceBlendMode(glyph, SDL_BLENDMODE_BLEND);
                 SDL_SetSurfaceAlphaMod(glyph, 255);
@@ -1092,22 +1070,20 @@ void drawText(GuiContext& game, const std::string& word, int xPos, int yPos, uin
         {
             // 2字节UTF-8
             int k = (uint8_t)text[i] + 256 * (uint8_t)text[i + 1];
-            auto it = game.gui->glyphSurfaces.find(k);
-            if (it == game.gui->glyphSurfaces.end())
+            SDL_Surface* glyph = game.gui->surfaces().glyphSurfaces.get(k);
+            if (!glyph)
             {
                 SDL_Color white = { 255, 255, 255, 255 };
                 char buf[3] = { text[i], text[i + 1], 0 };
                 uint32_t codepoint = ((c & 31) << 6) | ((uint8_t)text[i + 1] & 63);
-                SDL_Surface* glyph = TTF_RenderText_Blended(chineseGlyphFont(game, codepoint), buf, 2, white);
+                glyph = TTF_RenderText_Blended(chineseGlyphFont(game, codepoint), buf, 2, white);
                 if (glyph)
                 {
-                    game.gui->glyphSurfaces[k] = glyph;
+                    game.gui->surfaces().glyphSurfaces.set(k, glyph);
                 }
-                it = game.gui->glyphSurfaces.find(k);
             }
-            if (it != game.gui->glyphSurfaces.end())
+            if (glyph)
             {
-                SDL_Surface* glyph = it->second;
                 SDL_SetSurfaceColorMod(glyph, r, g, b);
                 SDL_SetSurfaceBlendMode(glyph, SDL_BLENDMODE_BLEND);
                 SDL_SetSurfaceAlphaMod(glyph, 255);
@@ -1126,22 +1102,20 @@ void drawText(GuiContext& game, const std::string& word, int xPos, int yPos, uin
         {
             // 3字节UTF-8 (CJK等)
             int k = (uint8_t)text[i] + 256 * (uint8_t)text[i + 1] + 65536 * (uint8_t)text[i + 2];
-            auto it = game.gui->glyphSurfaces.find(k);
-            if (it == game.gui->glyphSurfaces.end())
+            SDL_Surface* glyph = game.gui->surfaces().glyphSurfaces.get(k);
+            if (!glyph)
             {
                 SDL_Color white = { 255, 255, 255, 255 };
                 char buf[4] = { text[i], text[i + 1], text[i + 2], 0 };
                 uint32_t codepoint = ((c & 15) << 12) | (((uint8_t)text[i + 1] & 63) << 6) | ((uint8_t)text[i + 2] & 63);
-                SDL_Surface* glyph = TTF_RenderText_Blended(chineseGlyphFont(game, codepoint), buf, 3, white);
+                glyph = TTF_RenderText_Blended(chineseGlyphFont(game, codepoint), buf, 3, white);
                 if (glyph)
                 {
-                    game.gui->glyphSurfaces[k] = glyph;
+                    game.gui->surfaces().glyphSurfaces.set(k, glyph);
                 }
-                it = game.gui->glyphSurfaces.find(k);
             }
-            if (it != game.gui->glyphSurfaces.end())
+            if (glyph)
             {
-                SDL_Surface* glyph = it->second;
                 SDL_SetSurfaceColorMod(glyph, r, g, b);
                 SDL_SetSurfaceBlendMode(glyph, SDL_BLENDMODE_BLEND);
                 SDL_SetSurfaceAlphaMod(glyph, 255);
@@ -1206,9 +1180,9 @@ void drawTextWithRect(GuiContext& game, const std::string& word, int x, int y, i
     {
         w = drawLength(word) * 10 + 7;
     }
-    drawRectangle(game, game.gui->screen, x, y, w, 28, 0, colColor(game, 0xFF), 50);
+    drawRectangle(game, game.gui->surfaces().screen, x, y, w, 28, 0, colColor(game, 0xFF), 50);
     drawShadowText(game, word, x + 3, y + 3, color1, color2);
-    updateScreen(game, game.gui->screen, x, y, w + 1, 29);
+    updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, 29);
 }
 
 void drawTextWithRectNoUpdate(GuiContext& game, const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
@@ -1218,7 +1192,7 @@ void drawTextWithRectNoUpdate(GuiContext& game, const std::string& word, int x, 
     {
         w = drawLength(word) * 10 + 7;
     }
-    drawRectangle(game, game.gui->screen, x, y, w, 28, 0, colColor(game, 0xFF), 50);
+    drawRectangle(game, game.gui->surfaces().screen, x, y, w, 28, 0, colColor(game, 0xFF), 50);
     drawShadowText(game, word, x + 3, y + 3, color1, color2);
 }
 
@@ -1250,13 +1224,13 @@ void updateScreen(GuiContext& game, SDL_Surface* scr1, int x, int y, int w, int 
         dest.h = game.gui->centerY * 2;
     }
 
-    if (scr1 == game.gui->screen)
+    if (scr1 == game.gui->surfaces().screen)
     {
 #ifdef __EMSCRIPTEN__
         webPollMusic(game);
 #endif
-        void* p = (void*)((uintptr_t)game.gui->screen->pixels + y * game.gui->screen->pitch + x * 4);
-        SDL_UpdateTexture(game.gui->screenTexture, &dest, p, game.gui->screen->pitch);
+        void* p = (void*)((uintptr_t)game.gui->surfaces().screen->pixels + y * game.gui->surfaces().screen->pitch + x * 4);
+        SDL_UpdateTexture(game.gui->screenTexture, &dest, p, game.gui->surfaces().screen->pitch);
         if (!game.gui->presenter.present(game.gui->renderer))
         {
             SDL_RenderTexture(game.gui->renderer, game.gui->screenTexture, nullptr, nullptr);
@@ -1271,16 +1245,16 @@ void updateScreen(GuiContext& game, SDL_Surface* scr1, int x, int y, int w, int 
 void updateAllScreen(GuiContext& game)
 {
 
-    if (game.gui->screen)
+    if (game.gui->surfaces().screen)
     {
-        updateScreen(game, game.gui->screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2);
+        updateScreen(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2);
     }
 }
 
 void transBlackScreen(GuiContext& game)
 {
 
-    drawRectangleWithoutFrame(game, game.gui->screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 50);
+    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 50);
 }
 
 void resizeWindow(GuiResources& gui, int w, int h)
@@ -1630,20 +1604,20 @@ void quitConfirm(GuiContext& game)
         return;
     }
     game.gui->askingQuit = true;
-    SurfacePtr quitBackground(SDL_CreateSurface(game.gui->screen->w, game.gui->screen->h, game.gui->screen->format), SurfaceDeleter{&game.gui->presenter});
+    SurfacePtr quitBackground(SDL_CreateSurface(game.gui->surfaces().screen->w, game.gui->surfaces().screen->h, game.gui->surfaces().screen->format), SurfaceDeleter{&game.gui->presenter});
     auto* tempscr = quitBackground.get();
-    game.gui->presenter.blit(game.gui->screen, nullptr, tempscr, nullptr);
-    game.gui->presenter.blit(tempscr, nullptr, game.gui->screen, nullptr);
-    drawRectangleWithoutFrame(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui), 0, 50);
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.gui->presenter.blit(game.gui->surfaces().screen, nullptr, tempscr, nullptr);
+    game.gui->presenter.blit(tempscr, nullptr, game.gui->surfaces().screen, nullptr);
+    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui), 0, 50);
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     std::string menuStr[2] = { "取消", "確認" };
     if (commonMenu(game, game.gui->centerX * 2 - 50, 2, 45, 1, menuStr) == 1)
     {
         requestQuit();
     }
     redraw(game);
-    game.gui->presenter.blit(tempscr, nullptr, game.gui->screen, nullptr);
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.gui->presenter.blit(tempscr, nullptr, game.gui->surfaces().screen, nullptr);
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
 
     game.gui->askingQuit = false;
 }

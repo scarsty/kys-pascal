@@ -20,14 +20,8 @@ struct Presenter::Impl
     GuiResources& gui;
     struct Image
     {
-        SDL_Surface* surface = nullptr;
-        SDL_Texture* texture = nullptr;
-
-        ~Image()
-        {
-            SDL_DestroyTexture(texture);
-            SDL_DestroySurface(surface);
-        }
+        ResourceHandle<SDL_Surface, SDL_DestroySurface> surface;
+        TextureHandle texture;
 
         SDL_Texture* get(SDL_Renderer* renderer, SDL_Texture* screenTexture)
         {
@@ -41,7 +35,7 @@ struct Presenter::Impl
                 SDL_GetTextureScaleMode(screenTexture, &scaleMode);
             }
             SDL_SetTextureScaleMode(texture, scaleMode);
-            return texture;
+            return texture.get();
         }
     };
 
@@ -88,7 +82,7 @@ struct Presenter::Impl
 
     std::unordered_map<SDL_Surface*, Frame> frames;
     Frame* screenFrame = nullptr;
-    std::map<std::pair<TTF_Font*, int>, TTF_Font*> scaledFonts;
+    std::map<std::pair<TTF_Font*, int>, FontHandle> scaledFonts;
     std::map<std::tuple<TTF_Font*, int, std::string>, ImagePtr> glyphs;
     int outputWidth = 0, outputHeight = 0;
 
@@ -99,7 +93,7 @@ struct Presenter::Impl
         {
             frame.base = copyImage(surface);
         }
-        if (surface == gui.screen)
+        if (surface == gui.surfaces().screen)
         {
             screenFrame = &frame;
         }
@@ -159,10 +153,6 @@ struct Presenter::Impl
     void clearFontCache()
     {
         glyphs.clear();
-        for (auto& [key, font] : scaledFonts)
-        {
-            TTF_CloseFont(font);
-        }
         scaledFonts.clear();
     }
 
@@ -232,7 +222,7 @@ struct Presenter::Impl
         {
             from->second.pixelPatch.reset();
         }
-        if (source && target && (saved || (target == gui.screen && screenFrame)))
+        if (source && target && (saved || (target == gui.surfaces().screen && screenFrame)))
         {
             SDL_Rect src = sourceRect ? *sourceRect : SDL_Rect{ 0, 0, source->w, source->h };
             SDL_Rect dst = { targetRect ? targetRect->x : 0, targetRect ? targetRect->y : 0, src.w, src.h };
@@ -330,7 +320,7 @@ struct Presenter::Impl
 
     void pixel(SDL_Surface* target, int x, int y, Uint32 color)
     {
-        if (target != gui.screen || !screenFrame)
+        if (target != gui.surfaces().screen || !screenFrame)
         {
             return;
         }
@@ -343,7 +333,7 @@ struct Presenter::Impl
             SDL_Rect bounds = { 0, 0, target->w, target->h };
             frame.commands.push_back({ bounds, bounds, Blit{ frame.pixelPatch, bounds, SDL_BLENDMODE_BLEND, { 255, 255, 255, 255 } } });
         }
-        auto* patch = frame.pixelPatch->surface;
+        auto* patch = frame.pixelPatch->surface.get();
         SDL_Color rgba = surfaceColor(target, color);
         auto* row = reinterpret_cast<Uint32*>(static_cast<Uint8*>(patch->pixels) + y * patch->pitch);
         row[x] = SDL_MapSurfaceRGBA(patch, rgba.r, rgba.g, rgba.b, rgba.a);
@@ -351,7 +341,7 @@ struct Presenter::Impl
 
     void glyph(TTF_Font* font, const char* text, int x, int y, SDL_Color color)
     {
-        auto& frame = frameFor(gui.screen);
+        auto& frame = frameFor(gui.surfaces().screen);
         frame.pixelPatch.reset();
         int width = 0, height = 0;
         TTF_GetStringSize(font, text, 0, &width, &height);
@@ -361,11 +351,10 @@ struct Presenter::Impl
 
     void clear(SDL_Surface* target)
     {
-        if (target == gui.screen)
-        {
-            screenFrame = nullptr;
-        }
-        frames.erase(target);
+        auto it = frames.find(target);
+        if (it == frames.end()) return;
+        if (&it->second == screenFrame) screenFrame = nullptr;
+        frames.erase(it);
     }
 
     void shutdown()
@@ -389,8 +378,8 @@ struct Presenter::Impl
             outputWidth = width;
             outputHeight = height;
         }
-        renderFrame(renderer, *screenFrame, static_cast<float>(width) / gui.screen->w,
-            static_cast<float>(height) / gui.screen->h);
+        renderFrame(renderer, *screenFrame, static_cast<float>(width) / gui.surfaces().screen->w,
+            static_cast<float>(height) / gui.surfaces().screen->h);
         screenFrame->pixelPatch.reset();
         return true;
     }

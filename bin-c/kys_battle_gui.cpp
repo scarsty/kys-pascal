@@ -37,7 +37,7 @@ int selectTeamMembers(GuiContext& game)
         int x = game.gui->centerX - 105, y = 150;
         loadFreshScreen(game, x + 30, y, 151, max * 22 + 29);
         std::string str1 = "參戰";
-        drawRectangle(game, game.gui->screen, x + 30, y, 150, max * 22 + 28, 0, colColor(game, 255), 50);
+        drawRectangle(game, game.gui->surfaces().screen, x + 30, y, 150, max * 22 + 28, 0, colColor(game, 255), 50);
         for (int i = 0; i <= max; i++)
         {
             uint32_t c1 = (i == menu) ? colColor(game, 0x64) : colColor(game, 0x05);
@@ -50,7 +50,7 @@ int selectTeamMembers(GuiContext& game)
                 drawShadowText(game, str1, x + 133, y + 3 + 22 * i, cs1, cs2);
             }
         }
-        updateScreen(game, game.gui->screen, x + 30, y, 151, max * 22 + 29);
+        updateScreen(game, game.gui->surfaces().screen, x + 30, y, 151, max * 22 + 29);
     };
 
     showMultiMenu();
@@ -227,7 +227,7 @@ int battleMenu(GuiContext& game, int bnum)
     auto showBMenu = [&]()
     {
         loadFreshScreen(game, 100, 50, 48, max * 22 + 29);
-        drawRectangle(game, game.gui->screen, 100, 50, 47, max * 22 + 28, 0, colColor(game, 255), 50);
+        drawRectangle(game, game.gui->surfaces().screen, 100, 50, 47, max * 22 + 28, 0, colColor(game, 255), 50);
         int p2 = 0;
         for (int i2 = 0; i2 < 10; i2++)
         {
@@ -239,11 +239,11 @@ int battleMenu(GuiContext& game, int bnum)
                 p2++;
             }
         }
-        updateScreen(game, game.gui->screen, 100, 50, 48, max * 22 + 29);
+        updateScreen(game, game.gui->surfaces().screen, 100, 50, 48, max * 22 + 29);
     };
 
     showBMenu();
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     while (SDL_WaitEvent(&game.gui->event))
     {
         checkBasicEvent(game);
@@ -435,7 +435,7 @@ int selectMagic(GuiContext& game, int rnum)
     auto showMagicMenu = [&]()
     {
         redraw(game);
-        drawRectangle(game, game.gui->screen, 100, 50, 167, maxMenu * 22 + 28, 0, colColor(game, 255), 30);
+        drawRectangle(game, game.gui->surfaces().screen, 100, 50, 167, maxMenu * 22 + 28, 0, colColor(game, 255), 30);
         int p2 = 0;
         for (int i2 = 0; i2 < 10; i2++)
         {
@@ -454,11 +454,11 @@ int selectMagic(GuiContext& game, int rnum)
                 p2++;
             }
         }
-        updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     };
 
     redraw(game);
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     showMagicMenu();
 
     int result = 0;
@@ -584,7 +584,7 @@ bool teamModeMenu(GuiContext& game, std::vector<BattleAutoMode>& choices)
     auto showTeamModeMenu = [&]()
     {
         loadFreshScreen(game, x, y, w + 1, h + 1);
-        drawRectangle(game, game.gui->screen, x, y, w, h, 0, colColor(game, 255), 50);
+        drawRectangle(game, game.gui->surfaces().screen, x, y, w, h, 0, colColor(game, 255), 50);
         for (int i = 0; i < amount; i++)
         {
             if (i == menu)
@@ -606,7 +606,7 @@ bool teamModeMenu(GuiContext& game, std::vector<BattleAutoMode>& choices)
         {
             drawShadowText(game, confirmStr, x + 3, y + 3 + 22 * amount, colColor(game, 0x21), colColor(game, 0x23));
         }
-        updateScreen(game, game.gui->screen, x, y, w + 1, h + 1);
+        updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, h + 1);
     };
 
     bool result = true;

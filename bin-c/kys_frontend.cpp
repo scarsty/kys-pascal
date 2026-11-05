@@ -16,9 +16,9 @@ namespace kysppc
 
 int visualRandom() { return std::rand(); }
 
-int screenWidth(GuiResources& gui) { return gui.screen ? gui.screen->w : gui.centerX * 2; }
+int screenWidth(GuiResources& gui) { return gui.surfaces().screen ? gui.surfaces().screen->w : gui.centerX * 2; }
 
-int screenHeight(GuiResources& gui) { return gui.screen ? gui.screen->h : gui.centerY * 2; }
+int screenHeight(GuiResources& gui) { return gui.surfaces().screen ? gui.surfaces().screen->h : gui.centerY * 2; }
 
 void playScreenFade(GuiContext& game, bool out)
 {
@@ -26,8 +26,8 @@ void playScreenFade(GuiContext& game, bool out)
     for (int step = 0; step <= 5; ++step)
     {
         if (!out) redraw(game);
-        drawRectangleWithoutFrame(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui), 0, out ? step * 20 : 100 - step * 20);
-        updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui), 0, out ? step * 20 : 100 - step * 20);
+        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     }
 }
 
@@ -82,15 +82,15 @@ void playItemChange(GuiContext& game, const ItemChangeEvent& change)
 {
 
     const int x = change.inBattle ? 190 : game.gui->centerX;
-    drawRectangle(game, game.gui->screen, x - 85, 98, 170, 76, 0, colColor(game, 255), 50);
+    drawRectangle(game, game.gui->surfaces().screen, x - 85, 98, 170, 76, 0, colColor(game, 255), 50);
     drawShadowText(game, change.amount >= 0 ? "得到物品" : "失去物品", x - 80, 100, colColor(game, 0x21), colColor(game, 0x23));
     drawShadowText(game, change.name, x - 80, 125, colColor(game, 0x05), colColor(game, 0x07));
     drawShadowText(game, "數量", x - 80, 150, colColor(game, 0x64), colColor(game, 0x66));
     drawEngShadowText(game, std::format(" {:5d}", change.amount), x, 150, colColor(game, 0x64), colColor(game, 0x66));
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     waitAnyKey(game);
     redraw(game);
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
 }
 void playBattleStarted(GuiContext& game, const BattleStartedEvent& started)
 {
@@ -105,11 +105,11 @@ void playBattleStarted(GuiContext& game, const BattleStartedEvent& started)
         const int head = started.scene.actors[actor].role.HeadNum;
         if (started.progress)
         {
-            if (!game.gui->headSurface[head]) game.gui->headSurface[head] = loadSurfaceFromFile(std::format("{}head/{}.png", game.content.appPath, head));
-            game.gui->bHead[actor] = game.gui->headSurface[head];
+            if (!game.gui->surfaces().headSurface[head]) game.gui->surfaces().headSurface[head] = loadSurfaceFromFile(std::format("{}head/{}.png", game.content.appPath, head));
+            game.gui->bHead[actor] = game.gui->surfaces().headSurface[head];
             if (!game.gui->bHead[actor])
             {
-                game.gui->headSurface[head] = game.gui->bHead[actor] = SDL_CreateSurface(56, 71, SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+                game.gui->surfaces().headSurface[head] = game.gui->bHead[actor] = SDL_CreateSurface(56, 71, SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
                 SDL_FillSurfaceRect(game.gui->bHead[actor], nullptr, 1);
                 SDL_SetSurfaceColorKey(game.gui->bHead[actor], true, 1);
                 drawHeadPic(game, head, 0, 0, game.gui->bHead[actor]);
@@ -132,7 +132,7 @@ void playRoleProgress(GuiContext& game, const RoleProgressEvent& progress)
     else if (progress.kind == RoleProgressKind::Experience)
     {
         showSimpleStatus(game, progress.role, 100, 50);
-        drawRectangle(game, game.gui->screen, 100, 235, 145, 25, 0, colColor(game, 255), 50);
+        drawRectangle(game, game.gui->surfaces().screen, 100, 235, 145, 25, 0, colColor(game, 255), 50);
         drawShadowText(game, "得經驗", 103, 237, colColor(game, 0x23), colColor(game, 0x21));
         drawEngShadowText(game, std::format("{:5d}", progress.amount), 188, 237, colColor(game, 0x66), colColor(game, 0x64));
     }
@@ -159,7 +159,7 @@ void playRoleProgress(GuiContext& game, const RoleProgressEvent& progress)
             if (!row) drawShadowText(game, "未增加屬性", 43, 110, colColor(game, 5), colColor(game, 7));
         }
     }
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     if (progress.acknowledge) waitAnyKey(game);
     else SDL_Delay(500);
 }
@@ -214,7 +214,7 @@ void playBattleAction(GuiContext& game, const BattleActionAnimationEvent& action
         checkBasicEvent(game);
         drawBattleSnapshot(game, action.scene, action.actor, frame);
         if (frame == action.soundAt && action.sound >= 0) playSoundA(game, action.sound, 0);
-        updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
         SDL_Delay(game.gui->battleSpeed);
     }
 }
@@ -233,7 +233,7 @@ void playBattleEffect(GuiContext& game, const BattleEffectEvent& effect)
     {
         checkBasicEvent(game);
         drawBattleSnapshot(game, effect.scene, -1, -1, &effect, frame, minimum);
-        updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
         SDL_Delay(game.gui->battleSpeed);
     }
 }
@@ -255,7 +255,7 @@ void playBattleNumbers(GuiContext& game, const BattleNumbersEvent& numbers)
                 drawEngShadowText(game, text, pos.x - 10, pos.y - 40 - frame * 2, color1, color2);
             }
         SDL_Delay(game.gui->battleSpeed);
-        updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     }
 }
 void drawBattleImages(GuiContext& game, const BattleSceneImage& scene, int cameraX, int cameraY,
@@ -284,7 +284,7 @@ void drawBattleImages(GuiContext& game, const BattleSceneImage& scene, int camer
     std::vector<TBattleRole> progress;
     for (const auto& image : images) progress.push_back(image.actor);
     drawProgress(game, progress, scene.progress);
-    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
 }
 void playBattleMovement(GuiContext& game, const BattleMovementEvent& movement)
 {
@@ -401,7 +401,7 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
             {
                 {
                     redraw(game);
-                    drawRectangle(game, game.gui->screen, 115, 98, 155, cue.skill == PartySkill::Medicine ? 76 : 51, 0, colColor(game, 255), 30);
+                    drawRectangle(game, game.gui->surfaces().screen, 115, 98, 155, cue.skill == PartySkill::Medicine ? 76 : 51, 0, colColor(game, 255), 30);
                     drawBig5ShadowText(game, cue.role.Name, 120, 100, colColor(game, 0x21), colColor(game, 0x23));
                     drawShadowText(game, cue.skill == PartySkill::Medicine ? "增加生命" : "減少中毒", 120, 125, colColor(game, 5), colColor(game, 7));
                     drawEngShadowText(game, std::format("{:4d}", cue.amount), 220, 125, colColor(game, 0x64), colColor(game, 0x66));
@@ -432,7 +432,7 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
                 drawShadowText(game, cue.text, cue.x, cue.y, colColor(game, cue.foreground), colColor(game, cue.background));
                 if (cue.update) updateAllScreen(game);
             }
-            else if constexpr (std::is_same_v<T, ScriptRectangleEvent>) drawRectangle(game, game.gui->screen, cue.x, cue.y, cue.width, cue.height, 0, colColor(game, 255), 50);
+            else if constexpr (std::is_same_v<T, ScriptRectangleEvent>) drawRectangle(game, game.gui->surfaces().screen, cue.x, cue.y, cue.width, cue.height, 0, colColor(game, 255), 50);
             else if constexpr (std::is_same_v<T, ScriptPictureEvent>)
             {
                 if (cue.kind == 0)
@@ -454,7 +454,7 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
                     redraw(game);
                     drawShadowText(game, " 勝敗乃兵家常事，但是……", game.gui->centerX - 120, 340, colColor(game, 255), colColor(game, 255));
                     drawShadowText(game, " 地球上又多了一失蹤人口", game.gui->centerX - 110, 370, colColor(game, 255), colColor(game, 255));
-                    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
                     waitAnyKey(game);
                 }
             }
@@ -480,7 +480,7 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
                     const int length = drawLength(cue.text);
                     drawTextWithRectNoUpdate(game, cue.text, game.gui->centerX - length * 5, game.gui->centerY - 150, length * 10 + 7,
                         colColor(game, 0x14), colColor(game, 0x16));
-                    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
                     SDL_Delay(500);
                 }
             }
@@ -489,7 +489,7 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
                 {
                     drawBattleSnapshot(game, cue.scene);
                     showSimpleStatus(game, cue.scene.actors[cue.actor].role, game.gui->centerX + 100, 50);
-                    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
                     SDL_Delay(450);
                 }
             }
@@ -509,7 +509,7 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
             {
                 {
                     drawBattleSnapshot(game, cue.scene);
-                    updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
                     SDL_Delay(5);
                     checkBasicEvent(game);
                 }
@@ -526,7 +526,7 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
             else if constexpr (std::is_same_v<T, SceneRefreshEvent>)
             {
                 initialScene(game, 0);
-                if (game.gui->worldAnimationEnabled * game.gui->sceneAnimationMode == 0) { redraw(game); updateScreen(game, game.gui->screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui)); }
+                if (game.gui->worldAnimationEnabled * game.gui->sceneAnimationMode == 0) { redraw(game); updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui)); }
             }
         }, value);
 }
