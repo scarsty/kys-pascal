@@ -48,6 +48,7 @@ set(KYS_GAME_SOURCES
     "${KYS_CPP_DIR}/kys_engine.cpp"
     "${KYS_CPP_DIR}/kys_draw.cpp"
     "${KYS_CPP_DIR}/kys_main.cpp"
+    "${KYS_CPP_DIR}/kys_operations.cpp"
     "${KYS_CPP_DIR}/kys_event.cpp"
     "${KYS_CPP_DIR}/kys_battle.cpp"
     "${KYS_CPP_DIR}/kys_script.cpp"

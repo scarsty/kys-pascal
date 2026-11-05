@@ -1,3 +1,4 @@
+#include "kys_presentation.h"
 #include "kys_runtime.h"
 #include "kys_game.h"
 #include "kys_character.h"
@@ -100,7 +101,7 @@ bool checkEntrance(GameRuntime& game)
         {
             return false;
         }
-        instruct_14(game);
+        fadeScreenOut(game);
         game.state.currentScene = game.content.entrance[x][y];
         game.state.sceneFacing = game.state.worldFacing;
         game.state.worldFacing = 3 - game.state.worldFacing;
@@ -122,7 +123,7 @@ bool resolveSceneTransition(GameRuntime& game)
     {
         if (game.state.sceneX == scene.ExitX[i] && game.state.sceneY == scene.ExitY[i])
         {
-            instruct_14(game);
+            fadeScreenOut(game);
             game.state.location = 0;
             if (scene.ExitMusic > 0) game.presentationEvents.emplace_back(MusicEvent{scene.ExitMusic});
             return true;
@@ -133,7 +134,7 @@ bool resolveSceneTransition(GameRuntime& game)
     if (game.state.sceneJumpGuardX >= 0 || game.state.sceneX != scene.JumpX1 || game.state.sceneY != scene.JumpY1 || scene.JumpScene < 0)
         return false;
     if (scene.JumpScene >= game.state.sceneAmount) throw std::runtime_error("Invalid jump scene");
-    instruct_14(game);
+    fadeScreenOut(game);
     bool worldEntrance = scene.MainEntranceX1 != 0;
     game.state.currentScene = scene.JumpScene;
     const auto& to = game.state.scenes[game.state.currentScene];
@@ -254,7 +255,7 @@ ActionResult executeTeleport(GameRuntime& game, const TeleportAction& action)
     game.state.sceneStep = 0;
     game.state.sceneX = scene.EntranceX; game.state.sceneY = scene.EntranceY;
     game.state.sceneJumpGuardX = game.state.sceneJumpGuardY = -1;
-    instruct_14(game);
+    fadeScreenOut(game);
     beginSceneEntry(game);
     return {};
 }

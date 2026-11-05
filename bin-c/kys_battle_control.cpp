@@ -1,3 +1,4 @@
+#include "kys_operations.h"
 #include "kys_runtime.h"
 #include "kys_battle_control.h"
 #include "kys_battle.h"
@@ -98,7 +99,7 @@ ActionResult submitBattleRoster(GameRuntime& game, const AnswerBattleRoster& ans
         if (answer.mask & (1 << slot))
             initialBRole(game, s.battleRoleCount++, s.teamList[slot], 0, s.battleRecord.TeamX[slot], s.battleRecord.TeamY[slot]);
     for (int slot = 0; slot < 6; ++slot)
-        if (s.battleRecord.TeamMate[slot] > 0 && instruct_16(game.state, s.battleRecord.TeamMate[slot], 1, 0) == 0)
+        if (s.battleRecord.TeamMate[slot] > 0 && !isPartyMember(game.state, s.battleRecord.TeamMate[slot]))
             initialBRole(game, s.battleRoleCount++, s.battleRecord.TeamMate[slot], 0, s.battleRecord.TeamX[slot], s.battleRecord.TeamY[slot] + 1);
     s.battleOperation->stage = BattleOperationStage::Enter;
     return {};

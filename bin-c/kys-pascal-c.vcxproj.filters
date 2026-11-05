@@ -33,6 +33,9 @@
     <ClCompile Include="kys_battle.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="kys_operations.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="kys_party.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -207,6 +210,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_engine.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kys_operations.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_event.h">

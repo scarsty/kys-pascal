@@ -1,3 +1,4 @@
+#include "kys_operations.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 #include "kys_event.h"
@@ -70,7 +71,7 @@ public:
     {
         if (input_name == "晴空飛雪")
         {
-            instruct_32(game, 19, 10000);
+            changeInventoryQuantity(game, 19, 10000);
         }
     }
 };

@@ -4,7 +4,7 @@
 #include "kys_queries.h"
 #include "kys_script.h"
 #include "kys_effects.h"
-#include "kys_event.h"
+#include "kys_operations.h"
 #include "kys_text.h"
 #include <algorithm>
 
@@ -126,26 +126,13 @@ ActionResult executeItemUse(GameRuntime& game, const UseItemAction& action)
     {
         const auto before = recipient;
         eatOneItem(game, action.recipient, action.item);
-        instruct_32(game, action.item, -1);
+        changeInventoryQuantity(game, action.item, -1);
         game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, action.recipient, recipient, 1,
             cp950toutf8(item.Name, sizeof(item.Name)), before});
         return {};
     }
     if ((action.item == 78 || action.item == 93) && recipient.Sexual != 2) recipient.Sexual = 2;
-    if (choices.type == 1)
-    {
-        const int slot = item.EquipType >= 0 && item.EquipType <= 1 ? item.EquipType : 0;
-        if (item.User >= 0) s.roles[item.User].Equip[slot] = -1;
-        if (recipient.Equip[slot] >= 0) s.items[recipient.Equip[slot]].User = -1;
-        recipient.Equip[slot] = action.item;
-    }
-    else
-    {
-        if (item.User >= 0) s.roles[item.User].PracticeBook = -1;
-        if (recipient.PracticeBook >= 0) s.items[recipient.PracticeBook].User = -1;
-        recipient.PracticeBook = action.item;
-    }
-    item.User = action.recipient;
+    assignEquipment(s, action.recipient, action.item);
     return {};
 }
 PartySkillChoices queryPartySkill(const GameView& game, PartySkill skill)

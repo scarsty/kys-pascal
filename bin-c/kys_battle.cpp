@@ -1,3 +1,4 @@
+#include "kys_operations.h"
 #include "kys_queries.h"
 #include "kys_runtime.h"
 #include "kys_text.h"
@@ -534,7 +535,7 @@ void advanceBattleBook(GameRuntime& game, int i)
             if (game.state.roles[rnum].ExpForBook >= needexp && mlevel < 10)
             {
                 game.state.roles[rnum].ExpForBook -= needexp;
-                instruct_33(game, rnum, mnum, 1);
+                learnMagic(game.state, rnum, mnum);
                 mlevel++;
                 times++;
             }
@@ -601,10 +602,10 @@ void advanceBattleBook(GameRuntime& game, int i)
             {
                 const int item = game.state.items[inum].GetItem[p2];
                 const int quantity = 1 + gameRandom(game.state) % 5;
-                instruct_32(game, item, quantity);
+                changeInventoryQuantity(game, item, quantity);
                 game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Crafted, rnum,
                     game.state.roles[rnum], quantity, cp950toutf8(game.state.items[item].Name, sizeof(game.state.items[item].Name))});
-                instruct_32(game, needitem, -needitemamount);
+                changeInventoryQuantity(game, needitem, -needitemamount);
                 game.state.roles[rnum].ExpForMakeItem = 0;
             }
         }
@@ -875,11 +876,11 @@ void useHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
             game.state.battleRoles[bnum].Acted = 1;
             if (game.state.battleRoles[bnum].Team == 0)
             {
-                instruct_32(game, inum, -1);
+                changeInventoryQuantity(game, inum, -1);
             }
             else
             {
-                instruct_41(game, rnum, inum, -1);
+                changePersonalItemQuantity(game, rnum, inum, -1);
             }
 
             int bnum1 = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
@@ -1141,11 +1142,11 @@ void autoUseItem(GameRuntime& game, int bnum, int list)
             cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), before, false});
         if (game.state.battleRoles[bnum].Team != 0)
         {
-            instruct_41(game, rnum, game.state.roles[rnum].TakingItem[p], -1);
+            changePersonalItemQuantity(game, rnum, game.state.roles[rnum].TakingItem[p], -1);
         }
         else
         {
-            instruct_32(game, game.state.inventory[p].Number, -1);
+            changeInventoryQuantity(game, game.state.inventory[p].Number, -1);
         }
         game.state.battleRoles[bnum].Acted = 1;
     }

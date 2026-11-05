@@ -135,6 +135,7 @@
     <ClCompile Include="C:\project\mlcc\SimpleCC.cpp" />
     <ClCompile Include="C:\project\mlcc\strfunc.cpp" />
     <ClCompile Include="kys_battle.cpp" />
+    <ClCompile Include="kys_operations.cpp" />
     <ClCompile Include="kys_party.cpp" />
     <ClCompile Include="kys_exploration.cpp" />
     <ClCompile Include="kys_effects.cpp" />
@@ -197,6 +198,7 @@
     <ClInclude Include="rules\growth_state.h" />
     <ClInclude Include="kys_draw.h" />
     <ClInclude Include="kys_engine.h" />
+    <ClInclude Include="kys_operations.h" />
     <ClInclude Include="kys_event.h" />
     <ClInclude Include="kys_main.h" />
     <ClInclude Include="kys_frontend.h" />

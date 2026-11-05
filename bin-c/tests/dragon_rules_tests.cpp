@@ -8,6 +8,7 @@
 #include "rules/growth_state.h"
 #include "rules/rules_internal.h"
 #include "kys_event.h"
+#include "kys_operations.h"
 #ifdef KYS_GUI_TESTS
 #include "kys_main.h"
 #include "kys_frontend.h"
@@ -1633,6 +1634,68 @@ void ownedExploration(GameRuntime&)
         "Leaving the landing tile must clear the jump guard through normal stepping");
 }
 
+void gameplayOperations(GameRuntime&)
+{
+    Game owned;
+    auto& game = GameFixtureAccess::runtime(owned);
+    auto& state = game.state;
+    state.roleCount = 3; state.itemCount = 10;
+    for (int r = 0; r < 3; ++r)
+    {
+        state.roles[r] = role();
+        state.roles[r].PracticeBook = -1;
+        std::fill(std::begin(state.roles[r].TakingItem), std::end(state.roles[r].TakingItem), -1);
+    }
+    for (int i = 0; i < 10; ++i) { state.items[i] = {}; state.items[i].User = -1; }
+    state.items[1].ItemType = state.items[2].ItemType = 1;
+    state.items[1].EquipType = state.items[2].EquipType = 1;
+    state.items[3].ItemType = state.items[4].ItemType = 2;
+    assignEquipment(state, 0, 1);
+    assignEquipment(state, 1, 2);
+    assignEquipment(state, 1, 1);
+    check(state.roles[0].Equip[1] == -1 && state.roles[1].Equip[1] == 1 &&
+            state.items[1].User == 1 && state.items[2].User == -1,
+        "Equipment transfer must clear both the previous owner and the recipient's displaced item");
+    assignEquipment(state, 0, 3);
+    assignEquipment(state, 1, 4);
+    assignEquipment(state, 1, 3);
+    assignEquipment(state, 1, 3);
+    check(state.roles[0].PracticeBook == -1 && state.roles[1].PracticeBook == 3 &&
+            state.items[3].User == 1 && state.items[4].User == -1,
+        "Book transfer and reassignment must preserve both sides of the assignment");
+    state.inventory = {{1, 2}, {3, 1}, {-1, 0}};
+    game.content.maxItemAmount = static_cast<int>(state.inventory.size());
+    instruct_32(game, 1, -1);
+    check(state.roles[1].Equip[1] == 1 && state.items[1].User == 1,
+        "Removing one of several owned copies must retain equipment links");
+    changeInventoryQuantity(game, 1, -1);
+    check(state.roles[1].Equip[1] == -1 && state.items[1].User == -1,
+        "Removing the last equipment copy must clear the assignment");
+    instruct_32(game, 3, -1);
+    check(state.roles[1].PracticeBook == 3 && state.items[3].User == 1,
+        "Inventory removal must preserve legacy practice book assignments");
+    learnMagic(state, 0, 5);
+    instruct_33(game, 0, 5, 1);
+    check(state.roles[0].Magic[0] == 5 && state.roles[0].MagLevel[0] == 100 && game.presentationEvents.empty(),
+        "Gameplay and silent script learning must share the same magic progression");
+    state.roles[0].MagLevel[0] = 950;
+    instruct_33(game, 0, 5, 0);
+    check(state.roles[0].MagLevel[0] == 999 && game.presentationEvents.size() == 1 &&
+            std::holds_alternative<ScriptNoticeEvent>(game.presentationEvents.back()),
+        "Script learning must cap the level and retain its notice");
+    changePersonalItemQuantity(game, 0, 6, 2);
+    instruct_41(game, 0, 6, -2);
+    check(state.roles[0].TakingItem[0] == -1 && state.roles[0].TakingItemAmount[0] == 0,
+        "Gameplay and script changes must share personal-item removal");
+    int16_t team[] = {0, 1, 2, 1, -1, -1};
+    std::copy(std::begin(team), std::end(team), std::begin(state.teamList));
+    check(instruct_16(state, 2, 7, 9) == 7 && isPartyMember(state, 1), "Party queries must agree");
+    instruct_21(state, 1);
+    check(state.teamList[0] == 0 && state.teamList[1] == 2 && state.teamList[2] == -1 &&
+            !isPartyMember(state, 1) && instruct_16(state, 1, 7, 9) == 9,
+        "Script party removal must preserve order and remove all matching entries");
+}
+
 void completeItemPartyCommands(GameRuntime&)
 {
     Game owned;
@@ -2259,7 +2322,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         loadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

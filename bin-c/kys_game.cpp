@@ -1,3 +1,4 @@
+#include "kys_operations.h"
 #include "kys_queries.h"
 #include "kys_content_io.h"
 #include "kys_runtime.h"
@@ -192,7 +193,7 @@ ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleComm
             eatOneItem(game, role, c.item, 1);
             game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, game.state.roles[role], 1,
                 cp950toutf8(game.state.items[c.item].Name, sizeof(game.state.items[c.item].Name)), before});
-            instruct_32(game, c.item, -1);
+            changeInventoryQuantity(game, c.item, -1);
             b.Acted = 1;
         }
         else useHiddenWeapon(game, actor, c.item, true);
@@ -503,7 +504,7 @@ DismissResult dismissPartyMember(GameRuntime& game, int role)
     DismissResult result{role};
     result.outcome = evaluateExplorationAction(game);
     if (!result.outcome.accepted) return result;
-    if ((game.state.location != 0 && game.state.location != 1) || role <= 0 || role >= game.state.roleCount || instruct_16(game.state, role, 1, 0) != 1)
+    if ((game.state.location != 0 && game.state.location != 1) || role <= 0 || role >= game.state.roleCount || !isPartyMember(game.state, role))
     {
         result.outcome = rejectAction("Choose a non-protagonist party member outside battle");
         return result;

@@ -17,7 +17,6 @@ void instruct_0(GameRuntime& game);
 std::string readTalk(const GameView& game, int talknum);
 void instruct_1(GameRuntime& game, int talknum, int headnum, int dismode);
 void instruct_2(GameRuntime& game, int inum, int amount);
-void reArrangeItem(GameRuntime& game, int sort = 0);
 void instruct_3(GameRuntime& game, std::vector<int> list);
 int instruct_4(const GameState& state, int inum, int jump1, int jump2);
 void instruct_8(GameState& state, int musicnum);

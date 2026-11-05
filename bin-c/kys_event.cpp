@@ -3,6 +3,7 @@
 // 对应 kys_event.pas
 
 #include "kys_event.h"
+#include "kys_operations.h"
 #include "kys_presentation.h"
 #include "kys_script.h"
 #include "kys_text.h"
@@ -13,7 +14,6 @@
 #include "filefunc.h"
 #include "kys_battle.h"
 #include "mods/mod.h"
-#include "rules/growth_state.h"
 
 #include <algorithm>
 #include <cmath>
@@ -77,58 +77,9 @@ void instruct_1(GameRuntime& game, int talknum, int headnum, int dismode)
 
 void instruct_2(GameRuntime& game, int inum, int amount)
 {
-    instruct_32(game, inum, amount);
+    changeInventoryQuantity(game, inum, amount);
     game.presentationEvents.emplace_back(ItemChangeEvent{inum, amount,
         cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), game.state.location == 2});
-}
-
-void reArrangeItem(GameRuntime& game, int sort)
-{
-    std::vector<int> item(game.content.maxItemAmount, -1);
-    std::vector<int> amount(726, 0);
-    int p = 0;
-    for (int i = 0; i < game.content.maxItemAmount; i++)
-    {
-        if (game.state.inventory[i].Number >= 0 && game.state.inventory[i].Amount > 0)
-        {
-            if (amount[game.state.inventory[i].Number] == 0) { item[p++] = game.state.inventory[i].Number; }
-            amount[game.state.inventory[i].Number] += game.state.inventory[i].Amount;
-        }
-    }
-    if (sort == 0)
-    {
-        for (int i = 0; i < game.content.maxItemAmount; i++)
-        {
-            if (i < p)
-            {
-                game.state.inventory[i].Number = item[i];
-                game.state.inventory[i].Amount = amount[item[i]];
-            }
-            else
-            {
-                game.state.inventory[i].Number = -1;
-                game.state.inventory[i].Amount = 0;
-            }
-        }
-    }
-    else
-    {
-        for (int i = 0; i < game.content.maxItemAmount; i++)
-        {
-            game.state.inventory[i].Number = -1;
-            game.state.inventory[i].Amount = 0;
-        }
-        int j = 0;
-        for (int i = 0; i < (int)amount.size(); i++)
-        {
-            if (amount[i] > 0)
-            {
-                game.state.inventory[j].Number = i;
-                game.state.inventory[j].Amount = amount[i];
-                j++;
-            }
-        }
-    }
 }
 
 void instruct_3(GameRuntime& game, std::vector<int> list)
@@ -221,7 +172,7 @@ void instruct_13(GameRuntime& game)
 
 void instruct_14(GameRuntime& game)
 {
-    game.presentationEvents.emplace_back(ScreenFadeEvent{true});
+    fadeScreenOut(game);
 }
 
 void instruct_15(GameRuntime& game)
@@ -232,14 +183,7 @@ void instruct_15(GameRuntime& game)
 
 int instruct_16(const GameState& state, int rnum, int jump1, int jump2)
 {
-    for (int i = 0; i < 6; i++)
-    {
-        if (state.teamList[i] == rnum)
-        {
-            return jump1;
-        }
-    }
-    return jump2;
+    return isPartyMember(state, rnum) ? jump1 : jump2;
 }
 
 void instruct_17(GameState& state, std::vector<int> list)
@@ -287,20 +231,7 @@ int instruct_20(const GameState& state, int jump1, int jump2)
     return jump1;
 }
 
-void instruct_21(GameState& state, int rnum)
-{
-    int16_t newlist[6];
-    int p = 0;
-    for (int i = 0; i < 6; i++)
-    {
-        newlist[i] = -1;
-        if (state.teamList[i] != rnum)
-        {
-            newlist[p++] = state.teamList[i];
-        }
-    }
-    memcpy(state.teamList, newlist, sizeof(state.teamList));
-}
+void instruct_21(GameState& state, int rnum) { removePartyMember(state, rnum); }
 
 void instruct_22(GameState& state)
 {
@@ -381,74 +312,11 @@ int instruct_31(GameRuntime& game, int moneynum, int jump1, int jump2)
     return jump2;
 }
 
-void instruct_32(GameRuntime& game, int inum, int amount)
-{
-    if (amount == 0)
-    {
-        return;
-    }
-    int i = 0;
-    while (i < game.content.maxItemAmount && game.state.inventory[i].Number >= 0)
-    {
-        if (game.state.inventory[i].Number == inum)
-        {
-            int previousAmount = game.state.inventory[i].Amount;
-            game.state.inventory[i].Amount += amount;
-            if (game.state.inventory[i].Amount < 0 && amount >= 0)
-            {
-                game.state.inventory[i].Amount = 32767;
-            }
-            if (game.state.inventory[i].Amount < 0 && amount < 0)
-            {
-                game.state.inventory[i].Amount = 0;
-            }
-            // Quest handovers must not leave an unowned weapon/armor granting
-            // bonuses. Only an actual last-unit removal changes these links;
-            // existing save inconsistencies and practice books stay untouched.
-            if (amount < 0 && previousAmount > 0 && game.state.inventory[i].Amount == 0 && inum >= 0 && inum < static_cast<int>(std::size(game.state.items)) && game.state.items[inum].ItemType == 1)
-            {
-                for (auto& role : game.state.roles)
-                {
-                    for (auto& equipped : role.Equip)
-                    {
-                        if (equipped == inum)
-                        {
-                            equipped = -1;
-                        }
-                    }
-                }
-                game.state.items[inum].User = -1;
-            }
-            break;
-        }
-        i++;
-    }
-    if (i < game.content.maxItemAmount && game.state.inventory[i].Number < 0)
-    {
-        game.state.inventory[i].Number = inum;
-        game.state.inventory[i].Amount = amount;
-    }
-    reArrangeItem(game);
-}
+void instruct_32(GameRuntime& game, int inum, int amount) { changeInventoryQuantity(game, inum, amount); }
 
 void instruct_33(GameRuntime& game, int rnum, int magicnum, int dismode)
 {
-    for (int i = 0; i < 10; i++)
-    {
-        if (game.state.roles[rnum].Magic[i] <= 0 || game.state.roles[rnum].Magic[i] == magicnum)
-        {
-            if (game.state.roles[rnum].Magic[i] > 0)
-            {
-                game.state.roles[rnum].MagLevel[i] += 100;
-            }
-            game.state.roles[rnum].Magic[i] = magicnum;
-            if (game.state.roles[rnum].MagLevel[i] > 999)
-            {
-                game.state.roles[rnum].MagLevel[i] = 999;
-            }
-            break;
-        }
-    }
+    learnMagic(game.state, rnum, magicnum);
     if (dismode == 0)
         game.presentationEvents.emplace_back(ScriptNoticeEvent{
             cp950toutf8(game.state.roles[rnum].Name, sizeof(game.state.roles[rnum].Name)), "學會",
@@ -538,40 +406,7 @@ void instruct_40(GameRuntime& game, int director)
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
 }
 
-void instruct_41(GameRuntime& game, int rnum, int inum, int amount)
-{
-    rules::growth::checkPersonalItemWrite(game, rnum);
-    int found = 0;
-    for (int i = 0; i < 4; i++)
-    {
-        if (game.state.roles[rnum].TakingItem[i] == inum)
-        {
-            game.state.roles[rnum].TakingItemAmount[i] += amount;
-            found = 1;
-            break;
-        }
-    }
-    if (!found)
-    {
-        for (int i = 0; i < 4; i++)
-        {
-            if (game.state.roles[rnum].TakingItem[i] == -1)
-            {
-                game.state.roles[rnum].TakingItem[i] = inum;
-                game.state.roles[rnum].TakingItemAmount[i] = amount;
-                break;
-            }
-        }
-    }
-    for (int i = 0; i < 4; i++)
-    {
-        if (game.state.roles[rnum].TakingItemAmount[i] <= 0)
-        {
-            game.state.roles[rnum].TakingItem[i] = -1;
-            game.state.roles[rnum].TakingItemAmount[i] = 0;
-        }
-    }
-}
+void instruct_41(GameRuntime& game, int rnum, int inum, int amount) { changePersonalItemQuantity(game, rnum, inum, amount); }
 
 int instruct_42(const GameState& state, int jump1, int jump2)
 {

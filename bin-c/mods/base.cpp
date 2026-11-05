@@ -1,3 +1,4 @@
+#include "kys_operations.h"
 #include "kys_runtime.h"
 #include "definitions.h"
 #include "kys_event.h"
@@ -64,8 +65,8 @@ void applyBaseCharacterSetup(GameRuntime& game, const std::string& input_name)
         game.state.items[93].Magic = 26;
         game.state.items[66].OnlyPracRole = -1;
         game.state.items[79].OnlyPracRole = -1;
-        instruct_32(game, 82, 1);
-        instruct_32(game, 74, 1);
+        changeInventoryQuantity(game, 82, 1);
+        changeInventoryQuantity(game, 74, 1);
     }
     game.state.roles[13].Magic[1] = 91;
 }
