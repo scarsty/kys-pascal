@@ -310,7 +310,7 @@ NavigationResult navigateWorld(GameRuntime& game, int tx, int ty, int destinatio
             for (int d = 0; d < 4; ++d)
             {
                 int ex = x + dx[d], ey = y + dy[d];
-                if (ex >= 0 && ex < 480 && ey >= 0 && ey < 480 && game.content.entrance[ex][ey] == destinationScene)
+                if (ex >= 0 && ex < 480 && ey >= 0 && ey < 480 && game.derived.entrance[ex][ey] == destinationScene)
                 {
                     goal = v;
                     entryFace = d;
@@ -334,7 +334,7 @@ NavigationResult navigateWorld(GameRuntime& game, int tx, int ty, int destinatio
             // chooses a route around them. Execution still calls the
             // native entry check after every actual keyboard step.
             int ex = nx + dx[d], ey = ny + dy[d];
-            int other = ex >= 0 && ex < 480 && ey >= 0 && ey < 480 ? game.content.entrance[ex][ey] : -1;
+            int other = ex >= 0 && ex < 480 && ey >= 0 && ey < 480 ? game.derived.entrance[ex][ey] : -1;
             if (other >= 0 && other != destinationScene && checkCanEnter(game, other))
             {
                 continue;

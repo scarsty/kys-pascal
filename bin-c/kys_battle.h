@@ -56,7 +56,7 @@ void rest(GameRuntime& game, int bnum);
 
 // AI 系统
 void autoBattle(GameRuntime& game, int bnum);
-void autoUseItem(GameRuntime& game, int bnum, int list);
+void autoUseItem(GameRuntime& game, int bnum, int16_t TItem::*field);
 void tryMoveAttack(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int bnum, int mnum, int level);
 void calline(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level);
 void calArea(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level);

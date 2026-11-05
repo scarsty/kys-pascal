@@ -25,6 +25,7 @@
 #include "kys_save.h"
 #include "kys_native_save.h"
 #include "kys_effects.h"
+#include "kys_game.h"
 #include "mods/mod.h"
 #include <array>
 #include <chrono>
@@ -1917,6 +1918,62 @@ void backendSaveAvailability(GameRuntime&)
     check(!owned.saveAvailability().accepted, "A battle must not become saveable merely because it returns for input");
 }
 
+void namedEffectsAndScriptMemory(GameRuntime&)
+{
+    static_assert(sizeof(TRole) == 182 && sizeof(TItem) == 190 && sizeof(TScene) == 52 && sizeof(TBattleRole) == 38);
+    static_assert(offsetof(TRole, CurrentHP) == 34 && offsetof(TItem, AddCurrentHP) == 90 &&
+        offsetof(TBattleRole, X) == 6);
+    Game owned;
+    auto& game = GameFixtureAccess::runtime(owned);
+    auto& role = game.state.roles[0];
+    auto& item = game.state.items[0];
+    game.content.maxHp = 100; game.content.maxMp = 80;
+    game.content.maxPhysicalPower = 100; game.content.lifeHurt = 10;
+    std::fill(std::begin(game.content.maxProList), std::end(game.content.maxProList), 100);
+    role.CurrentHP = 90; role.MaxHP = 95; role.Hurt = 8;
+    role.CurrentMP = 60; role.MaxMP = 70; role.Attack = 98;
+    item.ItemType = 2; item.AddCurrentHP = 20; item.AddMaxHP = 10;
+    item.AddCurrentMP = 20; item.AddMaxMP = 20; item.AddAttack = 3;
+    item.ChangeMPType = 2; item.AddAttTwice = 1;
+    check(eatOneItem(game, 0, 0, 3) == 1 && role.CurrentHP == 100 && role.MaxHP == 100 &&
+        role.Hurt == 2 && role.CurrentMP == 80 && role.MaxMP == 80 && role.Attack == 100 &&
+        role.MPType == 2 && role.AttTwice == 1,
+        "Item effects must retain caps, healing-derived injury and special effect behavior");
+    item = {}; item.ItemType = 2; item.ChangeMPType = 2; item.AddAttTwice = 1;
+    check(eatOneItem(game, 0, 0, 2) == 0, "Already-applied special effects must not consume training items");
+
+    instruct_50e(game, 16, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)) + 1, 321, 0);
+    instruct_50e(game, 17, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)), 12, 0);
+    check(role.CurrentHP == 321 && game.state.x50[12] == 321,
+        "Script record accesses must retain legacy byte offset rounding and word values");
+    const unsigned char bytes[] = {0xa4, 0x40, 0};
+    std::memcpy(&game.state.x50[20], bytes, sizeof(bytes));
+    instruct_50e(game, 10, 20, 22, 0, 0, 0, 0);
+    check(game.state.x50[22] == 2 && std::memcmp(&game.state.x50[20], bytes, sizeof(bytes)) == 0,
+        "Script strings must measure and preserve Big5 bytes");
+    instruct_50e(game, 31, 0, 0, static_cast<int>(offsetof(TBattleRole, X)), 7, 0, 0);
+    instruct_50e(game, 30, 0, 0, static_cast<int>(offsetof(TBattleRole, X)), 13, 0, 0);
+    check(game.state.battleRoles[0].X == 7 && game.state.x50[13] == 7,
+        "Battle record reads and writes must use the serialized offsets");
+
+    game.state.inventory.resize(200);
+    instruct_50e(game, 25, 0, 0, 0xfe2c, 0x18, 42, 2);
+    instruct_50e(game, 26, 0, 0, 0xfe2c, 0x18, 14, 2);
+    check(game.state.inventory[0].Amount == 42 && game.state.x50[14] == 42,
+        "Legacy inventory addresses must preserve their word mapping");
+
+    game.state.sceneAmount = 1;
+    game.state.scenes[0].MainEntranceX1 = 4; game.state.scenes[0].MainEntranceY1 = 5;
+    game.state.scenes[0].MainEntranceX2 = -1;
+    rebuildWorldEntrances(game);
+    check(game.derived.entrance[4][5] == 0 && game.derived.entrance[5][5] == -1,
+        "Entrance cache must be derived from campaign scenes");
+    game.state.scenes[0].MainEntranceX1 = 6;
+    rebuildWorldEntrances(game);
+    check(game.derived.entrance[4][5] == -1 && game.derived.entrance[6][5] == 0,
+        "Rebuilding the entrance cache must discard stale campaign data");
+}
+
 void capturedScriptPresentation(GameRuntime&)
 {
     Game owned;
@@ -2322,7 +2379,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         loadGameRules(game, argv[1]);
-        for (auto [name, test] : { std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

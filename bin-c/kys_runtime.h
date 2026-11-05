@@ -20,7 +20,8 @@ struct GameRuntime
     std::chrono::steady_clock::time_point clockOrigin = std::chrono::steady_clock::now();
     GameState state;
     GameContent content;
-    operator GameView() const { return {state, content, legacySaveLineage}; }
+    CampaignDerivedData derived;
+    operator GameView() const { return {state, content, derived, legacySaveLineage}; }
 };
 
 } // namespace kysppc

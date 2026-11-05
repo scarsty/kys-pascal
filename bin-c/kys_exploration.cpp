@@ -62,7 +62,7 @@ void rebuildWorldEntrances(GameRuntime& game)
     {
         for (int j = 0; j < 480; j++)
         {
-            game.content.entrance[i][j] = -1;
+            game.derived.entrance[i][j] = -1;
         }
     }
 
@@ -70,11 +70,11 @@ void rebuildWorldEntrances(GameRuntime& game)
     {
         if (game.state.scenes[i].MainEntranceX1 >= 0 && game.state.scenes[i].MainEntranceX1 < 480 && game.state.scenes[i].MainEntranceY1 >= 0 && game.state.scenes[i].MainEntranceY1 < 480)
         {
-            game.content.entrance[game.state.scenes[i].MainEntranceX1][game.state.scenes[i].MainEntranceY1] = i;
+            game.derived.entrance[game.state.scenes[i].MainEntranceX1][game.state.scenes[i].MainEntranceY1] = i;
         }
         if (game.state.scenes[i].MainEntranceX2 >= 0 && game.state.scenes[i].MainEntranceX2 < 480 && game.state.scenes[i].MainEntranceY2 >= 0 && game.state.scenes[i].MainEntranceY2 < 480)
         {
-            game.content.entrance[game.state.scenes[i].MainEntranceX2][game.state.scenes[i].MainEntranceY2] = i;
+            game.derived.entrance[game.state.scenes[i].MainEntranceX2][game.state.scenes[i].MainEntranceY2] = i;
         }
     }
 
@@ -94,15 +94,15 @@ bool checkEntrance(GameRuntime& game)
     {
         return false;
     }
-    if (game.content.entrance[x][y] >= 0 && game.content.entrance[x][y] < game.state.sceneAmount)
+    if (game.derived.entrance[x][y] >= 0 && game.derived.entrance[x][y] < game.state.sceneAmount)
     {
-        int snum = game.content.entrance[x][y];
+        int snum = game.derived.entrance[x][y];
         if (!checkCanEnter(game, snum))
         {
             return false;
         }
         fadeScreenOut(game);
-        game.state.currentScene = game.content.entrance[x][y];
+        game.state.currentScene = game.derived.entrance[x][y];
         game.state.sceneFacing = game.state.worldFacing;
         game.state.worldFacing = 3 - game.state.worldFacing;
         game.state.sceneStep = 0;

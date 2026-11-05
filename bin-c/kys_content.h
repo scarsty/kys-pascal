@@ -44,7 +44,6 @@ struct GameContent
     int16_t building[480][480]{};
     int16_t buildX[480][480]{};
     int16_t buildY[480][480]{};
-    int16_t entrance[480][480]{};
     int16_t leaveList[100] = { };
     int16_t effectList[200] = { };
     int16_t levelUpList[100] = { };

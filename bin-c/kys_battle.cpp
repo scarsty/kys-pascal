@@ -923,7 +923,7 @@ void autoBattle(GameRuntime& game, int bnum)
                 }
                 else
                 {
-                    autoUseItem(game, bnum, 45);
+                    autoUseItem(game, bnum, &TItem::AddCurrentHP);
                 }
             }
         }
@@ -932,7 +932,7 @@ void autoBattle(GameRuntime& game, int bnum)
         {
             if (gameRandom(game.state) % 100 < 60)
             {
-                autoUseItem(game, bnum, 50);
+                autoUseItem(game, bnum, &TItem::AddCurrentMP);
             }
         }
 
@@ -940,7 +940,7 @@ void autoBattle(GameRuntime& game, int bnum)
         {
             if (gameRandom(game.state) % 100 < 80)
             {
-                autoUseItem(game, bnum, 48);
+                autoUseItem(game, bnum, &TItem::AddPhyPower);
             }
         }
     }
@@ -1098,7 +1098,7 @@ void autoBattle(GameRuntime& game, int bnum)
     }
 }
 
-void autoUseItem(GameRuntime& game, int bnum, int list)
+void autoUseItem(GameRuntime& game, int bnum, int16_t TItem::*field)
 {
     int rnum = game.state.battleRoles[bnum].rnum;
     int p = -1;
@@ -1110,9 +1110,9 @@ void autoUseItem(GameRuntime& game, int bnum, int list)
         {
             if (game.state.roles[rnum].TakingItem[i] >= 0)
             {
-                if (game.state.items[game.state.roles[rnum].TakingItem[i]].Data[list] > temp)
+                if (game.state.items[game.state.roles[rnum].TakingItem[i]].*field > temp)
                 {
-                    temp = game.state.items[game.state.roles[rnum].TakingItem[i]].Data[list];
+                    temp = game.state.items[game.state.roles[rnum].TakingItem[i]].*field;
                     p = i;
                 }
             }
@@ -1124,9 +1124,9 @@ void autoUseItem(GameRuntime& game, int bnum, int list)
         {
             if (game.state.inventory[i].Amount > 0 && game.state.items[game.state.inventory[i].Number].ItemType == 3)
             {
-                if (game.state.items[game.state.inventory[i].Number].Data[list] > temp)
+                if (game.state.items[game.state.inventory[i].Number].*field > temp)
                 {
-                    temp = game.state.items[game.state.inventory[i].Number].Data[list];
+                    temp = game.state.items[game.state.inventory[i].Number].*field;
                     p = i;
                 }
             }

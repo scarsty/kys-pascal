@@ -6,6 +6,7 @@
 #include "kys_operations.h"
 #include "kys_presentation.h"
 #include "kys_script.h"
+#include "kys_script_memory.h"
 #include "kys_text.h"
 #include "kys_content_io.h"
 #include <chrono>
@@ -618,26 +619,27 @@ int cutRegion(int x)
 
 int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, int e5, int e6)
 {
+    ScriptMemoryView memory(game.state);
     int t1, i, len, i1, i2, x, y, w, h, w1, h1;
     char *p, *p1, *p2;
     std::string str, word, word1;
     switch (code)
     {
-    case 0: game.state.x50[e1] = e2; break;
+    case 0: memory.word(e1) = e2; break;
     case 1:
         t1 = cutRegion(e3 + scriptValue(game.state, 0, e1, e4));
-        game.state.x50[t1] = scriptValue(game.state, 1, e1, e5);
+        memory.word(t1) = scriptValue(game.state, 1, e1, e5);
         if (e2 == 1)
         {
-            game.state.x50[t1] &= 0xFF;
+            memory.word(t1) &= 0xFF;
         }
         break;
     case 2:
         t1 = cutRegion(e3 + scriptValue(game.state, 0, e1, e4));
-        game.state.x50[e5] = game.state.x50[t1];
+        memory.word(e5) = memory.word(t1);
         if (e2 == 1)
         {
-            game.state.x50[t1] &= 0xFF;
+            memory.word(t1) &= 0xFF;
         }
         break;
     case 3:
@@ -645,25 +647,25 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         t1 = scriptValue(game.state, 0, e1, e5);
         switch (e2)
         {
-        case 0: game.state.x50[e3] = game.state.x50[e4] + t1; break;
-        case 1: game.state.x50[e3] = game.state.x50[e4] - t1; break;
-        case 2: game.state.x50[e3] = game.state.x50[e4] * t1; break;
+        case 0: memory.word(e3) = memory.word(e4) + t1; break;
+        case 1: memory.word(e3) = memory.word(e4) - t1; break;
+        case 2: memory.word(e3) = memory.word(e4) * t1; break;
         case 3:
             if (t1)
             {
-                game.state.x50[e3] = game.state.x50[e4] / t1;
+                memory.word(e3) = memory.word(e4) / t1;
             }
             break;
         case 4:
             if (t1)
             {
-                game.state.x50[e3] = game.state.x50[e4] % t1;
+                memory.word(e3) = memory.word(e4) % t1;
             }
             break;
         case 5:
             if (t1)
             {
-                game.state.x50[e3] = (uint16_t)game.state.x50[e4] / t1;
+                memory.word(e3) = (uint16_t)memory.word(e4) / t1;
             }
             break;
         }
@@ -671,27 +673,27 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     break;
     case 4:
     {
-        game.state.x50[0x7000] = 0;
+        memory.word(0x7000) = 0;
         t1 = scriptValue(game.state, 0, e1, e4);
         bool ok = false;
         switch (e2)
         {
-        case 0: ok = (game.state.x50[e3] < t1); break;
-        case 1: ok = (game.state.x50[e3] <= t1); break;
-        case 2: ok = (game.state.x50[e3] == t1); break;
-        case 3: ok = (game.state.x50[e3] != t1); break;
-        case 4: ok = (game.state.x50[e3] >= t1); break;
-        case 5: ok = (game.state.x50[e3] > t1); break;
+        case 0: ok = (memory.word(e3) < t1); break;
+        case 1: ok = (memory.word(e3) <= t1); break;
+        case 2: ok = (memory.word(e3) == t1); break;
+        case 3: ok = (memory.word(e3) != t1); break;
+        case 4: ok = (memory.word(e3) >= t1); break;
+        case 5: ok = (memory.word(e3) > t1); break;
         case 6: ok = true; break;
         case 7: ok = false; break;
         }
         if (!ok)
         {
-            game.state.x50[0x7000] = 1;
+            memory.word(0x7000) = 1;
         }
     }
     break;
-    case 5: memset(game.state.x50, 0, sizeof(game.state.x50)); break;
+    case 5: memory.clear(); break;
     case 8:
     {    // Read talk to string
         t1 = scriptValue(game.state, 0, e1, e2);
@@ -707,7 +709,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
             offset = game.content.talkOffsets[t1 - 1];
             len = game.content.talkOffsets[t1] - offset;
         }
-        p = (char*)&game.state.x50[e3];
+        p = memory.bytes(e3);
         for (i = 0; i < len - 1; i++)
         {
             p[i] = game.content.talkBytes[offset + i] ^ 0xFF;
@@ -718,8 +720,8 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     case 9:
     {    // Format the string
         e4 = scriptValue(game.state, 0, e1, e4);
-        p = (char*)&game.state.x50[e2];
-        p1 = (char*)&game.state.x50[e3];
+        p = memory.bytes(e2);
+        p1 = memory.bytes(e3);
         str = std::string(p1);
         char buf[256];
         snprintf(buf, sizeof(buf), str.c_str(), e4);
@@ -729,14 +731,14 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     break;
     case 10:
     {    // Get the length of a string
-        p = (char*)&game.state.x50[e1];
-        game.state.x50[e2] = (int16_t)strlen(p);
+        p = memory.bytes(e1);
+        memory.word(e2) = (int16_t)strlen(p);
     }
     break;
     case 11:
     {    // Combine 2 strings
-        p = (char*)&game.state.x50[e1];
-        p1 = (char*)&game.state.x50[e2];
+        p = memory.bytes(e1);
+        p1 = memory.bytes(e2);
         int len1 = (int)strlen(p1);
         memcpy(p, p1, len1);
         p += len1;
@@ -745,7 +747,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
             *p = 0x20;
             p++;
         }
-        p1 = (char*)&game.state.x50[e3];
+        p1 = memory.bytes(e3);
         int len2 = (int)strlen(p1);
         memcpy(p, p1, len2 + 1);
     }
@@ -753,7 +755,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     case 12:
     {    // Build a string with spaces
         e3 = scriptValue(game.state, 0, e1, e3);
-        p = (char*)&game.state.x50[e2];
+        p = memory.bytes(e2);
         for (i = 0; i <= e3 / 2; i++)
         {
             *p = ' ';
@@ -769,14 +771,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e5 = scriptValue(game.state, 2, e1, e5);
         if (e3 >= 0)
         {
-            switch (e2)
-            {
-            case 0: game.state.roles[e3].Data[e4 / 2] = e5; break;
-            case 1: game.state.items[e3].Data[e4 / 2] = e5; break;
-            case 2: game.state.scenes[e3].Data[e4 / 2] = e5; break;
-            case 3: game.state.magics[e3].Data[e4 / 2] = e5; break;
-            case 4: game.state.shops[e3].Data[e4 / 2] = e5; break;
-            }
+            if (auto* field = memory.recordWord(e2, e3, e4)) *field = e5;
         }
     }
     break;
@@ -786,14 +781,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e4 = scriptValue(game.state, 1, e1, e4);
         if (e3 >= 0)
         {
-            switch (e2)
-            {
-            case 0: game.state.x50[e5] = game.state.roles[e3].Data[e4 / 2]; break;
-            case 1: game.state.x50[e5] = game.state.items[e3].Data[e4 / 2]; break;
-            case 2: game.state.x50[e5] = game.state.scenes[e3].Data[e4 / 2]; break;
-            case 3: game.state.x50[e5] = game.state.magics[e3].Data[e4 / 2]; break;
-            case 4: game.state.x50[e5] = game.state.shops[e3].Data[e4 / 2]; break;
-            }
+            if (auto* field = memory.recordWord(e2, e3, e4)) memory.word(e5) = *field;
         }
     }
     break;
@@ -807,18 +795,18 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     case 19:
     {
         e2 = scriptValue(game.state, 0, e1, e2);
-        game.state.x50[e3] = game.state.teamList[e2];
+        memory.word(e3) = game.state.teamList[e2];
     }
     break;
     case 20:
     {
         e2 = scriptValue(game.state, 0, e1, e2);
-        game.state.x50[e3] = 0;
+        memory.word(e3) = 0;
         for (i = 0; i < game.content.maxItemAmount; i++)
         {
             if (game.state.inventory[i].Number == e2)
             {
-                game.state.x50[e3] = game.state.inventory[i].Amount;
+                memory.word(e3) = game.state.inventory[i].Amount;
                 break;
             }
         }
@@ -838,7 +826,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 1, e1, e3);
         e4 = scriptValue(game.state, 2, e1, e4);
-        game.state.x50[e5] = game.state.sceneEvents[e2][e3][e4];
+        memory.word(e5) = game.state.sceneEvents[e2][e3][e4];
     }
     break;
     case 23:
@@ -857,7 +845,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e3 = scriptValue(game.state, 1, e1, e3);
         e4 = scriptValue(game.state, 2, e1, e4);
         e5 = scriptValue(game.state, 3, e1, e5);
-        game.state.x50[e6] = game.state.sceneTiles[e2][e3][e5][e4];
+        memory.word(e6) = game.state.sceneTiles[e2][e3][e5][e4];
     }
     break;
     case 25:
@@ -868,12 +856,12 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         i = (uint16_t)e3 + (uint16_t)e4 * 0x10000;
         switch (t1)
         {
-        case 0x1D295A: game.state.sceneX = e5; break;
-        case 0x1D295C: game.state.sceneY = e5; break;
+        case legacyAddress::sceneX: game.state.sceneX = e5; break;
+        case legacyAddress::sceneY: game.state.sceneY = e5; break;
         }
         switch (i)
         {
-        case 0x18FE2C:
+        case legacyAddress::inventory:
             if (e6 % 4 <= 1)
             {
                 game.state.inventory[e6 / 4].Number = e5;
@@ -883,10 +871,10 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
                 game.state.inventory[e6 / 4].Amount = e5;
             }
             break;
-        case 0x051C83:
+        case legacyAddress::palette:
             game.presentationEvents.emplace_back(PaletteWriteEvent{e6, e5});
             break;
-        case 0x1D295E:
+        case legacyAddress::scene:
             game.state.currentScene = e5;
             break;
         }
@@ -899,51 +887,44 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         i = (uint16_t)e3 + (uint16_t)e4 * 0x10000;
         switch (t1)
         {
-        case 0x1D295E: game.state.x50[e5] = game.state.currentScene; break;
-        case 0x1D295A: game.state.x50[e5] = game.state.sceneX; break;
-        case 0x1D295C: game.state.x50[e5] = game.state.sceneY; break;
-        case 0x1C0B88: game.state.x50[e5] = game.state.worldX; break;
-        case 0x1C0B8C: game.state.x50[e5] = game.state.worldY; break;
-        case 0x05B53A: game.state.x50[e5] = 1; break;
-        case 0x0544F2: game.state.x50[e5] = game.state.sceneFacing; break;
-        case 0x1E6ED6: game.state.x50[e5] = game.state.x50[28100]; break;
-        case 0x556DA: game.state.x50[e5] = game.state.battleAimX; break;
-        case 0x556DC: game.state.x50[e5] = game.state.battleAimY; break;
-        case 0x1C0B90: game.state.x50[e5] = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - game.clockOrigin).count() / 55 % 65536; break;
+        case legacyAddress::scene: memory.word(e5) = game.state.currentScene; break;
+        case legacyAddress::sceneX: memory.word(e5) = game.state.sceneX; break;
+        case legacyAddress::sceneY: memory.word(e5) = game.state.sceneY; break;
+        case legacyAddress::worldX: memory.word(e5) = game.state.worldX; break;
+        case legacyAddress::worldY: memory.word(e5) = game.state.worldY; break;
+        case legacyAddress::alwaysOne: memory.word(e5) = 1; break;
+        case legacyAddress::facing: memory.word(e5) = game.state.sceneFacing; break;
+        case legacyAddress::scriptWord: memory.word(e5) = memory.word(28100); break;
+        case legacyAddress::aimX: memory.word(e5) = game.state.battleAimX; break;
+        case legacyAddress::aimY: memory.word(e5) = game.state.battleAimY; break;
+        case legacyAddress::clock: memory.word(e5) = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - game.clockOrigin).count() / 55 % 65536; break;
         }
-        if (t1 - 0x18FE2C >= 0 && t1 - 0x18FE2C < 800)
+        if (t1 - legacyAddress::inventory >= 0 && t1 - legacyAddress::inventory < 800)
         {
-            i = t1 - 0x18FE2C;
+            i = t1 - legacyAddress::inventory;
             if (i % 4 <= 1)
             {
-                game.state.x50[e5] = game.state.inventory[i / 4].Number;
+                memory.word(e5) = game.state.inventory[i / 4].Number;
             }
             else
             {
-                game.state.x50[e5] = game.state.inventory[i / 4].Amount;
+                memory.word(e5) = game.state.inventory[i / 4].Amount;
             }
         }
-        if (t1 >= 0x1E4A04 && t1 < 0x1E6A04)
+        if (t1 >= legacyAddress::battleField && t1 < legacyAddress::battleFieldEnd)
         {
-            i = (t1 - 0x1E4A04) / 2;
-            game.state.x50[e5] = game.state.battleField[2][i % 64][i / 64];
+            i = (t1 - legacyAddress::battleField) / 2;
+            memory.word(e5) = game.state.battleField[2][i % 64][i / 64];
         }
     }
     break;
     case 27:
     {    // Read name to string
         e3 = scriptValue(game.state, 0, e1, e3);
-        p = (char*)&game.state.x50[e4];
+        p = memory.bytes(e4);
         if (e3 >= 0)
         {
-            switch (e2)
-            {
-            case 0: p1 = (char*)game.state.roles[e3].Name; break;
-            case 1: p1 = (char*)game.state.items[e3].Name; break;
-            case 2: p1 = (char*)game.state.scenes[e3].Name; break;
-            case 3: p1 = (char*)game.state.magics[e3].Name; break;
-            default: p1 = (char*)""; break;
-            }
+            p1 = const_cast<char*>(memory.recordName(e2, e3));
             len = std::min(10, (int)strlen(p1));
             memcpy(p, p1, len);
             p += len;
@@ -956,19 +937,19 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         }
     }
     break;
-    case 28: game.state.x50[e1] = game.state.x50[28005]; break;
+    case 28: memory.word(e1) = memory.word(28005); break;
     case 29:
     {    // Select aim
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 1, e1, e3);
-        game.state.x50[e4] = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
+        memory.word(e4) = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
     }
     break;
     case 30:
     {    // Read battle properties
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 1, e1, e3);
-        game.state.x50[e4] = game.state.battleRoles[e2].Data[e3 / 2];
+        memory.word(e4) = memory.battleWord(e2, e3);
     }
     break;
     case 31:
@@ -976,20 +957,20 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 1, e1, e3);
         e4 = scriptValue(game.state, 2, e1, e4);
-        game.state.battleRoles[e2].Data[e3 / 2] = e4;
+        memory.battleWord(e2, e3) = e4;
     }
     break;
     case 32:
     {
         e3 = scriptValue(game.state, 0, e1, e3);
-        return 655360 * (e3 + 1) + game.state.x50[e2];
+        return 655360 * (e3 + 1) + memory.word(e2);
     }
     case 33:
     {    // Draw a string
         e3 = scriptValue(game.state, 0, e1, e3);
         e4 = scriptValue(game.state, 1, e1, e4);
         e5 = scriptValue(game.state, 2, e1, e5);
-        p = (char*)&game.state.x50[e2];
+        p = memory.bytes(e2);
         p1 = p;
         i = 0;
         x = e3;
@@ -1038,7 +1019,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     case 38:
     {
         e2 = scriptValue(game.state, 0, e1, e2);
-        game.state.x50[e3] = gameRandom(game.state) % e2;
+        memory.word(e3) = gameRandom(game.state) % e2;
     }
     break;
     case 41:
@@ -1065,10 +1046,10 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e4 = scriptValue(game.state, 2, e1, e4);
         e5 = scriptValue(game.state, 3, e1, e5);
         e6 = scriptValue(game.state, 4, e1, e6);
-        game.state.x50[0x7100] = e3;
-        game.state.x50[0x7101] = e4;
-        game.state.x50[0x7102] = e5;
-        game.state.x50[0x7103] = e6;
+        memory.word(0x7100) = e3;
+        memory.word(0x7101) = e4;
+        memory.word(0x7102) = e5;
+        memory.word(0x7103) = e6;
         if (e2 == 202)
         {
             if (e5 == 0)
@@ -1127,7 +1108,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         str = "";
         for (i = e1; i < e1 + e2; i++)
         {
-            str += "x" + std::to_string(i) + "=" + std::to_string(game.state.x50[i]) + "\n";
+            str += "x" + std::to_string(i) + "=" + std::to_string(memory.word(i)) + "\n";
         }
         game.presentationEvents.emplace_back(DialogueEvent{std::move(str)});
     }
@@ -1138,10 +1119,10 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 1, e1, e3);
         e4 = scriptValue(game.state, 2, e1, e4);
-        game.state.x50[0x7000] = 1;
+        memory.word(0x7000) = 1;
         if (haveMagic(game.state, e2, e3, e4))
         {
-            game.state.x50[0x7000] = 0;
+            memory.word(0x7000) = 0;
         }
     }
     break;

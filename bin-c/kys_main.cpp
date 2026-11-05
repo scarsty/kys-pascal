@@ -1302,7 +1302,7 @@ void walk(GuiContext& game)
                         memset(game.navigation->pathCost, 0xFF, sizeof(game.navigation->pathCost));
                         findWay(game, game.state.worldX, game.state.worldY);
                         gotoEntrance = -1;
-                        if (game.content.buildY[axp][ayp] > 0 && game.content.entrance[axp][ayp] < 0)
+                        if (game.content.buildY[axp][ayp] > 0 && game.derived.entrance[axp][ayp] < 0)
                         {
                             int bx = game.content.buildX[axp][ayp];
                             int by = game.content.buildY[axp][ayp];
@@ -1314,7 +1314,7 @@ void walk(GuiContext& game)
                                 {
                                     for (int i2 = by - 3; i2 <= by; i2++)
                                     {
-                                        if (i1 >= 0 && i2 >= 0 && game.content.entrance[i1][i2] >= 0 && game.content.buildX[i1][i2] == bx && game.content.buildY[i1][i2] == by)
+                                        if (i1 >= 0 && i2 >= 0 && game.derived.entrance[i1][i2] >= 0 && game.content.buildX[i1][i2] == bx && game.content.buildY[i1][i2] == by)
                                         {
                                             axp = i1;
                                             ayp = i2;
@@ -1325,7 +1325,7 @@ void walk(GuiContext& game)
                             };
                             setBuildingEntrance();
                         }
-                        if (game.content.entrance[axp][ayp] >= 0)
+                        if (game.derived.entrance[axp][ayp] >= 0)
                         {
                             int minstep = 4096;
                             for (int i = 0; i < 4; i++)
@@ -2895,7 +2895,7 @@ int selectGuiItem(GuiContext& game)
 
                     for (int i3 = 0; i3 <= 22; i3++)
                     {
-                        if (game.state.items[item2].Data[45 + i3] != 0 && i3 != 4)
+                        if ((game.state.items[item2].*ItemEffects[i3].item) != 0 && i3 != 4)
                         {
                             p22[i3] = 1;
                             len22++;
@@ -2948,7 +2948,7 @@ int selectGuiItem(GuiContext& game)
                             }
                             else
                             {
-                                buf2 = std::format("{:6d}", game.state.items[item2].Data[45 + i3]);
+                                buf2 = std::format("{:6d}", (game.state.items[item2].*ItemEffects[i3].item));
                             }
                             uint32_t c1, c2;
                             if (i3 == 0 || i3 == 5)
@@ -3429,14 +3429,14 @@ void showStatus(GuiContext& game, int rnum, const TRole& role, int x, int y)
     buf = std::format("{:4d}", role.Speed + addspeed);
     drawEngShadowText(game, buf, x + 260, y + 5 + 21 * 2, colColor(game, 0x5), colColor(game, 0x7));
     // 医疗~暗器
-    int pdata[] = { 43, 45, 44, 46, 47, 48, 50, 51, 52, 53, 54 };
+    int16_t TRole::*pdata[] = { &TRole::Attack, &TRole::Defence, &TRole::Speed, &TRole::Medicine, &TRole::UsePoi, &TRole::MedPoi, &TRole::Fist, &TRole::Sword, &TRole::Knife, &TRole::Unusual, &TRole::HidWeapon };
     for (int i = 0; i < 11; i++)
     {
         if (i < 3)
         {
             continue;    // 攻防轻功已画
         }
-        buf = std::format("{:4d}", role.Data[pdata[i]]);
+        buf = std::format("{:4d}", role.*pdata[i]);
         drawEngShadowText(game, buf, x + 260, y + 5 + 21 * i, colColor(game, 0x5), colColor(game, 0x7));
     }
 

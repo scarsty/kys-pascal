@@ -31,144 +31,78 @@ int eatOneItem(GameRuntime& game, int rnum, int inum, int times)
         return 0;
     }
 
-    // 24个属性的角色Data索引映射 (与Pascal一致)
-    const auto& rolelist = ItemEffectRoleFields;
-    int addvalue[24] = { };
-    for (int i = 0; i <= 22; i++)
+    auto& role = game.state.roles[rnum];
+    const auto& item = game.state.items[inum];
+    int addvalue[std::size(ItemEffects)] = {};
+    auto& hp = addvalue[itemEffectIndex(ItemEffect::CurrentHP)];
+    auto& maxHp = addvalue[itemEffectIndex(ItemEffect::MaxHP)];
+    auto& poison = addvalue[itemEffectIndex(ItemEffect::Poison)];
+    auto& stamina = addvalue[itemEffectIndex(ItemEffect::PhysicalPower)];
+    auto& mp = addvalue[itemEffectIndex(ItemEffect::CurrentMP)];
+    auto& maxMp = addvalue[itemEffectIndex(ItemEffect::MaxMP)];
+    auto& injury = addvalue[itemEffectIndex(ItemEffect::Injury)];
+    for (size_t i = 0; i < std::size(ItemEffects); ++i)
     {
-        if (i != 4 && i != 21)
-        {
-            addvalue[i] = game.state.items[inum].Data[45 + i] * times;
-        }
-        else
-        {
-            addvalue[i] = game.state.items[inum].Data[45 + i];
-        }
+        const auto& effect = ItemEffects[i];
+        if (effect.item)
+            addvalue[i] = item.*effect.item * (effect.kind == ItemEffectKind::Additive ? times : 1);
     }
-    // 减少受伤
-    addvalue[23] = -(addvalue[0] / game.content.lifeHurt);
-    if (-addvalue[23] > game.state.roles[rnum].Data[19])
+    injury = -(hp / game.content.lifeHurt);
+    if (-injury > role.Hurt) injury = -role.Hurt;
+    if (maxHp + role.MaxHP > game.content.maxHp) maxHp = game.content.maxHp - role.MaxHP;
+    if (maxMp + role.MaxMP > game.content.maxMp) maxMp = game.content.maxMp - role.MaxMP;
+    if (maxHp + role.MaxHP < 0) maxHp = -role.MaxHP;
+    if (maxMp + role.MaxMP < 0) maxMp = -role.MaxMP;
+    for (size_t i = itemEffectIndex(ItemEffect::Attack); i <= itemEffectIndex(ItemEffect::AttackPoison); ++i)
     {
-        addvalue[23] = -game.state.roles[rnum].Data[19];
-    }
-
-    // 增加生命、内力最大值的上限处理
-    if (addvalue[1] + game.state.roles[rnum].Data[18] > game.content.maxHp)
-    {
-        addvalue[1] = game.content.maxHp - game.state.roles[rnum].Data[18];
-    }
-    if (addvalue[6] + game.state.roles[rnum].Data[42] > game.content.maxMp)
-    {
-        addvalue[6] = game.content.maxMp - game.state.roles[rnum].Data[42];
-    }
-    if (addvalue[1] + game.state.roles[rnum].Data[18] < 0)
-    {
-        addvalue[1] = -game.state.roles[rnum].Data[18];
-    }
-    if (addvalue[6] + game.state.roles[rnum].Data[42] < 0)
-    {
-        addvalue[6] = -game.state.roles[rnum].Data[42];
-    }
-
-    // 属性上限检查 (索引7-22)
-    for (int i = 7; i <= 22; i++)
-    {
+        const auto& effect = ItemEffects[i];
+        const int value = role.*effect.role;
         if (addvalue[i] != 0)
         {
-            int idx = rolelist[i] - 43;    // MaxProList以43为偏移
-            if (idx >= 0 && idx < 16)
-            {
-                if (addvalue[i] + game.state.roles[rnum].Data[rolelist[i]] > game.content.maxProList[idx])
-                {
-                    addvalue[i] = game.content.maxProList[idx] - game.state.roles[rnum].Data[rolelist[i]];
-                }
-            }
-            if (addvalue[i] + game.state.roles[rnum].Data[rolelist[i]] < 0)
-            {
-                addvalue[i] = -game.state.roles[rnum].Data[rolelist[i]];
-            }
+            if (effect.limit == ItemEffectLimit::Property && addvalue[i] + value > game.content.maxProList[effect.propertyLimit])
+                addvalue[i] = game.content.maxProList[effect.propertyLimit] - value;
+            if (addvalue[i] + value < 0) addvalue[i] = -value;
         }
     }
-    // 生命不能超过最大值
-    if (addvalue[0] + game.state.roles[rnum].Data[17] > addvalue[1] + game.state.roles[rnum].Data[18])
+    if (hp + role.CurrentHP > maxHp + role.MaxHP) hp = maxHp + role.MaxHP - role.CurrentHP;
+    if (poison + role.Poison < 0) poison = -role.Poison;
+    if (stamina + role.PhyPower > game.content.maxPhysicalPower) stamina = game.content.maxPhysicalPower - role.PhyPower;
+    if (mp + role.CurrentMP > maxMp + role.MaxMP) mp = maxMp + role.MaxMP - role.CurrentMP;
+
+    int effective = 0;
+    for (size_t i = 0; i < std::size(ItemEffects); ++i)
     {
-        addvalue[0] = addvalue[1] + game.state.roles[rnum].Data[18] - game.state.roles[rnum].Data[17];
-    }
-    // 中毒不能小于0
-    if (addvalue[2] + game.state.roles[rnum].Data[20] < 0)
-    {
-        addvalue[2] = -game.state.roles[rnum].Data[20];
-    }
-    // 体力不能超过上限
-    if (addvalue[3] + game.state.roles[rnum].Data[21] > game.content.maxPhysicalPower)
-    {
-        addvalue[3] = game.content.maxPhysicalPower - game.state.roles[rnum].Data[21];
-    }
-    // 内力不能超过最大值
-    if (addvalue[5] + game.state.roles[rnum].Data[41] > addvalue[6] + game.state.roles[rnum].Data[42])
-    {
-        addvalue[5] = addvalue[6] + game.state.roles[rnum].Data[42] - game.state.roles[rnum].Data[41];
+        const auto& effect = ItemEffects[i];
+        if (effect.kind == ItemEffectKind::MPType) effective += addvalue[i] == 2 && role.MPType != 2;
+        else if (effect.kind == ItemEffectKind::DoubleAttack) effective += addvalue[i] == 1 && role.AttTwice != 1;
+        else effective += addvalue[i] != 0;
     }
 
-    // 统计有效属性个数
-    int p = 0;
-    for (int i = 0; i <= 23; i++)
-    {
-        if (i != 4 && i != 21 && addvalue[i] != 0)
-        {
-            p++;
-        }
-    }
-    // 内力属性
-    if (addvalue[4] == 2 && game.state.roles[rnum].Data[40] != 2)
-    {
-        p++;
-    }
-    // 左右互搏
-    if (addvalue[21] == 1 && game.state.roles[rnum].Data[58] != 1)
-    {
-        p++;
-    }
-
-    // 计算实际使用次数 (修炼物品)
     int result;
-    if (game.state.items[inum].ItemType == 2 && game.state.items[inum].Magic <= 0)
+    if (item.ItemType == 2 && item.Magic <= 0)
     {
         result = 0;
-        for (int i = 0; i <= 22; i++)
+        for (size_t i = 0; i < std::size(ItemEffects); ++i)
         {
-            if (game.state.items[inum].Data[45 + i] != 0 && i != 4 && i != 21)
+            const auto& effect = ItemEffects[i];
+            if (effect.kind == ItemEffectKind::Additive && effect.item && item.*effect.item != 0)
             {
-                int v = (addvalue[i] == 0) ? 0 : (int)ceil(fabs((double)addvalue[i] / game.state.items[inum].Data[45 + i]));
-                if (v > result)
-                {
-                    result = v;
-                }
+                const int value = addvalue[i] == 0 ? 0 : static_cast<int>(ceil(fabs(static_cast<double>(addvalue[i]) / (item.*effect.item))));
+                result = std::max(result, value);
             }
         }
         result = std::min(times, result);
-        if (p == 0)
-        {
-            result = 0;
-        }
+        if (effective == 0) result = 0;
     }
-    else
-    {
-        result = times;
-    }
+    else result = times;
 
-    for (int i = 0; i <= 23; ++i)
+    for (size_t i = 0; i < std::size(ItemEffects); ++i)
     {
-        auto& value = game.state.roles[rnum].Data[rolelist[i]];
-        if (i == 4 || i == 21)
-        {
-            int target = i == 4 ? 2 : 1;
-            if (addvalue[i] == target) value = target;
-        }
-        else
-        {
-            value += addvalue[i];
-        }
+        const auto& effect = ItemEffects[i];
+        auto& value = role.*effect.role;
+        if (effect.kind == ItemEffectKind::MPType) { if (addvalue[i] == 2) value = 2; }
+        else if (effect.kind == ItemEffectKind::DoubleAttack) { if (addvalue[i] == 1) value = 1; }
+        else value += addvalue[i];
     }
 
     return result;

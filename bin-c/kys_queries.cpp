@@ -177,7 +177,7 @@ bool worldPathTilePassable(const GameView& game, int x, int y)
 {
     if (x < 0 || x >= 480 || y < 0 || y >= 480) return false;
     const auto& c = game.content;
-    if (c.entrance[x][y] >= 0) return false;
+    if (game.derived.entrance[x][y] >= 0) return false;
     int terrain = 0;
     if (c.buildX[x][y] > 0 || (c.surface[x][y] >= 1692 && c.surface[x][y] <= 1700) ||
         c.earth[x][y] == 838 || (c.earth[x][y] >= 612 && c.earth[x][y] <= 670)) terrain = 1;

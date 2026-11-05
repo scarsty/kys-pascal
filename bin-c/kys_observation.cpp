@@ -251,7 +251,7 @@ WorldObservation inspectWorld(const GameView& game, int x, int y, int radius)
                                     game.content.earth[nx][ny],
                                     game.content.building[nx][ny],
                                     {game.content.buildX[nx][ny], game.content.buildY[nx][ny]},
-                                    game.content.entrance[nx][ny],
+                                    game.derived.entrance[nx][ny],
                                     worldTilePassable(game, nx, ny)});
     return result;
 }
@@ -300,7 +300,7 @@ SearchObservation searchRecords(const GameView& game, const RecordQuery &query)
                                   item.NeedKnife,    item.NeedUnusual,  item.NeedHidWeapon, item.NeedAptitude};
             entry.practice = {item.NeedExp, item.NeedExpForItem, item.NeedMaterial, fields(item.GetItem), fields(item.NeedMatAmount)};
             for (int effect = 0; effect < 23; ++effect)
-                if (item.Data[45 + effect]) entry.effects[ItemEffectNames[effect]] = item.Data[45 + effect];
+                if (item.*ItemEffects[effect].item) entry.effects[ItemEffects[effect].name] = item.*ItemEffects[effect].item;
             result.results.emplace_back(std::move(entry));
         }
         else

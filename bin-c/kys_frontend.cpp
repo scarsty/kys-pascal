@@ -145,14 +145,12 @@ void playRoleProgress(GuiContext& game, const RoleProgressEvent& progress)
         drawTextWithRect(game, title, 40, 70, std::max(320, drawLength(title) * 10 + 6), colColor(game, 0x21), colColor(game, 0x23));
         if (progress.before)
         {
-            static const char* labels[]{"生命", "生命最大值", "中毒", "體力", "內力門路", "內力", "內力最大值",
-                "攻擊", "輕功", "防禦", "醫療", "用毒", "解毒", "抗毒", "拳掌", "御劍", "耍刀", "特殊", "暗器", "武學", "品德", "左右互搏", "帶毒", "受傷"};
             int row = 0;
-            for (size_t field = 0; field < std::size(ItemEffectRoleFields); ++field)
+            for (size_t field = 0; field < std::size(ItemEffects); ++field)
             {
-                const int delta = progress.role.Data[ItemEffectRoleFields[field]] - progress.before->Data[ItemEffectRoleFields[field]];
+                const int delta = progress.role.*ItemEffects[field].role - progress.before.value().*ItemEffects[field].role;
                 if (!delta) continue;
-                const auto line = std::format("{} {:+d}", labels[field], delta);
+                const auto line = std::format("{} {:+d}", ItemEffects[field].label, delta);
                 drawShadowText(game, line, 43 + (row / 12) * 195, 110 + (row % 12) * 22, colColor(game, 0x64), colColor(game, 0x66));
                 ++row;
             }
@@ -540,7 +538,7 @@ void showGuiCommandRejection(GuiContext& game, const ActionResult& outcome)
     waitAnyKey(game);
 }
 int chooseGuiPartyMember(GuiContext& game, const std::vector<PartyMemberChoice>& members, const std::string& title,
-    int primary = -1, int secondary = -1, int tertiary = -1)
+    int16_t TRole::*primary = nullptr, int16_t TRole::*secondary = nullptr, int16_t TRole::*tertiary = nullptr)
 {
     if (members.empty()) return -1;
     redraw(game);
@@ -549,8 +547,8 @@ int chooseGuiPartyMember(GuiContext& game, const std::vector<PartyMemberChoice>&
     for (const auto& member : members)
     {
         auto line = member.name;
-        for (int field : {primary, secondary, tertiary})
-            if (field >= 0) line += std::format(" {:4d}", game.state.roles[member.role].Data[field]);
+        for (auto field : {primary, secondary, tertiary})
+            if (field) line += std::format(" {:4d}", game.state.roles[member.role].*field);
         options.push_back(std::move(line));
     }
     const int index = commonMenu(game, 80, 65, 280, static_cast<int>(options.size()) - 1, options.data());
@@ -602,10 +600,11 @@ ActionResult useGuiPartySkill(GuiContext& game, PartySkill skill)
     const auto choices = queryPartySkill(game, skill);
     if (!choices.availability.accepted) { showGuiCommandRejection(game, choices.availability); return choices.availability; }
     const int actor = chooseGuiPartyMember(game, choices.members, skill == PartySkill::Medicine ? "隊員醫療能力" : "隊員解毒能力",
-        skill == PartySkill::Medicine ? 46 : 48);
+        skill == PartySkill::Medicine ? &TRole::Medicine : &TRole::MedPoi);
     if (actor < 0) return {true, ActionStatus::Canceled, {}};
     const int recipient = chooseGuiPartyMember(game, choices.members, skill == PartySkill::Medicine ? "生命/受傷" : "隊員中毒程度",
-        skill == PartySkill::Medicine ? 17 : 20, skill == PartySkill::Medicine ? 18 : -1, skill == PartySkill::Medicine ? 19 : -1);
+        skill == PartySkill::Medicine ? &TRole::CurrentHP : &TRole::Poison,
+        skill == PartySkill::Medicine ? &TRole::MaxHP : nullptr, skill == PartySkill::Medicine ? &TRole::Hurt : nullptr);
     if (recipient < 0) return {true, ActionStatus::Canceled, {}};
     const auto result = game.owner.beginAction(UsePartySkillAction{skill, actor, recipient});
     showGuiCommandRejection(game, result);
