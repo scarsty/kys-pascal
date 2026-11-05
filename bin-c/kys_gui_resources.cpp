@@ -1,5 +1,5 @@
 #include "kys_gui_resources.h"
-#include "kys_engine.h"
+#include "kys_gui_platform.h"
 #include <stdexcept>
 #include <utility>
 

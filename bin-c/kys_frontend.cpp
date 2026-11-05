@@ -1,10 +1,19 @@
 #include "kys_battle_gui.h"
 #include "kys_gui_context.h"
 #include "kys_frontend.h"
+#include "kys_content_io.h"
 #include "kys_script_gui.h"
 #include "kys_draw.h"
-#include "kys_main.h"
-#include "kys_engine.h"
+#include "kys_audio.h"
+#include "kys_assets.h"
+#include "kys_engine_draw.h"
+#include "kys_engine_text.h"
+#include "kys_gui_platform.h"
+#include "kys_gui_utils.h"
+#include "kys_gui_startup.h"
+#include "kys_gui_exploration.h"
+#include "kys_gui_menu.h"
+#include "kys_gui_status.h"
 #include "kys_save.h"
 #include <algorithm>
 #include <cstdlib>
@@ -105,7 +114,7 @@ void playBattleStarted(GuiContext& game, const BattleStartedEvent& started)
         const int head = started.scene.actors[actor].role.HeadNum;
         if (started.progress)
         {
-            if (!game.gui->surfaces().headSurface[head]) game.gui->surfaces().headSurface[head] = loadSurfaceFromFile(std::format("{}head/{}.png", game.content.appPath, head));
+            if (!game.gui->surfaces().headSurface[head]) game.gui->surfaces().headSurface[head] = loadSurfaceFromFile(std::format("{}head/{}.png", game.view.content.appPath, head));
             game.gui->bHead[actor] = game.gui->surfaces().headSurface[head];
             if (!game.gui->bHead[actor])
             {
@@ -115,7 +124,7 @@ void playBattleStarted(GuiContext& game, const BattleStartedEvent& started)
                 drawHeadPic(game, head, 0, 0, game.gui->bHead[actor]);
             }
         }
-        const auto path = std::format("{}fight/fight{:03d}", game.content.appPath, head);
+        const auto path = std::format("{}fight/fight{:03d}", game.view.content.appPath, head);
         game.gui->fPicAmount = loadIdxGrp(path + ".idx", path + ".grp", game.gui->fIdx[head], game.gui->fPic[head]);
     }
 }
@@ -196,8 +205,8 @@ void drawBattleSnapshot(GuiContext& game, const BattleSceneImage& scene, int act
         {
             const int frame = effectFrame + minimumDelay - delays[x][y];
             int begin = 0;
-            for (int index = 0; index < effect->effect; ++index) begin += game.content.effectList[index];
-            if (frame >= begin && frame < begin + game.content.effectList[effect->effect])
+            for (int index = 0; index < effect->effect; ++index) begin += game.view.content.effectList[index];
+            if (frame >= begin && frame < begin + game.view.content.effectList[effect->effect])
                 drawEPic(game, frame, pos.x, pos.y, 0, 25, calBlock(x, y), 0, 0);
         }
     }
@@ -220,12 +229,12 @@ void playBattleEffect(GuiContext& game, const BattleEffectEvent& effect)
 {
     int minimum = 1000, maximum = 0, begin = 0;
     for (const auto& cell : effect.cells) { minimum = std::min(minimum, cell.delay); maximum = std::max(maximum, cell.delay); }
-    for (int index = 0; index < effect.effect; ++index) begin += game.content.effectList[index];
+    for (int index = 0; index < effect.effect; ++index) begin += game.view.content.effectList[index];
     const auto aim = getPositionOnScreen(*game.gui, effect.scene.aimX, effect.scene.aimY, game.gui->centerX, game.gui->centerY);
     const auto camera = getPositionOnScreen(*game.gui, effect.scene.cameraX, effect.scene.cameraY, game.gui->centerX, game.gui->centerY);
     playSound(game, effect.effect, 0, aim.x - camera.x, camera.y - aim.y,
         -((effect.scene.aimX + effect.scene.aimY) - (effect.scene.cameraX + effect.scene.cameraY)) * 9);
-    const int end = begin + game.content.effectList[effect.effect] - 1;
+    const int end = begin + game.view.content.effectList[effect.effect] - 1;
     // The original loop draws once even when no effect cell is selected.
     for (int frame = begin; frame <= std::max(begin, end + maximum - minimum); ++frame)
     {
@@ -302,7 +311,7 @@ void playBattleMovement(GuiContext& game, const BattleMovementEvent& movement)
 
 void driveGuiGameStep(GuiContext& game)
 {
-    if (game.state.battleControl.has_value())
+    if (game.view.state.battleControl.has_value())
     {
         SDL_PollEvent(&game.gui->event);
         checkBasicEvent(game);
@@ -374,7 +383,7 @@ bool answerGuiScriptInput(GuiContext& game)
         GuiBattleAimResult result{false, request.originX, request.originY};
         {
             GuiBattleAim aim{request.actor, request.originX, request.originY, request.range};
-            std::memcpy(aim.selection.distance, game.state.battleField[3], sizeof(aim.selection.distance));
+            std::memcpy(aim.selection.distance, game.view.state.battleField[3], sizeof(aim.selection.distance));
             result = selectGuiBattleAim(game, aim);
         }
         game.owner.beginAction(AnswerScriptAim{request.id, result.x, result.y, !result.accepted});
@@ -439,7 +448,7 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
                     else drawSPic(game, cue.picture / 2, cue.x, cue.y, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
                 }
                 else if (cue.kind == 1) drawHeadPic(game, cue.picture, cue.x, cue.y);
-                else if (cue.kind == 2) displayImage(game, std::format("{}pic/{}.png", game.content.appPath, cue.picture).c_str(), cue.x, cue.y);
+                else if (cue.kind == 2) displayImage(game, std::format("{}pic/{}.png", game.view.content.appPath, cue.picture).c_str(), cue.x, cue.y);
                 updateAllScreen(game);
             }
             else if constexpr (std::is_same_v<T, ScriptNoticeEvent>) playScriptNotice(game, cue);
@@ -548,7 +557,7 @@ int chooseGuiPartyMember(GuiContext& game, const std::vector<PartyMemberChoice>&
     {
         auto line = member.name;
         for (auto field : {primary, secondary, tertiary})
-            if (field) line += std::format(" {:4d}", game.state.roles[member.role].*field);
+            if (field) line += std::format(" {:4d}", game.view.state.roles[member.role].*field);
         options.push_back(std::move(line));
     }
     const int index = commonMenu(game, 80, 65, 280, static_cast<int>(options.size()) - 1, options.data());
@@ -564,7 +573,7 @@ bool confirmGuiItem(GuiContext& game, const std::string& title)
 }
 ActionResult useGuiItem(GuiContext& game, int item)
 {
-    const auto choices = queryItemUse(game, item);
+    const auto choices = queryItemUse(game.view, item);
     if (!choices.availability.accepted) { showGuiCommandRejection(game, choices.availability); return choices.availability; }
     UseItemAction action{item};
     if (choices.requiresReplacement)
@@ -577,7 +586,7 @@ ActionResult useGuiItem(GuiContext& game, int item)
     {
         std::vector<PartyMemberChoice> members;
         for (const auto& recipient : choices.recipients) if (recipient.eligibility.accepted) members.push_back(recipient.member);
-        const auto name = cp950toutf8(game.state.items[item].Name, sizeof(game.state.items[item].Name));
+        const auto name = cp950toutf8(game.view.state.items[item].Name, sizeof(game.view.state.items[item].Name));
         const auto prompt = choices.type == 1 ? "誰要裝備 " : choices.type == 2 ? "誰要修煉 " : "誰要服用 ";
         action.recipient = chooseGuiPartyMember(game, members, prompt + name);
         if (action.recipient < 0) return {true, ActionStatus::Canceled, {}};
@@ -591,13 +600,13 @@ ActionResult useGuiItem(GuiContext& game, int item)
     }
     const auto result = game.owner.beginAction(action);
     showGuiCommandRejection(game, result);
-    while (hasAutomaticWork(game.state) || needsGameInput(game.state)) driveGuiGameStep(game);
+    while (hasAutomaticWork(game.view.state) || needsGameInput(game.view.state)) driveGuiGameStep(game);
     playGuiGameEvents(game);
     return result;
 }
 ActionResult useGuiPartySkill(GuiContext& game, PartySkill skill)
 {
-    const auto choices = queryPartySkill(game, skill);
+    const auto choices = queryPartySkill(game.view, skill);
     if (!choices.availability.accepted) { showGuiCommandRejection(game, choices.availability); return choices.availability; }
     const int actor = chooseGuiPartyMember(game, choices.members, skill == PartySkill::Medicine ? "隊員醫療能力" : "隊員解毒能力",
         skill == PartySkill::Medicine ? &TRole::Medicine : &TRole::MedPoi);

@@ -8,7 +8,11 @@
 
 #include "filefunc.h"
 #include "kys_draw.h"
-#include "kys_engine.h"
+#include "kys_assets.h"
+#include "kys_engine_draw.h"
+#include "kys_engine_text.h"
+#include "kys_gui_platform.h"
+#include "kys_gui_utils.h"
 #include "kys_main.h"
 #include "mods/mod.h"
 #ifdef __EMSCRIPTEN__
@@ -31,10 +35,10 @@ void drawTitlePic(GuiContext& game, int num, int px, int py)
 {
 
 #ifdef __EMSCRIPTEN__
-    if (const char* menuImage = mods::active(game).titleMenuImage(); menuImage && num >= 0 && num <= 3)
+    if (const char* menuImage = mods::active(game.view).titleMenuImage(); menuImage && num >= 0 && num <= 3)
     {
         auto& labels = game.gui->surfaces().titleLabels;
-        if (!labels) labels = loadSurfaceFromFile(checkFileName(game, menuImage));
+        if (!labels) labels = loadSurfaceFromFile(checkFileName(game.view, menuImage));
         if (labels && labels->h % 3 == 0)
         {
             SDL_SetSurfaceBlendMode(labels, SDL_BLENDMODE_BLEND);
@@ -198,7 +202,7 @@ void drawHeadPic(GuiContext& game, int num, int px, int py, SDL_Surface* scr)
     {
         return;
     }
-    std::string str = game.content.appPath + "head/" + std::to_string(num) + ".png";
+    std::string str = game.view.content.appPath + "head/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
         SurfacePtr temporary(nullptr, SurfaceDeleter{&game.gui->presenter});
@@ -238,7 +242,7 @@ void drawHeadPic(GuiContext& game, int num, int px, int py, int shadow, int alph
     {
         return;
     }
-    std::string str = game.content.appPath + "head/" + std::to_string(num) + ".png";
+    std::string str = game.view.content.appPath + "head/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
         SurfacePtr temporary(nullptr, SurfaceDeleter{&game.gui->presenter});
@@ -281,7 +285,7 @@ void drawIPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, 
     {
         return;
     }
-    std::string str = game.content.appPath + "item/" + std::to_string(num) + ".png";
+    std::string str = game.view.content.appPath + "item/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
         SurfacePtr temporary(nullptr, SurfaceDeleter{&game.gui->presenter});
@@ -301,7 +305,7 @@ void drawIPic(GuiContext& game, int num, int px, int py, int shadow, int alpha, 
     }
     else
     {
-        drawMPic(game, game.content.itemBeginPic + num, px, py, shadow, alpha, mixColor, mixAlpha);
+        drawMPic(game, game.view.content.itemBeginPic + num, px, py, shadow, alpha, mixColor, mixAlpha);
     }
 }
 
@@ -463,7 +467,7 @@ void getPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, i
 void redraw(GuiContext& game)
 {
 
-    switch (game.state.location)
+    switch (game.view.state.location)
     {
     case 0: drawMMap(game); break;
     case 1: drawScene(game); break;
@@ -594,7 +598,7 @@ void WorldMapOverview::draw(GuiContext& game) const
             auto tile = mapPosition((float)x, (float)y);
             if (tile.x >= 0 && tile.x < 480 && tile.y >= 0 && tile.y < 480)
             {
-                row[x] = terrainColor(game.content.earth[tile.x][tile.y] / 2);
+                row[x] = terrainColor(game.view.content.earth[tile.x][tile.y] / 2);
             }
         }
     }
@@ -624,39 +628,39 @@ void drawMMap(GuiContext& game)
             {
                 break;
             }
-            int i1 = game.state.worldX + i + (sum / 2);
-            int i2 = game.state.worldY - i + (sum - sum / 2);
-            TPosition pos = getPositionOnScreen(*game.gui, i1, i2, game.state.worldX, game.state.worldY);
+            int i1 = game.view.state.worldX + i + (sum / 2);
+            int i2 = game.view.state.worldY - i + (sum - sum / 2);
+            TPosition pos = getPositionOnScreen(*game.gui, i1, i2, game.view.state.worldX, game.view.state.worldY);
 
             if (i1 >= 0 && i1 < 480 && i2 >= 0 && i2 < 480)
             {
                 if (game.gui->bigPngTile == 0)
                 {
-                    drawMPic(game, game.content.earth[i1][i2] / 2, pos.x, pos.y);
-                    if (game.content.surface[i1][i2] > 0)
+                    drawMPic(game, game.view.content.earth[i1][i2] / 2, pos.x, pos.y);
+                    if (game.view.content.surface[i1][i2] > 0)
                     {
-                        drawMPic(game, game.content.surface[i1][i2] / 2, pos.x, pos.y);
+                        drawMPic(game, game.view.content.surface[i1][i2] / 2, pos.x, pos.y);
                     }
                 }
 
-                int num = game.content.building[i1][i2] / 2;
+                int num = game.view.content.building[i1][i2] / 2;
                 // 在玩家位置替换为角色图
-                if (i1 == game.state.worldX && i2 == game.state.worldY)
+                if (i1 == game.view.state.worldX && i2 == game.view.state.worldY)
                 {
-                    if (game.state.inShip == 0)
+                    if (game.view.state.inShip == 0)
                     {
                         if (game.mainMapStill == 0)
                         {
-                            num = 2501 + game.state.worldFacing * 7 + game.mainMapStep;
+                            num = 2501 + game.view.state.worldFacing * 7 + game.mainMapStep;
                         }
                         else
                         {
-                            num = 2528 + game.state.worldFacing * 6 + game.mainMapStep;
+                            num = 2528 + game.view.state.worldFacing * 6 + game.mainMapStep;
                         }
                     }
                     else
                     {
-                        num = 3715 + game.state.worldFacing * 4 + (game.mainMapStep + 1) / 2;
+                        num = 3715 + game.view.state.worldFacing * 4 + (game.mainMapStep + 1) / 2;
                     }
                 }
 
@@ -672,7 +676,7 @@ void drawMMap(GuiContext& game)
                     int16_t xoffset = *(int16_t*)(&game.gui->mPic[game.gui->mIdx[num - 1] + 4]);
                     int16_t yoffset = *(int16_t*)(&game.gui->mPic[game.gui->mIdx[num - 1] + 6]);
                     BuildArray[k].c = ((i1 + i2) - (width + 35) / 36 - (yoffset - height + 1) / 9) * 1024 + i2;
-                    if (i1 == game.state.worldX && i2 == game.state.worldY)
+                    if (i1 == game.view.state.worldX && i2 == game.view.state.worldY)
                     {
                         BuildArray[k].c = (i1 + i2) * 1024 + i2;
                     }
@@ -689,23 +693,23 @@ void drawMMap(GuiContext& game)
     quickSortB(BuildArray, 0, k - 1);
     for (int i = 0; i < k; i++)
     {
-        TPosition pos = getPositionOnScreen(*game.gui, BuildArray[i].x, BuildArray[i].y, game.state.worldX, game.state.worldY);
+        TPosition pos = getPositionOnScreen(*game.gui, BuildArray[i].x, BuildArray[i].y, game.view.state.worldX, game.view.state.worldY);
         drawMPic(game, BuildArray[i].b, pos.x, pos.y);
     }
 
     if (game.gui->showSubsceneName != 0)
     {
-        for (int snum = 0; snum < game.state.sceneAmount; snum++)
+        for (int snum = 0; snum < game.view.state.sceneAmount; snum++)
         {
-            int sx = game.state.scenes[snum].MainEntranceX1;
-            int sy = game.state.scenes[snum].MainEntranceY1;
+            int sx = game.view.state.scenes[snum].MainEntranceX1;
+            int sy = game.view.state.scenes[snum].MainEntranceY1;
             if (sx < 0 || sx >= 480 || sy < 0 || sy >= 480)
             {
                 continue;
             }
 
-            TPosition pos = getPositionOnScreen(*game.gui, sx, sy, game.state.worldX, game.state.worldY);
-            std::string name = cp950toutf8(game.state.scenes[snum].Name, sizeof(game.state.scenes[snum].Name));
+            TPosition pos = getPositionOnScreen(*game.gui, sx, sy, game.view.state.worldX, game.view.state.worldY);
+            std::string name = cp950toutf8(game.view.state.scenes[snum].Name, sizeof(game.view.state.scenes[snum].Name));
             if (drawLength(name) <= 0)
             {
                 continue;
@@ -776,7 +780,7 @@ void drawScene(GuiContext& game, const SceneImage& image)
 void drawSceneWithoutRole(GuiContext& game)
 {
 
-    drawSceneWithoutRole(game, game.state.sceneX, game.state.sceneY);
+    drawSceneWithoutRole(game, game.view.state.sceneX, game.view.state.sceneY);
 }
 
 void drawSceneWithoutRole(GuiContext& game, int cx, int cy)
@@ -793,7 +797,7 @@ void drawSceneWithoutRole(GuiContext& game, int cx, int cy)
 void drawRoleOnScene(GuiContext& game)
 {
 
-    drawRoleOnScene(game, game.state.sceneX, game.state.sceneY);
+    drawRoleOnScene(game, game.view.state.sceneX, game.view.state.sceneY);
 }
 
 void drawRoleOnScene(GuiContext& game, int cx, int cy) { drawRoleOnScene(game, game.sceneImage(), cx, cy); }
@@ -802,10 +806,10 @@ void drawRoleOnScene(GuiContext& game, const SceneImage& image, int cx, int cy)
 {
 
     TPosition pos = getPositionOnScreen(*game.gui, image.x, image.y, cx, cy);
-    int pic = image.event < 0 ? game.content.beginWalkPic + image.face * 7 + image.step : image.picture;
+    int pic = image.event < 0 ? game.view.content.beginWalkPic + image.face * 7 + image.step : image.picture;
     if (pic <= 0)
     {
-        pic = game.content.beginWalkPic + image.face * 7 + image.step;
+        pic = game.view.content.beginWalkPic + image.face * 7 + image.step;
     }
     drawSPic(game, pic, pos.x, pos.y - image.tiles[4][image.x][image.y], 0, 100, calBlock(image.x, image.y), 0, 0);
 }
@@ -977,10 +981,10 @@ int calBlock(int x, int y)
 
 void expandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH)
 {
-    if (game.state.location == 1 && game.state.currentScene >= 0)
-        expandGroundOnImg(game, img, imgW, imgH, game.state.sceneTiles[game.state.currentScene][0], true);
-    else if (game.state.location == 2)
-        expandGroundOnImg(game, img, imgW, imgH, game.state.battleField[0], false);
+    if (game.view.state.location == 1 && game.view.state.currentScene >= 0)
+        expandGroundOnImg(game, img, imgW, imgH, game.view.state.sceneTiles[game.view.state.currentScene][0], true);
+    else if (game.view.state.location == 2)
+        expandGroundOnImg(game, img, imgW, imgH, game.view.state.battleField[0], false);
 }
 
 void expandGroundOnImg(GuiContext& game, SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode)
@@ -1090,7 +1094,7 @@ void drawBField(GuiContext& game, int needProgress)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (game.state.battleField[2][i1][i2] >= 0 && game.state.battleRoles[game.state.battleField[2][i1][i2]].Dead == 0)
+            if (game.view.state.battleField[2][i1][i2] >= 0 && game.view.state.battleRoles[game.view.state.battleField[2][i1][i2]].Dead == 0)
             {
                 drawRoleOnBfield(game, i1, i2);
             }
@@ -1110,15 +1114,15 @@ void drawBfieldWithoutRole(GuiContext& game)
     {
         return;
     }
-    loadBfieldPart(game, game.state.battleCursorX, game.state.battleCursorY);
+    loadBfieldPart(game, game.view.state.battleCursorX, game.view.state.battleCursorY);
 }
 
 // 严格按Pascal版: 按地图坐标(x,y)绘制角色, 包含depth遮挡
 void drawRoleOnBfield(GuiContext& game, int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
 {
-    if (game.state.battleField[2][x][y] < 0) return;
-    const auto actor = game.state.battleRoles[game.state.battleField[2][x][y]];
-    drawBattleActorImage(game, {actor, game.state.roles[actor.rnum]}, x, y, game.state.battleCursorX, game.state.battleCursorY,
+    if (game.view.state.battleField[2][x][y] < 0) return;
+    const auto actor = game.view.state.battleRoles[game.view.state.battleField[2][x][y]];
+    drawBattleActorImage(game, {actor, game.view.state.roles[actor.rnum]}, x, y, game.view.state.battleCursorX, game.view.state.battleCursorY,
         actor.Face, mixColor, mixAlpha, alpha_);
 }
 
@@ -1130,7 +1134,7 @@ void drawBattleActorImage(GuiContext& game, const BattleActorImage& image, int x
     int headnum = image.role.HeadNum;
     if (game.gui->wmp4Pic != 0)
     {
-        int pic = game.content.beginBattleRolePic + headnum * 4 + face;
+        int pic = game.view.content.beginBattleRolePic + headnum * 4 + face;
         drawBPic(game, pic, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
     }
     else
@@ -1180,7 +1184,7 @@ void drawBattleActorImage(GuiContext& game, const BattleActorImage& image, int x
 void initialBFieldImage(GuiContext& game)
 {
     BattleMapImage map;
-    std::memcpy(map.tiles, game.state.battleField, sizeof(map.tiles));
+    std::memcpy(map.tiles, game.view.state.battleField, sizeof(map.tiles));
     initialBFieldImage(game, map);
 }
 
@@ -1274,7 +1278,7 @@ void loadBFieldPart2(GuiContext& game, int x, int y, int alpha)
 void drawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, int aimY)
 {
 
-    const auto effect = buildBattleEffectMask(game.state, request.originX, request.originY, aimX, aimY,
+    const auto effect = buildBattleEffectMask(game.view.state, request.originX, request.originY, aimX, aimY,
         request.area, request.range, request.radius);
     const int step = request.area == 1 || request.area == 2 ? -1 : request.range;
     // Pascal: LoadBfieldPart(x, y, 1) — ground only, no buildings
@@ -1297,16 +1301,16 @@ void drawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, i
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (game.state.battleField[0][i1][i2] > 0)
+            if (game.view.state.battleField[0][i1][i2] > 0)
             {
                 TPosition pos = getPositionOnScreen(*game.gui, i1, i2, request.originX, request.originY);
                 if (effect.cells[i1][i2] > 0)
                 {
-                    drawBPic(game, game.state.battleField[0][i1][i2] / 2, pos.x, pos.y, 1);
+                    drawBPic(game, game.view.state.battleField[0][i1][i2] / 2, pos.x, pos.y, 1);
                 }
                 else if (request.selection.distance[i1][i2] >= 0 && abs(i1 - request.originX) + abs(i2 - request.originY) <= step)
                 {
-                    drawBPic(game, game.state.battleField[0][i1][i2] / 2, pos.x, pos.y, 0);
+                    drawBPic(game, game.view.state.battleField[0][i1][i2] / 2, pos.x, pos.y, 0);
                 }
             }
         }
@@ -1318,23 +1322,23 @@ void drawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, i
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            int bnum2 = game.state.battleField[2][i1][i2];
-            if (bnum2 >= 0 && game.state.battleRoles[bnum2].Dead == 0)
+            int bnum2 = game.view.state.battleField[2][i1][i2];
+            if (bnum2 >= 0 && game.view.state.battleRoles[bnum2].Dead == 0)
             {
                 uint32_t mixcolor = 0;
                 int mixalpha = 0;
-                if (game.state.battleRoles[bnum2].Team != game.state.battleRoles[request.actor].Team && effect.cells[i1][i2] > 0)
+                if (game.view.state.battleRoles[bnum2].Team != game.view.state.battleRoles[request.actor].Team && effect.cells[i1][i2] > 0)
                 {
                     mixcolor = 0xFFFFFFFF;
                     mixalpha = 20;
                 }
                 TPosition pos = getPositionOnScreen(*game.gui, i1, i2, request.originX, request.originY);
                 int depth = calBlock(i1, i2);
-                int rnum = game.state.battleRoles[bnum2].rnum;
-                int headnum = game.state.roles[rnum].HeadNum;
+                int rnum = game.view.state.battleRoles[bnum2].rnum;
+                int headnum = game.view.state.roles[rnum].HeadNum;
                 if (game.gui->wmp4Pic != 0)
                 {
-                    drawBPic(game, headnum * 4 + game.state.battleRoles[bnum2].Face + game.content.beginBattleRolePic,
+                    drawBPic(game, headnum * 4 + game.view.state.battleRoles[bnum2].Face + game.view.content.beginBattleRolePic,
                         pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
                 }
                 else
@@ -1342,9 +1346,9 @@ void drawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, i
                     int num = 0;
                     for (int i = 0; i < 5; i++)
                     {
-                        if (game.state.roles[rnum].AmiFrameNum[i] > 0)
+                        if (game.view.state.roles[rnum].AmiFrameNum[i] > 0)
                         {
-                            num = game.state.battleRoles[bnum2].Face * game.state.roles[rnum].AmiFrameNum[i];
+                            num = game.view.state.battleRoles[bnum2].Face * game.view.state.roles[rnum].AmiFrameNum[i];
                             break;
                         }
                     }
@@ -1353,8 +1357,8 @@ void drawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, i
                 if (game.gui->showBattleHp != 0)
                 {
                     // HP bar above head
-                    int maxHP = game.state.roles[rnum].MaxHP;
-                    int curHP = game.state.roles[rnum].CurrentHP;
+                    int maxHP = game.view.state.roles[rnum].MaxHP;
+                    int curHP = game.view.state.roles[rnum].CurrentHP;
                     if (maxHP > 0)
                     {
                         int bx = pos.x - 10, by = pos.y - 52;
@@ -1370,7 +1374,7 @@ void drawBattleCursor(GuiContext& game, const GuiBattleAim& request, int aimX, i
                         }
                         if (fw > 0)
                         {
-                            uint32_t bc = (game.state.battleRoles[bnum2].Team == 0) ? colColor(game, 0x30) : colColor(game, 0x14);
+                            uint32_t bc = (game.view.state.battleRoles[bnum2].Team == 0) ? colColor(game, 0x30) : colColor(game, 0x14);
                             drawRectangleWithoutFrame(game, game.gui->surfaces().screen, bx, by, fw, 4, bc, 100);
                         }
                     }
@@ -1391,8 +1395,8 @@ void drawClouds(GuiContext& game)
     {
         if (game.gui->cloud[i].Picnum >= 0 && game.gui->cloud[i].Picnum < game.gui->cPicAmount)
         {
-            int x = game.gui->cloud[i].Positionx - (-game.state.worldX * 18 + game.state.worldY * 18 + 8640 - game.gui->centerX);
-            int y = game.gui->cloud[i].Positiony - (game.state.worldX * 9 + game.state.worldY * 9 + 9 - game.gui->centerY);
+            int x = game.gui->cloud[i].Positionx - (-game.view.state.worldX * 18 + game.view.state.worldY * 18 + 8640 - game.gui->centerX);
+            int y = game.gui->cloud[i].Positiony - (game.view.state.worldX * 9 + game.view.state.worldY * 9 + 9 - game.gui->centerY);
             drawCPic(game, game.gui->cloud[i].Picnum, x, y, game.gui->cloud[i].Shadow, game.gui->cloud[i].Alpha,
                 game.gui->cloud[i].mixColor, game.gui->cloud[i].mixAlpha);
         }
@@ -1401,10 +1405,10 @@ void drawClouds(GuiContext& game)
 
 void drawProgress(GuiContext& game)
 {
-    drawProgress(game, {game.state.battleRoles, static_cast<size_t>(game.state.battleRoleCount)});
+    drawProgress(game, {game.view.state.battleRoles, static_cast<size_t>(game.view.state.battleRoleCount)});
 }
 
-void drawProgress(GuiContext& game, std::span<const TBattleRole> actors) { drawProgress(game, actors, game.state.semiRealTime == 1); }
+void drawProgress(GuiContext& game, std::span<const TBattleRole> actors) { drawProgress(game, actors, game.view.state.semiRealTime == 1); }
 
 void drawProgress(GuiContext& game, std::span<const TBattleRole> actors, bool progressMode)
 {

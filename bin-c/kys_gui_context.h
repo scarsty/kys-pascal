@@ -3,6 +3,7 @@
 #include "kys_content.h"
 #include "kys_text.h"
 #include "kys_gui_resources.h"
+#include "kys_dialogue_input.h"
 #include <array>
 
 namespace kysppc
@@ -18,12 +19,14 @@ struct GuiNavigationCache
     int currentStep = 0;
 };
 
-struct GuiContext : GameView
+struct GuiContext
 {
-    explicit GuiContext(Game& game) : GameView(game.view()), owner(game) {}
+    explicit GuiContext(Game& game) : view(game.view()), owner(game) {}
+    GameView view;
     Game& owner;
     std::unique_ptr<GuiResources> gui = std::make_unique<GuiResources>();
     ChineseConversion conversion;
+    DialogueAdvanceState dialogueAdvance;
     std::unique_ptr<GuiNavigationCache> navigation = std::make_unique<GuiNavigationCache>();
     int mainMapStep = 0, mainMapStill = 0, mainMapStillCount = 0;
     bool sceneIdle = false;

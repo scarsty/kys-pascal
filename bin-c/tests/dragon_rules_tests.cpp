@@ -11,7 +11,12 @@
 #include "kys_event.h"
 #include "kys_operations.h"
 #ifdef KYS_GUI_TESTS
+#include "kys_gui_context.h"
 #include "kys_main.h"
+#include "kys_gui_startup.h"
+#include "kys_gui_menu.h"
+#include "kys_gui_save_dialog.h"
+#include "kys_gui_travel.h"
 #include "kys_frontend.h"
 #endif
 #include "kys_save_slots.h"
@@ -75,6 +80,28 @@ struct GuiTestSurface
     ~GuiTestSurface() { SDL_QuitSubSystem(SDL_INIT_EVENTS); }
 };
 #endif
+
+void dialogueInputLifetime(GameRuntime&)
+{
+#ifdef KYS_GUI_TESTS
+    static_assert(!std::is_base_of_v<GameView, GuiContext>);
+    Game firstGame, secondGame;
+    GuiContext first(firstGame), second(secondGame);
+    auto& a = first.dialogueAdvance;
+    auto& b = second.dialogueAdvance;
+    check(!a.held(true, 100) && !a.held(true, 749), "Dialogue repeat waits for the initial delay");
+    check(a.held(true, 750), "Dialogue repeat starts after 650 ms");
+    check(!a.held(true, 1099) && a.held(true, 1100), "Dialogue repeat uses 350 ms intervals across pages");
+    check(!b.held(true, 1100) && !b.held(true, 1749) && b.held(true, 1750), "Dialogue sessions keep independent repeat clocks");
+    check(a.release(true), "Confirm release after a repeat must be consumed");
+    check(!a.release(true), "A new confirm release must advance");
+    check(b.release(false) == false, "A non-confirm release still advances and clears the timer");
+    check(!b.held(true, 1800) && !b.held(true, 2449) && b.held(true, 2450), "Release starts a fresh initial delay");
+    b.reset();
+    check(!b.release(true), "Focus loss clears the repeated flag");
+    check(!a.held(true, 3000) && !a.held(false, 3200) && !a.held(true, 3300) && !a.held(true, 3949) && a.held(true, 3950), "No held input resets the repeat clock");
+#endif
+}
 
 void guiResourceOwnership(GameRuntime&)
 {
@@ -2498,7 +2525,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         loadGameRules(GameFixtureAccess::content(game), argv[1]); game.state.ruleConfig = game.content.initialRuleConfig;
-        for (auto [name, test] : { std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "pending decision query and legacy save", pendingDecisionQueryAndSave }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "dialogue input lifetime", dialogueInputLifetime }, std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "pending decision query and legacy save", pendingDecisionQueryAndSave }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

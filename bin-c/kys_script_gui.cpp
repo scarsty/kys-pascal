@@ -2,8 +2,11 @@
 #include "kys_script_gui.h"
 #include "kys_frontend.h"
 #include "kys_draw.h"
-#include "kys_engine.h"
-#include "kys_main.h"
+#include "kys_engine_draw.h"
+#include "kys_engine_text.h"
+#include "kys_gui_platform.h"
+#include "kys_gui_utils.h"
+#include "kys_gui_startup.h"
 #include <algorithm>
 #include <format>
 #include <cstring>
@@ -48,7 +51,7 @@ void playSceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
             image.face = nextX != x ? (nextX > x ? 3 : 0) : (nextY > y ? 1 : 2);
             image.x = nextX; image.y = nextY;
             image.step = image.step % 6 + 1;
-            image.picture = game.content.beginWalkPic + image.face * 7 + image.step;
+            image.picture = game.view.content.beginWalkPic + image.face * 7 + image.step;
         }
         image.cameraX = nextX; image.cameraY = nextY;
         x = nextX; y = nextY;
@@ -81,10 +84,7 @@ void playScriptNotice(GuiContext& game, const ScriptNoticeEvent& notice)
 
 static int waitDialogueAdvance(GuiContext& game)
 {
-    static uint64_t nextRepeat = 0;
-    static bool repeated = false;
-    constexpr uint64_t initialDelay = 650;
-    constexpr uint64_t repeatInterval = 350;
+    auto& advance = game.dialogueAdvance;
 
     while (true)
     {
@@ -93,8 +93,7 @@ static int waitDialogueAdvance(GuiContext& game)
             checkBasicEvent(game);
             if (game.gui->event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
             {
-                nextRepeat = 0;
-                repeated = false;
+                advance.reset();
             }
             if (game.gui->event.type == SDL_EVENT_KEY_UP || game.gui->event.type == SDL_EVENT_MOUSE_BUTTON_UP)
             {
@@ -119,14 +118,8 @@ static int waitDialogueAdvance(GuiContext& game)
                     else if (game.gui->event.button.button == SDL_BUTTON_RIGHT)
                         key = SDLK_ESCAPE;
                 }
-                if (confirm && repeated)
-                {
-                    nextRepeat = 0;
-                    repeated = false;
+                if (advance.release(confirm))
                     continue;
-                }
-                nextRepeat = 0;
-                repeated = false;
                 return key;
             }
         }
@@ -134,23 +127,8 @@ static int waitDialogueAdvance(GuiContext& game)
         const bool* keys = SDL_GetKeyboardState(nullptr);
         const bool held = keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER] ||
             keys[SDL_SCANCODE_SPACE] || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK);
-        if (!held)
-        {
-            nextRepeat = 0;
-            repeated = false;
-        }
-        else
-        {
-            const uint64_t now = SDL_GetTicks();
-            if (nextRepeat == 0)
-                nextRepeat = now + initialDelay;
-            else if (now >= nextRepeat)
-            {
-                repeated = true;
-                nextRepeat = now + repeatInterval;
-                return SDLK_RETURN;
-            }
-        }
+        if (advance.held(held, SDL_GetTicks()))
+            return SDLK_RETURN;
         SDL_Delay(20);
     }
 }

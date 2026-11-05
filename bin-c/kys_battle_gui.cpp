@@ -2,8 +2,12 @@
 #include "kys_battle_gui.h"
 #include "kys_frontend.h"
 #include "kys_draw.h"
-#include "kys_engine.h"
-#include "kys_main.h"
+#include "kys_engine_draw.h"
+#include "kys_engine_text.h"
+#include "kys_gui_platform.h"
+#include "kys_gui_utils.h"
+#include "kys_gui_menu.h"
+#include "kys_gui_status.h"
 #include "mods/mod.h"
 #include <algorithm>
 #include <format>
@@ -153,10 +157,10 @@ BattleCommand selectGuiBattleCommand(GuiContext& game, int actor)
     BattleCommand command;
     if (menu < 0) return command;
     command.action = static_cast<BattleAction>(menu);
-    int role = game.state.battleRoles[actor].rnum;
+    int role = game.view.state.battleRoles[actor].rnum;
     if (command.action == BattleAction::Auto)
     {
-        if (mods::active(game).battleSpecialEvent() >= 0)
+        if (mods::active(game.view).battleSpecialEvent() >= 0)
             command.action = BattleAction::Special;
         else if (!teamModeMenu(game, command.autoModes))
             command.action = BattleAction::None;
@@ -172,20 +176,20 @@ BattleCommand selectGuiBattleCommand(GuiContext& game, int actor)
         int magic = selectMagic(game, role);
         if (magic < 0) return { BattleAction::None };
         for (int slot = 0; slot < 10; ++slot)
-            if (game.state.roles[role].Magic[slot] == magic) { command.magicSlot = slot; break; }
+            if (game.view.state.roles[role].Magic[slot] == magic) { command.magicSlot = slot; break; }
     }
     if (command.action == BattleAction::Item)
     {
         command.item = selectGuiItem(game);
         if (command.item < 0) return { BattleAction::None };
     }
-    auto info = evaluateBattleAction(game, actor, command, false);
+    auto info = evaluateBattleAction(game.view, actor, command, false);
     if (!info.available) return { BattleAction::None };
     if (info.needsTarget)
     {
-        const auto& b = game.state.battleRoles[actor];
+        const auto& b = game.view.state.battleRoles[actor];
         const GuiBattleAim request{actor, b.X, b.Y, info.range, info.area, info.radius,
-            buildBattleSelection(game.state, actor, command.action == BattleAction::Move ? BattleSelectionMode::Movement : BattleSelectionMode::TargetInRange, info.range)};
+            buildBattleSelection(game.view.state, actor, command.action == BattleAction::Move ? BattleSelectionMode::Movement : BattleSelectionMode::TargetInRange, info.range)};
         const auto selected = selectGuiBattleAim(game, request);
         if (!selected.accepted) return { BattleAction::None };
         command.x = selected.x;
@@ -193,11 +197,11 @@ BattleCommand selectGuiBattleCommand(GuiContext& game, int actor)
     }
     else if (command.action == BattleAction::Attack && info.area == 2)
     {
-        const auto& b = game.state.battleRoles[actor];
+        const auto& b = game.view.state.battleRoles[actor];
         if (!selectGuiBattleAim(game, {actor, b.X, b.Y, info.range, info.area, info.radius}).accepted)
             return { BattleAction::None };
     }
-    if (!evaluateBattleAction(game, actor, command).available) return { BattleAction::None };
+    if (!evaluateBattleAction(game.view, actor, command).available) return { BattleAction::None };
     return command;
 }
 
@@ -209,7 +213,7 @@ int battleMenu(GuiContext& game, int bnum)
     {
         BattleCommand command;
         command.action = static_cast<BattleAction>(action);
-        if (evaluateBattleAction(game, bnum, command, false).available)
+        if (evaluateBattleAction(game.view, bnum, command, false).available)
         {
             menuStat |= 1 << action;
             ++max;
@@ -218,8 +222,8 @@ int battleMenu(GuiContext& game, int bnum)
 
     int menu = 0;
     redraw(game);
-    showSimpleStatus(game, game.state.battleRoles[bnum].rnum, game.gui->centerX + 100, 50);
-    auto buf = std::format("回合{}", game.state.battleRound);
+    showSimpleStatus(game, game.view.state.battleRoles[bnum].rnum, game.gui->centerX + 100, 50);
+    auto buf = std::format("回合{}", game.view.state.battleRound);
     std::string s(buf);
     drawTextWithRect(game, s, 160, 50, drawLength(s) * 10 + 6, colColor(game, 0x21), colColor(game, 0x23));
     recordFreshScreen(game, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
@@ -346,16 +350,16 @@ GuiBattleAimResult selectGuiBattleAim(GuiContext& game, const GuiBattleAim& requ
     };
     if (request.area == 1)
     {
-        const auto face = game.state.battleRoles[request.actor].Face;
+        const auto face = game.view.state.battleRoles[request.actor].Face;
         const int dx[]{-1, 0, 0, 1}, dy[]{0, 1, -1, 0};
         const int tx = x + dx[face], ty = y + dy[face];
         if (valid(tx, ty)) { x = tx; y = ty; }
     }
     auto draw = [&] {
         drawBattleCursor(game, request, x, y);
-        const int actor = game.state.battleField[2][x][y];
-        if (actor >= 0 && actor < game.state.battleRoleCount)
-            showSimpleStatus(game, game.state.battleRoles[actor].rnum, game.gui->centerX + 100, 50);
+        const int actor = game.view.state.battleField[2][x][y];
+        if (actor >= 0 && actor < game.view.state.battleRoleCount)
+            showSimpleStatus(game, game.view.state.battleRoles[actor].rnum, game.gui->centerX + 100, 50);
         if (request.area == 1)
             drawTextWithRect(game, "選擇攻擊方向", 280, 200, 125, colColor(game, 0x23), colColor(game, 0x21));
         updateAllScreen(game);
@@ -416,11 +420,11 @@ int selectMagic(GuiContext& game, int rnum)
     int maxMenu = 0;
     std::string menuString[10], menuEngString[10];
 
-    for (int i : learnedMagicSlots(game.state, rnum))
+    for (int i : learnedMagicSlots(game.view.state, rnum))
     {
         menuStatus |= (1 << i);
-        menuString[i] = cp950toutf8(game.state.magics[game.state.roles[rnum].Magic[i]].Name, sizeof(game.state.magics[game.state.roles[rnum].Magic[i]].Name));
-        menuEngString[i] = std::format("{:3d}", game.state.roles[rnum].MagLevel[i] / 100 + 1);
+        menuString[i] = cp950toutf8(game.view.state.magics[game.view.state.roles[rnum].Magic[i]].Name, sizeof(game.view.state.magics[game.view.state.roles[rnum].Magic[i]].Name));
+        menuEngString[i] = std::format("{:3d}", game.view.state.roles[rnum].MagLevel[i] / 100 + 1);
         maxMenu++;
     }
     if (maxMenu == 0)
@@ -546,7 +550,7 @@ int selectMagic(GuiContext& game, int rnum)
                 p++;
             }
         }
-        return game.state.roles[rnum].Magic[i];
+        return game.view.state.roles[rnum].Magic[i];
     }
     redraw(game);
     return -1;
@@ -563,9 +567,9 @@ bool teamModeMenu(GuiContext& game, std::vector<BattleAutoMode>& choices)
     int amount = 0;
     std::vector<std::string> namestr;
     std::vector<int> a;    // brole indices
-    for (const auto& choice : battleAutoModeChoices(game.state))
+    for (const auto& choice : battleAutoModeChoices(game.view.state))
     {
-        const auto& role = game.state.roles[game.state.battleRoles[choice.actor].rnum];
+        const auto& role = game.view.state.roles[game.view.state.battleRoles[choice.actor].rnum];
         namestr.push_back(std::string(" ") + cp950toutf8(role.Name, sizeof(role.Name)));
         a.push_back(choice.actor);
         amount++;
@@ -573,10 +577,10 @@ bool teamModeMenu(GuiContext& game, std::vector<BattleAutoMode>& choices)
     int h = amount * 22 + 28;
 
     // Save current modes in case of cancel
-    std::vector<int> tempmode(game.state.battleRoleCount);
-    for (int i = 0; i < game.state.battleRoleCount; i++)
+    std::vector<int> tempmode(game.view.state.battleRoleCount);
+    for (int i = 0; i < game.view.state.battleRoleCount; i++)
     {
-        tempmode[i] = game.state.battleRoles[i].AutoMode;
+        tempmode[i] = game.view.state.battleRoles[i].AutoMode;
     }
 
     int menu = 0;

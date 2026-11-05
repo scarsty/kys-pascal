@@ -6,7 +6,7 @@ namespace kysppc
 
 SceneImage GuiContext::sceneImage() const
 {
-    auto image = *captureSceneImage(state);
+    auto image = *captureSceneImage(view.state);
     if (image.event >= 0) return image;
     if (sceneIdle) image.step = 0;
     // Ambient animation is a display clock. The script-defined current/start/end
