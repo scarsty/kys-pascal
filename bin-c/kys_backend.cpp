@@ -34,6 +34,22 @@ GameSaveCapture Game::captureSave() const { return captureGameSave(*runtime_); }
 ActionResult Game::restoreSave(const GameSavePayload& save) { return restoreGameSave(*runtime_, save); }
 std::optional<BattleRosterDecision> Game::battleRoster() const { return queryBattleRoster(*runtime_); }
 
+PendingDecision Game::pendingDecision() const
+{
+    const auto& s = state();
+    auto script = std::visit([](const auto& decision) -> PendingDecision { return decision; }, s.scriptContinuation.decision);
+    if (!std::holds_alternative<std::monostate>(script)) return script;
+    if (const auto& creation = s.characterCreation)
+    {
+        if (creation->stage == CharacterCreationStage::Name) return CharacterNameDecision{creation->decision, creation->name};
+        if (creation->stage == CharacterCreationStage::Stats) return StartingStatsDecision{creation->decision, creation->fixedStats};
+    }
+    if (auto roster = battleRoster()) return *roster;
+    if (s.battleControl && s.battleControl->stage == BattleControlStage::Command)
+        return BattleCommandDecision{s.battleControl->decision, s.battleControl->actor};
+    return std::monostate{};
+}
+
 ItemUseChoices Game::itemChoices(int item) const { return queryItemUse(*runtime_, item); }
 PartySkillChoices Game::partySkillChoices(PartySkill skill) const { return queryPartySkill(*runtime_, skill); }
 
@@ -42,12 +58,12 @@ LegalActions Game::legalActions() const
     const auto& s = state();
     const bool idle = !hasAutomaticWork(s) && !needsGameInput(s);
     const bool exploration = evaluateExplorationAction(*runtime_).accepted;
-    return {idle, s.scriptContinuation.decision.has_value(), idle && !s.campaignStarted,
+    return {idle, std::holds_alternative<ScriptChoiceDecision>(s.scriptContinuation.decision), idle && !s.campaignStarted,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
         s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
-        s.scriptContinuation.number.has_value(), s.scriptContinuation.text.has_value(),
+        std::holds_alternative<ScriptNumberDecision>(s.scriptContinuation.decision), std::holds_alternative<ScriptTextDecision>(s.scriptContinuation.decision),
         s.battleControl && s.battleControl->stage == BattleControlStage::Command,
-        idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster, s.scriptContinuation.aim.has_value(),
+        idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster, std::holds_alternative<ScriptAimDecision>(s.scriptContinuation.decision),
         exploration, exploration, exploration, exploration, exploration && s.location == 1};
 }
 ActionResult Game::validateAction(const GameAction& action) const

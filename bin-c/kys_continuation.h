@@ -55,13 +55,11 @@ struct ScriptAimDecision
     uint64_t id = 0;
     int actor = 0, range = 0, destination = 0, originX = 0, originY = 0;
 };
+using ScriptDecision = std::variant<std::monostate, ScriptChoiceDecision, ScriptNumberDecision, ScriptTextDecision, ScriptAimDecision>;
 struct ScriptContinuation
 {
     std::deque<ScriptFrame> frames;
-    std::optional<ScriptChoiceDecision> decision;
-    std::optional<ScriptNumberDecision> number;
-    std::optional<ScriptTextDecision> text;
-    std::optional<ScriptAimDecision> aim;
+    ScriptDecision decision;
     uint64_t nextDecision = 1;
 };
 enum class CharacterCreationStage { Name, Roll, Stats, Finish, EnterScene, Opening };
@@ -106,6 +104,11 @@ struct BattleOperationContinuation
 };
 struct BattleRosterEntry { int slot, role; std::string name; };
 struct BattleRosterDecision { uint64_t id; std::vector<BattleRosterEntry> entries; };
+struct CharacterNameDecision { uint64_t id; std::string initial; };
+struct StartingStatsDecision { uint64_t id; bool fixedStats; };
+struct BattleCommandDecision { uint64_t id; int actor; };
+using PendingDecision = std::variant<std::monostate, ScriptChoiceDecision, ScriptNumberDecision, ScriptTextDecision,
+    ScriptAimDecision, CharacterNameDecision, StartingStatsDecision, BattleRosterDecision, BattleCommandDecision>;
 struct BattleCommandResolvedEvent
 {
     int actor;

@@ -64,7 +64,7 @@ struct RosterDecision
     std::vector<RosterOption> available;
     int available_mask = 0, minimum = 1, maximum = 0;
 };
-using PendingDecision =
+using WireDecision =
     std::variant<std::monostate, ChoiceDecision, NumberDecision, TextDecision, TargetDecision, RosterDecision, BattleTurnDecision>;
 struct TextMessage
 {
@@ -98,76 +98,67 @@ class Session final
     std::vector<TextMessage> messages;
     std::vector<BattleEffect> actionEffects;
 
-    PendingDecision decision() const
+    WireDecision decision(const PendingDecision& pending) const
     {
-        const auto& state = ownedGame.state();
-        const auto& script = state.scriptContinuation;
-        if (script.decision)
-            return ChoiceDecision{"choice", script.decision->title, script.decision->options, script.decision->cancelAllowed};
-        if (script.number) return NumberDecision{"number", script.number->minimum, script.number->maximum, script.number->initial};
-        if (script.text) return TextDecision{"text", script.text->title, script.text->initial};
-        if (script.aim) return TargetDecision{"target", script.aim->actor, script.aim->range, 0, 0};
-        if (state.characterCreation)
-        {
-            const auto& creation = *state.characterCreation;
-            if (creation.stage == CharacterCreationStage::Name) return TextDecision{"text", "請輸入主角之姓名", creation.name};
-            if (creation.stage == CharacterCreationStage::Stats)
-                return ChoiceDecision{"choice", "Accept starting stats", creation.fixedStats ? std::vector<std::string>{"Accept"}
-                    : std::vector<std::string>{"Reroll", "Accept"}, false};
-        }
-        if (const auto roster = ownedGame.battleRoster())
-        {
-            RosterDecision result;
-            for (const auto& entry : roster->entries)
+        return std::visit([&](const auto& value) -> WireDecision {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, ScriptChoiceDecision>) return ChoiceDecision{"choice", value.title, value.options, value.cancelAllowed};
+            else if constexpr (std::is_same_v<T, ScriptNumberDecision>) return NumberDecision{"number", value.minimum, value.maximum, value.initial};
+            else if constexpr (std::is_same_v<T, ScriptTextDecision>) return TextDecision{"text", value.title, value.initial};
+            else if constexpr (std::is_same_v<T, ScriptAimDecision>) return TargetDecision{"target", value.actor, value.range, 0, 0};
+            else if constexpr (std::is_same_v<T, CharacterNameDecision>) return TextDecision{"text", "請輸入主角之姓名", value.initial};
+            else if constexpr (std::is_same_v<T, StartingStatsDecision>) return ChoiceDecision{"choice", "Accept starting stats", value.fixedStats ? std::vector<std::string>{"Accept"} : std::vector<std::string>{"Reroll", "Accept"}, false};
+            else if constexpr (std::is_same_v<T, BattleRosterDecision>)
             {
-                result.available_mask |= 1 << entry.slot;
-                result.available.push_back({entry.slot, 1 << entry.slot, entry.role, entry.name});
+                RosterDecision result;
+                for (const auto& entry : value.entries)
+                {
+                    result.available_mask |= 1 << entry.slot;
+                    result.available.push_back({entry.slot, 1 << entry.slot, entry.role, entry.name});
+                }
+                result.maximum = result.available_mask;
+                return result;
             }
-            result.maximum = result.available_mask;
-            return result;
-        }
-        if (state.battleControl && state.battleControl->stage == BattleControlStage::Command)
-            return inspectBattleTurn(game, state.battleControl->actor);
-        return std::monostate{};
+            else if constexpr (std::is_same_v<T, BattleCommandDecision>) return inspectBattleTurn(game, value.actor);
+            else return std::monostate{};
+        }, pending);
     }
-    uint64_t backendDecisionId() const
+    static uint64_t backendDecisionId(const PendingDecision& pending)
     {
-        const auto& state = ownedGame.state();
-        const auto& script = state.scriptContinuation;
-        if (script.decision) return script.decision->id;
-        if (script.number) return script.number->id;
-        if (script.text) return script.text->id;
-        if (script.aim) return script.aim->id;
-        if (state.characterCreation && (state.characterCreation->stage == CharacterCreationStage::Name ||
-            state.characterCreation->stage == CharacterCreationStage::Stats)) return state.characterCreation->decision;
-        if (const auto roster = ownedGame.battleRoster()) return roster->id;
-        if (state.battleControl && state.battleControl->stage == BattleControlStage::Command) return state.battleControl->decision;
-        return 0;
+        return std::visit([](const auto& value) -> uint64_t {
+            if constexpr (std::is_same_v<std::decay_t<decltype(value)>, std::monostate>) return 0;
+            else return value.id;
+        }, pending);
     }
-    uint64_t decisionId() const
+    static uint64_t decisionId(const PendingDecision& pending)
     {
-        const auto& state = ownedGame.state();
-        const auto& script = state.scriptContinuation;
-        const uint64_t kind = script.decision ? 1 : script.number ? 2 : script.text ? 3 : script.aim ? 4 :
-            state.characterCreation && state.characterCreation->stage == CharacterCreationStage::Name ? 5 :
-            state.characterCreation && state.characterCreation->stage == CharacterCreationStage::Stats ? 6 :
-            ownedGame.battleRoster() ? 7 : state.battleControl && state.battleControl->stage == BattleControlStage::Command ? 8 : 0;
-        // Correlate the wire reply with both its typed decision and backend ID.
-        // This projection owns no pending state; Game still validates the reply.
-        return kind ? backendDecisionId() * 16 + kind : 0;
+        const uint64_t kind = std::visit([](const auto& value) -> uint64_t {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (std::is_same_v<T, ScriptChoiceDecision>) return 1;
+            else if constexpr (std::is_same_v<T, ScriptNumberDecision>) return 2;
+            else if constexpr (std::is_same_v<T, ScriptTextDecision>) return 3;
+            else if constexpr (std::is_same_v<T, ScriptAimDecision>) return 4;
+            else if constexpr (std::is_same_v<T, CharacterNameDecision>) return 5;
+            else if constexpr (std::is_same_v<T, StartingStatsDecision>) return 6;
+            else if constexpr (std::is_same_v<T, BattleRosterDecision>) return 7;
+            else if constexpr (std::is_same_v<T, BattleCommandDecision>) return 8;
+            else return 0;
+        }, pending);
+        return kind ? backendDecisionId(pending) * 16 + kind : 0;
     }
-    uint64_t answerId(const JsonValue& args) const
+    uint64_t answerId(const JsonValue& args, const PendingDecision& pending) const
     {
-        if (args.contains("decision_id") && static_cast<uint64_t>(integer(args, "decision_id")) != decisionId()) return 0;
-        return backendDecisionId();
+        if (args.contains("decision_id") && static_cast<uint64_t>(integer(args, "decision_id")) != decisionId(pending)) return 0;
+        return backendDecisionId(pending);
     }
     JsonValue state() const
     {
         auto observation = ownedGame.observe();
         observation.debug_enabled = debug;
         auto value = toJson(observation);
-        auto prompt = toJson(decision());
-        if (!prompt.is_null()) prompt["decision_id"] = decisionId();
+        const auto pending = ownedGame.pendingDecision();
+        auto prompt = toJson(decision(pending));
+        if (!prompt.is_null()) prompt["decision_id"] = decisionId(pending);
         value["pending"] = std::move(prompt);
         value["automatic_work"] = hasAutomaticWork(ownedGame.state());
         return value;
@@ -251,32 +242,31 @@ class Session final
     }
     JsonValue resume(const JsonValue& args)
     {
-        const auto& state = ownedGame.state();
-        const auto& script = state.scriptContinuation;
-        const auto id = answerId(args);
-        if (script.decision)
+        const auto pending = ownedGame.pendingDecision();
+        const auto id = answerId(args, pending);
+        if (std::holds_alternative<ScriptChoiceDecision>(pending))
             return args.contains("key") ? submit(AnswerScriptKey{id, integer(args, "key")})
                 : submit(AnswerScriptChoice{id, integer(args, "index")});
-        if (script.number) return submit(AnswerScriptNumber{id, integer(args, "index")});
-        if (script.aim) return submit(AnswerScriptAim{id, integer(args, "x"), integer(args, "y"), integer(args, "index", 0) == -1});
-        if (script.text || (state.characterCreation && state.characterCreation->stage == CharacterCreationStage::Name))
+        if (std::holds_alternative<ScriptNumberDecision>(pending)) return submit(AnswerScriptNumber{id, integer(args, "index")});
+        if (std::holds_alternative<ScriptAimDecision>(pending)) return submit(AnswerScriptAim{id, integer(args, "x"), integer(args, "y"), integer(args, "index", 0) == -1});
+        const auto* scriptText = std::get_if<ScriptTextDecision>(&pending);
+        const auto* characterName = std::get_if<CharacterNameDecision>(&pending);
+        if (scriptText || characterName)
         {
             const int selection = integer(args, "index", 0);
             require(selection == -1 || args.contains("text") || args.contains("index"),
                 "Provide text or explicitly accept the initial text with index=0");
-            const auto initial = script.text ? script.text->initial : state.characterCreation->name;
-            const auto name = string(args, "text", initial);
-            return script.text ? submit(AnswerScriptText{id, name, selection == -1}) : submit(AnswerCharacterName{id, name, selection == -1});
+            const auto name = string(args, "text", scriptText ? scriptText->initial : characterName->initial);
+            return scriptText ? submit(AnswerScriptText{id, name, selection == -1}) : submit(AnswerCharacterName{id, name, selection == -1});
         }
-        if (state.characterCreation && state.characterCreation->stage == CharacterCreationStage::Stats)
+        if (const auto* stats = std::get_if<StartingStatsDecision>(&pending))
         {
             const int index = integer(args, "index");
-            const bool fixed = state.characterCreation->fixedStats;
-            if (index < 0 || index > (fixed ? 0 : 1)) return refuse("Invalid starting stats option");
-            return submit(AnswerStartingStats{id, fixed || index == 1});
+            if (index < 0 || index > (stats->fixedStats ? 0 : 1)) return refuse("Invalid starting stats option");
+            return submit(AnswerStartingStats{id, stats->fixedStats || index == 1});
         }
-        if (ownedGame.battleRoster()) return submit(AnswerBattleRoster{id, integer(args, "index")});
-        if (state.battleControl && state.battleControl->stage == BattleControlStage::Command)
+        if (std::holds_alternative<BattleRosterDecision>(pending)) return submit(AnswerBattleRoster{id, integer(args, "index")});
+        if (std::holds_alternative<BattleCommandDecision>(pending))
         {
             const int index = integer(args, "index");
             if (index < 0 || index > 2) return refuse("Invalid battle option");
@@ -352,7 +342,8 @@ class Session final
         }
         if (method == "battle_action")
         {
-            if (!ownedGame.state().battleControl || ownedGame.state().battleControl->stage != BattleControlStage::Command)
+            const auto pending = ownedGame.pendingDecision();
+            if (!std::holds_alternative<BattleCommandDecision>(pending))
                 return refuse("Wait for a player battle turn");
             static const std::map<std::string, BattleAction> actions = {
                 {"move", BattleAction::Move}, {"attack", BattleAction::Attack}, {"poison", BattleAction::Poison},
@@ -361,7 +352,7 @@ class Session final
                 {"cancel", BattleAction::Cancel}, {"special", BattleAction::Special}};
             const auto action = string(args, "action");
             require(actions.contains(action), "Unknown battle action");
-            return submit(SubmitBattleAction{answerId(args), BattleCommand{actions.at(action), integer(args, "x"), integer(args, "y"), integer(args, "magic_slot"), integer(args, "item")}});
+            return submit(SubmitBattleAction{answerId(args, pending), BattleCommand{actions.at(action), integer(args, "x"), integer(args, "y"), integer(args, "magic_slot"), integer(args, "item")}});
         }
         if (method == "advance")
         {

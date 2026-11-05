@@ -1044,21 +1044,21 @@ static void driveGuiGameOperation(GuiContext& game)
 {
     while (hasAutomaticWork(game.state) || needsGameInput(game.state))
     {
-        if (auto& creation = game.state.characterCreation;
-            creation && creation->stage == CharacterCreationStage::Name)
+        const auto pending = game.owner.pendingDecision();
+        if (const auto* creation = std::get_if<CharacterNameDecision>(&pending))
         {
             redraw(game);
             drawTextWithRect(game, "請輸入主角之姓名", game.gui->centerX - 83, game.gui->centerY - 30, 166, colColor(game, 0x21), colColor(game, 0x23));
-            std::string name = creation->name;
+            std::string name = creation->initial;
             bool named = enterString(game, name, game.gui->centerX - 43, game.gui->centerY + 10, 86, 100);
-            game.owner.beginAction(AnswerCharacterName{creation->decision, name, !named});
+            game.owner.beginAction(AnswerCharacterName{creation->id, name, !named});
         }
-        else if (creation && creation->stage == CharacterCreationStage::Stats)
+        else if (const auto* creation = std::get_if<StartingStatsDecision>(&pending))
         {
             redraw(game); showStatus(game, 0);
             updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
             bool accept = acceptStartingStats(game, creation->fixedStats);
-            game.owner.beginAction(AnswerStartingStats{creation->decision, accept});
+            game.owner.beginAction(AnswerStartingStats{creation->id, accept});
         }
         else { driveGuiGameStep(game); continue; }
         playGuiGameEvents(game);

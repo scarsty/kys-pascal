@@ -314,17 +314,17 @@ void driveGuiGameStep(GuiContext& game)
             game.gui->event.button.button = 0;
         }
     }
+    const auto pending = game.owner.pendingDecision();
     if (answerGuiScriptInput(game)) {}
-    else if (const auto roster = game.owner.battleRoster())
+    else if (const auto* roster = std::get_if<BattleRosterDecision>(&pending))
     {
         const auto result = game.owner.beginAction(AnswerBattleRoster{roster->id, selectTeamMembers(game)});
     }
-    else if (game.state.battleControl && game.state.battleControl->stage == BattleControlStage::Command)
+    else if (const auto* turn = std::get_if<BattleCommandDecision>(&pending))
     {
-        const auto turn = *game.state.battleControl;
         redraw(game);
-        const auto command = selectGuiBattleCommand(game, turn.actor);
-        const auto result = game.owner.beginAction(SubmitBattleAction{turn.decision, command});
+        const auto command = selectGuiBattleCommand(game, turn->actor);
+        const auto result = game.owner.beginAction(SubmitBattleAction{turn->id, command});
     }
     else
     {
@@ -336,8 +336,8 @@ void driveGuiGameStep(GuiContext& game)
 
 bool answerGuiScriptInput(GuiContext& game)
 {
-    const auto& continuation = game.state.scriptContinuation;
-    if (const auto& decision = continuation.decision)
+    const auto pending = game.owner.pendingDecision();
+    if (const auto* decision = std::get_if<ScriptChoiceDecision>(&pending))
     {
         if (decision->effect == ScriptChoiceEffect::StoreKey)
         {
@@ -356,19 +356,19 @@ bool answerGuiScriptInput(GuiContext& game)
         int index = commonMenu(game, game.gui->centerX - 120, game.gui->centerY - 50, 240, static_cast<int>(decision->options.size()) - 1, decision->options.data());
         game.owner.beginAction(AnswerScriptChoice{decision->id, index});
     }
-    else if (const auto& decision = continuation.number)
+    else if (const auto* decision = std::get_if<ScriptNumberDecision>(&pending))
     {
         int number = enterNumber(game, decision->minimum, decision->maximum, game.gui->centerX, game.gui->centerY - 100, decision->initial);
         game.owner.beginAction(AnswerScriptNumber{decision->id, number});
     }
-    else if (const auto& decision = continuation.text)
+    else if (const auto* decision = std::get_if<ScriptTextDecision>(&pending))
     {
         drawTextWithRect(game, decision->title, game.gui->centerX - 133, game.gui->centerY - 30, 266, colColor(game, 0x21), colColor(game, 0x23));
         std::string text = decision->initial;
         bool accepted = enterString(game, text, game.gui->centerX - 43, game.gui->centerY + 10, 86, 20);
         game.owner.beginAction(AnswerScriptText{decision->id, text, !accepted});
     }
-    else if (const auto& decision = continuation.aim)
+    else if (const auto* decision = std::get_if<ScriptAimDecision>(&pending))
     {
         const auto request = *decision;
         GuiBattleAimResult result{false, request.originX, request.originY};

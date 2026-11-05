@@ -24,6 +24,7 @@ public:
     GameView view() const;
     StateObservation observe() const;
     LegalActions legalActions() const;
+    PendingDecision pendingDecision() const;
     ItemUseChoices itemChoices(int item) const;
     PartySkillChoices partySkillChoices(PartySkill skill) const;
     std::optional<BattleRosterDecision> battleRoster() const;

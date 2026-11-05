@@ -24,6 +24,53 @@ KYS_RECORD_JSON(kysppc::TBattleRole);
 KYS_RECORD_JSON(kysppc::TWarData);
 #undef KYS_RECORD_JSON
 
+// Preserve the version 7 wire fields while keeping the live decision exclusive.
+struct SavedScriptContinuation
+{
+    std::deque<kysppc::ScriptFrame> frames;
+    std::optional<kysppc::ScriptChoiceDecision> decision;
+    std::optional<kysppc::ScriptNumberDecision> number;
+    std::optional<kysppc::ScriptTextDecision> text;
+    std::optional<kysppc::ScriptAimDecision> aim;
+    uint64_t nextDecision = 1;
+};
+
+template <> struct glz::from<glz::JSON, kysppc::ScriptContinuation>
+{
+    template <auto Opts> static void op(auto& value, glz::is_context auto& ctx, auto& it, auto end)
+    {
+        SavedScriptContinuation saved;
+        glz::parse<glz::JSON>::op<Opts>(saved, ctx, it, end);
+        if (bool(ctx.error)) return;
+        if (int(saved.decision.has_value()) + int(saved.number.has_value()) + int(saved.text.has_value()) + int(saved.aim.has_value()) > 1)
+        { ctx.error = glz::error_code::syntax_error; return; }
+        value.frames = std::move(saved.frames);
+        value.nextDecision = saved.nextDecision;
+        value.decision = std::monostate{};
+        if (saved.decision) value.decision = std::move(*saved.decision);
+        else if (saved.number) value.decision = std::move(*saved.number);
+        else if (saved.text) value.decision = std::move(*saved.text);
+        else if (saved.aim) value.decision = std::move(*saved.aim);
+    }
+};
+template <> struct glz::to<glz::JSON, kysppc::ScriptContinuation>
+{
+    template <auto Opts> static void op(const auto& value, glz::is_context auto& ctx, auto& buffer, auto& index)
+    {
+        SavedScriptContinuation saved;
+        saved.frames = value.frames;
+        saved.nextDecision = value.nextDecision;
+        std::visit([&](const auto& decision) {
+            using T = std::decay_t<decltype(decision)>;
+            if constexpr (std::is_same_v<T, kysppc::ScriptChoiceDecision>) saved.decision = decision;
+            else if constexpr (std::is_same_v<T, kysppc::ScriptNumberDecision>) saved.number = decision;
+            else if constexpr (std::is_same_v<T, kysppc::ScriptTextDecision>) saved.text = decision;
+            else if constexpr (std::is_same_v<T, kysppc::ScriptAimDecision>) saved.aim = decision;
+        }, value.decision);
+        glz::to<glz::JSON, SavedScriptContinuation>::op<Opts>(saved, ctx, buffer, index);
+    }
+};
+
 // Explicit schema avoids aggregate reflection treating each element of the
 // original C arrays as a separate constructor argument.
 template <> struct glz::meta<kysppc::GameState>
@@ -116,14 +163,12 @@ ActionResult validateGameSave(const GameView& game, const GameSavePayload& save)
                 tournament->rewardLine < 0 || tournament->rewardLine > 6)
                 return rejectAction("Invalid saved tournament stage");
     }
-    const int decisions = continuation.decision.has_value() + continuation.number.has_value() + continuation.text.has_value() + continuation.aim.has_value();
-    if (decisions > 1) return rejectAction("Save has conflicting script decisions");
     auto validInputFrame = [&](uint64_t id, int width, int opcode) {
         if (continuation.frames.empty() || !id || id >= continuation.nextDecision) return false;
         const auto& frame = continuation.frames.back();
         return frame.pc >= 0 && frame.pc + width < static_cast<int>(frame.words.size()) && frame.words[frame.pc] == opcode;
     };
-    if (const auto& decision = continuation.decision)
+    if (const auto* decision = std::get_if<ScriptChoiceDecision>(&continuation.decision))
     {
         if (continuation.frames.empty() || !decision->id || decision->id >= continuation.nextDecision ||
             decision->options.empty() || (decision->width != 1 && decision->width != 3 && decision->width != 8))
@@ -154,19 +199,19 @@ ActionResult validateGameSave(const GameView& game, const GameSavePayload& save)
              (decision->effect == ScriptChoiceEffect::StoreKey && decision->options.size() != 8)))
             return rejectAction("Saved script decision does not match its instruction");
     }
-    if (const auto& number = continuation.number)
+    if (const auto* number = std::get_if<ScriptNumberDecision>(&continuation.decision))
         if (!validInputFrame(number->id, 8, 50) || number->minimum > number->maximum || number->minimum < 0 ||
             number->maximum > 32767 || number->initial < number->minimum || number->initial > number->maximum ||
             number->destination < 0 || number->destination >= 0x8000)
             return rejectAction("Invalid saved number decision");
-    if (const auto& text = continuation.text)
+    if (const auto* text = std::get_if<ScriptTextDecision>(&continuation.decision))
     {
         const int counts[]{s.roleCount, s.itemCount, s.magicCount, s.sceneAmount};
         if (!validInputFrame(text->id, 8, 50) || text->recordKind < 0 || text->recordKind > 3 ||
             text->record < 0 || text->record >= counts[text->recordKind] || text->maximumBytes < 0 ||
             text->maximumBytes > (text->recordKind == 1 ? 20 : 10)) return rejectAction("Invalid saved text decision");
     }
-    if (const auto& aim = continuation.aim)
+    if (const auto* aim = std::get_if<ScriptAimDecision>(&continuation.decision))
         if (!validInputFrame(aim->id, 8, 50) || continuation.frames.back().words[continuation.frames.back().pc + 1] != 29 ||
             aim->actor < 0 || aim->actor >= s.battleRoleCount || aim->range < 0 || aim->range > 32767 ||
             aim->destination < 0 || aim->destination >= 0x8000 || aim->originX < 0 || aim->originX >= 64 ||

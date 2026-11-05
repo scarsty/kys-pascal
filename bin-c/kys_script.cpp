@@ -134,7 +134,7 @@ bool yieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
         if (actor < 0 || actor >= game.state.battleRoleCount || range < 0 ||
             game.state.battleCursorX < 0 || game.state.battleCursorX >= 64 || game.state.battleCursorY < 0 || game.state.battleCursorY >= 64)
             throw std::runtime_error("Invalid script aim request");
-        continuation.aim = ScriptAimDecision{continuation.nextDecision++, actor, range, args[4], game.state.battleCursorX, game.state.battleCursorY};
+        continuation.decision = ScriptAimDecision{continuation.nextDecision++, actor, range, args[4], game.state.battleCursorX, game.state.battleCursorY};
         return true;
     }
     case 35:
@@ -182,7 +182,7 @@ bool yieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
         if (mods::active(game).eventRequestsNumber(value(2, 0)))
         {
             for (int argument = 0; argument < 4; ++argument) game.state.x50[0x7100 + argument] = value(argument + 3, argument + 1);
-            continuation.number = ScriptNumberDecision{continuation.nextDecision++, 0, 32767, 0, 10032, true};
+            continuation.decision = ScriptNumberDecision{continuation.nextDecision++, 0, 32767, 0, 10032, true};
             return true;
         }
         return false;
@@ -195,13 +195,13 @@ bool yieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
         const int maximum = value(5, 3);
         const int capacity = kind == 1 ? 20 : 10;
         if (maximum < 0 || maximum > capacity) throw std::runtime_error("Invalid script name length");
-        continuation.text = ScriptTextDecision{continuation.nextDecision++, "請輸入名字：",
+        continuation.decision = ScriptTextDecision{continuation.nextDecision++, "請輸入名字：",
             cp950toutf8(scriptName(game.state, kind, record), capacity), kind, record, maximum};
         return true;
     }
     case 51:
         requireVariable(args[1]);
-        continuation.number = ScriptNumberDecision{continuation.nextDecision++, 0, 32767, 0, args[1], false};
+        continuation.decision = ScriptNumberDecision{continuation.nextDecision++, 0, 32767, 0, args[1], false};
         return true;
     default: return false;
     }
@@ -226,7 +226,7 @@ void pushScriptFrame(GameRuntime& game, int num)
 
 ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptChoice& reply)
 {
-    const auto& decision = game.state.scriptContinuation.decision;
+    const auto* decision = std::get_if<ScriptChoiceDecision>(&game.state.scriptContinuation.decision);
     if (!decision || decision->id != reply.decision) return rejectAction("No matching pending script decision");
     if (reply.index == -1 && decision->cancelAllowed) return {};
     if (reply.index < 0 || reply.index >= static_cast<int>(decision->options.size())) return rejectAction("Choice is outside the available options");
@@ -237,7 +237,7 @@ ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& rep
     auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
     auto& continuation = game.state.scriptContinuation;
-    const auto decision = *continuation.decision;
+    const auto decision = std::get<ScriptChoiceDecision>(continuation.decision);
     switch (decision.effect)
     {
     case ScriptChoiceEffect::Branch:
@@ -269,19 +269,19 @@ ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& rep
         break;
     }
     continuation.frames.back().pc += decision.width;
-    continuation.decision.reset();
+    continuation.decision = std::monostate{};
     return {};
 }
 ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptNumber& reply)
 {
-    const auto& decision = game.state.scriptContinuation.number;
+    const auto* decision = std::get_if<ScriptNumberDecision>(&game.state.scriptContinuation.decision);
     if (!decision || decision->id != reply.decision) return rejectAction("No matching script number decision");
     if (reply.value < decision->minimum || reply.value > decision->maximum) return rejectAction("Number is outside the allowed range");
     return {};
 }
 ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptKey& reply)
 {
-    const auto& decision = game.state.scriptContinuation.decision;
+    const auto* decision = std::get_if<ScriptChoiceDecision>(&game.state.scriptContinuation.decision);
     if (!decision || decision->id != reply.decision || decision->effect != ScriptChoiceEffect::StoreKey)
         return rejectAction("No matching script key decision");
     if (reply.value < -32768 || reply.value > 32767) return rejectAction("Script key is outside the legacy key range");
@@ -289,7 +289,7 @@ ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptKey& r
 }
 ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptText& reply)
 {
-    const auto& decision = game.state.scriptContinuation.text;
+    const auto* decision = std::get_if<ScriptTextDecision>(&game.state.scriptContinuation.decision);
     if (!decision || decision->id != reply.decision) return rejectAction("No matching script text decision");
     if (reply.text.size() > 1024) return rejectAction("Script text exceeds the input limit");
     return {};
@@ -298,28 +298,28 @@ ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptNumber& rep
 {
     auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
-    const auto decision = *game.state.scriptContinuation.number;
+    const auto decision = std::get<ScriptNumberDecision>(game.state.scriptContinuation.decision);
     game.state.x50[decision.destination] = reply.value;
     if (decision.clearResultFlag) game.state.x50[0x7000] = 0;
     game.state.scriptContinuation.frames.back().pc += 8;
-    game.state.scriptContinuation.number.reset();
+    game.state.scriptContinuation.decision = std::monostate{};
     return {};
 }
 ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptKey& reply)
 {
     auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
-    const auto& decision = *game.state.scriptContinuation.decision;
+    const auto& decision = std::get<ScriptChoiceDecision>(game.state.scriptContinuation.decision);
     game.state.x50[decision.destination] = reply.value;
     game.state.scriptContinuation.frames.back().pc += decision.width;
-    game.state.scriptContinuation.decision.reset();
+    game.state.scriptContinuation.decision = std::monostate{};
     return {};
 }
 ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply)
 {
     auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
-    const auto decision = *game.state.scriptContinuation.text;
+    const auto decision = std::get<ScriptTextDecision>(game.state.scriptContinuation.decision);
     if (!reply.cancel)
     {
         const auto text = utf8tocp950(reply.text);
@@ -329,7 +329,7 @@ ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply
         if (count < 10) destination[count] = '\0';
     }
     game.state.scriptContinuation.frames.back().pc += 8;
-    game.state.scriptContinuation.text.reset();
+    game.state.scriptContinuation.decision = std::monostate{};
     return {};
 }
 
@@ -340,7 +340,7 @@ bool validScriptAimTarget(const GameView& game, const ScriptAimDecision& decisio
 }
 ActionResult validateScriptAnswer(const GameView& game, const AnswerScriptAim& reply)
 {
-    const auto& decision = game.state.scriptContinuation.aim;
+    const auto* decision = std::get_if<ScriptAimDecision>(&game.state.scriptContinuation.decision);
     if (!decision || decision->id != reply.decision) return rejectAction("No matching script aim decision");
     if (reply.cancel && ((reply.x == -1 && reply.y == -1) ||
         (reply.x == decision->originX && reply.y == decision->originY))) return {};
@@ -350,21 +350,21 @@ ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptAim& reply)
 {
     const auto validation = validateScriptAnswer(game, reply);
     if (!validation.accepted) return validation;
-    const auto decision = *game.state.scriptContinuation.aim;
+    const auto decision = std::get<ScriptAimDecision>(game.state.scriptContinuation.decision);
     game.state.battleAimX = reply.x < 0 ? decision.originX : reply.x;
     game.state.battleAimY = reply.y < 0 ? decision.originY : reply.y;
     game.state.x50[28927] = reply.cancel ? 0 : 1;
     setAnimationPosition(game, 0, decision.range);
     game.state.x50[decision.destination] = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
     game.state.scriptContinuation.frames.back().pc += 8;
-    game.state.scriptContinuation.aim.reset();
+    game.state.scriptContinuation.decision = std::monostate{};
     return {true, reply.cancel ? ActionStatus::Canceled : ActionStatus::Completed, {}};
 }
 
 bool advanceScriptInstruction(GameRuntime& game)
 {
     auto& continuation = game.state.scriptContinuation;
-    if (continuation.frames.empty() || continuation.decision || continuation.number || continuation.text || continuation.aim) return false;
+    if (continuation.frames.empty() || !std::holds_alternative<std::monostate>(continuation.decision)) return false;
     if (game.state.battleOperation && continuation.frames.size() <= game.state.battleOperation->scriptDepth) return false;
     if (game.state.battleAttack && continuation.frames.size() <= game.state.battleAttack->scriptDepth) return false;
     auto& frame = continuation.frames.back();

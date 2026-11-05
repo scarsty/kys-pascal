@@ -1260,7 +1260,7 @@ void returnedCompoundScripts(GameRuntime&)
         }
         check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.legalActions().answerChoice,
             "The script shop must return a decision without blocking in a menu");
-        const auto choice = *owned.state().scriptContinuation.decision;
+        const auto choice = *std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision);
         check(choice.effect == ScriptChoiceEffect::Shop && choice.values == std::vector<int>{1, 4} &&
                 choice.options[0].find("Medicine") != std::string::npos,
             "The shop decision must retain its sampled shop and actual stocked slots");
@@ -1277,7 +1277,7 @@ void returnedCompoundScripts(GameRuntime&)
                 ownedItemQuantity(game, {0}) == 10 && ownedItemQuantity(game, {2}) == 0 &&
                 owned.state().shops[choice.destination].Amount[4] == 1,
             "Insufficient money must preserve inventory and stock while finishing the shop script");
-        saved.state->scriptContinuation.decision->values[0] = 0;
+        std::get_if<ScriptChoiceDecision>(&saved.state->scriptContinuation.decision)->values[0] = 0;
         check(!owned.restoreSave(saved).accepted, "A corrupt saved shop offer must reject before replacing state");
     }
     for (bool victory : {false, true})
@@ -1476,7 +1476,7 @@ void returnedScriptedAttack(GameRuntime&)
             owned.legalActions().answerChoice && owned.state().battleAttack->strike == 0 &&
             owned.state().battleAttack->stage == BattleAttackStage::Return && owned.state().roles[0].MagLevel[0] == 0,
         "A scripted strike must return at its child decision before paying post-strike proficiency or stamina");
-    const auto first = owned.state().scriptContinuation.decision->id;
+    const auto first = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
     const auto path = std::filesystem::temp_directory_path() / "kys-scripted-attack-test.json";
     writeGameSave(captureGameSnapshot(game), path);
     auto saved = readGameSave(path);
@@ -1488,7 +1488,7 @@ void returnedScriptedAttack(GameRuntime&)
     check(owned.restoreSave(saved).accepted && owned.submitAndDrain(AnswerScriptChoice{first, 1}).accepted &&
             owned.state().gameRandomState == expectedRng && owned.state().x50[10] == 1,
         "Restoring a scripted strike must reproduce exactly one proficiency draw and the next pending child");
-    const auto second = owned.state().scriptContinuation.decision->id;
+    const auto second = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
     check(!owned.beginAction(AnswerScriptChoice{first, 1}).accepted && second != first,
         "A first strike's reply must remain stale at the next child decision");
     check(owned.beginAction(AnswerScriptChoice{second, 1}).accepted, "The second scripted strike must accept its current answer");
@@ -1622,7 +1622,7 @@ void ownedExploration(GameRuntime&)
     check(owned.advanceAutomatic().state == WorkState::NeedsInput && state.location == 1 && state.currentEvent == 0,
         "An exploration script must return its real decision before resolving the same-tile exit");
     const auto pending = captureGameSnapshot(runtime);
-    const auto decision = state.scriptContinuation.decision->id;
+    const auto decision = std::get_if<ScriptChoiceDecision>(&state.scriptContinuation.decision)->id;
     check(!owned.beginAction(StepAction{2}).accepted && !owned.beginAction(FaceAction{0}).accepted &&
             !owned.beginAction(InteractAction{}).accepted && state.sceneFacing == 3 && state.sceneX == 11 && state.gameRandomState == 42,
         "A pending event must reject exploration commands without changing its event context or location");
@@ -1635,7 +1635,7 @@ void ownedExploration(GameRuntime&)
     check(owned.restoreSave(start).accepted && owned.submitAndDrain(InteractAction{}).accepted &&
             state.sceneX == 10 && state.currentEvent == 0 && owned.legalActions().answerChoice,
         "Talking must enter the same owned interpreter without moving or opening a frontend callback");
-    check(owned.submitAndDrain(AnswerScriptChoice{state.scriptContinuation.decision->id, 0}).accepted && state.location == 1 &&
+    check(owned.submitAndDrain(AnswerScriptChoice{std::get_if<ScriptChoiceDecision>(&state.scriptContinuation.decision)->id, 0}).accepted && state.location == 1 &&
             state.currentEvent == -1 && owned.saveAvailability().accepted,
         "Talk return must restore idle event context without triggering the adjacent exit");
     state.scenes[0].ExitX[0] = -1;
@@ -1645,11 +1645,11 @@ void ownedExploration(GameRuntime&)
     state.sceneTiles[1][3][20][21] = 1; state.sceneEvents[1][1][4] = 1;
     check(owned.submitAndDrain(StepAction{3}).accepted && state.currentScene == 0 && owned.legalActions().answerChoice,
         "The source event must precede a linked-scene transition");
-    check(owned.submitAndDrain(AnswerScriptChoice{state.scriptContinuation.decision->id, 0}).accepted &&
+    check(owned.submitAndDrain(AnswerScriptChoice{std::get_if<ScriptChoiceDecision>(&state.scriptContinuation.decision)->id, 0}).accepted &&
             state.currentScene == 1 && state.sceneX == 20 && state.sceneY == 21 && state.currentEvent == 1 && state.sceneEntry &&
             owned.legalActions().answerChoice && !owned.saveAvailability().accepted,
         "A linked scene must own its standing event and return its decision after the source event finishes");
-    check(owned.submitAndDrain(AnswerScriptChoice{state.scriptContinuation.decision->id, 0}).accepted &&
+    check(owned.submitAndDrain(AnswerScriptChoice{std::get_if<ScriptChoiceDecision>(&state.scriptContinuation.decision)->id, 0}).accepted &&
             state.currentEvent == -1 && !state.sceneEntry && state.sceneJumpGuardX == 20 && owned.saveAvailability().accepted,
         "Completing the destination event must finish scene entry and retain the landing jump guard");
     check(owned.submitAndDrain(StepAction{3}).accepted && state.sceneX == 21 && state.sceneJumpGuardX == -1,
@@ -1838,7 +1838,7 @@ void completeItemPartyCommands(GameRuntime&)
         "Party healing must emit captured presentation without drawing or waiting");
     check(owned.submitAndDrain(UseItemAction{3}).accepted && owned.legalActions().answerChoice && !owned.saveAvailability().accepted,
         "A story item must start the existing owned event and block saving at its script choice");
-    const auto decision = state.scriptContinuation.decision->id;
+    const auto decision = std::get_if<ScriptChoiceDecision>(&state.scriptContinuation.decision)->id;
     check(owned.submitAndDrain(AnswerScriptChoice{decision, 0}).accepted && state.currentEvent == -1 && owned.saveAvailability().accepted,
         "Finishing the item script must restore its event context and idle save boundary");
 }
@@ -1917,13 +1917,13 @@ void backendSaveAvailability(GameRuntime&)
     check(owned.beginAction(InvokeScriptAction{0}).accepted && !owned.saveAvailability().accepted,
         "An event must block saving before its first automatic instruction");
     owned.advanceAutomatic();
-    const auto decision = state.scriptContinuation.decision->id;
+    const auto decision = std::get_if<ScriptChoiceDecision>(&state.scriptContinuation.decision)->id;
     state.roles[0].CurrentHP = 1;
     auto blocked = owned.captureSave();
     check(!owned.saveAvailability().accepted && !blocked.outcome.accepted && !blocked.save &&
             !observeGame(runtime, true, false, false).save_availability.accepted &&
             !store.checkpoint(owned, "ordinary", false).outcome.accepted &&
-            !store.checkpoint(owned, "middle", false).outcome.accepted && state.scriptContinuation.decision->id == decision,
+            !store.checkpoint(owned, "middle", false).outcome.accepted && std::get_if<ScriptChoiceDecision>(&state.scriptContinuation.decision)->id == decision,
         "A pending event answer must not grant a save boundary, create a slot or overwrite an existing slot");
     check(owned.submitAndDrain(AnswerScriptChoice{decision, 0}).accepted && owned.saveAvailability().accepted,
         "Saving must become available only after the event finishes");
@@ -2136,6 +2136,73 @@ void sharedGuiPersistence(GameRuntime&)
         "A malformed current save must reject without changing the live owner or falling back to legacy files");
 }
 
+void pendingDecisionQueryAndSave(GameRuntime&)
+{
+    Game owned;
+    auto& runtime = GameFixtureAccess::runtime(owned);
+    auto& state = runtime.state;
+    check(std::holds_alternative<std::monostate>(owned.pendingDecision()), "An idle game has no pending decision");
+    state.characterCreation = CharacterCreationContinuation{CharacterCreationStage::Name, 10, 11, "Hero", false};
+    check(std::get<CharacterNameDecision>(owned.pendingDecision()).initial == "Hero", "Name query retains the initial name");
+    state.characterCreation->stage = CharacterCreationStage::Stats;
+    state.characterCreation->fixedStats = true;
+    check(std::get<StartingStatsDecision>(owned.pendingDecision()).fixedStats, "Stats query retains fixed-roll behavior");
+    state.characterCreation.reset();
+    state.battleOperation = BattleOperationContinuation{};
+    state.battleOperation->stage = BattleOperationStage::Roster;
+    state.battleOperation->decision = 12;
+    check(std::get<BattleRosterDecision>(owned.pendingDecision()).id == 12, "Roster query retains its ID");
+    state.battleOperation->stage = BattleOperationStage::Combat;
+    state.battleControl = BattleControlContinuation{};
+    state.battleControl->stage = BattleControlStage::Command;
+    state.battleControl->decision = 13; state.battleControl->actor = 2;
+    state.battleAttack = BattleAttackContinuation{};
+    check(std::get<BattleCommandDecision>(owned.pendingDecision()).actor == 2, "Battle query retains its actor");
+
+    const std::vector<ScriptDecision> decisions{std::monostate{},
+        ScriptChoiceDecision{21, "choice", {"No", "Yes"}},
+        ScriptNumberDecision{22, 1, 99, 7, 0, false},
+        ScriptTextDecision{23, "name", "initial", 0, 0, 9},
+        ScriptAimDecision{24, 2, 3, 0, 4, 5}};
+    const auto path = std::filesystem::temp_directory_path() / "kys-pending-decision-test.json";
+    for (const auto& decision : decisions)
+    {
+        state.scriptContinuation.decision = decision;
+        auto pending = owned.pendingDecision();
+        check(pending.index() == (decision.index() ? decision.index() : 8),
+            "A nested script input takes priority over its retained battle continuations");
+        writeGameSave(captureGameSnapshot(runtime), path);
+        const auto loaded = readGameSave(path);
+        const auto& restored = loaded.state->scriptContinuation.decision;
+        check(restored.index() == decision.index() &&
+                loaded.state->battleOperation && loaded.state->battleControl && loaded.state->battleAttack,
+            "Legacy save fields retain each decision and all overlapping continuations");
+        std::visit([&](const auto& value) {
+            using T = std::decay_t<decltype(value)>;
+            if constexpr (!std::is_same_v<T, std::monostate>)
+                check(std::get<T>(restored).id == value.id && std::get<T>(pending).id == value.id,
+                    "The query and legacy save retain the decision ID");
+        }, decision);
+    }
+    state.scriptContinuation.decision = decisions[1];
+    check(!owned.beginAction(AnswerScriptNumber{21, 3}).accepted &&
+            std::holds_alternative<ScriptChoiceDecision>(owned.pendingDecision()),
+        "An answer of the wrong type cannot consume a pending choice");
+    writeGameSave(captureGameSnapshot(runtime), path);
+    std::ifstream input(path, std::ios::binary);
+    std::string json((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    input.close();
+    const auto position = json.find("\"decision\":{\"id\":21");
+    check(position != std::string::npos && json.find("\"number\":") == std::string::npos,
+        "A choice uses the existing version 7 decision field");
+    json.insert(position, "\"number\":{\"id\":22,\"minimum\":1,\"maximum\":99,\"initial\":7,\"destination\":0,\"clearResultFlag\":false},");
+    { std::ofstream output(path, std::ios::binary | std::ios::trunc); output << json; }
+    bool rejected = false;
+    try { (void)readGameSave(path); } catch (const std::exception&) { rejected = true; }
+    std::filesystem::remove(path);
+    check(rejected, "A legacy save with two decisions must be rejected instead of silently choosing one");
+}
+
 void returnedScriptAim(GameRuntime&)
 {
     Game owned;
@@ -2156,7 +2223,7 @@ void returnedScriptAim(GameRuntime&)
     state.battleField[3][11][10] = 0;
     check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.legalActions().answerAim && state.battleAimX == 5,
         "A script aim request must yield without moving a GUI cursor or changing gameplay coordinates");
-    auto aim = *state.scriptContinuation.aim;
+    auto aim = *std::get_if<ScriptAimDecision>(&state.scriptContinuation.decision);
     const auto rng = state.gameRandomState;
     check(validScriptAimTarget(runtime, aim, 11, 10) && !validScriptAimTarget(runtime, aim, 10, 11) &&
             !owned.beginAction(AnswerScriptAim{aim.id, 10, 11}).accepted && state.gameRandomState == rng && state.x50[90] == 0,
@@ -2168,7 +2235,7 @@ void returnedScriptAim(GameRuntime&)
     check(owned.restoreSave(save).accepted && owned.submitAndDrain(AnswerScriptAim{aim.id, 11, 10}).accepted &&
             state.x50[90] == 1 && state.x50[28927] == 1 && state.battleAimX == 11 && state.battleField[4][11][10] > 0,
         "A JSON-restored aim reply must retain the selected actor, legacy flag, coordinates and effect mask");
-    const auto second = *state.scriptContinuation.aim;
+    const auto second = *std::get_if<ScriptAimDecision>(&state.scriptContinuation.decision);
     check(second.id != aim.id && !owned.beginAction(AnswerScriptAim{aim.id, 11, 10}).accepted,
         "An aim reply from an earlier instruction must not answer a later aim request");
     check(owned.submitAndDrain(AnswerScriptAim{second.id, -1, -1, true}).accepted && state.x50[28927] == 0 &&
@@ -2194,30 +2261,30 @@ void returnedExtendedScriptInputs(GameRuntime&)
     std::memcpy(&runtime.state.x50[100], "One", 4);
     std::memcpy(&runtime.state.x50[105], "Two", 4);
     std::memcpy(&runtime.state.x50[120], "A*B", 4);
-    check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.state().scriptContinuation.decision->options.size() == 8,
+    check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->options.size() == 8,
         "Legacy key reads must return a typed key choice without waiting for SDL");
-    auto decision = owned.state().scriptContinuation.decision->id;
+    auto decision = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
     check(owned.submitAndDrain(AnswerScriptChoice{decision, 2}).accepted && owned.state().x50[4] == 154 && owned.legalActions().answerNumber,
         "An arrow key reply must write its Pascal key value and return at number input");
-    auto number = owned.state().scriptContinuation.number->id;
+    auto number = std::get_if<ScriptNumberDecision>(&owned.state().scriptContinuation.decision)->id;
     check(!owned.beginAction(AnswerScriptNumber{number, -1}).accepted && owned.state().x50[5] == 0,
         "Number replies must validate before writing script variables");
     auto numberSave = captureGameSnapshot(runtime);
     check(owned.restoreSave(numberSave).accepted && owned.submitAndDrain(AnswerScriptNumber{number, 123}).accepted &&
             owned.state().x50[5] == 123 && owned.legalActions().answerText,
         "A restored numeric decision must resume exactly at the following instruction");
-    auto text = owned.state().scriptContinuation.text->id;
+    auto text = std::get_if<ScriptTextDecision>(&owned.state().scriptContinuation.decision)->id;
     check(owned.submitAndDrain(AnswerScriptText{text, "ignored", true}).accepted &&
             std::string(owned.state().roles[0].Name) == "Hero",
         "Canceling a script rename must retain the original packed name record");
-    auto menu = *owned.state().scriptContinuation.decision;
+    auto menu = *std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision);
     check(menu.options == std::vector<std::string>{"One", "Two"} &&
             !owned.beginAction(AnswerScriptChoice{menu.id, 2}).accepted && owned.state().x50[6] == 0,
         "Script menus must expose their actual x50 strings and reject an invalid option");
     auto menuSave = captureGameSnapshot(runtime);
     check(owned.restoreSave(menuSave).accepted && owned.submitAndDrain(AnswerScriptChoice{menu.id, 1}).accepted && owned.state().x50[6] == 2,
         "A restored menu reply must preserve one-based legacy option storage");
-    const auto& yesNo = *owned.state().scriptContinuation.decision;
+    const auto& yesNo = *std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision);
     check(reinterpret_cast<const char*>(&owned.state().x50[120])[1] == 0,
         "The script-visible NUL written by string drawing must remain a backend mutation");
     check(owned.submitAndDrain(AnswerScriptChoice{yesNo.id, 0}).accepted && owned.state().x50[0x7000] == 1 &&
@@ -2277,14 +2344,14 @@ void returnedCharacterCreation(GameRuntime&)
     check(owned.submitAndDrain(AnswerStartingStats{statsDecision, true}).accepted &&
             owned.state().characterCreation->stage == CharacterCreationStage::Opening && owned.legalActions().answerChoice,
         "Accepting stats must return at the opening script's decision with creation continuation retained");
-    auto scriptDecision = owned.state().scriptContinuation.decision->id;
+    auto scriptDecision = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
     check(owned.submitAndDrain(AnswerScriptChoice{scriptDecision, 0}).accepted && owned.state().campaignStarted &&
             !owned.state().characterCreation && !owned.state().sceneEntry && owned.state().currentEvent == -1,
         "Finishing the opening choice must complete scene entry and character creation exactly once");
     check(owned.restoreSave(statsSave).accepted && owned.legalActions().answerStats && !owned.state().campaignStarted,
         "Restoring stats confirmation must restore its owned stage and choices");
     check(owned.submitAndDrain(AnswerStartingStats{statsDecision, true}).accepted &&
-            owned.state().gameRandomState == 3630673804u && owned.state().scriptContinuation.decision,
+            owned.state().gameRandomState == 3630673804u && std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision),
         "Restoring and accepting character stats must reproduce the opening continuation without another random roll");
 }
 
@@ -2317,7 +2384,7 @@ void returnedScriptContinuation(GameRuntime&)
         "Opcode 50 must retain modified frame words without modifying baseline content");
     check(owned.state().x50[0x7100] == 11 && owned.state().x50[0x7103] == 44,
         "Nested dispatch must preserve legacy x50 argument writes");
-    const auto decision = *continuation.decision;
+    const auto decision = *std::get_if<ScriptChoiceDecision>(&continuation.decision);
     const auto pc = continuation.frames.back().pc;
     const auto rng = owned.state().gameRandomState;
     check(owned.legalActions().answerChoice && !owned.legalActions().invokeScript,
@@ -2325,7 +2392,7 @@ void returnedScriptContinuation(GameRuntime&)
     check(!owned.beginAction(AnswerScriptChoice{decision.id, 99}).accepted &&
             !owned.beginAction(AnswerScriptChoice{decision.id + 1, 1}).accepted,
         "Invalid and stale replies must be ordinary rejections");
-    check(continuation.frames.back().pc == pc && continuation.decision->id == decision.id && owned.state().gameRandomState == rng,
+    check(continuation.frames.back().pc == pc && std::get_if<ScriptChoiceDecision>(&continuation.decision)->id == decision.id && owned.state().gameRandomState == rng,
         "Rejected replies and legal-action queries must preserve continuation and RNG");
     // Persist the actual returned boundary, including the modified word buffer,
     // rule configuration and both random streams' campaign metadata.
@@ -2344,10 +2411,10 @@ void returnedScriptContinuation(GameRuntime&)
             owned.state().gameRandomState == rng,
         "Typed JSON saves must preserve modified scripts, packed metadata, rule configuration and RNG");
     loaded.contentIdentity++;
-    check(!owned.restoreSave(loaded).accepted && owned.state().scriptContinuation.decision->id == decision.id,
+    check(!owned.restoreSave(loaded).accepted && std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id == decision.id,
         "A content mismatch must reject before replacing the live continuation");
     loaded.contentIdentity--;
-    loaded.state->scriptContinuation.decision->yesJump++;
+    std::get_if<ScriptChoiceDecision>(&loaded.state->scriptContinuation.decision)->yesJump++;
     check(!owned.restoreSave(loaded).accepted && owned.state().scriptContinuation.frames.back().pc == pc,
         "A corrupt pending decision must reject without changing live state");
     check(owned.submitAndDrain(AnswerScriptChoice{decision.id, 1}).accepted,
@@ -2431,7 +2498,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         loadGameRules(GameFixtureAccess::content(game), argv[1]); game.state.ruleConfig = game.content.initialRuleConfig;
-        for (auto [name, test] : { std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "pending decision query and legacy save", pendingDecisionQueryAndSave }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

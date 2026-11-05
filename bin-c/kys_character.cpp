@@ -162,7 +162,7 @@ bool advanceCharacterCreation(GameRuntime& game)
 
 bool needsGameInput(const GameState& state)
 {
-    if (state.scriptContinuation.decision || state.scriptContinuation.number || state.scriptContinuation.text || state.scriptContinuation.aim) return true;
+    if (!std::holds_alternative<std::monostate>(state.scriptContinuation.decision)) return true;
     if (state.battleOperation && state.battleOperation->stage == BattleOperationStage::Roster) return true;
     if (state.battleControl && state.battleControl->stage == BattleControlStage::Command) return true;
     return state.characterCreation && (state.characterCreation->stage == CharacterCreationStage::Name ||
