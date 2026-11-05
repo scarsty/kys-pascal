@@ -3301,7 +3301,7 @@ void menuStatus(GuiContext& game)
     if (game.state.location == 2)
     {
         const GuiBattleAim request{0, game.state.battleCursorX, game.state.battleCursorY, 32, 0, 0,
-            buildBattleSelection(game.state, 0, 2, 32)};
+            buildBattleSelection(game.state, 0, BattleSelectionMode::Occupied, 32)};
         const auto aim = selectGuiBattleAim(game, request);
         if (aim.accepted)
         {

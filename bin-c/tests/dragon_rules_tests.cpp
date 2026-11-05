@@ -78,6 +78,9 @@ struct GuiTestSurface
 
 void guiResourceOwnership(GameRuntime&)
 {
+    static_assert(!std::is_convertible_v<RoleId, BattleActorIndex>);
+    static_assert(!std::is_convertible_v<ItemId, MagicSlot>);
+    static_assert(!std::is_convertible_v<int, BattleActorIndex>);
 #ifdef KYS_GUI_TESTS
     static_assert(!std::is_copy_constructible_v<SurfaceHandle> && std::is_move_constructible_v<SurfaceHandle>);
     static_assert(!std::is_copy_constructible_v<AudioHandle> && std::is_move_constructible_v<AudioHandle>);
@@ -398,6 +401,18 @@ void sharedCommands(GameRuntime& source)
         }
         seedGameRandom(game.state, 123);
     };
+    setup();
+    game.state.battleCursorX = 10; game.state.battleCursorY = 10;
+    const auto enemy = nearestMoveByPro(game, {{0}, TargetTeam::Enemy, 1, 0, PropertyPreference::Nearest, TargetCondition::Any});
+    check(enemy.target.x == 20 && enemy.target.y == 10 && enemy.move.x >= 10 && enemy.move.x < 20,
+        "AI movement search must return a reachable move and its enemy target");
+    const auto healthy = nearestMoveByPro(game, {{0}, TargetTeam::Ally, 0, 17, PropertyPreference::Lowest, TargetCondition::NeedsHealing});
+    check(healthy.target.x == -1 && healthy.target.y == -1 && healthy.move.x == 10 && healthy.move.y == 10,
+        "AI healing search must leave the target empty when no ally needs healing");
+    std::fill(&game.state.battleField[3][0][0], &game.state.battleField[3][0][0] + 4096, -1);
+    const auto noAttack = tryMoveAttack(game, {{0}, 1, 1});
+    check(noAttack.damage == -1 && noAttack.move.x == -1 && noAttack.target.x == -1,
+        "AI attack search must report no candidate when no movement tile is selectable");
     for (int scheduler : {0, 1})
     {
         setup(); game.state.semiRealTime = scheduler;
@@ -1252,14 +1267,14 @@ void returnedCompoundScripts(GameRuntime&)
         auto saved = captureGameSnapshot(game);
         const auto rng = owned.state().gameRandomState;
         check(!owned.beginAction(AnswerScriptChoice{choice.id, 2}).accepted && owned.state().gameRandomState == rng &&
-                owned.submitAndDrain(AnswerScriptChoice{choice.id, -1}).accepted && ownedItemQuantity(game, 0) == 10,
+                owned.submitAndDrain(AnswerScriptChoice{choice.id, -1}).accepted && ownedItemQuantity(game, {0}) == 10,
             "An invalid shop choice must preserve state and canceling must spend nothing");
         check(owned.restoreSave(saved).accepted && owned.submitAndDrain(AnswerScriptChoice{choice.id, 0}).accepted &&
-                ownedItemQuantity(game, 0) == 5 && ownedItemQuantity(game, 1) == 1 &&
+                ownedItemQuantity(game, {0}) == 5 && ownedItemQuantity(game, {1}) == 1 &&
                 owned.state().shops[choice.destination].Amount[1] == 1 && owned.state().gameRandomState == rng,
             "Restoring and buying must use the original shop, debit money and stock once, without resampling RNG");
         check(owned.restoreSave(saved).accepted && owned.submitAndDrain(AnswerScriptChoice{choice.id, 1}).accepted &&
-                ownedItemQuantity(game, 0) == 10 && ownedItemQuantity(game, 2) == 0 &&
+                ownedItemQuantity(game, {0}) == 10 && ownedItemQuantity(game, {2}) == 0 &&
                 owned.state().shops[choice.destination].Amount[4] == 1,
             "Insufficient money must preserve inventory and stock while finishing the shop script");
         saved.state->scriptContinuation.decision->values[0] = 0;
@@ -1318,7 +1333,7 @@ void returnedCompoundScripts(GameRuntime&)
                 "Tournament advancement must stop at the next roster or finish its explicit reward stage");
         }
         check(owned.state().scriptContinuation.frames.empty() && !owned.state().battleOperation &&
-                owned.state().x50[1] == 99 && ownedItemQuantity(game, 0x8F) == 1 && owned.state().location == (victory ? 1 : 4),
+                owned.state().x50[1] == 99 && ownedItemQuantity(game, {0x8F}) == 1 && owned.state().location == (victory ? 1 : 4),
             "Tournament completion must preserve all fifteen rounds and the original defeat/reward behavior before resuming its script");
     }
 }
@@ -1745,9 +1760,9 @@ void completeItemPartyCommands(GameRuntime&)
     check(!owned.beginAction(UseItemAction{0}).accepted && !owned.beginAction(UseItemAction{0, 1}).accepted &&
             !owned.beginAction(UsePartySkillAction{PartySkill::Medicine, 1, 2}).accepted &&
             !owned.beginAction(UsePartySkillAction{static_cast<PartySkill>(9), 0, 2}).accepted &&
-            state.currentItem == -1 && state.roles[2].CurrentHP == 30 && state.gameRandomState == 42 && ownedItemQuantity(runtime, 0) == 3,
+            state.currentItem == -1 && state.roles[2].CurrentHP == 30 && state.gameRandomState == 42 && ownedItemQuantity(runtime, {0}) == 3,
         "Incomplete and invalid complete commands must reject before any item, role or RNG mutation");
-    check(owned.beginAction(UseItemAction{0, 2}).accepted && state.roles[2].CurrentHP == 50 && ownedItemQuantity(runtime, 0) == 2 &&
+    check(owned.beginAction(UseItemAction{0, 2}).accepted && state.roles[2].CurrentHP == 50 && ownedItemQuantity(runtime, {0}) == 2 &&
             !needsGameInput(state) && !hasAutomaticWork(state),
         "A complete consumable command must apply immediately without a recipient continuation");
     const auto expectedRole = state.roles[2];
@@ -1786,7 +1801,7 @@ void completeItemPartyCommands(GameRuntime&)
         "Inventory sorting and selection must return the displayed item without changing gameplay records");
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
     check(useGuiItem(gui, 0).status == ActionStatus::Canceled && state.currentItem == -1 &&
-            ownedItemQuantity(runtime, 0) == 3 && owned.saveAvailability().accepted && !needsGameInput(state),
+            ownedItemQuantity(runtime, {0}) == 3 && owned.saveAvailability().accepted && !needsGameInput(state),
         "Canceling a GUI recipient menu must send no backend command and retain the idle save boundary");
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
@@ -1797,7 +1812,7 @@ void completeItemPartyCommands(GameRuntime&)
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     check(useGuiItem(gui, 0).accepted && std::memcmp(&state.roles[2], &expectedRole, sizeof(TRole)) == 0 &&
-            ownedItemQuantity(runtime, 0) == 2,
+            ownedItemQuantity(runtime, {0}) == 2,
         "GUI recipient translation across a party-slot gap must execute the same complete item command");
 
     }

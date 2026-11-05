@@ -97,10 +97,10 @@ ActionResult submitBattleRoster(GameRuntime& game, const AnswerBattleRoster& ans
     auto& s = game.state;
     for (int slot = 0; slot < 6; ++slot)
         if (answer.mask & (1 << slot))
-            initialBRole(game, s.battleRoleCount++, s.teamList[slot], 0, s.battleRecord.TeamX[slot], s.battleRecord.TeamY[slot]);
+            initialBRole(game, {s.battleRoleCount++}, {s.teamList[slot]}, 0, {s.battleRecord.TeamX[slot], s.battleRecord.TeamY[slot]});
     for (int slot = 0; slot < 6; ++slot)
         if (s.battleRecord.TeamMate[slot] > 0 && !isPartyMember(game.state, s.battleRecord.TeamMate[slot]))
-            initialBRole(game, s.battleRoleCount++, s.battleRecord.TeamMate[slot], 0, s.battleRecord.TeamX[slot], s.battleRecord.TeamY[slot] + 1);
+            initialBRole(game, {s.battleRoleCount++}, {s.battleRecord.TeamMate[slot]}, 0, {s.battleRecord.TeamX[slot], s.battleRecord.TeamY[slot] + 1});
     s.battleOperation->stage = BattleOperationStage::Enter;
     return {};
 }

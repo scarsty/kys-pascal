@@ -1,5 +1,6 @@
 #pragma once
 
+#include "kys_types.h"
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -78,7 +79,7 @@ struct BattleTile
     int x, y, cost;
 };
 
-int ownedItemQuantity(const GameView& game, int item);
+int ownedItemQuantity(const GameView& game, ItemId item);
 BattleActionInfo evaluateBattleAction(const GameView& game, int actor, const BattleCommand &command, bool validateTarget = true);
 std::vector<BattleTile> reachableBattleTiles(const GameView& game, int actor);
 ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleCommand &command);

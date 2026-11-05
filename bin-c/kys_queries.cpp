@@ -98,24 +98,24 @@ void seekSelection(const GameState& state, BattleSelection& result, int x, int y
 }
 }
 
-BattleSelection buildBattleSelection(const GameState& state, int actor, int mode, int step)
+BattleSelection buildBattleSelection(const GameState& state, int actor, BattleSelectionMode mode, int step)
 {
     BattleSelection result;
     std::fill(&result.distance[0][0], &result.distance[0][0] + 4096, -1);
     if (actor < 0 || actor >= state.battleRoleCount) return result;
     const auto& role = state.battleRoles[actor];
     if (role.X < 0 || role.X >= 64 || role.Y < 0 || role.Y >= 64) return result;
-    if (mode == 0)
+    if (mode == BattleSelectionMode::Movement)
     {
         if (role.Acted != 0) std::memcpy(result.initialRange, state.battleField[6], sizeof(result.initialRange));
-        seekSelection(state, result, role.X, role.Y, step, role.Team, mode);
+        seekSelection(state, result, role.X, role.Y, step, role.Team, static_cast<int>(mode));
         if (role.Acted == 0) std::memcpy(result.initialRange, result.distance, sizeof(result.initialRange));
     }
     else
     {
         for (int x = 0; x < 64; ++x)
             for (int y = 0; y < 64; ++y)
-                if (mode == 1 ? std::abs(x - role.X) + std::abs(y - role.Y) <= step : state.battleField[2][x][y] >= 0)
+                if (mode == BattleSelectionMode::TargetInRange ? std::abs(x - role.X) + std::abs(y - role.Y) <= step : state.battleField[static_cast<int>(BattleLayer::Actors)][x][y] >= 0)
                     result.distance[x][y] = 0;
     }
     return result;

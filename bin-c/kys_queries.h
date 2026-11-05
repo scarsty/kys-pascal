@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kys_state.h"
+#include "kys_types.h"
 #include <vector>
 
 namespace kysppc
@@ -15,7 +16,7 @@ struct BattleSelection
     int16_t initialRange[64][64]{};
     int16_t adjacent[64][64]{};
 };
-BattleSelection buildBattleSelection(const GameState& state, int actor, int mode, int step);
+BattleSelection buildBattleSelection(const GameState& state, int actor, BattleSelectionMode mode, int step);
 std::vector<int> inventorySlots(const GameState& state, int itemType = 100);
 std::vector<BattleAutoMode> battleAutoModeChoices(const GameState& state);
 std::vector<int> learnedMagicSlots(const GameState& state, int role);

@@ -29,7 +29,7 @@ ActionResult evaluateItemUse(const GameView& game, int item)
 {
     auto availability = evaluateExplorationAction(game);
     if (!availability.accepted) return availability;
-    if (item < 0 || item >= game.state.itemCount || ownedItemQuantity(game, item) <= 0) return rejectAction("Item is not owned");
+    if (item < 0 || item >= game.state.itemCount || ownedItemQuantity(game, {item}) <= 0) return rejectAction("Item is not owned");
     return {};
 }
 ItemUseChoices queryItemUse(const GameView& game, int item)

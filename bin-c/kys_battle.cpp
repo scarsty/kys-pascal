@@ -50,7 +50,7 @@ bool initialBField(GameRuntime& game)
         int x = game.state.battleRecord.TeamX[i], y = game.state.battleRecord.TeamY[i];
         if (game.state.battleRecord.AutoTeamMate[i] >= 0)
         {
-            initialBRole(game, game.state.battleRoleCount, game.state.battleRecord.AutoTeamMate[i], 0, x, y);
+            initialBRole(game, {game.state.battleRoleCount}, {game.state.battleRecord.AutoTeamMate[i]}, 0, {x, y});
             game.state.battleRoleCount++;
         }
     }
@@ -64,15 +64,16 @@ bool initialBField(GameRuntime& game)
         int x = game.state.battleRecord.EnemyX[i], y = game.state.battleRecord.EnemyY[i];
         if (game.state.battleRecord.Enemy[i] >= 0)
         {
-            initialBRole(game, game.state.battleRoleCount, game.state.battleRecord.Enemy[i], 1, x, y);
+            initialBRole(game, {game.state.battleRoleCount}, {game.state.battleRecord.Enemy[i]}, 1, {x, y});
             game.state.battleRoleCount++;
         }
     }
     return result;
 }
 
-void initialBRole(GameRuntime& game, int i, int rnum, int team, int x, int y)
+void initialBRole(GameRuntime& game, BattleActorIndex actor, RoleId role, int team, BattlePosition position)
 {
+    const int i = actor.value, rnum = role.value, x = position.x, y = position.y;
     if (i < 0 || i >= 200)
     {
         return;
@@ -260,11 +261,11 @@ bool moveBattleActor(GameRuntime& game, int bnum)
     return result;
 }
 
-void calCanSelect(GameState& state, int bnum, int mode, int step)
+void calCanSelect(GameState& state, int bnum, BattleSelectionMode mode, int step)
 {
     auto selection = buildBattleSelection(state, bnum, mode, step);
     std::memcpy(state.battleField[3], selection.distance, sizeof(selection.distance));
-    if (mode == 0)
+    if (mode == BattleSelectionMode::Movement)
     {
         std::memcpy(state.battleField[6], selection.initialRange, sizeof(selection.initialRange));
         std::memcpy(state.battleField[7], selection.adjacent, sizeof(selection.adjacent));
@@ -703,7 +704,7 @@ void usePoison(GameRuntime& game, int bnum, bool targeted)
     {
         step = 15;
     }
-    calCanSelect(game.state, bnum, 1, step);
+    calCanSelect(game.state, bnum, BattleSelectionMode::TargetInRange, step);
     bool select = targeted;
     if (!targeted)
     {
@@ -751,7 +752,7 @@ void medicine(GameRuntime& game, int bnum, bool targeted)
     {
         step = 15;
     }
-    calCanSelect(game.state, bnum, 1, step);
+    calCanSelect(game.state, bnum, BattleSelectionMode::TargetInRange, step);
     bool select = targeted;
     if (!targeted)
     {
@@ -788,7 +789,7 @@ void medPoison(GameRuntime& game, int bnum, bool targeted)
     {
         step = 15;
     }
-    calCanSelect(game.state, bnum, 1, step);
+    calCanSelect(game.state, bnum, BattleSelectionMode::TargetInRange, step);
     bool select = targeted;
     if (!targeted)
     {
@@ -821,7 +822,7 @@ void useHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
     int rnum = game.state.battleRoles[bnum].rnum;
     int hidden = game.state.roles[rnum].HidWeapon;
     int step = hidden / 15 + 1;
-    calCanSelect(game.state, bnum, 1, step);
+    calCanSelect(game.state, bnum, BattleSelectionMode::TargetInRange, step);
     bool select = targeted;
     int eventnum = (inum < 0) ? -1 : game.state.items[inum].Unknown7;
     if (eventnum > 0)
@@ -956,7 +957,11 @@ void autoBattle(GameRuntime& game, int bnum)
         {
             if (gameRandom(game.state) % 100 < 50)
             {
-                nearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 1, 0, 17, -1, 1);
+                const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Ally, 0, 17, PropertyPreference::Lowest, TargetCondition::NeedsHealing});
+                moveX = choice.move.x;
+                moveY = choice.move.y;
+                targetX = choice.target.x;
+                targetY = choice.target.y;
                 if (targetX != -1)
                 {
                     game.state.battleAimX = moveX;
@@ -973,7 +978,11 @@ void autoBattle(GameRuntime& game, int bnum)
         {
             if (gameRandom(game.state) % 100 < 50)
             {
-                nearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 1, 0, 20, 1, 2);
+                const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Ally, 0, 20, PropertyPreference::Highest, TargetCondition::NeedsDetox});
+                moveX = choice.move.x;
+                moveY = choice.move.y;
+                targetX = choice.target.x;
+                targetY = choice.target.y;
                 if (targetX != -1)
                 {
                     game.state.battleAimX = moveX;
@@ -990,7 +999,11 @@ void autoBattle(GameRuntime& game, int bnum)
         {
             if (gameRandom(game.state) % 100 < 50)
             {
-                nearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 0, std::min(game.state.roles[rnum].UsePoi / 15 + 1, 15), 49, -1, 0);
+                const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Enemy, std::min(game.state.roles[rnum].UsePoi / 15 + 1, 15), 49, PropertyPreference::Lowest, TargetCondition::Any});
+                moveX = choice.move.x;
+                moveY = choice.move.y;
+                targetX = choice.target.x;
+                targetY = choice.target.y;
                 if (targetX != -1)
                 {
                     game.state.battleAimX = moveX;
@@ -1021,7 +1034,11 @@ void autoBattle(GameRuntime& game, int bnum)
         if (game.state.roles[rnum].HidWeapon > game.state.roles[rnum].Attack || hasNoMagic)
         {
             int moveX = game.state.battleAimX, moveY = game.state.battleAimY, targetX = -1, targetY = -1;
-            nearestMoveByPro(game, moveX, moveY, targetX, targetY, bnum, 0, 1, 17, -1, 0);
+            const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Enemy, 1, 17, PropertyPreference::Lowest, TargetCondition::Any});
+            moveX = choice.move.x;
+            moveY = choice.move.y;
+            targetX = choice.target.x;
+            targetY = choice.target.y;
             if (targetX != -1)
             {
                 game.state.battleAimX = moveX;
@@ -1037,7 +1054,7 @@ void autoBattle(GameRuntime& game, int bnum)
     if ((((game.state.battleRoles[bnum].Team == 0) && ((game.state.battleRoles[bnum].AutoMode == 1) || (game.state.battleRoles[bnum].AutoMode == 2))) || (game.state.battleRoles[bnum].Team != 0))
         && game.state.battleRoles[bnum].Acted != 1 && game.state.roles[rnum].PhyPower >= 10)
     {
-        calCanSelect(game.state, bnum, 0, game.state.battleRoles[bnum].Step);
+        calCanSelect(game.state, bnum, BattleSelectionMode::Movement, game.state.battleRoles[bnum].Step);
         int curBx1 = -1, curBy1 = -1, curAx1 = -1, curAy1 = -1;
         int curMnum = -1, curMaxHurt = 0, curlevel = 0, chosenMagicIndex = -1;
         for (int magicIndex = 0; magicIndex < 10; magicIndex++)
@@ -1058,17 +1075,16 @@ void autoBattle(GameRuntime& game, int bnum)
                 {
                     level = 1;
                 }
-                int moveX = -1, moveY = -1, targetX = -1, targetY = -1, tempmaxhurt = -1;
-                tryMoveAttack(game, moveX, moveY, targetX, targetY, tempmaxhurt, bnum, mnum, level);
-                if (tempmaxhurt > curMaxHurt)
+                const auto choice = tryMoveAttack(game, {{bnum}, mnum, level});
+                if (choice.damage > curMaxHurt)
                 {
-                    curBx1 = moveX;
-                    curBy1 = moveY;
-                    curAx1 = targetX;
-                    curAy1 = targetY;
+                    curBx1 = choice.move.x;
+                    curBy1 = choice.move.y;
+                    curAx1 = choice.target.x;
+                    curAy1 = choice.target.y;
                     curMnum = mnum;
                     curlevel = level;
-                    curMaxHurt = tempmaxhurt;
+                    curMaxHurt = choice.damage;
                     chosenMagicIndex = magicIndex;
                 }
             }
@@ -1091,7 +1107,9 @@ void autoBattle(GameRuntime& game, int bnum)
     {
         if (((game.state.battleRoles[bnum].Team == 0) && ((game.state.battleRoles[bnum].AutoMode == 1) || (game.state.battleRoles[bnum].AutoMode == 2))) || (game.state.battleRoles[bnum].Team != 0))
         {
-            nearestMove(game, game.state.battleAimX, game.state.battleAimY, bnum);
+            const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Enemy, 1, 0, PropertyPreference::Nearest, TargetCondition::Any});
+            game.state.battleAimX = choice.move.x;
+            game.state.battleAimY = choice.move.y;
             moveBattleActor(game, bnum);
         }
         rest(game, bnum);
@@ -1152,14 +1170,11 @@ void autoUseItem(GameRuntime& game, int bnum, int16_t TItem::*field)
     }
 }
 
-void tryMoveAttack(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int bnum, int mnum, int level)
+AttackSearchResult tryMoveAttack(GameRuntime& game, const AttackSearch& search)
 {
+    const int bnum = search.actor.value, mnum = search.magicId, level = search.level;
+    AttackSearchResult result;
     int step = game.state.battleRoles[bnum].Step;
-    mx1 = -1;
-    my1 = -1;
-    ax1 = -1;
-    ay1 = -1;
-    tempmaxhurt = -1;
 
     int aimHurt[64][64];
     memset(aimHurt, 0xFF, sizeof(aimHurt));
@@ -1173,7 +1188,7 @@ void tryMoveAttack(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, in
     {
         for (int curY = 0; curY < 64; curY++)
         {
-            if (game.state.battleField[3][curX][curY] >= 0 && game.state.battleField[3][curX][curY] <= step)
+            if (game.state.battleField[static_cast<int>(BattleLayer::Selection)][curX][curY] >= 0 && game.state.battleField[static_cast<int>(BattleLayer::Selection)][curX][curY] <= step)
             {
                 int dis = 0;
                 switch (areaType)
@@ -1215,7 +1230,7 @@ void tryMoveAttack(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, in
                             for (int i = 0; i < game.state.battleRoleCount; i++)
                             {
                                 if (game.state.battleRoles[i].Team != myteam && game.state.battleRoles[i].Dead == 0
-                                    && (((areaType != 3) && (game.state.battleField[4][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] > 0))
+                                    && (((areaType != 3) && (game.state.battleField[static_cast<int>(BattleLayer::Effect)][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] > 0))
                                         || ((areaType == 3) && (abs(i1 - game.state.battleRoles[i].X) <= range) && (abs(i2 - game.state.battleRoles[i].Y) <= range))))
                                 {
                                     temphurt += calHurtValue2(game, bnum, i, mnum, level);
@@ -1224,126 +1239,64 @@ void tryMoveAttack(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, in
                             aimHurt[i1][i2] = temphurt;
                         }
 
-                        if (temphurt > tempmaxhurt)
+                        if (temphurt > result.damage)
                         {
-                            tempmaxhurt = temphurt;
-                            mx1 = curX;
-                            my1 = curY;
-                            ax1 = i1;
-                            ay1 = i2;
+                            result.damage = temphurt;
+                            result.move.x = curX;
+                            result.move.y = curY;
+                            result.target.x = i1;
+                            result.target.y = i2;
                         }
                     }
                 }
             }
         }
     }
+    return result;
 }
 
-void calPoint(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
+MovementSearchResult nearestMoveByPro(GameRuntime& game, const MovementSearch& search)
 {
-    int step = game.state.magics[mnum].MoveDistance[level - 1];
-    int targetTeam = (game.state.battleRoles[bnum].Team == 0) ? 1 : 0;
-    for (int i = 0; i < game.state.battleRoleCount; i++)
-    {
-        if (game.state.battleRoles[i].Team == targetTeam && game.state.battleRoles[i].Dead == 0)
-        {
-            int dist = abs(game.state.battleRoles[i].X - curX) + abs(game.state.battleRoles[i].Y - curY);
-            if (dist <= step)
-            {
-                int hurt = calHurtValue2(game, bnum, i, mnum, level);
-                if (hurt > tempmaxhurt)
-                {
-                    tempmaxhurt = hurt;
-                    mx1 = curX;
-                    my1 = curY;
-                    ax1 = game.state.battleRoles[i].X;
-                    ay1 = game.state.battleRoles[i].Y;
-                }
-            }
-        }
-    }
-}
-
-void calline(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
-{
-    calPoint(game, mx1, my1, ax1, ay1, tempmaxhurt, curX, curY, bnum, mnum, level);
-}
-
-void calcross(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
-{
-    calPoint(game, mx1, my1, ax1, ay1, tempmaxhurt, curX, curY, bnum, mnum, level);
-}
-
-void calArea(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
-{
-    int step = game.state.magics[mnum].MoveDistance[level - 1];
-    int targetTeam = (game.state.battleRoles[bnum].Team == 0) ? 1 : 0;
-    int totalHurt = 0;
-    for (int i = 0; i < game.state.battleRoleCount; i++)
-    {
-        if (game.state.battleRoles[i].Team == targetTeam && game.state.battleRoles[i].Dead == 0)
-        {
-            int dist = abs(game.state.battleRoles[i].X - curX) + abs(game.state.battleRoles[i].Y - curY);
-            if (dist <= step)
-            {
-                totalHurt += calHurtValue2(game, bnum, i, mnum, level);
-            }
-        }
-    }
-    if (totalHurt > tempmaxhurt)
-    {
-        tempmaxhurt = totalHurt;
-        mx1 = curX;
-        my1 = curY;
-        ax1 = curX;
-        ay1 = curY;
-    }
-}
-
-void nearestMove(GameRuntime& game, int& mx1, int& my1, int bnum)
-{
-    int temp1 = -1;
-    int temp2 = -1;
-    nearestMoveByPro(game, mx1, my1, temp1, temp2, bnum, 0, 1, 0, 0, 0);
-}
-
-void nearestMoveByPro(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int bnum, int teamMate, int keepDis, int prolist, int maxMinPro, int mode)
-{
-    calCanSelect(game.state, bnum, 0, game.state.battleRoles[bnum].Step);
+    const int bnum = search.actor.value;
+    const int prolist = search.property;
+    int keepDis = search.distance;
+    const auto preference = search.preference;
+    MovementSearchResult result;
+    calCanSelect(game.state, bnum, BattleSelectionMode::Movement, game.state.battleRoles[bnum].Step);
     int myteam = game.state.battleRoles[bnum].Team;
     int mindis = 9999;
-    int tempPro = (maxMinPro < 0) ? 10000 : 0;
+    int tempPro = (preference == PropertyPreference::Lowest) ? 10000 : 0;
     bool select = false;
     if (keepDis < 0)
     {
         keepDis = 0;
     }
 
-    mx1 = game.state.battleCursorX;
-    my1 = game.state.battleCursorY;
+    result.move.x = game.state.battleCursorX;
+    result.move.y = game.state.battleCursorY;
     int aimX = -1;
     int aimY = -1;
 
-    if (maxMinPro != 0 && prolist >= 0 && prolist < (int)(sizeof(game.state.roles[0].Data) / sizeof(game.state.roles[0].Data[0])))
+    if (preference != PropertyPreference::Nearest && prolist >= 0 && prolist < (int)(sizeof(game.state.roles[0].Data) / sizeof(game.state.roles[0].Data[0])))
     {
         for (int i = 0; i < game.state.battleRoleCount; i++)
         {
             int rnum = game.state.battleRoles[i].rnum;
-            bool teamMatch = ((teamMate == 0) && (myteam != game.state.battleRoles[i].Team)) || ((teamMate != 0) && (myteam == game.state.battleRoles[i].Team));
-            if (teamMatch && game.state.battleRoles[i].Dead == 0 && game.state.roles[rnum].Data[prolist] * (maxMinPro > 0 ? 1 : -1) > tempPro * (maxMinPro > 0 ? 1 : -1))
+            bool teamMatch = (search.team == TargetTeam::Enemy) ? myteam != game.state.battleRoles[i].Team : myteam == game.state.battleRoles[i].Team;
+            if (teamMatch && game.state.battleRoles[i].Dead == 0 && game.state.roles[rnum].Data[prolist] * (preference == PropertyPreference::Highest ? 1 : -1) > tempPro * (preference == PropertyPreference::Highest ? 1 : -1))
             {
                 if (abs(game.state.battleRoles[i].X - game.state.battleCursorX) + abs(game.state.battleRoles[i].Y - game.state.battleCursorY) <= keepDis + game.state.battleRoles[bnum].Step)
                 {
                     bool check = false;
-                    switch (mode)
+                    switch (search.condition)
                     {
-                    case 0:
+                    case TargetCondition::Any:
                         check = true;
                         break;
-                    case 1:
+                    case TargetCondition::NeedsHealing:
                         check = (game.state.roles[rnum].CurrentHP < game.state.roles[rnum].MaxHP * 2 / 3);
                         break;
-                    case 2:
+                    case TargetCondition::NeedsDetox:
                         check = (game.state.roles[rnum].Poison > 33);
                         break;
                     }
@@ -1359,11 +1312,11 @@ void nearestMoveByPro(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1,
         }
     }
 
-    if (!select && mode == 0)
+    if (!select && search.condition == TargetCondition::Any)
     {
         for (int i = 0; i < game.state.battleRoleCount; i++)
         {
-            bool teamMatch = ((teamMate == 0) && (myteam != game.state.battleRoles[i].Team)) || ((teamMate != 0) && (myteam == game.state.battleRoles[i].Team));
+            bool teamMatch = (search.team == TargetTeam::Enemy) ? myteam != game.state.battleRoles[i].Team : myteam == game.state.battleRoles[i].Team;
             if (teamMatch && game.state.battleRoles[i].Dead == 0)
             {
                 int tempdis = abs(game.state.battleRoles[i].X - game.state.battleCursorX) + abs(game.state.battleRoles[i].Y - game.state.battleCursorY);
@@ -1385,21 +1338,22 @@ void nearestMoveByPro(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1,
         {
             for (int curY = 0; curY < 64; curY++)
             {
-                if (game.state.battleField[3][curX][curY] >= 0)
+                if (game.state.battleField[static_cast<int>(BattleLayer::Selection)][curX][curY] >= 0)
                 {
                     int tempdis = abs(curX - aimX) + abs(curY - aimY);
                     if (tempdis < mindis && tempdis >= keepDis)
                     {
                         mindis = tempdis;
-                        mx1 = curX;
-                        my1 = curY;
+                        result.move.x = curX;
+                        result.move.y = curY;
                     }
                 }
             }
         }
     }
-    ax1 = aimX;
-    ay1 = aimY;
+    result.target.x = aimX;
+    result.target.y = aimY;
+    return result;
 }
 
 } // namespace kysppc

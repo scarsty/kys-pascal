@@ -16,21 +16,23 @@
 #include <cstring>
 #include <stdexcept>
 #include <queue>
+#include <variant>
+#include <type_traits>
 
 namespace kysppc
 {
 
-int ownedItemQuantity(const GameView& game, int item)
+int ownedItemQuantity(const GameView& game, ItemId item)
 {
     for (const auto& entry : game.state.inventory)
-        if (entry.Number == item) return entry.Amount;
+        if (entry.Number == item.value) return entry.Amount;
     return 0;
 }
 
 std::vector<BattleTile> reachableBattleTiles(const GameView& game, int actor)
 {
     if (actor < 0 || actor >= game.state.battleRoleCount || game.state.battleRoles[actor].Dead) return {};
-    const auto selection = buildBattleSelection(game.state, actor, 0, game.state.battleRoles[actor].Step);
+    const auto selection = buildBattleSelection(game.state, actor, BattleSelectionMode::Movement, game.state.battleRoles[actor].Step);
     std::vector<BattleTile> out;
     for (int x = 0; x < 64; ++x)
         for (int y = 0; y < 64; ++y)
@@ -107,11 +109,11 @@ BattleActionInfo evaluateBattleAction(const GameView& game, int actor, const Bat
     case BattleAction::Item: {
         if (!validateTarget && c.item < 0) break;
         if (c.item < 0 || c.item >= game.state.itemCount) return reject("Invalid item");
-        bool owned = ownedItemQuantity(game, c.item) > 0;
+        bool owned = ownedItemQuantity(game, {c.item}) > 0;
         if (!owned) return reject("Item is not owned");
-        int type = game.state.items[c.item].ItemType;
-        if (type != 3 && type != 4) return reject("Battle items must be medicine/food or hidden weapons");
-        if (type == 4)
+        auto type = static_cast<BattleItemCategory>(game.state.items[c.item].ItemType);
+        if (type != BattleItemCategory::MedicineOrFood && type != BattleItemCategory::HiddenWeapon) return reject("Battle items must be medicine/food or hidden weapons");
+        if (type == BattleItemCategory::HiddenWeapon)
         {
             info.range = r.HidWeapon / 15 + 1;
             // The native scripted-item hook runs before target selection.
@@ -153,29 +155,111 @@ BattleActionInfo evaluateBattleAction(const GameView& game, int actor, const Bat
     return info;
 }
 
+namespace
+{
+// The frontend command is a flat transport envelope. Once validated, convert
+// it to a payload that only carries fields meaningful for its action.
+struct MoveCommand { BattlePosition destination; };
+struct AttackCommand { BattlePosition target; MagicSlot slot; };
+enum class BattleSkill { Poison, Detox, Medicine };
+struct SkillCommand { BattlePosition target; BattleSkill skill; };
+struct UseBattleItemCommand { BattlePosition target; ItemId item; };
+struct AutoBattleCommand { bool fullBattle; std::vector<BattleAutoMode> modes; };
+enum class SimpleBattleAction { Wait, Status, Rest, Cancel, AiTurn, Special, None };
+struct SimpleBattleCommand { SimpleBattleAction action; };
+using TypedBattleCommand = std::variant<MoveCommand, AttackCommand, SkillCommand,
+    UseBattleItemCommand, AutoBattleCommand, SimpleBattleCommand>;
+
+TypedBattleCommand typedBattleCommand(const BattleCommand& command)
+{
+    const BattlePosition target{command.x, command.y};
+    switch (command.action)
+    {
+    case BattleAction::Move: return MoveCommand{target};
+    case BattleAction::Attack: return AttackCommand{target, {command.magicSlot}};
+    case BattleAction::Poison: return SkillCommand{target, BattleSkill::Poison};
+    case BattleAction::Detox: return SkillCommand{target, BattleSkill::Detox};
+    case BattleAction::Medicine: return SkillCommand{target, BattleSkill::Medicine};
+    case BattleAction::Item: return UseBattleItemCommand{target, {command.item}};
+    case BattleAction::Auto: return AutoBattleCommand{false, command.autoModes};
+    case BattleAction::AiBattle: return AutoBattleCommand{true, command.autoModes};
+    case BattleAction::Wait: return SimpleBattleCommand{SimpleBattleAction::Wait};
+    case BattleAction::Status: return SimpleBattleCommand{SimpleBattleAction::Status};
+    case BattleAction::Rest: return SimpleBattleCommand{SimpleBattleAction::Rest};
+    case BattleAction::Cancel: return SimpleBattleCommand{SimpleBattleAction::Cancel};
+    case BattleAction::AiTurn: return SimpleBattleCommand{SimpleBattleAction::AiTurn};
+    case BattleAction::Special: return SimpleBattleCommand{SimpleBattleAction::Special};
+    case BattleAction::None: return SimpleBattleCommand{SimpleBattleAction::None};
+    }
+    // evaluateBattleAction has rejected invalid tags before this conversion.
+    return SimpleBattleCommand{SimpleBattleAction::None};
+}
+BattleAction commandAction(const TypedBattleCommand& command)
+{
+    return std::visit([](const auto& payload) -> BattleAction {
+        using T = std::decay_t<decltype(payload)>;
+        if constexpr (std::is_same_v<T, MoveCommand>) return BattleAction::Move;
+        else if constexpr (std::is_same_v<T, AttackCommand>) return BattleAction::Attack;
+        else if constexpr (std::is_same_v<T, UseBattleItemCommand>) return BattleAction::Item;
+        else if constexpr (std::is_same_v<T, AutoBattleCommand>) return payload.fullBattle ? BattleAction::AiBattle : BattleAction::Auto;
+        else if constexpr (std::is_same_v<T, SkillCommand>)
+        {
+            switch (payload.skill)
+            {
+            case BattleSkill::Poison: return BattleAction::Poison;
+            case BattleSkill::Detox: return BattleAction::Detox;
+            case BattleSkill::Medicine: return BattleAction::Medicine;
+            }
+        }
+        else
+        {
+            switch (payload.action)
+            {
+            case SimpleBattleAction::Wait: return BattleAction::Wait;
+            case SimpleBattleAction::Status: return BattleAction::Status;
+            case SimpleBattleAction::Rest: return BattleAction::Rest;
+            case SimpleBattleAction::Cancel: return BattleAction::Cancel;
+            case SimpleBattleAction::AiTurn: return BattleAction::AiTurn;
+            case SimpleBattleAction::Special: return BattleAction::Special;
+            case SimpleBattleAction::None: return BattleAction::None;
+            }
+        }
+        return BattleAction::None;
+    }, command);
+}
+} // namespace
+
 ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleCommand &c)
 {
     auto info = evaluateBattleAction(game, actor, c);
     if (!info.available) return rejectAction(info.reason);
     if (c.action == BattleAction::Status || c.action == BattleAction::None)
         return {true, c.action == BattleAction::None ? ActionStatus::Canceled : ActionStatus::Completed, {}};
+    const auto command = typedBattleCommand(c);
     auto &b = game.state.battleRoles[actor];
     int role = b.rnum;
     game.state.battleCursorX = b.X;
     game.state.battleCursorY = b.Y;
-    game.state.battleAimX = c.x >= 0 ? c.x : game.state.battleCursorX;
-    game.state.battleAimY = c.y >= 0 ? c.y : game.state.battleCursorY;
-    switch (c.action)
+    BattlePosition target{c.x, c.y};
+    if (const auto* move = std::get_if<MoveCommand>(&command)) target = move->destination;
+    else if (const auto* attack = std::get_if<AttackCommand>(&command)) target = attack->target;
+    else if (const auto* skill = std::get_if<SkillCommand>(&command)) target = skill->target;
+    else if (const auto* item = std::get_if<UseBattleItemCommand>(&command)) target = item->target;
+    game.state.battleAimX = target.x >= 0 ? target.x : game.state.battleCursorX;
+    game.state.battleAimY = target.y >= 0 ? target.y : game.state.battleCursorY;
+    switch (commandAction(command))
     {
     case BattleAction::Move:
-        calCanSelect(game.state, actor, 0, b.Step);
+        calCanSelect(game.state, actor, BattleSelectionMode::Movement, b.Step);
         moveBattleActor(game, actor);
         break;
-    case BattleAction::Attack:
+    case BattleAction::Attack: {
         setAnimationPosition(game, info.area, info.range, info.radius);
         b.Acted = 1;
-        beginBattleAttack(game.state, actor, c.magicSlot, game.state.roles[role].Magic[c.magicSlot], game.state.roles[role].MagLevel[c.magicSlot] / 100 + 1);
+        const auto slot = std::get<AttackCommand>(command).slot.value;
+        beginBattleAttack(game.state, actor, slot, game.state.roles[role].Magic[slot], game.state.roles[role].MagLevel[slot] / 100 + 1);
         break;
+    }
     case BattleAction::Poison:
         usePoison(game, actor, true);
         break;
@@ -185,19 +269,21 @@ ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleComm
     case BattleAction::Medicine:
         medicine(game, actor, true);
         break;
-    case BattleAction::Item:
-        game.state.currentItem = c.item;
-        if (game.state.items[c.item].ItemType == 3)
+    case BattleAction::Item: {
+        const auto item = std::get<UseBattleItemCommand>(command).item.value;
+        game.state.currentItem = item;
+        if (game.state.items[item].ItemType == static_cast<int>(BattleItemCategory::MedicineOrFood))
         {
             const auto before = game.state.roles[role];
-            eatOneItem(game, role, c.item, 1);
+            eatOneItem(game, role, item, 1);
             game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, game.state.roles[role], 1,
-                cp950toutf8(game.state.items[c.item].Name, sizeof(game.state.items[c.item].Name)), before});
-            changeInventoryQuantity(game, c.item, -1);
+                cp950toutf8(game.state.items[item].Name, sizeof(game.state.items[item].Name)), before});
+            changeInventoryQuantity(game, item, -1);
             b.Acted = 1;
         }
-        else useHiddenWeapon(game, actor, c.item, true);
+        else useHiddenWeapon(game, actor, item, true);
         break;
+    }
     case BattleAction::Wait:
         wait(game.state, actor);
         break;
@@ -217,12 +303,14 @@ ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleComm
         b.Acted = 1;
         break;
     case BattleAction::Auto:
-    case BattleAction::AiBattle:
-        for (const auto& choice : c.autoModes) game.state.battleRoles[choice.actor].AutoMode = choice.mode;
+    case BattleAction::AiBattle: {
+        const auto& autoCommand = std::get<AutoBattleCommand>(command);
+        for (const auto& choice : autoCommand.modes) game.state.battleRoles[choice.actor].AutoMode = choice.mode;
         for (int i = 0; i < game.state.battleRoleCount; ++i)
             if (game.state.battleRoles[i].Team == 0 && !game.state.battleRoles[i].Dead)
-                game.state.battleRoles[i].Auto = c.action == BattleAction::AiBattle ? 1 : (game.state.battleRoles[i].AutoMode > 0 ? 1 : game.state.battleRoles[i].AutoMode < 0 ? -1 : 0);
+                game.state.battleRoles[i].Auto = autoCommand.fullBattle ? 1 : (game.state.battleRoles[i].AutoMode > 0 ? 1 : game.state.battleRoles[i].AutoMode < 0 ? -1 : 0);
         break;
+    }
     case BattleAction::Cancel:
         break; // Turn-start movement restoration belongs to the controller.
     case BattleAction::None:

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "kys_records.h"
+#include "kys_types.h"
 #include <string>
 
 namespace kysppc
@@ -13,14 +14,14 @@ struct GameRuntime;
 
 // 战斗主流程
 bool initialBField(GameRuntime& game);
-void initialBRole(GameRuntime& game, int i, int rnum, int team, int x, int y);
+void initialBRole(GameRuntime& game, BattleActorIndex actor, RoleId role, int team, BattlePosition position);
 
 // 战斗辅助
 void calMoveAbility(GameRuntime& game);
 void reArrangeBRole(GameRuntime& game);
 int battleStatus(GameState& state);
 bool moveBattleActor(GameRuntime& game, int bnum);
-void calCanSelect(GameState& state, int bnum, int mode, int step);
+void calCanSelect(GameState& state, int bnum, BattleSelectionMode mode, int step);
 
 // 攻击系统
 void beginBattleAttack(GameState& state, int bnum, int i, int mnum, int level);
@@ -57,12 +58,23 @@ void rest(GameRuntime& game, int bnum);
 // AI 系统
 void autoBattle(GameRuntime& game, int bnum);
 void autoUseItem(GameRuntime& game, int bnum, int16_t TItem::*field);
-void tryMoveAttack(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int bnum, int mnum, int level);
-void calline(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level);
-void calArea(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level);
-void calPoint(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level);
-void calcross(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level);
-void nearestMove(GameRuntime& game, int& mx1, int& my1, int bnum);
-void nearestMoveByPro(GameRuntime& game, int& mx1, int& my1, int& ax1, int& ay1, int bnum, int teamMate, int keepDis, int prolist, int maxMinPro, int mode);
+struct AttackSearch { BattleActorIndex actor; int magicId; int level; };
+struct AttackSearchResult { BattlePosition move, target; int damage = -1; };
+enum class TargetTeam { Enemy, Ally };
+enum class PropertyPreference { Lowest = -1, Nearest = 0, Highest = 1 };
+enum class TargetCondition { Any, NeedsHealing, NeedsDetox };
+struct MovementSearch
+{
+    BattleActorIndex actor;
+    TargetTeam team;
+    int distance;
+    int property;
+    PropertyPreference preference;
+    TargetCondition condition;
+};
+struct MovementSearchResult { BattlePosition move, target; };
+AttackSearchResult tryMoveAttack(GameRuntime& game, const AttackSearch& search);
+MovementSearchResult nearestMoveByPro(GameRuntime& game, const MovementSearch& search);
+
 
 } // namespace kysppc

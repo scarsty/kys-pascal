@@ -185,7 +185,7 @@ BattleCommand selectGuiBattleCommand(GuiContext& game, int actor)
     {
         const auto& b = game.state.battleRoles[actor];
         const GuiBattleAim request{actor, b.X, b.Y, info.range, info.area, info.radius,
-            buildBattleSelection(game.state, actor, command.action == BattleAction::Move ? 0 : 1, info.range)};
+            buildBattleSelection(game.state, actor, command.action == BattleAction::Move ? BattleSelectionMode::Movement : BattleSelectionMode::TargetInRange, info.range)};
         const auto selected = selectGuiBattleAim(game, request);
         if (!selected.accepted) return { BattleAction::None };
         command.x = selected.x;

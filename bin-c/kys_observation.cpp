@@ -290,7 +290,7 @@ SearchObservation searchRecords(const GameView& game, const RecordQuery &query)
         if (query.kind == RecordKind::Item)
         {
             const auto &item = game.state.items[id];
-            ItemObservation entry{id,         name,      recordName(item.Introduction), recordName(item.Name1), item.ItemType, ownedItemQuantity(game, id),
+            ItemObservation entry{id,         name,      recordName(item.Introduction), recordName(item.Name1), item.ItemType, ownedItemQuantity(game, {id}),
                                   item.Magic, item.User, fields(item.Data)};
             for (unsigned char character : item.Name) entry.name_bytes.push_back(character);
             for (int role : game.state.teamList)
@@ -443,7 +443,7 @@ ChangeBaseline observeChangeBaseline(const GameView& game)
     ChangeBaseline result;
     for (int id = 0; id < game.state.roleCount; ++id)
         result.roles.emplace_back(std::begin(game.state.roles[id].Data), std::end(game.state.roles[id].Data));
-    for (int id = 0; id < game.state.itemCount; ++id) result.quantities.push_back(ownedItemQuantity(game, id));
+    for (int id = 0; id < game.state.itemCount; ++id) result.quantities.push_back(ownedItemQuantity(game, {id}));
     for (int scene = 0; scene < game.state.sceneAmount; ++scene)
         for (int slot = 0; slot < 200; ++slot)
         {
@@ -457,8 +457,8 @@ StateChanges inspectChanges(const GameView& game, const ChangeBaseline& before)
 {
     StateChanges result;
     for (int id = 0; id < game.state.itemCount && id < static_cast<int>(before.quantities.size()); ++id)
-        if (ownedItemQuantity(game, id) != before.quantities[id])
-            result.items.push_back({id, recordName(game.state.items[id].Name), before.quantities[id], ownedItemQuantity(game, id), ownedItemQuantity(game, id) - before.quantities[id]});
+        if (ownedItemQuantity(game, {id}) != before.quantities[id])
+            result.items.push_back({id, recordName(game.state.items[id].Name), before.quantities[id], ownedItemQuantity(game, {id}), ownedItemQuantity(game, {id}) - before.quantities[id]});
     for (int id = 0; id < game.state.roleCount && id < static_cast<int>(before.roles.size()); ++id)
     {
         RoleChange change{id, recordName(game.state.roles[id].Name)};
