@@ -1,5 +1,6 @@
 #include "kys_backend.h"
 #include "kys_runtime.h"
+#include "kys_content_io.h"
 #include "kys_script.h"
 #include "kys_save_payload.h"
 #include "kys_character.h"
@@ -12,8 +13,11 @@ namespace kysppc
 Game::Game() : runtime_(std::make_unique<GameRuntime>()) {}
 Game::Game(const std::filesystem::path& contentDirectory, const std::filesystem::path& commonDirectory) : Game()
 {
-    initializeGameFiles(*runtime_, contentDirectory);
-    if (!commonDirectory.empty()) runtime_->content.appPathCommon = std::filesystem::absolute(commonDirectory).generic_string() + "/";
+    auto& content = runtime_->contentStorage_;
+    content.appPath = std::filesystem::absolute(contentDirectory).generic_string() + "/";
+    content.appPathCommon = commonDirectory.empty() ? content.appPath : std::filesystem::absolute(commonDirectory).generic_string() + "/";
+    readGameplayContent(content);
+    initializeCampaignState(runtime_->state, content);
 }
 Game::~Game() = default;
 const GameState& Game::state() const { return runtime_->state; }

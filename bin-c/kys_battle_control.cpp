@@ -180,13 +180,13 @@ std::vector<BattleActorImage> captureBattleImages(const GameState& state)
 BattleSceneImage captureBattleScene(GameRuntime& game)
 {
     const auto& state = game.state;
-    auto map = game.battlePresentationMap.lock();
+    auto map = game.derived.battlePresentationMap.lock();
     if (!map || std::memcmp(map->tiles, state.battleField, sizeof(map->tiles)) != 0)
     {
         auto captured = std::make_shared<BattleMapImage>();
         std::memcpy(captured->tiles, state.battleField, sizeof(captured->tiles));
         map = std::move(captured);
-        game.battlePresentationMap = map;
+        game.derived.battlePresentationMap = map;
     }
     return {state.battleCursorX, state.battleCursorY, state.battleAimX, state.battleAimY, captureBattleImages(state), std::move(map), state.semiRealTime == 1};
 }

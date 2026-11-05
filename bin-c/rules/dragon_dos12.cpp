@@ -338,7 +338,7 @@ class DragonProgression final : public ProgressionRules
 public:
     const char* name() const override { return "dragon_dos12"; }
 
-    ProgressionDefaults defaults(const GameView& game) const override
+    ProgressionDefaults defaults(const GameContent& content) const override
     {
         return { 30, 999, 9999, 100,
             { 50, 150, 300, 500, 750, 1050, 1400, 1800, 2250, 2750, 3850, 5050, 6350, 7750,
@@ -367,7 +367,7 @@ class DragonCombat final : public CombatRules
 public:
     const char* name() const override { return "dragon_dos12"; }
 
-    CombatDefaults defaults(const GameView& game) const override { return { 100, 80, 10, 1 }; }
+    CombatDefaults defaults(const GameContent& content) const override { return { 100, 80, 10, 1 }; }
 
     int strikeCount(const TRole& role) const override { return role.AttTwice == 1 ? 2 : 1; }
 

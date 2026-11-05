@@ -271,6 +271,7 @@ ActionResult restoreGameSave(GameRuntime& game, const GameSavePayload& save)
     game.state = *save.state;
     game.legacySaveLineage = save.legacyLineage;
     rebuildWorldEntrances(game);
+    game.derived.battlePresentationMap.reset();
     game.presentationEvents.clear();
     if (game.state.location == 2 && (game.state.battleControl || game.state.battleOperation))
         game.presentationEvents.emplace_back(BattleStartedEvent{game.state.currentBattle, game.state.battleRecord.MusicNum,

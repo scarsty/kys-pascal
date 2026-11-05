@@ -10,10 +10,12 @@
 namespace kysppc
 {
 
+static void decodeNativeRecords(const GameContent& content, GameState& state, int num);
+
 GameSavePayload readNativeGameSave(const GameView& game, int slot)
 {
     if (slot < 1 || slot > 20) throw std::runtime_error("Invalid native save slot");
-    const auto offsets = readNativeRecordLayout(game);
+    const auto offsets = readNativeRecordLayout(game.content);
     const int scenes = (offsets[3] - offsets[2]) / sizeof(TScene);
     const auto directory = std::filesystem::path(game.content.appPath) / "save";
     for (const auto& [prefix, size] : std::initializer_list<std::pair<const char*, uintmax_t>>{
@@ -24,14 +26,13 @@ GameSavePayload readNativeGameSave(const GameView& game, int slot)
         if (!std::filesystem::is_regular_file(path) || std::filesystem::file_size(path) != size)
             throw std::runtime_error("Missing or incomplete native save: " + path.filename().string());
     }
-    auto imported = std::make_unique<GameRuntime>();
-    imported->content = game.content;
-    imported->state.ruleConfig = game.state.ruleConfig;
-    imported->state.semiRealTime = game.state.semiRealTime;
-    imported->state.expRate = game.state.expRate;
-    imported->state.maxAddPro = game.state.maxAddPro;
-    loadR(*imported, slot);
-    auto& state = imported->state;
+    auto imported = std::make_unique<GameState>();
+    imported->ruleConfig = game.state.ruleConfig;
+    imported->semiRealTime = game.state.semiRealTime;
+    imported->expRate = game.state.expRate;
+    imported->maxAddPro = game.state.maxAddPro;
+    decodeNativeRecords(game.content, *imported, slot);
+    auto& state = *imported;
     auto inBounds = [](int x, int y, int limit) { return x >= 0 && y >= 0 && x < limit && y < limit; };
     if (state.savedSceneIndex < 0 || state.savedSceneIndex > scenes || !inBounds(state.worldX, state.worldY, 480) ||
         (state.location == 1 && !inBounds(state.sceneX, state.sceneY, 64)) || state.worldFacing < 0 || state.worldFacing > 3)
@@ -43,15 +44,15 @@ GameSavePayload readNativeGameSave(const GameView& game, int slot)
             throw std::runtime_error("Invalid native save inventory");
     state.cameraX = state.sceneX; state.cameraY = state.sceneY;
     state.sceneRolePic = game.content.beginWalkPic;
-    return captureGameSnapshot(*imported, true);
+    return {gameSaveVersion, game.content.identity, true, std::move(imported)};
 }
 
-std::array<int, 6> readNativeRecordLayout(const GameView& game)
+std::array<int, 6> readNativeRecordLayout(const GameContent& content)
 {
     std::array<int, 6> offsets{};
-    std::ifstream input(game.content.appPath + "save/ranger.idx", std::ios::binary);
+    std::ifstream input(content.appPath + "save/ranger.idx", std::ios::binary);
     input.read(reinterpret_cast<char*>(offsets.data()), sizeof(offsets));
-    if (!input || offsets[0] != 36 + game.content.maxItemAmount * sizeof(TItemList))
+    if (!input || offsets[0] != 36 + content.maxItemAmount * sizeof(TItemList))
         throw std::runtime_error("Invalid ranger.idx inventory header");
     for (int i = 0; i < 5; ++i)
     {
@@ -62,93 +63,99 @@ std::array<int, 6> readNativeRecordLayout(const GameView& game)
     return offsets;
 }
 
-void loadR(GameRuntime& game, int num)
+static void decodeNativeRecords(const GameContent& content, GameState& state, int num)
 {
-    game.state.scriptContinuation = {};
-    game.state.characterCreation.reset();
-    game.state.sceneEntry.reset();
-    game.state.battleControl.reset();
-    game.state.battleOperation.reset();
-    game.state.battleAttack.reset();
-    game.state.campaignStarted = num != 0;
+    state.scriptContinuation = {};
+    state.characterCreation.reset();
+    state.sceneEntry.reset();
+    state.battleControl.reset();
+    state.battleOperation.reset();
+    state.battleAttack.reset();
+    state.campaignStarted = num != 0;
     std::string filename = (num == 0) ? "ranger" : ("r" + std::to_string(num));
-    auto offsets = readNativeRecordLayout(game);
-    game.state.roleCount = (offsets[1] - offsets[0]) / sizeof(TRole);
-    game.state.itemCount = (offsets[2] - offsets[1]) / sizeof(TItem);
-    game.state.sceneAmount = (offsets[3] - offsets[2]) / sizeof(TScene);
-    game.state.magicCount = (offsets[4] - offsets[3]) / sizeof(TMagic);
+    auto offsets = readNativeRecordLayout(content);
+    state.roleCount = (offsets[1] - offsets[0]) / sizeof(TRole);
+    state.itemCount = (offsets[2] - offsets[1]) / sizeof(TItem);
+    state.sceneAmount = (offsets[3] - offsets[2]) / sizeof(TScene);
+    state.magicCount = (offsets[4] - offsets[3]) / sizeof(TMagic);
     auto [roleOffset, ItemOffset, SceneOffset, MagicOffset, WeiShopOffset, length] = offsets;
-    FILE* grp = fopen((game.content.appPath + "save/" + filename + ".grp").c_str(), "rb");
+    FILE* grp = fopen((content.appPath + "save/" + filename + ".grp").c_str(), "rb");
     if (!grp) throw std::runtime_error("Cannot open native save: " + filename);
 
     fseek(grp, 0, SEEK_SET);
 
     // 读取主角位置和状态
-    fread(&game.state.inShip, 2, 1, grp);
-    fread(&game.state.savedSceneIndex, 2, 1, grp);
-    fread(&game.state.worldY, 2, 1, grp);
-    fread(&game.state.worldX, 2, 1, grp);
-    fread(&game.state.sceneY, 2, 1, grp);
-    fread(&game.state.sceneX, 2, 1, grp);
-    fread(&game.state.worldFacing, 2, 1, grp);
-    fread(&game.state.shipX, 2, 1, grp);
-    fread(&game.state.shipY, 2, 1, grp);
-    fread(&game.state.shipX1, 2, 1, grp);
-    fread(&game.state.shipY1, 2, 1, grp);
-    fread(&game.state.shipFace, 2, 1, grp);
-    fread(game.state.teamList, 2, 6, grp);
+    fread(&state.inShip, 2, 1, grp);
+    fread(&state.savedSceneIndex, 2, 1, grp);
+    fread(&state.worldY, 2, 1, grp);
+    fread(&state.worldX, 2, 1, grp);
+    fread(&state.sceneY, 2, 1, grp);
+    fread(&state.sceneX, 2, 1, grp);
+    fread(&state.worldFacing, 2, 1, grp);
+    fread(&state.shipX, 2, 1, grp);
+    fread(&state.shipY, 2, 1, grp);
+    fread(&state.shipX1, 2, 1, grp);
+    fread(&state.shipY1, 2, 1, grp);
+    fread(&state.shipFace, 2, 1, grp);
+    fread(state.teamList, 2, 6, grp);
 
     // 物品列表
-    game.state.inventory.resize(game.content.maxItemAmount);
-    for (int i = 0; i < game.content.maxItemAmount; i++)
+    state.inventory.resize(content.maxItemAmount);
+    for (int i = 0; i < content.maxItemAmount; i++)
     {
-        game.state.inventory[i].Number = -1;
-        game.state.inventory[i].Amount = 0;
+        state.inventory[i].Number = -1;
+        state.inventory[i].Amount = 0;
     }
-    fread(game.state.inventory.data(), sizeof(TItemList), game.content.maxItemAmount, grp);
+    fread(state.inventory.data(), sizeof(TItemList), content.maxItemAmount, grp);
 
     // 读取游戏数据
-    fread(&game.state.roles[0], 1, ItemOffset - roleOffset, grp);
-    fread(&game.state.items[0], 1, SceneOffset - ItemOffset, grp);
-    fread(&game.state.scenes[0], 1, MagicOffset - SceneOffset, grp);
-    fread(&game.state.magics[0], 1, WeiShopOffset - MagicOffset, grp);
-    fread(&game.state.shops[0], 1, length - WeiShopOffset, grp);
+    fread(&state.roles[0], 1, ItemOffset - roleOffset, grp);
+    fread(&state.items[0], 1, SceneOffset - ItemOffset, grp);
+    fread(&state.scenes[0], 1, MagicOffset - SceneOffset, grp);
+    fread(&state.magics[0], 1, WeiShopOffset - MagicOffset, grp);
+    fread(&state.shops[0], 1, length - WeiShopOffset, grp);
     fclose(grp);
 
-    // 初始化世界地图入口
-    rules::growth::prepareLoadedRoles(game, { game.state.roles, size_t(ItemOffset - roleOffset) / sizeof(TRole) });
-    game.state.sceneAmount = (MagicOffset - SceneOffset) / sizeof(TScene);
-    rebuildWorldEntrances(game);
+    // Migrate growth metadata before the loaded records are used.
+    rules::growth::prepareLoadedRoles(content, state, { state.roles, size_t(ItemOffset - roleOffset) / sizeof(TRole) });
+    state.sceneAmount = (MagicOffset - SceneOffset) / sizeof(TScene);
 
     // 恢复游戏状态
-    if (game.state.savedSceneIndex > 0)
+    if (state.savedSceneIndex > 0)
     {
-        game.state.currentScene = game.state.savedSceneIndex - 1;
-        game.state.location = 1;
+        state.currentScene = state.savedSceneIndex - 1;
+        state.location = 1;
     }
     else
     {
-        game.state.currentScene = -1;
-        game.state.location = 0;
+        state.currentScene = -1;
+        state.location = 0;
     }
 
     // 读取场景地形数据
     std::string sfilename = (num == 0) ? "allsin" : ("s" + std::to_string(num));
-    grp = fopen((game.content.appPath + "save/" + sfilename + ".grp").c_str(), "rb");
+    grp = fopen((content.appPath + "save/" + sfilename + ".grp").c_str(), "rb");
     if (grp)
     {
-        fread(&game.state.sceneTiles[0][0][0][0], 2, game.state.sceneAmount * 64 * 64 * 6, grp);
+        fread(&state.sceneTiles[0][0][0][0], 2, state.sceneAmount * 64 * 64 * 6, grp);
         fclose(grp);
     }
 
     // 读取NPC/对象数据
     std::string dfilename = (num == 0) ? "alldef" : ("d" + std::to_string(num));
-    grp = fopen((game.content.appPath + "save/" + dfilename + ".grp").c_str(), "rb");
+    grp = fopen((content.appPath + "save/" + dfilename + ".grp").c_str(), "rb");
     if (grp)
     {
-        fread(&game.state.sceneEvents[0][0][0], 2, game.state.sceneAmount * 200 * 11, grp);
+        fread(&state.sceneEvents[0][0][0], 2, state.sceneAmount * 200 * 11, grp);
         fclose(grp);
     }
+}
+
+void loadR(GameRuntime& game, int num)
+{
+    decodeNativeRecords(game.content, game.state, num);
+    rebuildWorldEntrances(game);
+    game.derived.battlePresentationMap.reset();
 }
 
 void saveR(GameRuntime& game, int num)

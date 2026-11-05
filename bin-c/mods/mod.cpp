@@ -51,7 +51,7 @@ bool Definition::attackRequirementMet(int attack, int minimum, int maximum) cons
     return attack >= minimum && attack <= maximum;
 }
 
-void loadDefinition(GameRuntime& game, const std::string& iniPath)
+void loadDefinition(GameContent& content, const std::string& iniPath)
 {
     INIReaderNormal ini;
     ini.loadFile(iniPath);
@@ -91,7 +91,7 @@ void loadDefinition(GameRuntime& game, const std::string& iniPath)
                 throw std::runtime_error(std::string("Canglong uses DOS 1.2 rules only; remove [rules] ") + keys[i] + "=" + selectors[i]);
         selected = &dragon();
     }
-    game.content.modVersion = selected->version();
+    content.modVersion = selected->version();
 }
 }    //namespace mods
 

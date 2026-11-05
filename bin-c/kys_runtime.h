@@ -15,11 +15,18 @@ struct GameRuntime
 {
     ChineseConversion conversion;
     std::vector<PresentationEvent> presentationEvents;
-    std::weak_ptr<const BattleMapImage> battlePresentationMap;
     bool legacySaveLineage = false;
     std::chrono::steady_clock::time_point clockOrigin = std::chrono::steady_clock::now();
     GameState state;
-    GameContent content;
+private:
+    GameContent contentStorage_;
+    friend class Game;
+    friend struct GameFixtureAccess;
+public:
+    const GameContent& content = contentStorage_;
+    GameRuntime() = default;
+    GameRuntime(const GameRuntime&) = delete;
+    GameRuntime& operator=(const GameRuntime&) = delete;
     CampaignDerivedData derived;
     operator GameView() const { return {state, content, derived, legacySaveLineage}; }
 };

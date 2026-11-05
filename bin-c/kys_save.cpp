@@ -76,7 +76,7 @@ CheckpointReport GameSaveStore::checkpoint(Game& owner, const std::string &label
             if (input.peek() == '{') snapshot = std::make_unique<GameSavePayload>(readGameSave(path));
             else
             {
-                if (!runtime.legacyContentIdentity) runtime.legacyContentIdentity = fingerprintGameContent(game).legacy;
+                if (!runtime.legacyContentIdentity) runtime.legacyContentIdentity = fingerprintGameContent(game.content).legacy;
                 // Import old checkpoint files in isolation, then apply the same
                 // validation and restore contract as a current save.
                 snapshot = std::make_unique<GameSavePayload>(readLegacyGameSave(game, path,

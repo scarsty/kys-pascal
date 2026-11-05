@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kys_records.h"
+#include "rules/rules_internal.h"
 #include <string>
 #include <vector>
 
@@ -30,6 +31,9 @@ struct GameContent
     int maxWeaponMatch = 7;
     int minKnowledge = 80;
     int maxItemAmount = 200;
+    int initialMaxAddPro = 0, initialSemiRealTime = 0;
+    double initialExpRate = 1.0;
+    rules::Configuration initialRuleConfig;
     int maxHp = 999;
     int maxMp = 999;
     int maxProList[16] = { };

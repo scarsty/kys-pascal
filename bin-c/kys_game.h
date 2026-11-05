@@ -209,7 +209,6 @@ struct DebugResult
 };
 
 // Initialization and convenience commands call the same procedural game paths.
-void initializeGameFiles(GameRuntime& game, const std::filesystem::path& mod);
 NavigationResult navigateGame(GameRuntime& game, int x, int y);
 NavigationResult travelGame(GameRuntime& game, int scene);
 StepReport stepGame(GameRuntime& game, int direction, int count);

@@ -463,12 +463,6 @@ InteractionReport interactWithEvent(GameRuntime& game, int slot, int item)
     return result;
 }
 
-void initializeGameFiles(GameRuntime& game, const std::filesystem::path& mod)
-{
-    game.content.appPath = std::filesystem::absolute(mod).generic_string() + "/";
-    game.content.appPathCommon = game.content.appPath;
-    readGameplayContent(game);
-}
 NavigationResult navigateGame(GameRuntime& game, int x, int y)
 {
     return game.state.location == 0 ? navigateWorld(game, x, y) : navigateScene(game, x, y);

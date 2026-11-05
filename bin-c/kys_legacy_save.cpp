@@ -31,10 +31,8 @@ GameSavePayload readLegacyGameSave(const GameView& game, const std::filesystem::
 
     // Versions 1..5 stored only idle campaign fields. Omitted configuration
     // comes from the selected content; no suspended operation is imported.
-    auto imported = std::make_unique<GameRuntime>();
-    imported->content = game.content;
-    imported->state = game.state;
-    auto& s = imported->state;
+    auto imported = std::make_unique<GameState>(game.state);
+    auto& s = *imported;
     s.scriptContinuation = {};
     s.characterCreation.reset();
     s.sceneEntry.reset();
@@ -99,8 +97,8 @@ GameSavePayload readLegacyGameSave(const GameView& game, const std::filesystem::
     uint64_t stored = 0;
     bytes(&stored, sizeof(stored));
     require(checksum == stored && input.peek() == std::char_traits<char>::eof(), "Legacy checkpoint checksum or length differs");
-    if (hasConfigurableGrowth(*imported)) rules::growth::prepareLoadedRoles(*imported, {s.roles, std::size(s.roles)});
-    return captureGameSnapshot(*imported, legacyLineage);
+    rules::growth::prepareLoadedRoles(game.content, s, {s.roles, std::size(s.roles)});
+    return {gameSaveVersion, game.content.identity, legacyLineage, std::move(imported)};
 }
 
 } // namespace kysppc

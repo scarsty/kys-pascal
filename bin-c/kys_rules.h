@@ -12,6 +12,7 @@ namespace kysppc
 struct GameState;
 struct GameView;
 struct GameRuntime;
+struct GameContent;
 
 // The active mod owns these interfaces and its mechanics, costs and experience.
 // Frontends consume the resolved behavior.
@@ -40,7 +41,7 @@ class CombatRules
 public:
     virtual ~CombatRules() = default;
     virtual const char* name() const = 0;
-    virtual CombatDefaults defaults(const GameView& game) const = 0;
+    virtual CombatDefaults defaults(const GameContent& content) const = 0;
     virtual int strikeCount(const TRole&) const = 0;
     virtual int beginStrike(GameRuntime& game, TRole&, int slot, int selectedLevel) const = 0;
     virtual void finishStrike(GameRuntime& game, TRole&, int slot) const = 0;
@@ -97,7 +98,7 @@ struct RuleRuntimeState
 RuleRuntimeState captureRuleState(const GameState& state);
 void restoreRuleState(GameState& state, RuleRuntimeState rules);
 GameRuleDescription describeGameRules(const GameView& game);
-void loadGameRules(GameRuntime& game, const std::string& iniPath);
+void loadGameRules(GameContent& content, const std::string& iniPath);
 int nextLevelExperience(const GameView& game, const TRole& role);    // -1 at cap
 int advanceRoleLevels(GameRuntime& game, TRole& role);            // one settlement; zero when no level is due
 

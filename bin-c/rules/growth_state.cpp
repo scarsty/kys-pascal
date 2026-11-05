@@ -1,4 +1,5 @@
 #include "kys_runtime.h"
+#include "mods/mod.h"
 #include "growth_state.h"
 #include <algorithm>
 #include <cstddef>
@@ -66,13 +67,13 @@ void writeSeed(TRole& hero, uint32_t seed)
     for (int i = 0; i < 4; ++i) hero.TakingItemAmount[i] = int16_t((value >> (15 * i)) & 0x7fff);
 }
 
-void prepareLoadedRoles(GameRuntime& game, std::span<TRole> roles)
+void prepareLoadedRoles(const GameContent& content, const GameState& state, std::span<TRole> roles)
 {
-    if (!hasConfigurableGrowth(game) || roles.empty() || hasSeed(roles[0])) return;
+    if (!mods::find(content.modVersion).configurableGrowth() || roles.empty() || hasSeed(roles[0])) return;
     if (tagged(roles[0])) throw std::runtime_error("Damaged or unsupported growth RNG metadata; restore an unmodified save");
     if (!emptyInventory(roles[0]))
     {
-        if (getGrowthMode(game) == GrowthMode::FixedRandom)
+        if (state.ruleConfig.growthMode == GrowthMode::FixedRandom)
             throw std::runtime_error("Role 0 personal inventory conflicts with fixed growth RNG storage");
         return;
     }
@@ -81,6 +82,11 @@ void prepareLoadedRoles(GameRuntime& game, std::span<TRole> roles)
     uint32_t hash = 2166136261u;
     for (std::byte byte : std::as_bytes(roles)) hash = (hash ^ std::to_integer<uint8_t>(byte)) * 16777619u;
     writeSeed(roles[0], mix(hash));
+}
+
+void prepareLoadedRoles(const GameView& game, std::span<TRole> roles)
+{
+    prepareLoadedRoles(game.content, game.state, roles);
 }
 
 void startCampaign(GameRuntime& game, std::span<TRole> roles, uint32_t seed)

@@ -7,6 +7,7 @@ namespace kysppc
 {
 struct GameView;
 struct GameRuntime;
+struct GameContent;
 
 namespace rules { class ProgressionRules; }
 
@@ -62,7 +63,7 @@ public:
 
 const Definition& active(const GameView& game);
 const Definition& find(int version);
-void loadDefinition(GameRuntime& game, const std::string& iniPath);
+void loadDefinition(GameContent& content, const std::string& iniPath);
 }    //namespace mods
 
 } // namespace kysppc

@@ -8,15 +8,18 @@
 namespace kysppc
 {
 struct GameView;
+struct GameContent;
+struct GameState;
 struct GameRuntime;
 
 char* readFileToBuffer(char* buffer, const std::string& path, int size, int allocate);
 void freeFileBuffer(char*& buffer);
 int loadIdxGrp(const std::string& indexPath, const std::string& dataPath,
     std::vector<int>& indices, std::vector<uint8_t>& data);
-void readGameplayContent(GameRuntime& game);
+void readGameplayContent(GameContent& content);
+void initializeCampaignState(GameState& state, const GameContent& content);
 struct ContentFingerprint { uint64_t current = 0, legacy = 0; };
-ContentFingerprint fingerprintGameContent(const GameView& game);
+ContentFingerprint fingerprintGameContent(const GameContent& content);
 
 template <class T>
 void readBinaryVector(const std::string& path, std::vector<T>& data)
