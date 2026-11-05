@@ -362,7 +362,7 @@ bool answerGuiScriptInput(GuiContext& game)
             game.owner.beginAction(AnswerScriptKey{decision->id, key});
             return true;
         }
-        int index = commonMenu(game, game.gui->centerX - 120, game.gui->centerY - 50, 240, static_cast<int>(decision->options.size()) - 1, decision->options.data());
+        int index = commonMenu(game, game.gui->centerX - 120, game.gui->centerY - 50, 240, decision->options);
         game.owner.beginAction(AnswerScriptChoice{decision->id, index});
     }
     else if (const auto* decision = std::get_if<ScriptNumberDecision>(&pending))
@@ -560,7 +560,7 @@ int chooseGuiPartyMember(GuiContext& game, const std::vector<PartyMemberChoice>&
             if (field) line += std::format(" {:4d}", game.view.state.roles[member.role].*field);
         options.push_back(std::move(line));
     }
-    const int index = commonMenu(game, 80, 65, 280, static_cast<int>(options.size()) - 1, options.data());
+    const int index = commonMenu(game, 80, 65, 280, options);
     return index >= 0 && index < static_cast<int>(members.size()) ? members[index].role : -1;
 }
 bool confirmGuiItem(GuiContext& game, const std::string& title)
@@ -568,7 +568,7 @@ bool confirmGuiItem(GuiContext& game, const std::string& title)
     redraw(game);
     drawTextWithRect(game, title, 80, 30, 400, colColor(game, 5), colColor(game, 7));
     const std::string options[]{"取消", "繼續"};
-    return commonMenu(game, 80, 65, 45, 1, options) == 1;
+    return commonMenu(game, 80, 65, 45, options) == 1;
 }
 }
 ActionResult useGuiItem(GuiContext& game, int item)

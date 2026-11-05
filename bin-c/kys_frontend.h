@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 #include "kys_game.h"
-#include "kys_continuation.h"
+#include "kys_presentation_events.h"
 #include "kys_save_slots.h"
 
 namespace kysppc

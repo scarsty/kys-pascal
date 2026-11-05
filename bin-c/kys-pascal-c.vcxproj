@@ -232,6 +232,9 @@
     <ClInclude Include="kys_state.h" />
     <ClInclude Include="kys_backend.h" />
     <ClInclude Include="kys_continuation.h" />
+    <ClInclude Include="kys_actions.h" />
+    <ClInclude Include="kys_battle_image.h" />
+    <ClInclude Include="kys_presentation_events.h" />
     <ClInclude Include="kys_records.h" />
     <ClInclude Include="kys_content.h" />
     <ClInclude Include="kys_runtime.h" />

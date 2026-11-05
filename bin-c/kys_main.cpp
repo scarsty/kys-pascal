@@ -274,7 +274,8 @@ void readFiles(GuiContext& game)
         game.gui->touchWalk = 1;
     }
 
-    readFileToBuffer((char*)game.gui->aCol, game.view.content.appPath + "resource/mmap.col", 768, 0);
+    constexpr size_t paletteByteCount = 256 * 3;
+    readFileInto(std::as_writable_bytes(std::span{game.gui->aCol}.first(paletteByteCount)), game.view.content.appPath + "resource/mmap.col");
     memcpy(game.gui->aCol1, game.gui->aCol, 768);
     memcpy(game.gui->aCol2, game.gui->aCol, 768);
 

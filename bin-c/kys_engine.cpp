@@ -455,7 +455,7 @@ void quitConfirm(GuiContext& game)
     drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui), 0, 50);
     updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
     std::string menuStr[2] = { "取消", "確認" };
-    if (commonMenu(game, game.gui->centerX * 2 - 50, 2, 45, 1, menuStr) == 1)
+    if (commonMenu(game, game.gui->centerX * 2 - 50, 2, 45, menuStr) == 1)
     {
         requestQuit();
     }

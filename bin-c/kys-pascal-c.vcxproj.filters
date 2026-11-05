@@ -338,6 +338,15 @@
     <ClInclude Include="kys_continuation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="kys_actions.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kys_battle_image.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kys_presentation_events.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="kys_battle_control.h">
       <Filter>Header Files</Filter>
     </ClInclude>

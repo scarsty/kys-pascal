@@ -87,7 +87,7 @@ void menuStatus(GuiContext& game)
                 amount++;
             }
         }
-        commonMenu(game, 10, 65, 85, amount - 1, 0, menuStr, showStatusByTeam);
+        commonMenu(game, 10, 65, 85, std::span{menuStr}.first(static_cast<size_t>(amount)), 0, showStatusByTeam);
     }
     redraw(game);
     updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));

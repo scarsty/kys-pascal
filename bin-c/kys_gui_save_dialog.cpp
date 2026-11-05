@@ -62,7 +62,7 @@ int menuSystem(GuiContext& game)
     int i = 0;
     while (i >= 0)
     {
-        i = commonMenu(game, 80, 30, 46, 3, i, word);
+        i = commonMenu(game, 80, 30, 46, word, i);
         switch (i)
         {
         case 0: menuLoad(game); break;
@@ -104,7 +104,7 @@ void menuLoad(GuiContext& game)
         const auto filename = guiGameSlotDisplayPath(game.view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
-    int sel = commonMenu(game, 133, 30, 267, 10, menuStr);
+    int sel = commonMenu(game, 133, 30, 267, menuStr);
     if (sel >= 0)
     {
         const auto outcome = loadGuiGameSlot(game.owner, sel + 1);
@@ -133,7 +133,7 @@ int menuLoadAtBeginning(GuiContext& game)
         const auto filename = guiGameSlotDisplayPath(game.view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
-    int sel = commonMenu(game, game.gui->centerX - 150, game.gui->centerY - 100, 307, 10, menuStr);
+    int sel = commonMenu(game, game.gui->centerX - 150, game.gui->centerY - 100, 307, menuStr);
     if (sel >= 0)
     {
         const auto outcome = loadGuiGameSlot(game.owner, sel + 1);
@@ -162,7 +162,7 @@ void menuSave(GuiContext& game)
         const auto filename = guiGameSlotDisplayPath(game.view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
-    int sel = commonMenu(game, 133, 30, 267, 9, menuStr);
+    int sel = commonMenu(game, 133, 30, 267, menuStr);
     if (sel >= 0)
     {
         showSaveFailure(game, saveGuiGameSlot(game.owner, sel + 1));
@@ -175,7 +175,7 @@ void menuQuit(GuiContext& game)
     std::string menuStr[2];
     menuStr[0] = "取消";
     menuStr[1] = "確認";
-    int menu = commonMenu(game, 133, 30, 45, 1, menuStr);
+    int menu = commonMenu(game, 133, 30, 45, menuStr);
     if (menu == 1)
     {
         game.owner.beginAction(ReturnToTitleAction{});

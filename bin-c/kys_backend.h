@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kys_state.h"
+#include "kys_actions.h"
 #include "kys_game.h"
 #include "kys_observation.h"
 #include "kys_view.h"

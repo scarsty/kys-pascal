@@ -58,13 +58,24 @@ LegalActions Game::legalActions() const
     const auto& s = state();
     const bool idle = !hasAutomaticWork(s) && !needsGameInput(s);
     const bool exploration = evaluateExplorationAction(*runtime_).accepted;
-    return {idle, std::holds_alternative<ScriptChoiceDecision>(s.scriptContinuation.decision), idle && !s.campaignStarted,
-        s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
-        s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
-        std::holds_alternative<ScriptNumberDecision>(s.scriptContinuation.decision), std::holds_alternative<ScriptTextDecision>(s.scriptContinuation.decision),
-        s.battleControl && s.battleControl->stage == BattleControlStage::Command,
-        idle, s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster, std::holds_alternative<ScriptAimDecision>(s.scriptContinuation.decision),
-        exploration, exploration, exploration, exploration, exploration && s.location == 1};
+    return {
+        .invokeScript = idle,
+        .answerChoice = std::holds_alternative<ScriptChoiceDecision>(s.scriptContinuation.decision),
+        .newGame = idle && !s.campaignStarted,
+        .answerName = s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
+        .answerStats = s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
+        .answerNumber = std::holds_alternative<ScriptNumberDecision>(s.scriptContinuation.decision),
+        .answerText = std::holds_alternative<ScriptTextDecision>(s.scriptContinuation.decision),
+        .battleCommand = s.battleControl && s.battleControl->stage == BattleControlStage::Command,
+        .beginBattle = idle,
+        .answerBattleRoster = s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster,
+        .answerAim = std::holds_alternative<ScriptAimDecision>(s.scriptContinuation.decision),
+        .useItem = exploration,
+        .partySkill = exploration,
+        .step = exploration,
+        .face = exploration,
+        .interact = exploration && s.location == 1,
+    };
 }
 ActionResult Game::validateAction(const GameAction& action) const
 {

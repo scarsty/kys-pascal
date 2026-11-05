@@ -57,18 +57,11 @@ namespace kysppc
 
 // 严格按Pascal版: SDL_WaitEvent + 鼠标motion hover + 左右键
 
-int commonMenu(GuiContext& game, int x, int y, int w, int max, const std::string menuString[], int count)
+int commonMenu(GuiContext& game, int x, int y, int w, std::span<const std::string> menuString, int default_, GuiMenuCallback fn)
 {
-    return commonMenu(game, x, y, w, max, 0, menuString);
-}
-
-int commonMenu(GuiContext& game, int x, int y, int w, int max, int default_, const std::string menuString[], int count)
-{
-    return commonMenu(game, x, y, w, max, default_, menuString, nullptr);
-}
-
-int commonMenu(GuiContext& game, int x, int y, int w, int max, int default_, const std::string menuString[], GuiMenuCallback fn, int count)
-{
+    if (menuString.empty()) return -1;
+    const int max = static_cast<int>(menuString.size()) - 1;
+    constexpr int rowHeight = 22;
 
     int menu = default_;
     if (menu < 0)
@@ -80,17 +73,17 @@ int commonMenu(GuiContext& game, int x, int y, int w, int max, int default_, con
         menu = max;
     }
 
-    int menuH = max * 22 + 29;
+    int menuH = max * rowHeight + 29;
 
     auto showCommonMenu = [&]()
     {
         loadFreshScreen(game, x, y, w + 1, menuH);
-        drawRectangle(game, game.gui->surfaces().screen, x, y, w, max * 22 + 28, 0, colColor(game, 0xFF), 50);
+        drawRectangle(game, game.gui->surfaces().screen, x, y, w, max * rowHeight + 28, 0, colColor(game, 0xFF), 50);
         for (int i = 0; i <= max; i++)
         {
             uint32_t col1 = (i == menu) ? colColor(game, 0x64) : colColor(game, 0x05);
             uint32_t col2 = (i == menu) ? colColor(game, 0x66) : colColor(game, 0x07);
-            drawShadowText(game, menuString[i], x + 3, y + 2 + 22 * i, col1, col2);
+            drawShadowText(game, menuString[i], x + 3, y + 2 + rowHeight * i, col1, col2);
         }
     };
 
@@ -166,14 +159,14 @@ int commonMenu(GuiContext& game, int x, int y, int w, int max, int default_, con
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = (float)game.gui->resolutionX / screenWidth(*game.gui);
-            float sy = (float)game.gui->resolutionY / screenHeight(*game.gui);
-            int emx = (int)(game.gui->event.motion.x / sx);
-            int emy = (int)(game.gui->event.motion.y / sy);
+            float sx = static_cast<float>(game.gui->resolutionX) / screenWidth(*game.gui);
+            float sy = static_cast<float>(game.gui->resolutionY) / screenHeight(*game.gui);
+            int emx = static_cast<int>(game.gui->event.motion.x / sx);
+            int emy = static_cast<int>(game.gui->event.motion.y / sy);
             if (emx >= x && emx < x + w && emy > y && emy < y + menuH)
             {
                 int menup = menu;
-                menu = (emy - y - 2) / 22;
+                menu = (emy - y - 2) / rowHeight;
                 if (menu > max)
                 {
                     menu = max;
@@ -200,7 +193,7 @@ int commonMenu(GuiContext& game, int x, int y, int w, int max, int default_, con
 }
 
 // 仅有两个选项的横排选单 - 严格按Pascal版
-int commonMenu2(GuiContext& game, int x, int y, int w, const std::string menuString[])
+int commonMenu2(GuiContext& game, int x, int y, int w, std::span<const std::string, 2> menuString)
 {
 
     int menu = 0;
@@ -300,8 +293,10 @@ int commonMenu2(GuiContext& game, int x, int y, int w, const std::string menuStr
 }
 
 // 卷动选单 - 严格按Pascal版
-int commonScrollMenu(GuiContext& game, int x, int y, int w, int max, int maxshow, const std::string menuString[])
+int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::span<const std::string> menuString)
 {
+    if (menuString.empty()) return -1;
+    const int max = static_cast<int>(menuString.size()) - 1;
 
     int menu = 0, menutop = 0;
     if (max + 1 < maxshow)
@@ -501,8 +496,9 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int max, int maxshow
     return finishCommonScrollMenu(-1);
 }
 
-int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxShowRows, int maxItem, const std::string menuString[], const bool* disabled)
+int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxShowRows, std::span<const std::string> menuString, std::span<const bool> disabled)
 {
+    const int maxItem = static_cast<int>(menuString.size()) - 1;
 
     if (maxItem < 0)
     {
@@ -528,7 +524,7 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
                 {
                     continue;
                 }
-                if (disabled && disabled[idx])
+                if (static_cast<size_t>(idx) < disabled.size() && disabled[idx])
                 {
                     drawShadowText(game, menuString[idx], x + 3 + c * cellW, y + 3 + 22 * r, col_gray1, col_gray2);
                 }
@@ -610,7 +606,7 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
             }
             if (game.gui->event.key.key == SDLK_RETURN || game.gui->event.key.key == SDLK_SPACE)
             {
-                if (disabled && disabled[menu])
+                if (static_cast<size_t>(menu) < disabled.size() && disabled[menu])
                 {
                     break;
                 }
@@ -632,7 +628,7 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
                 getMouseState(*game.gui, mx2, my2);
                 if (mx2 >= x && mx2 < x + cols * cellW && my2 >= y && my2 < y + areaH)
                 {
-                    if (disabled && disabled[menu])
+                    if (static_cast<size_t>(menu) < disabled.size() && disabled[menu])
                     {
                         break;
                     }
@@ -736,7 +732,7 @@ int selectOneTeamMember(GuiContext& game, int x, int y, const std::string& str, 
         snprintf(buf, sizeof(buf), str.c_str(), 0, 0, 0);
         w2 = 105 + (int)strlen(buf) * 10 - 10;
     }
-    return commonMenu(game, x, y, w2, amount - 1, menuString);
+    return commonMenu(game, x, y, w2, std::span{menuString}.first(static_cast<size_t>(amount)));
 }
 
 // 严格按Pascal版: 7项菜单(含传送), 循环选择
@@ -754,7 +750,7 @@ void menuEsc(GuiContext& game)
     int i = 0;
     while (i >= 0)
     {
-        i = commonMenu(game, 27, 30, 46, 6, i, menuStr);
+        i = commonMenu(game, 27, 30, 46, menuStr, i);
         switch (i)
         {
         case 0: useGuiPartySkill(game, PartySkill::Medicine); break;
@@ -769,7 +765,7 @@ void menuEsc(GuiContext& game)
             if (game.view.state.location == 0)
             {
                 std::string transportMenu[] = { "地圖", "列表" };
-                int i2 = commonMenu(game, 80, 30, 45, 1, transportMenu);
+                int i2 = commonMenu(game, 80, 30, 45, transportMenu);
                 int i1 = 0;
                 if (i2 == 0)
                 {
@@ -867,13 +863,13 @@ int selectGuiItem(GuiContext& game)
     int w = col * 42 + 8;
 
     std::string menuString[7];
-    int max_menu, xm, ym;
+    int itemCount, xm, ym;
 
     switch (game.view.state.location)
     {
     case 0:
     case 1:
-        max_menu = 6;
+        itemCount = 7;
         menuString[0] = "全部物品";
         menuString[1] = "劇情物品";
         menuString[2] = "神兵寶甲";
@@ -885,7 +881,7 @@ int selectGuiItem(GuiContext& game)
         ym = 30;
         break;
     case 2:
-        max_menu = 1;
+        itemCount = 2;
         menuString[0] = "靈丹妙藥";
         menuString[1] = "傷人暗器";
         xm = 150;
@@ -898,7 +894,7 @@ int selectGuiItem(GuiContext& game)
     int menu = 0;
     while (menu >= 0)
     {
-        menu = commonMenu(game, xm, ym, 87, max_menu, menu, menuString);
+        menu = commonMenu(game, xm, ym, 87, std::span{menuString}.first(static_cast<size_t>(itemCount)), menu);
 
         int itemType = -1;
         switch (game.view.state.location)

@@ -13,45 +13,25 @@ namespace kysppc
 {
 namespace fs = std::filesystem;
 
-char* readFileToBuffer(char* p, const std::string& filename, int size, int allocateBuffer)
+void readFileInto(std::span<std::byte> buffer, const std::string& filename)
 {
-    FILE* f = fopen(filename.c_str(), "rb");
-    if (!f)
+    std::unique_ptr<FILE, decltype(&fclose)> file(fopen(filename.c_str(), "rb"), &fclose);
+    if (file)
     {
-        return p;
+        fread(buffer.data(), 1, buffer.size(), file.get());
     }
-    if (allocateBuffer && !p)
-    {
-        fseek(f, 0, SEEK_END);
-        int len = (int)ftell(f);
-        fseek(f, 0, SEEK_SET);
-        p = new char[len];
-        fread(p, 1, len, f);
-    }
-    else
-    {
-        fread(p, 1, size, f);
-    }
-    fclose(f);
-    return p;
-}
-
-void freeFileBuffer(char*& p)
-{
-    delete[] p;
-    p = nullptr;
 }
 
 int loadIdxGrp(const std::string& stridx, const std::string& strgrp,
     std::vector<int>& idxarray, std::vector<uint8_t>& grparray)
 {
-    readBinaryVector(stridx, idxarray);
+    idxarray = readBinaryVector<int>(stridx);
     if (idxarray.empty())
     {
         return 0;
     }
-    readBinaryVector(strgrp, grparray);
-    return (int)idxarray.size();
+    grparray = readBinaryVector<uint8_t>(strgrp);
+    return static_cast<int>(idxarray.size());
 }
 
 static void validateGameplayFiles(const GameContent& content)
@@ -77,7 +57,7 @@ static void validateGameplayFiles(const GameContent& content)
     check("list/match.bin", static_cast<uintmax_t>(matches) * 6);
     for (const char* file : { "resource/earth.002", "resource/surface.002", "resource/building.002", "resource/buildx.002", "resource/buildy.002" })
     {
-        check(file, 480 * 480 * 2, true);
+        check(file, sizeof(content.earth), true);
     }
 }
 
@@ -134,24 +114,24 @@ void readGameplayContent(GameContent& content)
         content.poisonHurt = 1;
     }
 
-    readFileToBuffer((char*)content.earth, content.appPath + "resource/earth.002", 480 * 480 * 2, 0);
-    readFileToBuffer((char*)content.surface, content.appPath + "resource/surface.002", 480 * 480 * 2, 0);
-    readFileToBuffer((char*)content.building, content.appPath + "resource/building.002", 480 * 480 * 2, 0);
-    readFileToBuffer((char*)content.buildX, content.appPath + "resource/buildy.002", 480 * 480 * 2, 0);
-    readFileToBuffer((char*)content.buildY, content.appPath + "resource/buildx.002", 480 * 480 * 2, 0);
+    readFileInto(std::as_writable_bytes(std::span{content.earth}), content.appPath + "resource/earth.002");
+    readFileInto(std::as_writable_bytes(std::span{content.surface}), content.appPath + "resource/surface.002");
+    readFileInto(std::as_writable_bytes(std::span{content.building}), content.appPath + "resource/building.002");
+    readFileInto(std::as_writable_bytes(std::span{content.buildX}), content.appPath + "resource/buildy.002");
+    readFileInto(std::as_writable_bytes(std::span{content.buildY}), content.appPath + "resource/buildx.002");
 
-    readFileToBuffer((char*)content.leaveList, content.appPath + "list/leave.bin", 200, 0);
-    readFileToBuffer((char*)content.effectList, content.appPath + "list/effect.bin", 400, 0);
-    readFileToBuffer((char*)content.levelUpList, content.appPath + "list/levelup.bin", 200, 0);
+    readFileInto(std::as_writable_bytes(std::span{content.leaveList}), content.appPath + "list/leave.bin");
+    readFileInto(std::as_writable_bytes(std::span{content.effectList}), content.appPath + "list/effect.bin");
+    readFileInto(std::as_writable_bytes(std::span{content.levelUpList}), content.appPath + "list/levelup.bin");
     loadGameRules(content, filename);
-    readFileToBuffer((char*)content.matchList, content.appPath + "list/match.bin", content.maxWeaponMatch * 3 * 2, 0);
+    readFileInto(std::as_writable_bytes(std::span{content.matchList}.first(static_cast<size_t>(content.maxWeaponMatch))), content.appPath + "list/match.bin");
 
     if (loadIdxGrp(content.appPath + "resource/kdef.idx", content.appPath + "resource/kdef.grp", content.scriptOffsets, content.scriptBytes) <= 0 ||
         loadIdxGrp(content.appPath + "resource/talk.idx", content.appPath + "resource/talk.grp", content.talkOffsets, content.talkBytes) <= 0)
         throw std::runtime_error("Missing script or dialogue data");
-    readBinaryVector(content.appPath + "resource/war.sta", content.battles);
-    readBinaryVector(content.appPath + "resource/warfld.idx", content.battleFieldOffsets);
-    readBinaryVector(content.appPath + "resource/warfld.grp", content.battleFields);
+    content.battles = readBinaryVector<TWarData>(content.appPath + "resource/war.sta");
+    content.battleFieldOffsets = readBinaryVector<int>(content.appPath + "resource/warfld.idx");
+    content.battleFields = readBinaryVector<int16_t>(content.appPath + "resource/warfld.grp");
     if (content.battles.empty() || content.battleFields.empty())
         throw std::runtime_error("Missing battle data");
     content.identity = fingerprintGameContent(content).current;

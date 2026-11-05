@@ -1,8 +1,12 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <memory>
+#include <span>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace kysppc
@@ -12,8 +16,8 @@ struct GameContent;
 struct GameState;
 struct GameRuntime;
 
-char* readFileToBuffer(char* buffer, const std::string& path, int size, int allocate);
-void freeFileBuffer(char*& buffer);
+// Missing files and unread bytes leave the destination unchanged.
+void readFileInto(std::span<std::byte> buffer, const std::string& path);
 int loadIdxGrp(const std::string& indexPath, const std::string& dataPath,
     std::vector<int>& indices, std::vector<uint8_t>& data);
 void readGameplayContent(GameContent& content);
@@ -22,20 +26,21 @@ struct ContentFingerprint { uint64_t current = 0, legacy = 0; };
 ContentFingerprint fingerprintGameContent(const GameContent& content);
 
 template <class T>
-void readBinaryVector(const std::string& path, std::vector<T>& data)
+std::vector<T> readBinaryVector(const std::string& path)
 {
-    FILE* file = fopen(path.c_str(), "rb");
+    static_assert(std::is_trivially_copyable_v<T>);
+    std::unique_ptr<FILE, decltype(&fclose)> file(fopen(path.c_str(), "rb"), &fclose);
+    std::vector<T> data;
     if (!file)
     {
-        data.clear();
-        return;
+        return data;
     }
-    fseek(file, 0, SEEK_END);
-    long bytes = ftell(file);
-    rewind(file);
+    fseek(file.get(), 0, SEEK_END);
+    long bytes = ftell(file.get());
+    rewind(file.get());
     data.resize(bytes > 0 ? static_cast<size_t>(bytes) / sizeof(T) : 0);
-    data.resize(fread(data.data(), sizeof(T), data.size(), file));
-    fclose(file);
+    data.resize(fread(data.data(), sizeof(T), data.size(), file.get()));
+    return data;
 }
 
-} // namespace kysppc
+}    // namespace kysppc

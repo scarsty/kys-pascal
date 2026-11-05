@@ -79,6 +79,7 @@ int regionParameter(int x, int x1, int x2)
     return x;
 }
 
+// Equal-depth entries are swapped by this partition; their order affects overlap.
 void quickSortB(TBuildInfo* a, int l, int r)
 {
     if (l >= r)

@@ -310,7 +310,7 @@ int teleportByList(GuiContext& game)
     {
         maxShowRows = 8;
     }
-    int menu = commonGridMenu(game, 80, 60, 5, 128, maxShowRows, (int)sceneIdx.size() - 1, sceneMenu.data());
+    int menu = commonGridMenu(game, 80, 60, 5, 128, maxShowRows, sceneMenu);
     if (menu < 0)
     {
         return 0;

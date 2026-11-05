@@ -64,9 +64,9 @@ void readTiles(GuiContext& game)
 
     std::string path = game.view.content.appPath;
 #ifdef __EMSCRIPTEN__
-    readBinaryVector(path + "resource/mmap.idx", game.gui->mIdx);
-    readBinaryVector(path + "resource/sdx", game.gui->sIdx);
-    readBinaryVector(path + "resource/wdx", game.gui->wIdx);
+    game.gui->mIdx = readBinaryVector<int>(path + "resource/mmap.idx");
+    game.gui->sIdx = readBinaryVector<int>(path + "resource/sdx");
+    game.gui->wIdx = readBinaryVector<int>(path + "resource/wdx");
     game.gui->mPicAmount = (int)game.gui->mIdx.size();
     game.gui->sPicAmount = (int)game.gui->sIdx.size();
     game.gui->bPicAmount = (int)game.gui->wIdx.size();
@@ -86,7 +86,7 @@ void readTiles(GuiContext& game)
     loadIdxGrp(path + "resource/hdgrp.idx", path + "resource/hdgrp.grp", game.gui->hIdx, game.gui->hPic);
     game.gui->hPicAmount = (int)game.gui->hIdx.size();
 #else
-    readBinaryVector(path + "resource/cloud.idx", game.gui->cIdx);
+    game.gui->cIdx = readBinaryVector<int>(path + "resource/cloud.idx");
     game.gui->cPicAmount = static_cast<int>(game.gui->cIdx.size());
 #endif
     loadIdxGrp(path + "resource/title.idx", path + "resource/title.grp", game.gui->titleIdx, game.gui->titlePic);
@@ -115,7 +115,7 @@ void ensureMapTiles(GuiContext& game, MapTiles tiles)
         if (game.gui->mPic.empty())
         {
             webLoading("正在准备大地图…");
-            readBinaryVector(game.view.content.appPath + "resource/mmap.grp", game.gui->mPic);
+            game.gui->mPic = readBinaryVector<uint8_t>(game.view.content.appPath + "resource/mmap.grp");
             loadIdxGrp(game.view.content.appPath + "resource/cloud.idx", game.view.content.appPath + "resource/cloud.grp", game.gui->cIdx, game.gui->cPic);
         }
         break;
@@ -123,14 +123,14 @@ void ensureMapTiles(GuiContext& game, MapTiles tiles)
         if (game.gui->sPic.empty())
         {
             webLoading("正在准备场景…");
-            readBinaryVector(game.view.content.appPath + "resource/smp", game.gui->sPic);
+            game.gui->sPic = readBinaryVector<uint8_t>(game.view.content.appPath + "resource/smp");
         }
         break;
     case MapTiles::Battle:
         if (game.gui->wPic.empty())
         {
             webLoading("正在准备战斗…");
-            readBinaryVector(game.view.content.appPath + "resource/wmp", game.gui->wPic);
+            game.gui->wPic = readBinaryVector<uint8_t>(game.view.content.appPath + "resource/wmp");
         }
         break;
     }

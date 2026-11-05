@@ -21,7 +21,6 @@ void ensureMapTiles(GuiContext& game, MapTiles tiles);
 void ensurePortraits(GuiContext& game);
 void ensureEffects(GuiContext& game);
 void initialFonts(GuiContext& game);
-void freeFileBuffer(char*& p);
 
 SDL_Surface* loadSurfaceFromFile(const std::string& filename);
 SDL_Surface* loadSurfaceFromMem(const char* p, int len);

@@ -2059,6 +2059,29 @@ void capturedScriptPresentation(GameRuntime&)
         "Advancing gameplay must not change captured script presentation or consume gameplay RNG");
 }
 
+void binaryFileReads(GameRuntime&)
+{
+    namespace fs = std::filesystem;
+    const auto path = fs::temp_directory_path() / ("kys-binary-read-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    struct Cleanup { fs::path path; ~Cleanup() { fs::remove(path); } } cleanup{path};
+    std::array<uint8_t, 6> buffer{9, 9, 9, 9, 9, 9};
+    readFileInto(std::as_writable_bytes(std::span{buffer}), path.string());
+    check(buffer == std::array<uint8_t, 6>{9, 9, 9, 9, 9, 9}, "A missing optional file leaves borrowed storage untouched");
+    check(readBinaryVector<uint8_t>(path.string()).empty(), "A missing optional file produces an empty vector");
+    {
+        std::ofstream file(path, std::ios::binary);
+        const char bytes[] = {1, 2, 3, 4, 5};
+        file.write(bytes, sizeof(bytes));
+    }
+    readFileInto(std::as_writable_bytes(std::span{buffer}.first(3)), path.string());
+    check(buffer == std::array<uint8_t, 6>{1, 2, 3, 9, 9, 9}, "A bounded read does not overwrite the remainder");
+    readFileInto(std::as_writable_bytes(std::span{buffer}), path.string());
+    check(buffer == std::array<uint8_t, 6>{1, 2, 3, 4, 5, 9}, "A short read leaves the remaining bytes untouched");
+    const auto bytes = readBinaryVector<uint8_t>(path.string());
+    check(bytes == std::vector<uint8_t>{1, 2, 3, 4, 5}, "An owned read returns all file bytes");
+    check(readBinaryVector<uint16_t>(path.string()).size() == 2, "An owned typed read ignores an incomplete trailing element");
+}
+
 void contentAndCampaignInitialization(GameRuntime&)
 {
     static_assert(std::is_const_v<std::remove_reference_t<decltype(std::declval<GameRuntime&>().content)>>);
@@ -2525,7 +2548,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         loadGameRules(GameFixtureAccess::content(game), argv[1]); game.state.ruleConfig = game.content.initialRuleConfig;
-        for (auto [name, test] : { std::pair{ "dialogue input lifetime", dialogueInputLifetime }, std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "pending decision query and legacy save", pendingDecisionQueryAndSave }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "dialogue input lifetime", dialogueInputLifetime }, std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "binary file reads", binaryFileReads }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "pending decision query and legacy save", pendingDecisionQueryAndSave }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },
