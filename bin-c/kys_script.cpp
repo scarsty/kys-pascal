@@ -23,9 +23,9 @@ ScriptAdvanceResult ScriptMachine::advanceTournament(GameRuntime& game, ScriptFr
     {
         static constexpr int heads[]{8, 21, 23, 31, 32, 43, 7, 11, 14, 20, 33, 34, 10, 12, 19, 22,
             56, 68, 13, 55, 62, 67, 70, 71, 26, 57, 60, 64, 3, 69};
-        const int opponent = gameRandom(game.state) % 2;
-        const int side = gameRandom(game.state) % 2;
-        const int box = gameRandom(game.state) % 2;
+        const int opponent = game.random.next() % 2;
+        const int side = game.random.next() % 2;
+        const int box = game.random.next() % 2;
         instruct_1(game, 2854 + tournament.round * 2 + opponent, heads[tournament.round * 2 + opponent], side * 4 + box);
         tournament.stage = TournamentStage::Result;
         return {true, ScriptBattleRequest{102 + tournament.round * 2 + opponent, 0}};
@@ -70,7 +70,7 @@ ScriptAdvanceResult ScriptMachine::advanceTournament(GameRuntime& game, ScriptFr
 
 void ScriptMachine::beginScriptShop(GameRuntime& game)
 {
-    const int shop = gameRandom(game.state) % 5;
+    const int shop = game.random.next() % 5;
     auto& continuation = data_->scriptContinuation;
     ScriptChoiceDecision decision;
     decision.id = continuation.nextDecision++;
@@ -347,10 +347,10 @@ ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptAim& rep
     const auto validation = validate(game, reply);
     if (!validation.accepted) return validation;
     const auto decision = std::get<ScriptAimDecision>(data_->scriptContinuation.decision);
-    game.state.battleAimX = reply.x < 0 ? decision.originX : reply.x;
-    game.state.battleAimY = reply.y < 0 ? decision.originY : reply.y;
+    game.battle.setScriptAim(reply.x < 0 ? decision.originX : reply.x, reply.y < 0 ? decision.originY : reply.y);
     data_->x50[28927] = reply.cancel ? 0 : 1;
-    setAnimationPosition(game, 0, decision.range);
+    auto battleInput = game.battle.execution(game, data_->scriptContinuation.frames.size());
+    game.battle.setAnimationPosition(battleInput, 0, decision.range);
     data_->x50[decision.destination] = game.state.battleField[2][game.state.battleAimX][game.state.battleAimY];
     data_->scriptContinuation.frames.back().pc += 8;
     data_->scriptContinuation.decision = std::monostate{};

@@ -92,7 +92,6 @@ std::unique_ptr<GameState> captureState(const GameStateView& state);
 struct CampaignDerivedData
 {
     const short (&entrance)[480][480];
-    std::weak_ptr<const BattleMapImage> battlePresentationMap;
 };
 
 // A borrowed, read-only view of the live owner. Queries do not need mutation

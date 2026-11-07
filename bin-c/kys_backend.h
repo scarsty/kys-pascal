@@ -14,6 +14,8 @@ struct GameState;
 struct GameStateView;
 struct ExplorationTransfer;
 struct ExplorationExecution;
+struct BattleExecution;
+struct BattleTransfer;
 
 // Each instance owns its live campaign. Public state access is read-only.
 class Game
@@ -47,6 +49,11 @@ public:
     DebugResult debug(const DebugCommand& command);
 private:
     bool advanceOperation();
+    BattleExecution battleExecution();
+    void applyBattle(const BattleTransfer& transfer);
+    void beginBattle(int battle, int getexp, bool returnToScript = false, int winJump = 0, int lossJump = 0);
+    ActionResult answerBattle(const SubmitBattleAction& action);
+    ActionResult answerBattle(const AnswerBattleRoster& action);
     ExplorationExecution explorationExecution();
     void applyExploration(const ExplorationTransfer& transfer);
     bool resolveTransition();

@@ -113,21 +113,21 @@ void Campaign::restoreRuleState(RuleRuntimeState rules)
     if (rules.magicCostTier < 0 || rules.magicCostTier > 10) throw std::runtime_error("Invalid rule runtime state");
     state_->ruleRuntime = rules;
 }
-int Campaign::heal(GameRuntime& game, int actor, int recipient) { return battleRules(game).heal(game, state_->roles[actor], state_->roles[recipient]); }
-int Campaign::detox(GameRuntime& game, int actor, int recipient) { return battleRules(game).detox(game, state_->roles[actor], state_->roles[recipient]); }
-int Campaign::poison(GameRuntime& game, int actor, int recipient) { return battleRules(game).poison(game, state_->roles[actor], state_->roles[recipient]); }
-void Campaign::paySkillCost(GameRuntime& game, int role, BattleSkill skill) { battleRules(game).paySkillCost(game, state_->roles[role], skill); }
-int Campaign::beginStrike(GameRuntime& game, int role, int slot, int level) { return battleRules(game).beginStrike(game, state_->roles[role], slot, level); }
-void Campaign::finishStrike(GameRuntime& game, int role, int slot) { battleRules(game).finishStrike(game, state_->roles[role], slot); }
-void Campaign::finishAttack(GameRuntime& game, int role) { battleRules(game).finishAttack(state_->roles[role]); }
-int Campaign::advanceRoleLevels(GameRuntime& game, int role) { return kysppc::advanceRoleLevels(game, state_->roles[role]); }
-bool Campaign::rollStartingStats(GameRuntime& game, const std::string& name)
+int Campaign::heal(RuleExecution game, int actor, int recipient) { return battleRules(game).heal(game, state_->roles[actor], state_->roles[recipient]); }
+int Campaign::detox(RuleExecution game, int actor, int recipient) { return battleRules(game).detox(game, state_->roles[actor], state_->roles[recipient]); }
+int Campaign::poison(RuleExecution game, int actor, int recipient) { return battleRules(game).poison(game, state_->roles[actor], state_->roles[recipient]); }
+void Campaign::paySkillCost(RuleExecution game, int role, BattleSkill skill) { battleRules(game).paySkillCost(game, state_->roles[role], skill); }
+int Campaign::beginStrike(RuleExecution game, int role, int slot, int level) { return battleRules(game).beginStrike(game, state_->roles[role], slot, level); }
+void Campaign::finishStrike(RuleExecution game, int role, int slot) { battleRules(game).finishStrike(game, state_->roles[role], slot); }
+void Campaign::finishAttack(RuleExecution game, int role) { battleRules(game).finishAttack(state_->roles[role]); }
+int Campaign::advanceRoleLevels(RuleExecution game, int role) { return kysppc::advanceRoleLevels(game, state_->roles[role]); }
+bool Campaign::rollStartingStats(RuleExecution game, const std::string& name)
 {
     auto stats = mods::active(game).createStartingStats(state_->roles[0], name,
         [&game](int bound) { return rulesRandomDraw(game, bound); });
     return mods::active(game).applySpecialStartingStats(state_->roles[0], name) || stats.fixed;
 }
-void Campaign::startGrowthCampaign(GameRuntime& game, uint32_t seed) { rules::growth::startCampaign(game, state_->roles, seed); }
+void Campaign::startGrowthCampaign(const GameView& game, uint32_t seed) { rules::growth::startCampaign(game, state_->roles, seed); }
 bool Campaign::canEquip(int rnum, int inum) const
 {
     const auto signof = [](int value) { return (value > 0) - (value < 0); };

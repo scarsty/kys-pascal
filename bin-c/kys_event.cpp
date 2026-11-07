@@ -514,7 +514,7 @@ int instruct_50(GameRuntime& game, std::vector<int> list)
     return instruct_50e(game, list[0], list[1], list[2], list[3], list[4], list[5], list[6]);
 }
 
-void instruct_51(GameRuntime& game) { instruct_1(game, game.content.softstarBeginTalk + gameRandom(game.state) % game.content.softstarNumTalk, 0x72, 0); }
+void instruct_51(GameRuntime& game) { instruct_1(game, game.content.softstarBeginTalk + game.random.next() % game.content.softstarNumTalk, 0x72, 0); }
 
 void instruct_52(GameRuntime& game)
 {
@@ -644,7 +644,8 @@ int cutRegion(int x)
 int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, int e5, int e6)
 {
     const LegacyCampaignAccess legacy(game.campaign);
-    ScriptMemoryView memory(game.scripts, game.campaign, game.state.battleRoles);
+    ScriptMemoryView memory(game.scripts, game.campaign, game.battle);
+    auto battleInput = game.battle.execution(game, game.scripts.view().scriptContinuation.frames.size());
     int t1, i, len, i1, i2, x, y, w, h, w1, h1;
     char *p, *p1, *p2;
     std::string str, word, word1;
@@ -1044,7 +1045,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     case 38:
     {
         e2 = scriptValue(game.state, 0, e1, e2);
-        memory.word(e3) = gameRandom(game.state) % e2;
+        memory.word(e3) = game.random.next() % e2;
     }
     break;
     case 41:
@@ -1100,14 +1101,14 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 1, e1, e3);
         e4 = scriptValue(game.state, 2, e1, e4);
-        prepareBattleActionAnimation(game, e2, e3);
-        emitBattleEffect(game, e2, e4);
+        game.battle.prepareBattleActionAnimation(battleInput, e2, e3);
+        game.battle.emitBattleEffect(battleInput, e2, e4);
     }
     break;
     case 45:
     {    // Show values
         e2 = scriptValue(game.state, 0, e1, e2);
-        emitBattleNumbers(game, e2);
+        game.battle.emitBattleNumbers(battleInput, e2);
     }
     break;
     case 46:
@@ -1117,13 +1118,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e4 = scriptValue(game.state, 2, e1, e4);
         e5 = scriptValue(game.state, 3, e1, e5);
         e6 = scriptValue(game.state, 4, e1, e6);
-        for (i1 = e2; i1 < e2 + e4; i1++)
-        {
-            for (i2 = e3; i2 < e3 + e5; i2++)
-            {
-                game.state.battleField[4][i1][i2] = e6;
-            }
-        }
+        LegacyBattleAccess(game.battle).markRectangle(e2, e3, e2 + e4 - 1, e3 + e5 - 1, e6);
     }
     break;
     case 47: break;    // No need to re-set the pic

@@ -157,7 +157,7 @@ void loadR(GameRuntime& game, int num)
     decodeNativeRecords(game.content, *snapshot, num);
     game.restoreSnapshot(*snapshot);
     game.exploration.rebuildEntrances();
-    game.derived.battlePresentationMap.reset();
+    game.battle.resetPresentationCache();
 }
 
 void saveR(GameRuntime& game, int num)

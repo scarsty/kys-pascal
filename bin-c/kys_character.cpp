@@ -17,7 +17,7 @@ void Game::beginCreation(uint32_t seed)
 {
     auto& game = *runtime_;
     game.legacySaveLineage = false;
-    seedGameRandom(game.state, seed);
+    game.random.seed(seed);
     loadR(game, 0);
     game.state.location = 3;
     game.state.campaignStarted = false;

@@ -316,11 +316,11 @@ ActionResult restoreGameSave(GameRuntime& game, const GameSavePayload& save)
     game.restoreSnapshot(*save.state);
     game.legacySaveLineage = save.legacyLineage;
     game.exploration.rebuildEntrances();
-    game.derived.battlePresentationMap.reset();
+    game.battle.resetPresentationCache();
     game.presentationEvents.clear();
     if (game.state.location == 2 && (game.state.battleControl || game.state.battleOperation))
         game.presentationEvents.emplace_back(BattleStartedEvent{game.state.currentBattle, game.state.battleRecord.MusicNum,
-            game.state.semiRealTime == 1, captureBattleScene(game)});
+            game.state.semiRealTime == 1, game.battle.captureBattleScene(game)});
     else game.presentationEvents.emplace_back(SceneRefreshEvent{});
     return {};
 }

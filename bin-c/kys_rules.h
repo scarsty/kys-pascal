@@ -13,6 +13,8 @@ struct GameState;
 struct GameStateView;
 struct GameView;
 struct GameRuntime;
+struct RuleExecution;
+struct BattleExecution;
 struct GameContent;
 
 // The active mod owns these interfaces and its mechanics, costs and experience.
@@ -44,19 +46,19 @@ public:
     virtual const char* name() const = 0;
     virtual CombatDefaults defaults(const GameContent& content) const = 0;
     virtual int strikeCount(const TRole&) const = 0;
-    virtual int beginStrike(GameRuntime& game, TRole&, int slot, int selectedLevel) const = 0;
-    virtual void finishStrike(GameRuntime& game, TRole&, int slot) const = 0;
+    virtual int beginStrike(RuleExecution game, TRole&, int slot, int selectedLevel) const = 0;
+    virtual void finishStrike(RuleExecution game, TRole&, int slot) const = 0;
     virtual void finishAttack(TRole&) const = 0;
-    virtual void resolveMagic(GameRuntime& game, int actor, int magic, int trainedLevel) const = 0;
-    virtual int hpDamage(GameRuntime& game, int attacker, int defender, int magic, int trainedLevel) const = 0;
-    virtual void roundEnd(GameRuntime& game, int actor) const = 0;
-    virtual void paySkillCost(GameRuntime& game, TRole&, BattleSkill) const = 0;
-    virtual void awardSkillExperience(GameRuntime& game, int actor, int target, int amount) const = 0;
-    virtual int poison(GameRuntime& game, TRole& actor, TRole& target) const = 0;
-    virtual int heal(GameRuntime& game, TRole& actor, TRole& target) const = 0;
-    virtual int detox(GameRuntime& game, TRole& actor, TRole& target) const = 0;
-    virtual int hiddenWeapon(GameRuntime& game, int actor, int target, const TItem&) const = 0;
-    virtual void rest(GameRuntime& game, int actor) const = 0;
+    virtual void resolveMagic(BattleExecution game, int actor, int magic, int trainedLevel) const = 0;
+    virtual int hpDamage(BattleExecution game, int attacker, int defender, int magic, int trainedLevel) const = 0;
+    virtual void roundEnd(BattleExecution game, int actor) const = 0;
+    virtual void paySkillCost(RuleExecution game, TRole&, BattleSkill) const = 0;
+    virtual void awardSkillExperience(BattleExecution game, int actor, int target, int amount) const = 0;
+    virtual int poison(RuleExecution game, TRole& actor, TRole& target) const = 0;
+    virtual int heal(RuleExecution game, TRole& actor, TRole& target) const = 0;
+    virtual int detox(RuleExecution game, TRole& actor, TRole& target) const = 0;
+    virtual int hiddenWeapon(BattleExecution game, int actor, int target, const TItem&) const = 0;
+    virtual void rest(BattleExecution game, int actor) const = 0;
     virtual MagicRuleInfo inspectMagic(const TRole*, const TMagic&, int trainedLevel) const = 0;
     virtual int minimumCheckpointVersion() const = 0;
 };
@@ -98,9 +100,9 @@ RuleRuntimeState captureRuleState(const GameStateView& state);
 GameRuleDescription describeGameRules(const GameView& game);
 void loadGameRules(GameContent& content, const std::string& iniPath);
 int nextLevelExperience(const GameView& game, const TRole& role);    // -1 at cap
-int advanceRoleLevels(GameRuntime& game, TRole& role);            // one settlement; zero when no level is due
+int advanceRoleLevels(RuleExecution game, TRole& role);            // one settlement; zero when no level is due
 
 using RulesRandom = std::function<int(int)>;
-int rulesRandomDraw(GameRuntime& game, int bound);
+int rulesRandomDraw(RuleExecution game, int bound);
 
 } // namespace kysppc

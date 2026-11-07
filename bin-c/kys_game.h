@@ -83,7 +83,6 @@ struct BattleTile
 int ownedItemQuantity(const GameView& game, ItemId item);
 BattleActionInfo evaluateBattleAction(const GameView& game, int actor, const BattleCommand &command, bool validateTarget = true);
 std::vector<BattleTile> reachableBattleTiles(const GameView& game, int actor);
-ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleCommand &command);
 
 enum class StepMode
 {
@@ -114,8 +113,6 @@ bool worldTilePassable(const GameView& game, int x, int y);
 
 // Gameplay randomness is owned by the campaign. Growth retains its own
 // campaign seed stored in the role records.
-int gameRandom(GameLiveState& state);
-void seedGameRandom(GameLiveState& state, uint32_t seed);
 
 struct NavigationResult
 {

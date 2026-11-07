@@ -17,6 +17,10 @@ void GameRuntime::restoreSnapshot(const GameState& snapshot)
     campaign.restore(snapshot);
     scripts.restore(snapshot);
     exploration.restore(snapshot);
+    battle.restore(snapshot);
+    random.seed(snapshot.gameRandomState);
+#define KYS_RANDOM_FIELD(name)
+#define KYS_BATTLE_FIELD(name)
 #define KYS_EXPLORATION_FIELD(name)
 #define KYS_SCRIPT_FIELD(name)
 #define KYS_CAMPAIGN_FIELD(name)
@@ -26,5 +30,7 @@ void GameRuntime::restoreSnapshot(const GameState& snapshot)
 #undef KYS_TRANSIENT_FIELD
 #undef KYS_SCRIPT_FIELD
 #undef KYS_EXPLORATION_FIELD
+#undef KYS_BATTLE_FIELD
+#undef KYS_RANDOM_FIELD
 }
 } // namespace kysppc

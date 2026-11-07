@@ -1,4 +1,4 @@
-#include "kys_runtime.h"
+#include "kys_party_execution.h"
 #include "kys_effects.h"
 #include "kys_rules.h"
 #include <algorithm>
@@ -7,7 +7,7 @@
 namespace kysppc
 {
 
-int effectMedcine(GameRuntime& game, int actor, int recipient)
+int effectMedcine(PartyExecution game, int actor, int recipient)
 {
     const int injury = game.state.roles[recipient].Hurt;
     const int amount = game.campaign.heal(game, actor, recipient);
@@ -16,7 +16,7 @@ int effectMedcine(GameRuntime& game, int actor, int recipient)
             amount, injury - game.state.roles[recipient].Hurt});
     return amount;
 }
-int effectMedPoison(GameRuntime& game, int actor, int recipient)
+int effectMedPoison(PartyExecution game, int actor, int recipient)
 {
     const int amount = game.campaign.detox(game, actor, recipient);
     if (game.state.location != 2)

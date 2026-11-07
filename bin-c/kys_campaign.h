@@ -7,6 +7,7 @@
 namespace kysppc
 {
 struct GameRuntime;
+struct RuleExecution;
 class LegacyCampaignAccess;
 namespace rules { class RemakeCombatRules; class DragonCombat; }
 
@@ -59,16 +60,16 @@ public:
 
     // The policy receives only the mutable roles involved in this operation.
     // Runtime is a temporary migration collaborator, never retained by Campaign.
-    int heal(GameRuntime& game, int actor, int recipient);
-    int detox(GameRuntime& game, int actor, int recipient);
-    int poison(GameRuntime& game, int actor, int recipient);
-    void paySkillCost(GameRuntime& game, int role, BattleSkill skill);
-    int beginStrike(GameRuntime& game, int role, int slot, int level);
-    void finishStrike(GameRuntime& game, int role, int slot);
-    void finishAttack(GameRuntime& game, int role);
-    int advanceRoleLevels(GameRuntime& game, int role);
-    bool rollStartingStats(GameRuntime& game, const std::string& name);
-    void startGrowthCampaign(GameRuntime& game, uint32_t seed);
+    int heal(RuleExecution game, int actor, int recipient);
+    int detox(RuleExecution game, int actor, int recipient);
+    int poison(RuleExecution game, int actor, int recipient);
+    void paySkillCost(RuleExecution game, int role, BattleSkill skill);
+    int beginStrike(RuleExecution game, int role, int slot, int level);
+    void finishStrike(RuleExecution game, int role, int slot);
+    void finishAttack(RuleExecution game, int role);
+    int advanceRoleLevels(RuleExecution game, int role);
+    bool rollStartingStats(RuleExecution game, const std::string& name);
+    void startGrowthCampaign(const GameView& game, uint32_t seed);
 private:
     const GameContent& content_;
     std::unique_ptr<CampaignData> state_;

@@ -8,6 +8,8 @@
 #include "kys_content.h"
 #include "kys_view.h"
 #include "kys_text.h"
+#include "kys_rule_execution.h"
+#include "kys_battle_execution.h"
 #include <chrono>
 
 namespace kysppc
@@ -26,18 +28,24 @@ public:
     Campaign campaign{contentStorage_};
     ScriptMachine scripts{contentStorage_};
     Exploration exploration{contentStorage_, campaign};
-    GameLiveState state{campaign.view(), scripts.view(), exploration.view()};
+    GameplayRandom random;
+    std::vector<PresentationEvent> presentationEvents;
+    BattleSystem battle{campaign, random, presentationEvents};
+    GameLiveState state{campaign.view(), scripts.view(), exploration.view(), battle.view(), random};
     GameStateView stateView{state};
     void restoreSnapshot(const GameState& snapshot);
     ChineseConversion conversion;
-    std::vector<PresentationEvent> presentationEvents;
     bool legacySaveLineage = false;
     std::chrono::steady_clock::time_point clockOrigin = std::chrono::steady_clock::now();
     GameRuntime() = default;
     GameRuntime(const GameRuntime&) = delete;
     GameRuntime& operator=(const GameRuntime&) = delete;
     CampaignDerivedData derived{exploration.entrances()};
-    operator GameView() const { return {state, campaign, content, derived, legacySaveLineage}; }
+    operator PartyExecution() { return {view(), campaign, random, presentationEvents}; }
+    operator BattleExecution() { return battle.execution(view(), scripts.view().scriptContinuation.frames.size()); }
+    operator RuleExecution() { return {view(), random}; }
+    operator GameView() const { return view(); }
+    GameView view() const { return {state, campaign, content, derived, legacySaveLineage}; }
 };
 
 } // namespace kysppc

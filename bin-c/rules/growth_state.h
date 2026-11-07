@@ -19,7 +19,7 @@ uint32_t readSeed(const TRole& hero);
 void writeSeed(TRole& hero, uint32_t seed);
 void prepareLoadedRoles(const GameContent& content, const GameStateView& state, std::span<TRole> roles);
 void prepareLoadedRoles(const GameView& game, std::span<TRole> roles);
-void startCampaign(GameRuntime& game, std::span<TRole> roles, uint32_t seed);
+void startCampaign(const GameView& game, std::span<TRole> roles, uint32_t seed);
 bool hasHalf(const TRole& role);
 void storeHalf(TRole& role, bool half);
 int fixedDraw(uint32_t seed, int roleIndex, int targetLevel, int group, int bound);

@@ -89,7 +89,7 @@ void prepareLoadedRoles(const GameView& game, std::span<TRole> roles)
     prepareLoadedRoles(game.content, game.state, roles);
 }
 
-void startCampaign(GameRuntime& game, std::span<TRole> roles, uint32_t seed)
+void startCampaign(const GameView& game, std::span<TRole> roles, uint32_t seed)
 {
     if (!hasConfigurableGrowth(game) || roles.empty()) return;
     if (!emptyInventory(roles[0]))

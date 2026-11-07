@@ -211,21 +211,56 @@ ActionResult Game::beginAction(const GameAction& action)
         else if constexpr (std::is_same_v<T, InteractAction>) return interactOne(value.item).outcome;
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return answerCreation(value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return answerCreation(value);
-        else if constexpr (std::is_same_v<T, SubmitBattleAction>) return submitBattleCommand(*runtime_, value);
-        else if constexpr (std::is_same_v<T, AnswerBattleRoster>) return submitBattleRoster(*runtime_, value);
-        else if constexpr (std::is_same_v<T, BeginBattleAction>) { beginBattleOperation(*runtime_, value.battle, value.getexp); return {}; }
-        else if constexpr (std::is_same_v<T, InterruptBattleAutoAction>) return interruptBattleAuto(runtime_->state);
+        else if constexpr (std::is_same_v<T, SubmitBattleAction>) return answerBattle(value);
+        else if constexpr (std::is_same_v<T, AnswerBattleRoster>) return answerBattle(value);
+        else if constexpr (std::is_same_v<T, BeginBattleAction>) { beginBattle(value.battle, value.getexp); return {}; }
+        else if constexpr (std::is_same_v<T, InterruptBattleAutoAction>) return runtime_->battle.interruptBattleAuto();
         else if constexpr (std::is_same_v<T, BeginNewGameAction>) { beginCreation(value.seed); return {}; }
         else if constexpr (std::is_same_v<T, InvokeScriptAction>) { runtime_->scripts.invoke(*runtime_, {value.script}); return {}; }
     }, action);
+}
+BattleExecution Game::battleExecution()
+{
+    return runtime_->battle.execution(view(), runtime_->scripts.view().scriptContinuation.frames.size());
+}
+void Game::applyBattle(const BattleTransfer& transfer)
+{
+    if (transfer.location) runtime_->state.location = *transfer.location;
+    if (transfer.item) runtime_->state.currentItem = *transfer.item;
+    if (transfer.actor) runtime_->scripts.setBattleActor(*transfer.actor);
+    if (transfer.returned)
+    {
+        const auto& returned = *transfer.returned;
+        runtime_->scripts.resumeBattle(returned.depth, returned.victory, returned.winJump, returned.lossJump);
+    }
+    if (transfer.script) runtime_->scripts.invoke(*runtime_, *transfer.script);
+}
+void Game::beginBattle(int battle, int getexp, bool returnToScript, int winJump, int lossJump)
+{
+    auto execution = battleExecution();
+    runtime_->battle.beginBattleOperation(execution, battle, getexp, returnToScript, winJump, lossJump);
+    applyBattle(execution.transfer);
+}
+ActionResult Game::answerBattle(const SubmitBattleAction& action)
+{
+    auto execution = battleExecution();
+    auto result = runtime_->battle.submitBattleCommand(execution, action);
+    applyBattle(execution.transfer);
+    return result;
+}
+ActionResult Game::answerBattle(const AnswerBattleRoster& action)
+{
+    auto execution = battleExecution();
+    auto result = runtime_->battle.submitBattleRoster(execution, action);
+    applyBattle(execution.transfer);
+    return result;
 }
 bool Game::advanceOperation()
 {
     auto& game = *runtime_;
     if (needsGameInput(game.state)) return false;
     const auto depth = game.scripts.view().scriptContinuation.frames.size();
-    const bool scriptWaiting = (game.state.battleOperation && depth <= game.state.battleOperation->scriptDepth) ||
-        (game.state.battleAttack && depth <= game.state.battleAttack->scriptDepth);
+    const bool scriptWaiting = game.battle.blocksScript(depth);
     if (!scriptWaiting)
     {
         auto result = game.scripts.advance(game);
@@ -234,7 +269,7 @@ bool Game::advanceOperation()
             std::visit([&](const auto& control) {
                 using T = std::decay_t<decltype(control)>;
                 if constexpr (std::is_same_v<T, ScriptBattleRequest>)
-                    beginBattleOperation(game, control.battle, control.getexp, control.returnToScript, control.winJump, control.lossJump);
+                    beginBattle(control.battle, control.getexp, control.returnToScript, control.winJump, control.lossJump);
                 else if constexpr (std::is_same_v<T, ScriptReturned>)
                 {
                     if (control.returnEvent) game.state.currentEvent = *control.returnEvent;
@@ -246,9 +281,18 @@ bool Game::advanceOperation()
             return true;
         }
     }
-    if (advanceBattleAttack(game)) return true;
-    if (advanceBattleOperation(game)) return true;
-    if (advanceBattleControl(game)) return true;
+    {
+        auto execution = battleExecution();
+        if (game.battle.advanceBattleAttack(execution)) { applyBattle(execution.transfer); return true; }
+    }
+    {
+        auto execution = battleExecution();
+        if (game.battle.advanceBattleOperation(execution)) { applyBattle(execution.transfer); return true; }
+    }
+    {
+        auto execution = battleExecution();
+        if (game.battle.advanceBattleControl(execution)) { applyBattle(execution.transfer); return true; }
+    }
     auto explorationInput = explorationExecution();
     if (game.exploration.advanceEntry(explorationInput, !game.scripts.view().scriptContinuation.frames.empty()))
     {

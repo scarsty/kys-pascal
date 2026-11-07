@@ -2,6 +2,8 @@
 #include "kys_campaign_data.h"
 #include "kys_script.h"
 #include "kys_exploration.h"
+#include "kys_battle.h"
+#include "kys_random.h"
 #include <cstring>
 #include <type_traits>
 
@@ -22,8 +24,8 @@ struct GameLiveState
     const decltype(GameState::shipX1)& shipX1;
     const decltype(GameState::shipY1)& shipY1;
     const decltype(GameState::shipFace)& shipFace;
-    int16_t battleField[8][64][64]{};
-    TWarData battleRecord{};
+    const decltype(GameState::battleField)& battleField;
+    const decltype(GameState::battleRecord)& battleRecord;
     const decltype(GameState::exitSceneMusicNum)& exitSceneMusicNum;
     const decltype(GameState::x50)& x50;
     const decltype(GameState::sceneRolePic)& sceneRolePic;
@@ -35,33 +37,35 @@ struct GameLiveState
     const decltype(GameState::currentScene)& currentScene;
     int currentEvent = -1;
     int currentItem = -1;
-    int currentBattle = 0;
+    const decltype(GameState::currentBattle)& currentBattle;
     int location = 0;
-    TBattleRole battleRoles[200] = { };
-    int battleRoleCount = 0;
-    int battleCursorX = 0;
-    int battleCursorY = 0;
-    int battleAimX = 0;
-    int battleAimY = 0;
-    int battleResult = 0;
-    int battleRound = 0;
-    uint32_t gameRandomState = 1;
+    const decltype(GameState::battleRoles)& battleRoles;
+    const decltype(GameState::battleRoleCount)& battleRoleCount;
+    const decltype(GameState::battleCursorX)& battleCursorX;
+    const decltype(GameState::battleCursorY)& battleCursorY;
+    const decltype(GameState::battleAimX)& battleAimX;
+    const decltype(GameState::battleAimY)& battleAimY;
+    const decltype(GameState::battleResult)& battleResult;
+    const decltype(GameState::battleRound)& battleRound;
+    const uint32_t& gameRandomState;
     const decltype(GameState::sceneJumpGuardX)& sceneJumpGuardX;
     const decltype(GameState::sceneJumpGuardY)& sceneJumpGuardY;
     const ScriptContinuation& scriptContinuation;
     std::optional<CharacterCreationContinuation> characterCreation;
     const decltype(GameState::sceneEntry)& sceneEntry;
     bool campaignStarted = false;
-    std::optional<BattleControlContinuation> battleControl;
-    std::optional<BattleOperationContinuation> battleOperation;
-    std::optional<BattleAttackContinuation> battleAttack;
-    uint64_t nextBattleDecision = 1;
+    const decltype(GameState::battleControl)& battleControl;
+    const decltype(GameState::battleOperation)& battleOperation;
+    const decltype(GameState::battleAttack)& battleAttack;
+    const decltype(GameState::nextBattleDecision)& nextBattleDecision;
 #define KYS_CAMPAIGN_FIELD(name) const decltype(GameState::name)& name;
 #define KYS_TRANSIENT_FIELD(name)
 #include "kys_state_fields.inc"
 #undef KYS_CAMPAIGN_FIELD
 #undef KYS_TRANSIENT_FIELD
-    explicit GameLiveState(const CampaignData& records, const ScriptData& scripts, const ExplorationData& exploration) :
+    explicit GameLiveState(const CampaignData& records, const ScriptData& scripts, const ExplorationData& exploration, const BattleData& battle, const GameplayRandom& random) :
+        gameRandomState(random.state()),
+        battleField(battle.battleField), battleRecord(battle.battleRecord), currentBattle(battle.currentBattle), battleRoles(battle.battleRoles), battleRoleCount(battle.battleRoleCount), battleCursorX(battle.battleCursorX), battleCursorY(battle.battleCursorY), battleAimX(battle.battleAimX), battleAimY(battle.battleAimY), battleResult(battle.battleResult), battleRound(battle.battleRound), battleControl(battle.battleControl), battleOperation(battle.battleOperation), battleAttack(battle.battleAttack), nextBattleDecision(battle.nextBattleDecision),
         inShip(exploration.inShip), savedSceneIndex(exploration.savedSceneIndex), worldX(exploration.worldX), worldY(exploration.worldY), sceneX(exploration.sceneX), sceneY(exploration.sceneY), worldFacing(exploration.worldFacing), shipX(exploration.shipX), shipY(exploration.shipY), shipX1(exploration.shipX1), shipY1(exploration.shipY1), shipFace(exploration.shipFace), exitSceneMusicNum(exploration.exitSceneMusicNum), sceneRolePic(exploration.sceneRolePic), needRefreshScene(exploration.needRefreshScene), cameraX(exploration.cameraX), cameraY(exploration.cameraY), sceneFacing(exploration.sceneFacing), sceneStep(exploration.sceneStep), currentScene(exploration.currentScene), sceneJumpGuardX(exploration.sceneJumpGuardX), sceneJumpGuardY(exploration.sceneJumpGuardY), sceneEntry(exploration.sceneEntry),
         x50(scripts.x50), scriptContinuation(scripts.scriptContinuation),
         teamList(records.teamList),

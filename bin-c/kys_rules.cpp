@@ -1,4 +1,5 @@
 #include "kys_runtime.h"
+#include "kys_rule_execution.h"
 #include "kys_character.h"
 #include "kys_rules.h"
 #include "INIReader.h"
@@ -108,7 +109,7 @@ int nextLevelExperience(const GameView& game, const TRole& role)
     return role.Level < 1 || role.Level >= game.content.maxLevel ? -1 : mods::active(game).progression().nextExperience(game, role);
 }
 
-int advanceRoleLevels(GameRuntime& game, TRole& role) { return mods::active(game).progression().advance(game, role); }
+int advanceRoleLevels(RuleExecution game, TRole& role) { return mods::active(game).progression().advance(game, role); }
 
 bool hasConfigurableGrowth(const GameView& game) { return mods::active(game).configurableGrowth(); }
 GrowthMode getGrowthMode(const GameView& game) { return game.state.ruleConfig.growthMode; }
@@ -148,7 +149,7 @@ GameRuleDescription describeGameRules(const GameView& game)
 
 RuleRuntimeState captureRuleState(const GameStateView& state) { return state.ruleRuntime; }
 
-int rulesRandomDraw(GameRuntime& game, int bound) { return bound <= 1 || bound > 30000 ? 0 : gameRandom(game.state) % bound; }
+int rulesRandomDraw(RuleExecution game, int bound) { return bound <= 1 || bound > 30000 ? 0 : game.random.next() % bound; }
 
 ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAction& action)
 {

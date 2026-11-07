@@ -1,4 +1,5 @@
-#include "kys_runtime.h"
+#include "kys_battle_execution.h"
+#include "kys_rule_execution.h"
 #include "rules_internal.h"
 #include <algorithm>
 
@@ -16,7 +17,7 @@ public:
 
     int nextExperience(const GameView& game, const TRole& role) const override { return static_cast<uint16_t>(game.content.levelUpList[role.Level - 1]); }
 
-    int advance(GameRuntime& game, TRole& role) const override
+    int advance(RuleExecution game, TRole& role) const override
     {
         if (role.Level < 1 || role.Level >= game.content.maxLevel || role.Exp < nextExperience(game, role))
         {
@@ -25,13 +26,13 @@ public:
         role.Exp -= game.content.levelUpList[role.Level - 1];
         role.Level++;
         // MaxHP: IncLife * 3 + random(6)
-        role.MaxHP = std::min<int>(role.MaxHP + role.IncLife * 3 + gameRandom(game.state) % 6, game.content.maxHp);
+        role.MaxHP = std::min<int>(role.MaxHP + role.IncLife * 3 + game.random.next() % 6, game.content.maxHp);
         role.CurrentHP = role.MaxHP;
 
         int add = role.Aptitude / 15 + 1;
         if (game.state.maxAddPro == 0)
         {
-            add = gameRandom(game.state) % add + 1;
+            add = game.random.next() % add + 1;
         }
 
         // MaxMP: (9 - add) * 3
@@ -47,7 +48,7 @@ public:
         {
             if (role.Data[j] > 0)
             {
-                role.Data[j] += gameRandom(game.state) % 3 + 1;
+                role.Data[j] += game.random.next() % 3 + 1;
             }
         }
         // 属性上限 Data[43..58]
@@ -74,9 +75,9 @@ public:
 
     int strikeCount(const TRole& role) const override { return role.AttTwice > 0 ? 2 : 1; }
 
-    int beginStrike(GameRuntime& game, TRole& role, int slot, int selected) const override
+    int beginStrike(RuleExecution game, TRole& role, int slot, int selected) const override
     {
-        role.MagLevel[slot] += gameRandom(game.state) % 2 + 1;
+        role.MagLevel[slot] += game.random.next() % 2 + 1;
         if (role.MagLevel[slot] > 999)
         {
             role.MagLevel[slot] = 999;
@@ -84,13 +85,13 @@ public:
         return selected;
     }
 
-    void finishStrike(GameRuntime& game, TRole&, int) const override { }
+    void finishStrike(RuleExecution game, TRole&, int) const override { }
 
     void finishAttack(TRole&) const override { }
 
-    void resolveMagic(GameRuntime& game, int bnum, int mnum, int level) const override
+    void resolveMagic(BattleExecution game, int bnum, int mnum, int level) const override
     {
-        int rnum = game.state.battleRoles[bnum].rnum;
+        int rnum = game.battle.policyActor(bnum).rnum;
         game.campaign.policyRole(rnum).PhyPower -= 3;
         // 根据内力调整等级
         if (game.campaign.policyRole(rnum).CurrentMP < game.state.magics[mnum].NeedMP * ((level + 1) / 2))
@@ -105,75 +106,75 @@ public:
 
         for (int i = 0; i < game.state.battleRoleCount; i++)
         {
-            game.state.battleRoles[i].ShowNumber = -1;
-            if (game.state.battleField[4][game.state.battleRoles[i].X][game.state.battleRoles[i].Y] != 0 && game.state.battleRoles[bnum].Team != game.state.battleRoles[i].Team && game.state.battleRoles[i].Dead == 0)
+            game.battle.policyActor(i).ShowNumber = -1;
+            if (game.state.battleField[4][game.battle.policyActor(i).X][game.battle.policyActor(i).Y] != 0 && game.battle.policyActor(bnum).Team != game.battle.policyActor(i).Team && game.battle.policyActor(i).Dead == 0)
             {
                 // 生命伤害
                 if (game.state.magics[mnum].HurtType == 0)
                 {
                     int hurt = hpDamage(game, bnum, i, mnum, level);
-                    game.state.battleRoles[i].ShowNumber = hurt;
-                    game.campaign.policyRole(game.state.battleRoles[i].rnum).CurrentHP -= hurt;
-                    game.campaign.policyRole(game.state.battleRoles[i].rnum).Hurt += hurt / game.content.lifeHurt;
-                    if (game.campaign.policyRole(game.state.battleRoles[i].rnum).Hurt > 99)
+                    game.battle.policyActor(i).ShowNumber = hurt;
+                    game.campaign.policyRole(game.battle.policyActor(i).rnum).CurrentHP -= hurt;
+                    game.campaign.policyRole(game.battle.policyActor(i).rnum).Hurt += hurt / game.content.lifeHurt;
+                    if (game.campaign.policyRole(game.battle.policyActor(i).rnum).Hurt > 99)
                     {
-                        game.campaign.policyRole(game.state.battleRoles[i].rnum).Hurt = 99;
+                        game.campaign.policyRole(game.battle.policyActor(i).rnum).Hurt = 99;
                     }
-                    game.state.battleRoles[bnum].ExpGot += hurt / 2;
-                    if (game.campaign.policyRole(game.state.battleRoles[i].rnum).CurrentHP <= 0)
+                    game.battle.policyActor(bnum).ExpGot += hurt / 2;
+                    if (game.campaign.policyRole(game.battle.policyActor(i).rnum).CurrentHP <= 0)
                     {
-                        game.state.battleRoles[bnum].ExpGot += hurt / 2;
+                        game.battle.policyActor(bnum).ExpGot += hurt / 2;
                     }
-                    if (game.state.battleRoles[bnum].ExpGot < 0)
+                    if (game.battle.policyActor(bnum).ExpGot < 0)
                     {
-                        game.state.battleRoles[bnum].ExpGot = 32767;
+                        game.battle.policyActor(bnum).ExpGot = 32767;
                     }
                 }
                 // 内力伤害
                 if (game.state.magics[mnum].HurtType == 1 && level > 0)
                 {
-                    int hurt = std::max<int>(game.state.magics[mnum].HurtMP[level - 1] + gameRandom(game.state) % 5 - gameRandom(game.state) % 5, 0);
-                    game.state.battleRoles[i].ShowNumber = hurt;
-                    game.campaign.policyRole(game.state.battleRoles[i].rnum).CurrentMP = std::max<int>(game.campaign.policyRole(game.state.battleRoles[i].rnum).CurrentMP - hurt, 0);
+                    int hurt = std::max<int>(game.state.magics[mnum].HurtMP[level - 1] + game.random.next() % 5 - game.random.next() % 5, 0);
+                    game.battle.policyActor(i).ShowNumber = hurt;
+                    game.campaign.policyRole(game.battle.policyActor(i).rnum).CurrentMP = std::max<int>(game.campaign.policyRole(game.battle.policyActor(i).rnum).CurrentMP - hurt, 0);
                     // 增加己方内力及最大值
                     int recovered = game.campaign.policyRole(rnum).CurrentMP + hurt;
-                    game.state.battleRoles[bnum].ExpGot += hurt;
-                    game.campaign.policyRole(rnum).MaxMP = std::min<int>(game.campaign.policyRole(rnum).MaxMP + gameRandom(game.state) % (hurt / 2 + 1), game.content.maxMp);
+                    game.battle.policyActor(bnum).ExpGot += hurt;
+                    game.campaign.policyRole(rnum).MaxMP = std::min<int>(game.campaign.policyRole(rnum).MaxMP + game.random.next() % (hurt / 2 + 1), game.content.maxMp);
                     game.campaign.policyRole(rnum).CurrentMP = std::min<int>(recovered, game.campaign.policyRole(rnum).MaxMP);
                 }
                 // 中毒
-                int addpoi = game.campaign.policyRole(rnum).AttPoi / 5 + game.state.magics[mnum].Poison * level / 2 * (100 - game.campaign.policyRole(game.state.battleRoles[i].rnum).DefPoi) / 100;
-                if (addpoi + game.campaign.policyRole(game.state.battleRoles[i].rnum).Poison > 99)
+                int addpoi = game.campaign.policyRole(rnum).AttPoi / 5 + game.state.magics[mnum].Poison * level / 2 * (100 - game.campaign.policyRole(game.battle.policyActor(i).rnum).DefPoi) / 100;
+                if (addpoi + game.campaign.policyRole(game.battle.policyActor(i).rnum).Poison > 99)
                 {
-                    addpoi = 99 - game.campaign.policyRole(game.state.battleRoles[i].rnum).Poison;
+                    addpoi = 99 - game.campaign.policyRole(game.battle.policyActor(i).rnum).Poison;
                 }
                 if (addpoi < 0)
                 {
                     addpoi = 0;
                 }
-                if (game.campaign.policyRole(game.state.battleRoles[i].rnum).DefPoi >= 99)
+                if (game.campaign.policyRole(game.battle.policyActor(i).rnum).DefPoi >= 99)
                 {
                     addpoi = 0;
                 }
-                game.campaign.policyRole(game.state.battleRoles[i].rnum).Poison += addpoi;
+                game.campaign.policyRole(game.battle.policyActor(i).rnum).Poison += addpoi;
             }
         }
     }
 
-    int hpDamage(GameRuntime& game, int bnum1, int bnum2, int mnum, int level) const override
+    int hpDamage(BattleExecution game, int bnum1, int bnum2, int mnum, int level) const override
     {
-        int rnum1 = game.state.battleRoles[bnum1].rnum, rnum2 = game.state.battleRoles[bnum2].rnum;
+        int rnum1 = game.battle.policyActor(bnum1).rnum, rnum2 = game.battle.policyActor(bnum2).rnum;
         // 计算双方武学常识
         int k1 = 0, k2 = 0;
         for (int i = 0; i < game.state.battleRoleCount; i++)
         {
-            if (game.state.battleRoles[i].Team == game.state.battleRoles[bnum1].Team && game.state.battleRoles[i].Dead == 0 && game.campaign.policyRole(game.state.battleRoles[i].rnum).Knowledge > game.content.minKnowledge)
+            if (game.battle.policyActor(i).Team == game.battle.policyActor(bnum1).Team && game.battle.policyActor(i).Dead == 0 && game.campaign.policyRole(game.battle.policyActor(i).rnum).Knowledge > game.content.minKnowledge)
             {
-                k1 += game.campaign.policyRole(game.state.battleRoles[i].rnum).Knowledge;
+                k1 += game.campaign.policyRole(game.battle.policyActor(i).rnum).Knowledge;
             }
-            if (game.state.battleRoles[i].Team == game.state.battleRoles[bnum2].Team && game.state.battleRoles[i].Dead == 0 && game.campaign.policyRole(game.state.battleRoles[i].rnum).Knowledge > game.content.minKnowledge)
+            if (game.battle.policyActor(i).Team == game.battle.policyActor(bnum2).Team && game.battle.policyActor(i).Dead == 0 && game.campaign.policyRole(game.battle.policyActor(i).rnum).Knowledge > game.content.minKnowledge)
             {
-                k2 += game.campaign.policyRole(game.state.battleRoles[i].rnum).Knowledge;
+                k2 += game.campaign.policyRole(game.battle.policyActor(i).rnum).Knowledge;
             }
         }
 
@@ -239,18 +240,18 @@ public:
             def += game.state.items[game.campaign.policyRole(rnum2).Equip[1]].AddDefence;
         }
 
-        int result = att - def + gameRandom(game.state) % 20 - gameRandom(game.state) % 20;
-        int dis = abs(game.state.battleRoles[bnum1].X - game.state.battleRoles[bnum2].X) + abs(game.state.battleRoles[bnum1].Y - game.state.battleRoles[bnum2].Y);
+        int result = att - def + game.random.next() % 20 - game.random.next() % 20;
+        int dis = abs(game.battle.policyActor(bnum1).X - game.battle.policyActor(bnum2).X) + abs(game.battle.policyActor(bnum1).Y - game.battle.policyActor(bnum2).Y);
         if (dis > 10)
         {
             dis = 10;
         }
 
-        result = std::max(result, att / 10 + gameRandom(game.state) % 10 - gameRandom(game.state) % 10);
+        result = std::max(result, att / 10 + game.random.next() % 10 - game.random.next() % 10);
         result = result * (100 - (dis - 1) * 3) / 100;
         if (result <= 0 || level <= 0)
         {
-            result = gameRandom(game.state) % 10 + 1;
+            result = game.random.next() % 10 + 1;
         }
         if (result > 9999)
         {
@@ -259,9 +260,9 @@ public:
         return result;
     }
 
-    void roundEnd(GameRuntime& game, int actor) const override
+    void roundEnd(BattleExecution game, int actor) const override
     {
-        auto& state = game.state.battleRoles[actor];
+        auto& state = game.battle.policyActor(actor);
         auto& role = game.campaign.policyRole(state.rnum);
         if (role.Poison > 0 && state.Dead == 0 && state.Acted == 1)
         {
@@ -276,11 +277,11 @@ public:
         }
     }
 
-    void paySkillCost(GameRuntime& game, TRole& role, BattleSkill skill) const override { role.PhyPower -= skill == BattleSkill::Poison ? 3 : 5; }
+    void paySkillCost(RuleExecution game, TRole& role, BattleSkill skill) const override { role.PhyPower -= skill == BattleSkill::Poison ? 3 : 5; }
 
-    void awardSkillExperience(GameRuntime& game, int, int target, int amount) const override { game.state.battleRoles[target].ExpGot += amount; }
+    void awardSkillExperience(BattleExecution game, int, int target, int amount) const override { game.battle.policyActor(target).ExpGot += amount; }
 
-    int poison(GameRuntime& game, TRole& a, TRole& d) const override
+    int poison(RuleExecution game, TRole& a, TRole& d) const override
     {
         int amount = std::max(a.UsePoi / 3 - d.DefPoi / 4, 0);
         if (amount + d.Poison > 99)
@@ -291,7 +292,7 @@ public:
         return amount;
     }
 
-    int heal(GameRuntime& game, TRole& a, TRole& d) const override
+    int heal(RuleExecution game, TRole& a, TRole& d) const override
     {
         int addlife = 0, minushurt = 0;
 
@@ -318,7 +319,7 @@ public:
         return addlife;
     }
 
-    int detox(GameRuntime& game, TRole& a, TRole& d) const override
+    int detox(RuleExecution game, TRole& a, TRole& d) const override
     {
         int minuspoi;
 
@@ -331,14 +332,14 @@ public:
         return minuspoi;
     }
 
-    int hiddenWeapon(GameRuntime& game, int bnum, int bnum1, const TItem& item) const override
+    int hiddenWeapon(BattleExecution game, int bnum, int bnum1, const TItem& item) const override
     {
-        int rnum = game.state.battleRoles[bnum].rnum, rnum1 = game.state.battleRoles[bnum1].rnum;
+        int rnum = game.battle.policyActor(bnum).rnum, rnum1 = game.battle.policyActor(bnum1).rnum;
         int hidden = game.campaign.policyRole(rnum).HidWeapon, hurt;
         hurt = hidden / 2 - item.AddCurrentHP / 3 - game.campaign.policyRole(rnum1).HidWeapon;
-        hurt = std::max(hurt * (game.campaign.policyRole(rnum1).Hurt / 33 + 1), 1 + gameRandom(game.state) % 10);
+        hurt = std::max(hurt * (game.campaign.policyRole(rnum1).Hurt / 33 + 1), 1 + game.random.next() % 10);
         game.campaign.policyRole(rnum1).CurrentHP -= hurt;
-        game.state.battleRoles[bnum1].ExpGot += hurt;
+        game.battle.policyActor(bnum1).ExpGot += hurt;
         game.campaign.policyRole(rnum1).Hurt = std::min<int>(game.campaign.policyRole(rnum1).Hurt + hurt / game.content.lifeHurt, 99);
         // Mods can legitimately raise resistance above 100. A hostile
         // poisoned weapon must not create negative poison or cleanse
@@ -348,12 +349,12 @@ public:
         return hurt;
     }
 
-    void rest(GameRuntime& game, int bnum) const override
+    void rest(BattleExecution game, int bnum) const override
     {
-        int rnum = game.state.battleRoles[bnum].rnum;
-        game.campaign.policyRole(rnum).CurrentHP = std::min<int>(game.campaign.policyRole(rnum).CurrentHP + (5 + game.state.battleRoles[bnum].Step) * game.campaign.policyRole(rnum).MaxHP / 200, game.campaign.policyRole(rnum).MaxHP);
-        game.campaign.policyRole(rnum).CurrentMP = std::min<int>(game.campaign.policyRole(rnum).CurrentMP + (5 + game.state.battleRoles[bnum].Step) * game.campaign.policyRole(rnum).MaxMP / 200, game.campaign.policyRole(rnum).MaxMP);
-        game.campaign.policyRole(rnum).PhyPower = std::min<int>(game.campaign.policyRole(rnum).PhyPower + (5 + game.state.battleRoles[bnum].Step) * game.content.maxPhysicalPower / 200, game.content.maxPhysicalPower);
+        int rnum = game.battle.policyActor(bnum).rnum;
+        game.campaign.policyRole(rnum).CurrentHP = std::min<int>(game.campaign.policyRole(rnum).CurrentHP + (5 + game.battle.policyActor(bnum).Step) * game.campaign.policyRole(rnum).MaxHP / 200, game.campaign.policyRole(rnum).MaxHP);
+        game.campaign.policyRole(rnum).CurrentMP = std::min<int>(game.campaign.policyRole(rnum).CurrentMP + (5 + game.battle.policyActor(bnum).Step) * game.campaign.policyRole(rnum).MaxMP / 200, game.campaign.policyRole(rnum).MaxMP);
+        game.campaign.policyRole(rnum).PhyPower = std::min<int>(game.campaign.policyRole(rnum).PhyPower + (5 + game.battle.policyActor(bnum).Step) * game.content.maxPhysicalPower / 200, game.content.maxPhysicalPower);
     }
 
     MagicRuleInfo inspectMagic(const TRole*, const TMagic& magic, int trained) const override

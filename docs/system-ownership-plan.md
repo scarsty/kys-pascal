@@ -383,3 +383,19 @@ three full v7 snapshots match the baseline. Remaining phase-3 migration work:
 script instruction handlers still receive the temporary runtime collaborator,
 and battle return/actor notifications still call ScriptMachine directly.
 Those dependencies will be narrowed with the battle boundary before closure.
+
+
+Checkpoint 4: `BattleSystem` privately owns the field, retained record and actors,
+ordering, targeting, all three continuations, decision counter and map cache.
+Its methods own initialization, roster/command submission, movement, attacks,
+scheduling and settlement. Combat policies receive restricted execution inputs
+and explicit role/actor access; scalar policies receive only read-only data and
+the gameplay random stream. `GameplayRandom` owns that stream with unchanged LCG
+arithmetic. Battle returns typed item, actor, invocation, mode and script-return
+handoffs for Game to apply; it never edits ScriptMachine or Game state.
+
+Both native suites passed sequentially. All 25 full MCP responses and three full
+v7 snapshots match the retained baseline. The comparison caught an operand
+evaluation-order change in battle tie-breaking; the two draws now explicitly
+retain baseline left-to-right order. Script handler dependencies, remaining
+Runtime helper APIs and GUI composition are still tracked migration work.

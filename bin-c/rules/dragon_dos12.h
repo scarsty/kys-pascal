@@ -5,6 +5,7 @@
 namespace kysppc
 {
 struct GameRuntime;
+struct RuleExecution;
 
 // Regression tests exercise pure effects directly. Production uses the common
 // interfaces; all profile-specific integration lives in this module.
@@ -19,18 +20,18 @@ struct HitContext
 void rollStartingStats(TRole&, const RulesRandom&);
 int effectiveLevel(const TRole&, const TMagic&, int trainedLevel);
 void payMagicCost(TRole&, const TMagic&, int effectiveLevel);
-int levelUp(GameRuntime& game, TRole&, const RulesRandom&, int roleIndex = -1);
+int levelUp(RuleExecution game, TRole&, const RulesRandom&, int roleIndex = -1);
 int hpDamage(const TRole&, const TRole&, const TMagic&, int effectiveLevel,
     const HitContext&, const RulesRandom&);
-int applyHpHit(GameRuntime& game, TRole&, TRole&, const TMagic&, int trainedLevel, const HitContext&,
+int applyHpHit(RuleExecution game, TRole&, TRole&, const TMagic&, int trainedLevel, const HitContext&,
     int16_t& experience, const RulesRandom&);
-int applyMpHit(GameRuntime& game, TRole&, TRole&, const TMagic&, int trainedLevel, const RulesRandom&);
-int usePoison(GameRuntime& game, const TRole&, TRole&);
+int applyMpHit(RuleExecution game, TRole&, TRole&, const TMagic&, int trainedLevel, const RulesRandom&);
+int usePoison(RuleExecution game, const TRole&, TRole&);
 int detox(const TRole&, TRole&, const RulesRandom&);
 int heal(TRole&, TRole&, const RulesRandom&);
-int hiddenWeapon(GameRuntime& game, const TRole&, TRole&, const TItem&, const RulesRandom&);
-void rest(GameRuntime& game, TRole&, int remainingSteps, const RulesRandom&);
-void roundStatus(GameRuntime& game, TRole&, bool dead);
+int hiddenWeapon(RuleExecution game, const TRole&, TRole&, const TItem&, const RulesRandom&);
+void rest(RuleExecution game, TRole&, int remainingSteps, const RulesRandom&);
+void roundStatus(RuleExecution game, TRole&, bool dead);
 }    //namespace rules::dragon_dos12
 
 } // namespace kysppc
