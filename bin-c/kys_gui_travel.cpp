@@ -64,12 +64,7 @@ bool isCave(int snum)
 
 int GuiMenus::teleport()
 {
-    render.redraw();
-    render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0xFF000000, 50);
     WorldMapOverview overview(render.screenWidth(), render.screenHeight());
-    overview.draw(render);
-    render.recordFreshScreen(0, 0, render.screenWidth(), render.screenHeight());
-
     auto sceneAt = [&](int x, int y)
     {
         int scene = -1;
@@ -96,7 +91,8 @@ int GuiMenus::teleport()
 
     auto drawOverview = [&](int hoverScene)
     {
-        render.loadFreshScreen(0, 0, render.screenWidth(), render.screenHeight());
+        render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 50);
+        overview.draw(render);
         for (int i = 0; i < view.state.sceneAmount; i++)
         {
             int sx = view.state.scenes[i].MainEntranceX1;
@@ -119,13 +115,16 @@ int GuiMenus::teleport()
             int y = std::clamp(point.y - 5, 0, std::max(0, render.screenHeight() - 29));
             render.drawTextWithRectNoUpdate(name, x, y, width, render.colColor(5), render.colColor(7));
         }
-        render.updateAllScreen();
     };
 
     int mx, my;
     input.getMouseState(mx, my);
     int hoverScene = sceneAt(mx, my);
-    drawOverview(hoverScene);
+    auto overviewLayer = render.layer([&]
+        {
+            drawOverview(hoverScene);
+        });
+    render.updateAllScreen();
     while (input.wait())
     {
         // Drain queued motion before redrawing. Clicks use their own coordinates,
@@ -182,7 +181,7 @@ int GuiMenus::teleport()
         if (nextHover != hoverScene)
         {
             hoverScene = nextHover;
-            drawOverview(hoverScene);
+            render.updateAllScreen();
         }
     }
     return 0;
@@ -235,8 +234,11 @@ int GuiMenus::teleportByList()
 
     if (sceneIdx.empty())
     {
-        render.redraw();
-        render.drawTextWithRect("無可傳送場景", 80, 30, 172, render.colColor(0x21), render.colColor(0x23));
+        auto promptLayer = render.layer([&]
+            {
+                render.drawTextWithRectNoUpdate("無可傳送場景", 80, 30, 172, render.colColor(0x21), render.colColor(0x23));
+            });
+        render.updateAllScreen();
         waitAnyKey();
         return 0;
     }
@@ -269,8 +271,11 @@ int GuiMenus::teleportByList()
         sceneMenu[i] = nameStr;
     }
 
-    render.redraw();
-    render.drawTextWithRect("傳送列表", 80, 30, 640, render.colColor(0x21), render.colColor(0x23));
+    auto promptLayer = render.layer([&]
+        {
+            render.drawTextWithRectNoUpdate("傳送列表", 80, 30, 640, render.colColor(0x21), render.colColor(0x23));
+        });
+    render.updateAllScreen();
     int maxShowRows = 16;
     if (preferences.cellPhone == 1)
     {
@@ -295,7 +300,7 @@ int GuiMenus::teleportByList()
 void GuiMenus::showIntroduction(const std::string& text)
 {
     session.playScreenFade(true);
-    render.redraw();
+
     std::string str = text;
     if (str.empty())
     {
@@ -305,7 +310,15 @@ void GuiMenus::showIntroduction(const std::string& text)
     str.push_back('\r');
 
     int x = 30, y = 80;
-    render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, preferences.centerX * 2, preferences.centerY * 2, 0, 60);
+    std::vector<std::string> visible;
+    auto introductionLayer = render.layer([&]
+        {
+            render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 60);
+            for (size_t row = 0; row < visible.size(); ++row)
+            {
+                render.drawShadowText(visible[row], x, 80 + int(row) * 25, render.colColor(255), render.colColor(255));
+            }
+        });
 
     int p = 0;
     for (int i = 0; i <= len; i++)
@@ -317,22 +330,22 @@ void GuiMenus::showIntroduction(const std::string& text)
         if (str[i] == '\r')
         {
             std::string line = str.substr(p, i - p);
-            render.drawShadowText(line, x, y, render.colColor(0xFF), render.colColor(0xFF));
+            visible.push_back(line);
             p = i + 1;
             y += 25;
-            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+            render.updateAllScreen();
         }
         if (str[i] == '*')
         {
             str[i] = ' ';
             y = 80;
-            render.redraw();
             waitAnyKey();
-            render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 50, preferences.centerX * 2, preferences.centerY * 2 - 100, 0, 60);
+            visible.clear();
         }
     }
     waitAnyKey();
     session.playScreenFade(true);
+    introductionLayer.hide();
 }
 
 // EnterString (from event system, moved here for accessibility)
@@ -352,16 +365,14 @@ bool GuiMenus::enterString(std::string& str, int x, int y, int w, int h)
     SDL_Rect r = { drawX, drawY, w, h };
     render.startTextInput(r);
     int tick = 0;
+    auto inputLayer = render.layer([&]
+        {
+            render.drawTextWithRectNoUpdate(str + ((tick / 16) % 2 == 0 ? "_" : ""), drawX, drawY, w, render.colColor(0x66), render.colColor(0x63));
+        });
     while (true)
     {
         tick++;
-        render.redraw();
-        std::string display = str;
-        if ((tick / 16) % 2 == 0)
-        {
-            display += "_";
-        }
-        render.drawTextWithRect(display, drawX, drawY, w, render.colColor(0x66), render.colColor(0x63));
+        render.updateAllScreen();
         input.poll();
         input.checkBasicEvent();
         switch (input.event().type)

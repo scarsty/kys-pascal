@@ -5,9 +5,9 @@
 namespace kysppc
 {
 
-std::shared_ptr<const SceneImage> captureSceneImage(const GameStateView& state)
+std::unique_ptr<const SceneImage> captureSceneImage(const GameStateView& state)
 {
-    auto result = std::make_shared<SceneImage>();
+    auto result = std::make_unique<SceneImage>();
     auto& image = *result;
     image.scene = state.currentScene;
     image.x = state.sceneX; image.y = state.sceneY;

@@ -49,9 +49,7 @@ namespace kysppc
 
 void GuiMenus::menuStatus()
 {
-    render.redraw();
-    render.recordFreshScreen(0, 0, render.screenWidth(), render.screenHeight());
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+    render.updateAllScreen();
 
     if (view.state.location == 2)
     {
@@ -63,7 +61,10 @@ void GuiMenus::menuStatus()
             const int actor = view.state.battleField[2][aim.x][aim.y];
             if (actor >= 0 && actor < view.state.battleRoleCount)
             {
-                showStatus(view.state.battleRoles[actor].rnum);
+                auto statusLayer = render.layer([&]
+                    {
+                        showStatus(view.state.battleRoles[actor].rnum);
+                    });
                 render.updateAllScreen();
                 waitAnyKey();
             }
@@ -72,7 +73,6 @@ void GuiMenus::menuStatus()
     else
     {
         std::string str = "查看隊員狀態";
-        render.drawTextWithRect(str, 10, 30, 132, render.colColor(0x21), render.colColor(0x23));
         std::string menuStr[6];
         int amount = 0;
         for (int i = 0; i < 6; i++)
@@ -83,10 +83,14 @@ void GuiMenus::menuStatus()
                 amount++;
             }
         }
+        auto promptLayer = render.layer([&]
+            {
+                render.drawTextWithRectNoUpdate(str, 10, 30, 132, render.colColor(0x21), render.colColor(0x23));
+            });
         commonMenu(10, 65, 85, std::span{menuStr}.first(static_cast<size_t>(amount)), 0, [this](int selected) { showStatusByTeam(selected); });
     }
-    render.redraw();
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+    render.updateAllScreen();
 }
 
 void GuiMenus::showStatusByTeam(int tnum)
@@ -140,10 +144,6 @@ void GuiMenus::showStatus(int rnum, const TRole& role, int x, int y)
 
     mods::active(view).customizeStatusLabels(strs);
 
-    if (view.state.location <= 2)
-    {
-        render.loadFreshScreen(0, 0, render.screenWidth(), render.screenHeight());
-    }
 
     render.drawRectangle(render.surfaces().screen, x, y, 545, 315, 0, render.colColor(255), 50);
 
@@ -389,7 +389,6 @@ void GuiMenus::showStatus(int rnum, const TRole& role, int x, int y)
         render.drawShadowText(buf, hx + 120 - drawLength(buf) * 10, hy + 30 + 21 * sexRow, render.colColor(0x64), render.colColor(0x66));
     }
 
-    render.updateScreen(render.surfaces().screen, x, y, 695, 316);
 }
 
 void GuiMenus::showSimpleStatus(int rnum, int x, int y)

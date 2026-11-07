@@ -55,7 +55,6 @@ public:
     bool blocksScript(size_t scriptDepth) const;
     ~BattleSystem();
     const BattleData& view() const { return *data_; }
-    void resetPresentationCache();
     void setScriptAim(int x, int y);
     void setAnimationPosition(BattleExecution& game, int mode, int step, int range = 0);
     void emitBattleEffect(BattleExecution& game, int bnum, int enumv, int forTeam = 0);
@@ -74,7 +73,6 @@ private:
     GameplayRandom& random_;
     std::vector<PresentationEvent>& events_;
     std::unique_ptr<BattleData> data_;
-    std::weak_ptr<const BattleMapImage> presentationMap_;
     void restore(const GameState& snapshot);
     TBattleRole& policyActor(int index) { return data_->battleRoles[index]; }
     bool initialBField(BattleExecution& game);

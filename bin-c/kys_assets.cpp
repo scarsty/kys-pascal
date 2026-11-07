@@ -63,102 +63,82 @@ SDL_Surface* loadSurfaceFromMem(const char* p, int len)
     return s;
 }
 
+static SpriteGroup loadSprites(const std::string& index, const std::string& group, SDL_Palette* palette)
+{
+    std::vector<int> offsets;
+    std::vector<uint8_t> bytes;
+    loadIdxGrp(index, group, offsets, bytes);
+    return decodeSprites(offsets, bytes, palette, loadSurfaceFromMem);
+}
+
 void GuiRenderer::readTiles()
 {
-
-    std::string path = view.content.appPath;
-#ifdef __EMSCRIPTEN__
-    gui->mIdx = readBinaryVector<int>(path + "resource/mmap.idx");
-    gui->sIdx = readBinaryVector<int>(path + "resource/sdx");
-    gui->wIdx = readBinaryVector<int>(path + "resource/wdx");
-    gui->mPicAmount = (int)gui->mIdx.size();
-    gui->sPicAmount = (int)gui->sIdx.size();
-    gui->bPicAmount = (int)gui->wIdx.size();
-#else
-    loadIdxGrp(path + "resource/mmap.idx", path + "resource/mmap.grp", gui->mIdx, gui->mPic);
-    gui->mPicAmount = (int)gui->mIdx.size();
-    loadIdxGrp(path + "resource/sdx", path + "resource/smp", gui->sIdx, gui->sPic);
-    gui->sPicAmount = (int)gui->sIdx.size();
-    loadIdxGrp(path + "resource/wdx", path + "resource/wmp", gui->wIdx, gui->wPic);
-    gui->bPicAmount = (int)gui->wIdx.size();
-#endif
-#ifndef __EMSCRIPTEN__
-    loadIdxGrp(path + "resource/eft.idx", path + "resource/eft.grp", gui->eIdx, gui->ePic);
-    gui->ePicAmount = (int)gui->eIdx.size();
-    loadIdxGrp(path + "resource/cloud.idx", path + "resource/cloud.grp", gui->cIdx, gui->cPic);
-    gui->cPicAmount = (int)gui->cIdx.size();
-    loadIdxGrp(path + "resource/hdgrp.idx", path + "resource/hdgrp.grp", gui->hIdx, gui->hPic);
-    gui->hPicAmount = (int)gui->hIdx.size();
-#else
-    gui->cIdx = readBinaryVector<int>(path + "resource/cloud.idx");
-    gui->cPicAmount = static_cast<int>(gui->cIdx.size());
-#endif
-    loadIdxGrp(path + "resource/title.idx", path + "resource/title.grp", gui->titleIdx, gui->titlePic);
-
-    // Browser builds load each fighter when the battle needs it.
-#ifndef __EMSCRIPTEN__
-    // 战斗图
-    for (int i = 0; i < 1000; i++)
+    gui->palette = SDL_CreatePalette(256);
+    SDL_Color colors[256];
+    for (int i = 0; i < 256; ++i)
     {
-        std::string fidx = path + std::format("fight/fight{:03d}.idx", i);
-        std::string fgrp = path + std::format("fight/fight{:03d}.grp", i);
-        if (filefunc::fileExist(fidx))
-        {
-            loadIdxGrp(fidx, fgrp, gui->fIdx[i], gui->fPic[i]);
-        }
+        colors[i] = { uint8_t(gui->aCol[i * 3] * 4), uint8_t(gui->aCol[i * 3 + 1] * 4), uint8_t(gui->aCol[i * 3 + 2] * 4), 255 };
     }
+    SDL_SetPaletteColors(gui->palette, colors, 0, 256);
+    const auto path = view.content.appPath;
+    gui->titleSprites = loadSprites(path + "resource/title.idx", path + "resource/title.grp", gui->palette);
+#ifndef __EMSCRIPTEN__
+    ensureMapTiles(MapTiles::World);
+    ensureMapTiles(MapTiles::Scene);
+    ensureMapTiles(MapTiles::Battle);
+    ensureEffects();
+    ensurePortraits();
 #endif
 }
 
 void GuiRenderer::ensureMapTiles(MapTiles tiles)
 {
-#ifdef __EMSCRIPTEN__
+    const auto path = view.content.appPath;
     switch (tiles)
     {
     case MapTiles::World:
-        if (gui->mPic.empty())
+        if (gui->mSprites.empty())
         {
-            webLoading("正在准备大地图…");
-            gui->mPic = readBinaryVector<uint8_t>(view.content.appPath + "resource/mmap.grp");
-            loadIdxGrp(view.content.appPath + "resource/cloud.idx", view.content.appPath + "resource/cloud.grp", gui->cIdx, gui->cPic);
+            gui->mSprites = loadSprites(path + "resource/mmap.idx", path + "resource/mmap.grp", gui->palette);
         }
+        if (gui->cSprites.empty())
+        {
+            gui->cSprites = loadSprites(path + "resource/cloud.idx", path + "resource/cloud.grp", gui->palette);
+        }
+        gui->mPicAmount = int(gui->mSprites.size());
+        gui->cPicAmount = int(gui->cSprites.size());
         break;
     case MapTiles::Scene:
-        if (gui->sPic.empty())
+        if (gui->sSprites.empty())
         {
-            webLoading("正在准备场景…");
-            gui->sPic = readBinaryVector<uint8_t>(view.content.appPath + "resource/smp");
+            gui->sSprites = loadSprites(path + "resource/sdx", path + "resource/smp", gui->palette);
         }
+        gui->sPicAmount = int(gui->sSprites.size());
         break;
     case MapTiles::Battle:
-        if (gui->wPic.empty())
+        if (gui->wSprites.empty())
         {
-            webLoading("正在准备战斗…");
-            gui->wPic = readBinaryVector<uint8_t>(view.content.appPath + "resource/wmp");
+            gui->wSprites = loadSprites(path + "resource/wdx", path + "resource/wmp", gui->palette);
         }
+        gui->bPicAmount = int(gui->wSprites.size());
         break;
     }
-#endif
 }
-
 void GuiRenderer::ensurePortraits()
 {
-#ifdef __EMSCRIPTEN__
-    if (gui->hPic.empty())
+    if (gui->hSprites.empty())
     {
-        gui->hPicAmount = loadIdxGrp(view.content.appPath + "resource/hdgrp.idx", view.content.appPath + "resource/hdgrp.grp", gui->hIdx, gui->hPic);
+        gui->hSprites = loadSprites(view.content.appPath + "resource/hdgrp.idx", view.content.appPath + "resource/hdgrp.grp", gui->palette);
     }
-#endif
+    gui->hPicAmount = int(gui->hSprites.size());
 }
-
 void GuiRenderer::ensureEffects()
 {
-#ifdef __EMSCRIPTEN__
-    if (gui->ePic.empty())
+    if (gui->eSprites.empty())
     {
-        gui->ePicAmount = loadIdxGrp(view.content.appPath + "resource/eft.idx", view.content.appPath + "resource/eft.grp", gui->eIdx, gui->ePic);
+        gui->eSprites = loadSprites(view.content.appPath + "resource/eft.idx", view.content.appPath + "resource/eft.grp", gui->palette);
     }
-#endif
+    gui->ePicAmount = int(gui->eSprites.size());
 }
 
 void GuiRenderer::initialFonts()
@@ -170,7 +150,7 @@ void GuiRenderer::initialFonts()
     gui->chineseFont = TTF_OpenFont(checkFileName(view, preferences.chineseFontPath).c_str(), preferences.chineseFontSize);
     gui->englishFont = TTF_OpenFont(checkFileName(view, preferences.englishFontPath).c_str(), preferences.englishFontSize);
     SDL_Color white = { 255, 255, 255, 255 };
-    SurfacePtr textOwner(TTF_RenderText_Solid(gui->chineseFont, " ", 1, white), SurfaceDeleter{&gui->presenter});
+    SurfacePtr textOwner(TTF_RenderText_Solid(gui->chineseFont, " ", 1, white), SurfaceDeleter{ });
     SDL_Surface* text = textOwner.get();
     if (text)
     {
@@ -251,6 +231,32 @@ void GuiRenderer::changeCol()
     a = now / 200 % len;
     memcpy(gui->aCol + add0 * 3 + a * 3, gui->aCol1 + add0 * 3, (len - a) * 3);
     memcpy(gui->aCol + add0 * 3, gui->aCol1 + add0 * 3 + (len - a) * 3, a * 3);
+    refreshPalette();
+}
+
+void GuiRenderer::refreshPalette()
+{
+    if (!gui->palette)
+    {
+        return;
+    }
+    SDL_Color colors[256];
+    for (int i = 0; i < 256; ++i)
+    {
+        colors[i] = { uint8_t(gui->aCol[i * 3] * 4), uint8_t(gui->aCol[i * 3 + 1] * 4), uint8_t(gui->aCol[i * 3 + 2] * 4), 255 };
+    }
+    if (std::memcmp(colors, gui->palette->colors, sizeof(colors)) == 0)
+    {
+        return;
+    }
+    SDL_SetPaletteColors(gui->palette, colors, 0, 256);
+    gui->mapDirty = true;
+}
+
+void GuiRenderer::invalidateMap()
+{
+    gui->presenter.clear(gui->surfaces().screen);
+    gui->mapDirty = true;
 }
 
 void GuiRenderer::tic()
@@ -268,15 +274,32 @@ void GuiRenderer::toc()
 
 void GuiRenderer::prepareBattleMap(const BattleSceneImage& scene)
 {
-    if (scene.map && gui->displayedBattleMap != scene.map)
+    if (scene.terrain)
     {
-        initialBFieldImage(*scene.map);
+        initialBFieldImage(*scene.terrain);
+        gui->displayedBattleMap = -1;
+    }
+    else if (scene.map >= 0 && (gui->displayedBattleMap != scene.map || gui->mapDirty || gui->activeScene >= 0))
+    {
+        const int offset = scene.map ? view.content.battleFieldOffsets.at(scene.map - 1) / 2 : 0;
+        BattleMapImage map;
+        if (offset < 0 || size_t(offset) + sizeof(map) / 2 > view.content.battleFields.size())
+        {
+            return;
+        }
+        std::memcpy(map.tiles, view.content.battleFields.data() + offset, sizeof(map.tiles));
+        initialBFieldImage(map);
         gui->displayedBattleMap = scene.map;
     }
 }
 
 void GuiRenderer::prepareBattleAssets(const BattleStartedEvent& started)
 {
+    gui->presenter.clear(gui->surfaces().screen);
+    for (auto& sprites : gui->fSprites)
+    {
+        sprites.clear();
+    }
     if (started.progress) gui->bHead.resize(started.scene.actors.size());
     for (size_t actor = 0; actor < started.scene.actors.size(); ++actor)
     {
@@ -294,7 +317,10 @@ void GuiRenderer::prepareBattleAssets(const BattleStartedEvent& started)
             }
         }
         const auto path = std::format("{}fight/fight{:03d}", view.content.appPath, head);
-        gui->fPicAmount = loadIdxGrp(path + ".idx", path + ".grp", gui->fIdx[head], gui->fPic[head]);
+        if (gui->fSprites[head].empty())
+        {
+            gui->fSprites[head] = loadSprites(path + ".idx", path + ".grp", gui->palette);
+        }
     }
 }
 
@@ -359,32 +385,23 @@ void GuiRenderer::initializeWindow()
     gui->surfaces().screen = SDL_CreateSurface(preferences.centerX * 2, preferences.centerY * 2,
         SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
     if (!gui->surfaces().screen) throw std::runtime_error(SDL_GetError());
-    gui->screenTexture = SDL_CreateTexture(gui->renderer, SDL_PIXELFORMAT_ARGB8888,
-        SDL_TEXTUREACCESS_STREAMING, preferences.centerX * 2, preferences.centerY * 2);
-    if (!gui->screenTexture) throw std::runtime_error(SDL_GetError());
     applyRenderScale();
-    gui->surfaces().freshScreen = SDL_CreateSurface(preferences.centerX * 2, preferences.centerY * 2,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
-    if (!gui->surfaces().freshScreen) throw std::runtime_error(SDL_GetError());
-
     gui->imageWidth = (36 * 32 + preferences.centerX) * 2;
     gui->imageHeight = (18 * 32 + preferences.centerY) * 2;
 
-    gui->surfaces().imgScene = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
+    gui->surfaces().mapGround = SDL_CreateSurface(gui->imageWidth, gui->imageHeight, SDL_PIXELFORMAT_ARGB8888);
+    if (!gui->surfaces().mapGround)
+    {
+        throw std::runtime_error(SDL_GetError());
+    }
+    gui->surfaces().mapBuildings = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
         SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
-    if (!gui->surfaces().imgScene) throw std::runtime_error(SDL_GetError());
-    gui->surfaces().imgSceneBack = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
-    if (!gui->surfaces().imgSceneBack) throw std::runtime_error(SDL_GetError());
-    gui->surfaces().imgBField = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
-    if (!gui->surfaces().imgBField) throw std::runtime_error(SDL_GetError());
-    gui->surfaces().imgBBuild = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
-    if (!gui->surfaces().imgBBuild) throw std::runtime_error(SDL_GetError());
+    if (!gui->surfaces().mapBuildings)
+    {
+        throw std::runtime_error(SDL_GetError());
+    }
 
     gui->blockImg.resize(gui->imageWidth * gui->imageHeight, 0);
-    gui->blockImg2.resize(gui->imageWidth * gui->imageHeight, 0);
 
 }
 
@@ -430,6 +447,7 @@ void GuiRenderer::writePalette(const PaletteWriteEvent& cue)
         if (cue.offset >= 0 && cue.offset + 1 < sizeof(gui->aCol))
             for (auto* palette : {gui->aCol, gui->aCol1, gui->aCol2})
                 std::memcpy(palette + cue.offset, &cue.value, sizeof(uint16_t));
+        refreshPalette();
 }
 
 } // namespace kysppc

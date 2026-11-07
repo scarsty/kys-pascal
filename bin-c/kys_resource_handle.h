@@ -21,6 +21,7 @@ public:
     T* operator->() const { return get(); }
     void reset() { value_.reset(); }
 };
+using SurfaceHandle = ResourceHandle<SDL_Surface, SDL_DestroySurface>;
 using FontHandle = ResourceHandle<TTF_Font, TTF_CloseFont>;
 using TextureHandle = ResourceHandle<SDL_Texture, SDL_DestroyTexture>;
 using WindowHandle = ResourceHandle<SDL_Window, SDL_DestroyWindow>;

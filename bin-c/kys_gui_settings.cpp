@@ -108,7 +108,7 @@ std::string GuiMenus::growthSettingLabel()
     return "";
 }
 
-void GuiMenus::menuGrowthSettings(const SDL_Rect& parent, const std::function<void()>& onChange)
+void GuiMenus::menuGrowthSettings(const SDL_Rect& parent)
 {
     const int x = parent.x + parent.w + 7, y = parent.y;
     const int width = std::min(390, render.screenWidth() - x - 10);
@@ -116,16 +116,6 @@ void GuiMenus::menuGrowthSettings(const SDL_Rect& parent, const std::function<vo
     const int priorityY = 52 + 4 * rowHeight + 8;
     const int height = std::max(parent.h, priorityY + 122);
     const SDL_Rect panel = { x, y, width, height };
-    SurfacePtr background(
-        SDL_CreateSurface(width, height, SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask)), render.surfaceDeleter());
-    if (!render.surfaces().screen || !background) return;
-    SDL_Rect destination = { 0, 0, width, height };
-    render.blit(render.surfaces().screen, &panel, background.get(), &destination);
-    auto restore = [&]()
-    {
-        SDL_Rect target = panel;
-        render.blit(background.get(), nullptr, render.surfaces().screen, &target);
-    };
     const std::string names[] = { "原版隨機", "固定隨機", "平均成長", "最大成長" };
     const std::string descriptions[] = {
         "連升共用抽籤，可讀檔重抽。",
@@ -148,7 +138,6 @@ void GuiMenus::menuGrowthSettings(const SDL_Rect& parent, const std::function<vo
     };
     auto draw = [&]()
     {
-        restore();
         render.drawRectangle(render.surfaces().screen, x, y, width - 1, height - 1, 0, render.colColor(0xFF), 75);
         render.drawShadowText("升級成長", x + 12, y + 4, render.colColor(0x64), render.colColor(0x66));
         render.drawShadowText("戰鬥隨機不變", x + 12, y + 27, descriptionColor, shadowColor);
@@ -178,8 +167,9 @@ void GuiMenus::menuGrowthSettings(const SDL_Rect& parent, const std::function<vo
         render.drawShadowText("最大檔取捨", x + 12, y + priorityY, render.colColor(0x05), render.colColor(0x07));
         render.drawShadowText("僅最大檔生效", x + width - 132, y + priorityY, descriptionColor, shadowColor);
         render.drawShadowText("選擇即保存", x + width - 112, y + height - 29, descriptionColor, shadowColor);
-        render.updateScreen(render.surfaces().screen, x, y, width, height);
+
     };
+    auto growthLayer = render.layer(draw);
     auto hit = [&](float px, float py)
     {
         int mx = int(px * render.screenWidth() / preferences.resolutionX), my = int(py * render.screenHeight() / preferences.resolutionY);
@@ -190,7 +180,7 @@ void GuiMenus::menuGrowthSettings(const SDL_Rect& parent, const std::function<vo
         }
         return -1;
     };
-    draw();
+    render.updateAllScreen();
     while (input.wait())
     {
         input.checkBasicEvent();
@@ -245,14 +235,13 @@ void GuiMenus::menuGrowthSettings(const SDL_Rect& parent, const std::function<vo
             else owner.beginAction(ChangeGameSettingAction{GameSetting::GrowthPriority, selected - 4});
             saveOptionToIni("rules", "growth_mode", growthModeName(getGrowthMode(view)));
             saveOptionToIni("rules", "growth_max_priority", growthMaxPriorityName(getGrowthMaxPriority(view)));
-            onChange();
         }
-        draw();
+        render.updateAllScreen();
     }
     input.setKey(0);
     input.setButton(0);
-    restore();
-    render.updateScreen(render.surfaces().screen, x, y, width, height);
+    growthLayer.hide();
+    render.updateAllScreen();
 }
 
 void GuiMenus::menuSettings()
@@ -326,35 +315,9 @@ void GuiMenus::menuSettings()
         }
     };
 
-    SurfacePtr settingsBackgroundOwner(nullptr, render.surfaceDeleter());
-    SDL_Surface* settingsBackground = nullptr;
-    if (render.surfaces().screen)
-    {
-        settingsBackground = SDL_CreateSurface(settingsMenuW + 1, settingsMenuH,
-            SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
-        settingsBackgroundOwner.reset(settingsBackground);
-        if (settingsBackground)
-        {
-            SDL_Rect src = { settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH };
-            SDL_Rect dst = { 0, 0, settingsMenuW + 1, settingsMenuH };
-            render.blit(render.surfaces().screen, &src, settingsBackground, &dst);
-        }
-    }
-
-    auto restoreSettingsBackground = [&]()
-    {
-        if (!render.surfaces().screen || !settingsBackground)
-        {
-            return;
-        }
-        SDL_Rect src = { 0, 0, settingsMenuW + 1, settingsMenuH };
-        SDL_Rect dst = { settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH };
-        render.blit(settingsBackground, &src, render.surfaces().screen, &dst);
-    };
 
     auto showSettingsMenu = [&](int menu)
     {
-        restoreSettingsBackground();
         render.drawRectangle(render.surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW, settingsMenuMax * 22 + 28, 0, render.colColor(0xFF), 50);
 
         const std::string labels[17] = {
@@ -396,11 +359,14 @@ void GuiMenus::menuSettings()
             }
         }
 
-        render.updateScreen(render.surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH);
     };
 
     int i = 0;
-    showSettingsMenu(i);
+    auto settingsLayer = render.layer([&]
+        {
+            showSettingsMenu(i);
+        });
+    render.updateAllScreen();
     while (input.wait())
     {
         bool activate = false;
@@ -415,7 +381,7 @@ void GuiMenus::menuSettings()
                 {
                     i = 0;
                 }
-                showSettingsMenu(i);
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_UP)
             {
@@ -424,20 +390,20 @@ void GuiMenus::menuSettings()
                 {
                     i = settingsMenuMax;
                 }
-                showSettingsMenu(i);
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_LEFT)
             {
                 if (adjustNumericSetting(i, -1))
                 {
-                    showSettingsMenu(i);
+                    render.updateAllScreen();
                 }
             }
             if (input.event().key.key == SDLK_RIGHT)
             {
                 if (adjustNumericSetting(i, 1))
                 {
-                    showSettingsMenu(i);
+                    render.updateAllScreen();
                 }
                 else if (i == 11 && hasConfigurableGrowth(view) && !input.event().key.repeat)
                 {
@@ -482,7 +448,7 @@ void GuiMenus::menuSettings()
                     {
                         i = settingsMenuMax;
                     }
-                    showSettingsMenu(i);
+                    render.updateAllScreen();
                     if (isNumericSetting(i))
                     {
                         int numericTextLength = 5;
@@ -490,14 +456,14 @@ void GuiMenus::menuSettings()
                         if (emx >= stateX && emx < stateX + 10)
                         {
                             adjustNumericSetting(i, -1);
-                            showSettingsMenu(i);
+                            render.updateAllScreen();
                             continue;
                         }
                         int rightBracketX = stateX + (numericTextLength - 1) * 10;
                         if (emx >= rightBracketX && emx < rightBracketX + 10)
                         {
                             adjustNumericSetting(i, 1);
-                            showSettingsMenu(i);
+                            render.updateAllScreen();
                             continue;
                         }
                         break;
@@ -527,7 +493,7 @@ void GuiMenus::menuSettings()
                 if (next != i)
                 {
                     i = next;
-                    showSettingsMenu(i);
+                    render.updateAllScreen();
                 }
             }
             continue;
@@ -581,7 +547,7 @@ void GuiMenus::menuSettings()
             if (hasConfigurableGrowth(view))
             {
                 const SDL_Rect parent = { settingsMenuX, settingsMenuY, settingsMenuW, settingsMenuH };
-                menuGrowthSettings(parent, [&]() { showSettingsMenu(i); });
+                menuGrowthSettings(parent);
             }
             else
             {
@@ -596,10 +562,6 @@ void GuiMenus::menuSettings()
         case 13:
             preferences.wmp4Pic = 1 - preferences.wmp4Pic;
             saveSystemToggleSettings();
-            if (view.state.location == 2)
-            {
-                render.redraw();
-            }
             break;
         case 14:
             preferences.expandGround = 1 - preferences.expandGround;
@@ -612,7 +574,7 @@ void GuiMenus::menuSettings()
             {
                 render.initialBFieldImage();
             }
-            render.redraw();
+
             break;
         case 15:
             preferences.smooth = preferences.smooth == 0 ? 2 : 0;
@@ -628,14 +590,14 @@ void GuiMenus::menuSettings()
         {
             break;
         }
-        showSettingsMenu(i);
+        render.updateAllScreen();
 
         input.setKey(0);
         input.setButton(0);
     }
 
-    restoreSettingsBackground();
-    render.updateScreen(render.surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH);
+    settingsLayer.hide();
+    render.updateAllScreen();
 }
 
 } // namespace kysppc

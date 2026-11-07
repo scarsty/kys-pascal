@@ -68,14 +68,33 @@ or access mutable sibling resource containers.
 current/deferred playback and applied gain. It receives resource paths and
 volume preferences explicitly. Native and Web playback use the same owner.
 
+`GuiSession` owns the visible display stack, script overlays and animation clock.
+Scoped menu, dialogue and input models register painters for their current values;
+closing a scope removes its layer. Animation playback registers its captured scene
+and current frame as a scoped background. Repainting composes that background,
+script graphics and visible layers in order, without saving or restoring pixels.
+
 `GuiRenderer` privately owns window, renderer, fonts, surfaces, asset caches,
-palettes, geometry and map images. `Presenter` borrows only explicit screen and
-texture targets and owns its recorded frames, scaled fonts, glyphs and textures.
-Targets are rebound when surfaces are replaced. Declaration order keeps the
-presenter and SDL subsystems alive until their dependent resources are released.
-Battle portraits borrow the persistent portrait cache, which also owns generated
-fallbacks. Temporary menu backgrounds use `SurfacePtr` with the renderer's
-surface deleter.
+palettes, geometry, the active terrain/depth cache and `Presenter`. RLE groups
+decode once into INDEX8 surfaces sharing its palette, with separate coverage so
+all 256 indices remain usable. Embedded PNG records keep ARGB color and alpha.
+Fighter groups belong to the current battle. Battle portraits borrow the persistent
+portrait cache, which also owns generated fallbacks. SDL handles use exclusive RAII
+ownership and surfaces are destroyed directly.
+
+Native and Web use the same `Presenter`: build one ordered frame command queue,
+execute it once, upload one output texture, present once, then discard the commands.
+Commands borrow assets for that frame and capture palette, clipping and blending
+values. Software composition runs at the actual output resolution; cached glyphs
+are rasterized at the output font size. There is no retained frame history or
+screen snapshot. The GPU texture is derived from the composed frame on demand.
+Asset replacement clears pending commands first. Declaration order keeps SDL
+subsystems alive until all dependent resources are released.
+
+Static battle terrain remains in `GameContent`; presentation events carry its map
+ID. A modified map or scene animation uses an exclusive, movable snapshot. The
+renderer rebuilds terrain on map switches, scene edits, palette changes and save
+restoration. Ordinary frame composition does not announce resource loading.
 
 `GuiInput` owns its event watch, event storage, touch/joystick state, dialogue
 repeat timing and battle input flags. It exposes a const event view and methods

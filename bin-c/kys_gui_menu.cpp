@@ -72,7 +72,7 @@ int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuS
 
     auto showCommonMenu = [&]()
     {
-        render.loadFreshScreen(x, y, w + 1, menuH);
+
         render.drawRectangle(render.surfaces().screen, x, y, w, max * rowHeight + 28, 0, render.colColor(0xFF), 50);
         for (int i = 0; i <= max; i++)
         {
@@ -81,14 +81,15 @@ int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuS
             render.drawShadowText(menuString[i], x + 3, y + 2 + rowHeight * i, col1, col2);
         }
     };
-
-    render.recordFreshScreen(x, y, w + 1, menuH);
-    showCommonMenu();
-    render.updateScreen(render.surfaces().screen, x, y, w + 1, menuH);
-    if (fn)
-    {
-        fn(menu);
-    }
+    auto showCommonMenuLayer = render.layer([&]
+        {
+            showCommonMenu();
+            if (fn)
+            {
+                fn(menu);
+            }
+        });
+    render.updateAllScreen();
 
     auto finishCommonMenu = [&](int result)
     {
@@ -110,12 +111,7 @@ int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuS
                 {
                     menu = 0;
                 }
-                showCommonMenu();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, menuH);
-                if (fn)
-                {
-                    fn(menu);
-                }
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_UP)
             {
@@ -124,12 +120,7 @@ int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuS
                 {
                     menu = max;
                 }
-                showCommonMenu();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, menuH);
-                if (fn)
-                {
-                    fn(menu);
-                }
+                render.updateAllScreen();
             }
             break;
         case SDL_EVENT_KEY_UP:
@@ -172,12 +163,7 @@ int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuS
                 }
                 if (menup != menu)
                 {
-                    showCommonMenu();
-                    render.updateScreen(render.surfaces().screen, x, y, w + 1, menuH);
-                    if (fn)
-                    {
-                        fn(menu);
-                    }
+                    render.updateAllScreen();
                 }
             }
             break;
@@ -195,7 +181,7 @@ int GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::string, 2> m
 
     auto showCommonMenu2 = [&]()
     {
-        render.loadFreshScreen(x, y, w + 1, 29);
+
         render.drawRectangle(render.surfaces().screen, x, y, w, 28, 0, render.colColor(0xFF), 50);
         for (int i = 0; i <= 1; i++)
         {
@@ -204,10 +190,8 @@ int GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::string, 2> m
             render.drawShadowText(menuString[i], x + 3 + i * 50, y + 2, col1, col2);
         }
     };
-
-    render.recordFreshScreen(x, y, w + 1, 29);
-    showCommonMenu2();
-    render.updateScreen(render.surfaces().screen, x, y, w + 1, 29);
+    auto showCommonMenu2Layer = render.layer(showCommonMenu2);
+    render.updateAllScreen();
 
     auto finishCommonMenu2 = [&](int result)
     {
@@ -225,8 +209,7 @@ int GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::string, 2> m
             if (input.event().key.key == SDLK_LEFT || input.event().key.key == SDLK_RIGHT)
             {
                 menu = 1 - menu;
-                showCommonMenu2();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, 29);
+                render.updateAllScreen();
             }
             break;
         case SDL_EVENT_KEY_UP:
@@ -276,8 +259,7 @@ int GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::string, 2> m
                 }
                 if (menup != menu)
                 {
-                    showCommonMenu2();
-                    render.updateScreen(render.surfaces().screen, x, y, w + 1, 29);
+                    render.updateAllScreen();
                 }
             }
             break;
@@ -301,7 +283,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
 
     auto showCommonScrollMenu = [&]()
     {
-        render.loadFreshScreen(x, y, w + 1, maxshow * 22 + 29);
+
         render.drawRectangle(render.surfaces().screen, x, y, w, maxshow * 22 + 6, 0, render.colColor(0xFF), 50);
         for (int i = menutop; i <= menutop + maxshow - 1 && i <= max; i++)
         {
@@ -310,10 +292,8 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
             render.drawShadowText(menuString[i], x + 3, y + 3 + 22 * (i - menutop), col1, col2);
         }
     };
-
-    render.recordFreshScreen(x, y, w + 1, max * 22 + 29);
-    showCommonScrollMenu();
-    render.updateScreen(render.surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+    auto showCommonScrollMenuLayer = render.layer(showCommonScrollMenu);
+    render.updateAllScreen();
 
     auto finishCommonScrollMenu = [&](int result)
     {
@@ -340,8 +320,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
                     menu = 0;
                     menutop = 0;
                 }
-                showCommonScrollMenu();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_UP)
             {
@@ -359,8 +338,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
                         menutop = 0;
                     }
                 }
-                showCommonScrollMenu();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_PAGEDOWN)
             {
@@ -378,8 +356,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
                 {
                     menutop = 0;
                 }
-                showCommonScrollMenu();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_PAGEUP)
             {
@@ -393,8 +370,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
                 {
                     menutop = 0;
                 }
-                showCommonScrollMenu();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                render.updateAllScreen();
             }
             break;
         case SDL_EVENT_KEY_UP:
@@ -437,8 +413,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
                     menu = 0;
                     menutop = 0;
                 }
-                showCommonScrollMenu();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                render.updateAllScreen();
             }
             if (input.event().wheel.y > 0)
             {
@@ -456,8 +431,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
                         menutop = 0;
                     }
                 }
-                showCommonScrollMenu();
-                render.updateScreen(render.surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                render.updateAllScreen();
             }
             break;
         case SDL_EVENT_MOUSE_MOTION:
@@ -480,8 +454,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
                 }
                 if (menup != menu)
                 {
-                    showCommonScrollMenu();
-                    render.updateScreen(render.surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                    render.updateAllScreen();
                 }
             }
             break;
@@ -508,7 +481,7 @@ int GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows,
     {
         uint32_t col_gray1 = SDL_MapRGB(SDL_GetPixelFormatDetails(render.surfaces().screen->format), SDL_GetSurfacePalette(render.surfaces().screen), 120, 120, 120);
         uint32_t col_gray2 = SDL_MapRGB(SDL_GetPixelFormatDetails(render.surfaces().screen->format), SDL_GetSurfacePalette(render.surfaces().screen), 60, 60, 60);
-        render.loadFreshScreen(x, y, areaW, areaH);
+
         render.drawRectangle(render.surfaces().screen, x, y, cols * cellW, maxShowRows * 22 + 6, 0, render.colColor(255), 50);
         for (int r = 0; r < maxShowRows; r++)
         {
@@ -534,10 +507,8 @@ int GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows,
             }
         }
     };
-
-    render.recordFreshScreen(x, y, areaW, areaH);
-    showGrid();
-    render.updateScreen(render.surfaces().screen, x, y, areaW, areaH);
+    auto showGridLayer = render.layer(showGrid);
+    render.updateAllScreen();
 
     while (input.wait())
     {
@@ -587,8 +558,7 @@ int GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows,
             }
             if (prev != menu)
             {
-                showGrid();
-                render.updateScreen(render.surfaces().screen, x, y, areaW, areaH);
+                render.updateAllScreen();
             }
             break;
         }
@@ -645,8 +615,7 @@ int GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows,
                         menu = maxItem;
                     }
                 }
-                showGrid();
-                render.updateScreen(render.surfaces().screen, x, y, areaW, areaH);
+                render.updateAllScreen();
             }
             if (input.event().wheel.y > 0 && topRow > 0)
             {
@@ -659,8 +628,7 @@ int GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows,
                         menu = maxItem;
                     }
                 }
-                showGrid();
-                render.updateScreen(render.surfaces().screen, x, y, areaW, areaH);
+                render.updateAllScreen();
             }
             break;
         case SDL_EVENT_MOUSE_MOTION:
@@ -676,8 +644,7 @@ int GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows,
                 if (hit >= 0 && hit <= maxItem && hit != menu)
                 {
                     menu = hit;
-                    showGrid();
-                    render.updateScreen(render.surfaces().screen, x, y, areaW, areaH);
+                    render.updateAllScreen();
                 }
             }
             break;
@@ -743,9 +710,19 @@ void GuiMenus::menuEsc()
     menuStr[6] = "系統";
 
     int i = 0;
+    bool childOpen = false;
+    auto parentLayer = render.layer([&]
+        {
+            if (childOpen)
+            {
+                showMenu(i);
+            }
+        });
     while (i >= 0)
     {
+        childOpen = false;
         i = commonMenu(27, 30, 46, menuStr, i);
+        childOpen = true;
         switch (i)
         {
         case 0: session.useGuiPartySkill(PartySkill::Medicine); break;
@@ -770,8 +747,8 @@ void GuiMenus::menuEsc()
                 {
                     i1 = teleportByList();
                 }
-                render.redraw();
-                render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+                render.updateAllScreen();
                 if (i1 != 0)
                 {
                     i = -1;
@@ -780,7 +757,11 @@ void GuiMenus::menuEsc()
             }
             else
             {
-                render.drawTextWithRect("子場景不可傳送!", 80, 30, 172, render.colColor(0x21), render.colColor(0x23));
+                auto noticeLayer = render.layer([&]
+                    {
+                        render.drawTextWithRectNoUpdate("子場景不可傳送!", 80, 30, 172, render.colColor(0x21), render.colColor(0x23));
+                    });
+                render.updateAllScreen();
                 waitAnyKey();
             }
             break;
@@ -802,8 +783,8 @@ void GuiMenus::menuEsc()
             {
                 owner.beginAction(InvokeScriptAction{statusEvent});
                 while (hasAutomaticWork(view.state) || needsGameInput(view.state)) session.driveGuiGameStep();
-                render.redraw();
-                render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+                render.updateAllScreen();
             }
             else
             {
@@ -812,15 +793,15 @@ void GuiMenus::menuEsc()
             break;
         }
         }
-        render.redraw();
-        render.updateScreen(render.surfaces().screen, 80, 0, render.screenWidth() - 80, render.screenHeight());
+
+        render.updateAllScreen();
         if (view.state.location == 3)
         {
             break;
         }
     }
-    render.redraw();
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+    render.updateAllScreen();
 }
 
 void GuiMenus::showMenu(int menu)
@@ -834,7 +815,7 @@ void GuiMenus::showMenu(int menu)
     word[5] = "傳送";
     word[6] = "系統";
     int max = 6;
-    render.redraw();
+
     render.drawRectangle(render.surfaces().screen, 27, 30, 46, max * 22 + 28, 0, render.colColor(255), 50);
     for (int i = 0; i <= max; i++)
     {
@@ -847,7 +828,6 @@ void GuiMenus::showMenu(int menu)
             render.drawShadowText(word[i], 30, 32 + 22 * i, render.colColor(0x5), render.colColor(0x7));
         }
     }
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
 }
 
 int GuiMenus::selectGuiItem()
@@ -921,14 +901,12 @@ int GuiMenus::selectGuiItem()
         if (menu == 6)
         {
             sortById = true;
-            render.redraw();
+
             continue;
         }
 
         if (menu >= 0 && menu < 6)
         {
-            render.redraw();
-            render.recordFreshScreen(0, 0, render.screenWidth(), render.screenHeight());
             auto itemSlots = inventorySlots(view.state, itemType);
             if (sortById)
                 std::stable_sort(itemSlots.begin(), itemSlots.end(), [&](int first, int second) {
@@ -946,7 +924,7 @@ int GuiMenus::selectGuiItem()
             auto showMenuItem = [&]()
             {
                 int w2 = col * 42 + 8;
-                render.loadFreshScreen(0, 0, render.screenWidth(), render.screenHeight());
+
                 render.drawRectangle(render.surfaces().screen, 110, 30, w2, 25, 0, render.colColor(255), 50);
                 render.drawRectangle(render.surfaces().screen, 110, 60, w2, 25, 0, render.colColor(255), 50);
                 render.drawRectangle(render.surfaces().screen, 110, 90, w2, 218, 0, render.colColor(255), 50);
@@ -1175,9 +1153,8 @@ int GuiMenus::selectGuiItem()
 
                 drawItemFrame(x, y);
             };
-
-            showMenuItem();
-            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+            auto showMenuItemLayer = render.layer(showMenuItem);
+            render.updateAllScreen();
 
             auto runItemMenu = [&]() -> int
             {
@@ -1202,8 +1179,7 @@ int GuiMenus::selectGuiItem()
                                 }
                                 y = row - 1;
                             }
-                            showMenuItem();
-                            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                            render.updateAllScreen();
                         }
                         if (input.event().key.key == SDLK_UP)
                         {
@@ -1216,8 +1192,7 @@ int GuiMenus::selectGuiItem()
                                     atlu -= col;
                                 }
                             }
-                            showMenuItem();
-                            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                            render.updateAllScreen();
                         }
                         if (input.event().key.key == SDLK_PAGEDOWN)
                         {
@@ -1235,8 +1210,7 @@ int GuiMenus::selectGuiItem()
                                     y = row - 1;
                                 }
                             }
-                            showMenuItem();
-                            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                            render.updateAllScreen();
                         }
                         if (input.event().key.key == SDLK_PAGEUP)
                         {
@@ -1250,8 +1224,7 @@ int GuiMenus::selectGuiItem()
                                     y = 0;
                                 }
                             }
-                            showMenuItem();
-                            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                            render.updateAllScreen();
                         }
                         if (input.event().key.key == SDLK_RIGHT)
                         {
@@ -1260,8 +1233,7 @@ int GuiMenus::selectGuiItem()
                             {
                                 x = 0;
                             }
-                            showMenuItem();
-                            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                            render.updateAllScreen();
                         }
                         if (input.event().key.key == SDLK_LEFT)
                         {
@@ -1270,8 +1242,7 @@ int GuiMenus::selectGuiItem()
                             {
                                 x = col - 1;
                             }
-                            showMenuItem();
-                            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                            render.updateAllScreen();
                         }
                         break;
                     case SDL_EVENT_KEY_UP:
@@ -1325,8 +1296,7 @@ int GuiMenus::selectGuiItem()
                                 }
                                 y = row - 1;
                             }
-                            showMenuItem();
-                            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                            render.updateAllScreen();
                         }
                         if (input.event().wheel.y > 0)
                         {
@@ -1339,8 +1309,7 @@ int GuiMenus::selectGuiItem()
                                     atlu -= col;
                                 }
                             }
-                            showMenuItem();
-                            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                            render.updateAllScreen();
                         }
                         break;
                     case SDL_EVENT_MOUSE_MOTION:
@@ -1372,8 +1341,7 @@ int GuiMenus::selectGuiItem()
                             }
                             if (x != xp || y != yp)
                             {
-                                showMenuItem();
-                                render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                                render.updateAllScreen();
                             }
                         }
                         break;
@@ -1386,7 +1354,7 @@ int GuiMenus::selectGuiItem()
             const int selected = runItemMenu();
             if (selected >= 0) return selected;
         }
-        render.redraw();
+
         if (view.state.location == 2)
         {
             break;
@@ -1398,22 +1366,16 @@ int GuiMenus::selectGuiItem()
 
 void GuiMenus::drawItemFrame(int x, int y)
 {
-    int xp = 110, yp = 60, d = 42;
-    for (int i = 0; i < 40; i++)
-    {
-        uint8_t t = 250 - i * 3;
-        uint32_t c = SDL_MapSurfaceRGB(render.surfaces().screen, t, t, t);
-        render.putPixel(render.surfaces().screen, x * d + 6 + i + xp, y * d + 36 + yp, c);
-        render.putPixel(render.surfaces().screen, x * d + 6 + 39 - i + xp, y * d + 36 + 39 + yp, c);
-        render.putPixel(render.surfaces().screen, x * d + 6 + xp, y * d + 36 + i + yp, c);
-        render.putPixel(render.surfaces().screen, x * d + 6 + 39 + xp, y * d + 36 + 39 - i + yp, c);
-    }
+    render.drawRectangle(render.surfaces().screen, 116 + x * 42, 96 + y * 42, 39, 39, 0, render.colColor(255), 0);
 }
 
 void GuiMenus::menuLeave()
 {
     std::string str = mods::active(view).partySelectionPrompt();
-    render.drawTextWithRect(str, 80, 30, 132, render.colColor(0x21), render.colColor(0x23));
+    auto promptLayer = render.layer([&]
+        {
+            render.drawTextWithRectNoUpdate(str, 80, 30, 132, render.colColor(0x21), render.colColor(0x23));
+        });
     int menu = selectOneTeamMember(80, 65, "%3d", 15, 0);
     if (menu >= 0)
     {
@@ -1421,8 +1383,8 @@ void GuiMenus::menuLeave()
         if (result.outcome.accepted) session.driveGuiGameOperation();
         session.playGuiGameEvents();
     }
-    render.redraw();
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+    render.updateAllScreen();
 }
 
 } // namespace kysppc

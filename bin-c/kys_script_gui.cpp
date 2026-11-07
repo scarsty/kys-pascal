@@ -15,11 +15,14 @@ void GuiSession::playSceneAnimation(const SceneAnimationEvent& animation)
 {
     if (!animation.scene || !render.surfaces().screen) return;
     auto image = *animation.scene;
+    auto sceneBackground = render.background([&]
+        {
+            render.drawScene(image);
+        });
     render.initialScene(image, 0);
     auto draw = [&](int milliseconds) {
         input.checkBasicEvent();
-        render.drawScene(image);
-        render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+        render.updateAllScreen();
         SDL_Delay(milliseconds);
     };
     if (animation.kind == SceneAnimationKind::Pictures)
@@ -69,13 +72,27 @@ void GuiSession::playScriptNotice(const ScriptNoticeEvent& notice)
     const bool hasName = !notice.name.empty();
     const int width = hasName ? 145 : 220;
     const int x = preferences.centerX - width / 2;
-    render.drawRectangle(render.surfaces().screen, x, 98, width, notice.detail.empty() ? (hasName ? 51 : 26) : 76, 0, render.colColor(255), 50);
-    if (hasName) render.drawShadowText(notice.name, x + 5, 100, render.colColor(0x21), render.colColor(0x23));
-    render.drawShadowText(notice.label, x + 5, hasName ? 125 : 100, render.colColor(5), render.colColor(7));
-    if (notice.amount) render.drawEngShadowText(std::format("{:4d}", *notice.amount), x + width - 50, hasName ? 125 : 100, render.colColor(0x64), render.colColor(0x66));
-    if (!notice.detail.empty()) render.drawShadowText(notice.detail, x + 5, 150, render.colColor(0x64), render.colColor(0x66));
+    auto noticePaint = [&]
+    {
+        render.drawRectangle(render.surfaces().screen, x, 98, width, notice.detail.empty() ? (hasName ? 51 : 26) : 76, 0, render.colColor(255), 50);
+        if (hasName)
+        {
+            render.drawShadowText(notice.name, x + 5, 100, render.colColor(0x21), render.colColor(0x23));
+        }
+        render.drawShadowText(notice.label, x + 5, hasName ? 125 : 100, render.colColor(5), render.colColor(7));
+        if (notice.amount)
+        {
+            render.drawEngShadowText(std::format("{:4d}", *notice.amount), x + width - 50, hasName ? 125 : 100, render.colColor(0x64), render.colColor(0x66));
+        }
+        if (!notice.detail.empty())
+        {
+            render.drawShadowText(notice.detail, x + 5, 150, render.colColor(0x64), render.colColor(0x66));
+        }
+    };
+    auto noticeLayer = render.layer(noticePaint);
     render.updateAllScreen();
     menus.waitAnyKey();
+    noticeLayer.hide();
     render.redraw();
 }
 
@@ -171,12 +188,6 @@ void GuiSession::playDialogue(const std::string& talkstr, int headnum, int dismo
         diagy = preferences.centerY * 2 - 130;
         break;
     }
-    render.drawRectangleWithoutFrame(render.surfaces().screen, 0, diagy - 10, preferences.centerX * 2, 120, 0, 60);
-    if (headx > 0)
-    {
-        render.drawHeadPic(headnum, headx, heady);
-    }
-
     // 分行
     std::vector<std::string> lines;
     std::string cur;
@@ -217,29 +228,38 @@ void GuiSession::playDialogue(const std::string& talkstr, int headnum, int dismo
         lines.push_back(cur);
     }
 
-    int li = 0;
-    for (size_t i = 0; i < lines.size(); i++)
-    {
-        render.drawShadowText(lines[i], diagx + 20, diagy + li * 22, render.colColor(0xFF), render.colColor(0));
-        li++;
-        if (li >= 4 && i < lines.size() - 1)
+    size_t pageStart = 0, visibleLines = 0;
+    auto dialogueLayer = render.layer([&]
         {
-            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
-            int key;
-            do
-            {
-                key = waitDialogueAdvance();
-            } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-            render.redraw();
             render.drawRectangleWithoutFrame(render.surfaces().screen, 0, diagy - 10, preferences.centerX * 2, 120, 0, 60);
             if (headx > 0)
             {
                 render.drawHeadPic(headnum, headx, heady);
             }
+            for (size_t row = 0; row < visibleLines; ++row)
+            {
+                render.drawShadowText(lines[pageStart + row], diagx + 20, diagy + int(row) * 22, render.colColor(255), render.colColor(0));
+            }
+        });
+    int li = 0;
+    for (size_t i = 0; i < lines.size(); i++)
+    {
+        li++;
+        visibleLines = li;
+        if (li >= 4 && i < lines.size() - 1)
+        {
+            render.updateAllScreen();
+            int key;
+            do
+            {
+                key = waitDialogueAdvance();
+            } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
             li = 0;
+            pageStart = i + 1;
+            visibleLines = 0;
         }
     }
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+    render.updateAllScreen();
     int key;
     do
     {
@@ -294,24 +314,25 @@ int GuiSession::enterNumber(int minValue, int maxValue, int x, int y, int initia
     buttons[13].h = 53;
     int lastButton = 13;
 
-    // 绘制底板和按钮框
-    render.drawRectangle(render.surfaces().screen, x, y, 180, 180, 0, render.colColor(255), 50);
-    render.drawRectangle(render.surfaces().screen, x + 20, y + 10, 140, 23, 0, render.colColor(255), 75);
-    for (int i = 0; i <= lastButton; i++)
-    {
-        render.drawRectangle(render.surfaces().screen, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h, 0, render.colColor(255), 50);
-    }
-    render.updateAllScreen();
-    render.recordFreshScreen(x, y, 181, 181);
-
-    // 显示范围提示
     auto strv = std::format("{}~{}", minValue, maxValue);
-    render.drawTextWithRect(strv, x, y - 35, drawLength(strv) * 10 + 7, render.colColor(0x21), render.colColor(0x27));
 
     int menu = -1;
     int sure = 0;    // 1=键盘, 2=鼠标
     int previousValue = -1;
     int previousMenu = -1;
+    auto numberLayer = render.layer([&]
+        {
+            render.drawRectangle(render.surfaces().screen, x, y, 180, 180, 0, render.colColor(255), 50);
+            render.drawRectangle(render.surfaces().screen, x + 20, y + 10, 140, 23, 0, render.colColor(255), 75);
+            render.drawTextWithRectNoUpdate(strv, x, y - 35, drawLength(strv) * 10 + 7, render.colColor(0x21), render.colColor(0x27));
+            render.drawShadowText(std::format("{:6d}", value), x + 80, y + 10, render.colColor(0x64), render.colColor(0x66));
+            for (int i = 0; i <= lastButton; ++i)
+            {
+                render.drawRectangle(render.surfaces().screen, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h, 0, render.colColor(i == menu ? 0x64 : 255), 50);
+                render.drawShadowText(str[i], buttons[i].x + 8, buttons[i].y + buttons[i].h / 2 - 11, render.colColor(5), render.colColor(7));
+            }
+        });
+    render.updateAllScreen();
 
     while (input.poll() || true)
     {
@@ -378,19 +399,6 @@ int GuiSession::enterNumber(int minValue, int maxValue, int x, int y, int initia
         // 刷新界面
         if (value != previousValue || menu != previousMenu)
         {
-            render.loadFreshScreen(x, y, 181, 181);
-            auto vbuf = std::format("{:6d}", value);
-            render.drawShadowText(vbuf, x + 80, y + 10, render.colColor(0x64), render.colColor(0x66));
-            if (menu >= 0 && menu <= lastButton)
-            {
-                render.drawRectangle(render.surfaces().screen, buttons[menu].x, buttons[menu].y, buttons[menu].w, buttons[menu].h,
-                    render.colColor(visualRandom() % 20), render.colColor(255), 50);
-            }
-            for (int i = 0; i <= lastButton; i++)
-            {
-                render.drawShadowText(str[i], buttons[i].x + 8, buttons[i].y + buttons[i].h / 2 - 11,
-                    render.colColor(5), render.colColor(7));
-            }
             render.updateAllScreen();
             previousValue = value;
             previousMenu = menu;
@@ -430,13 +438,18 @@ int GuiSession::enterNumber(int minValue, int maxValue, int x, int y, int initia
         sure = 0;
         SDL_Delay(25);
     }
+    numberLayer.hide();
     int result = regionParameter(value, minValue, maxValue);
     if (result != value)
     {
         render.redraw();
         render.updateAllScreen();
         auto msg = std::format("依據範圍自動調整為{}！", result);
-        render.drawTextWithRect(msg, x, y, drawLength(msg) * 10 + 7, render.colColor(0x64), render.colColor(0x66));
+        auto noticeLayer = render.layer([&]
+            {
+                render.drawTextWithRectNoUpdate(msg, x, y, drawLength(msg) * 10 + 7, render.colColor(0x64), render.colColor(0x66));
+            });
+        render.updateAllScreen();
         menus.waitAnyKey();
     }
     input.cleanKeyValue();
@@ -453,7 +466,15 @@ void GuiSession::playEnding(const EndingEvent& ending)
     }
     int len = (int)str.size();
     int x = 30, y = 80;
-    render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, preferences.centerX * 2, preferences.centerY * 2, 0, 60);
+    std::vector<std::string> visible;
+    auto endingLayer = render.layer([&]
+        {
+            render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 60);
+            for (size_t row = 0; row < visible.size(); ++row)
+            {
+                render.drawShadowText(visible[row], x, 80 + int(row) * 25, render.colColor(255), render.colColor(255));
+            }
+        });
     std::string line;
     for (int i = 0; i <= len; i++)
     {
@@ -461,8 +482,8 @@ void GuiSession::playEnding(const EndingEvent& ending)
         {
             if (!line.empty())
             {
-                render.drawShadowText(line, x, y, render.colColor(0xFF), render.colColor(0xFF));
-                render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                visible.push_back(line);
+                render.updateAllScreen();
                 y += 25;
             }
             line.clear();
@@ -473,10 +494,9 @@ void GuiSession::playEnding(const EndingEvent& ending)
         }
         else if (str[i] == '*')
         {
-            y = 80;
-            render.redraw();
             menus.waitAnyKey();
-            render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, preferences.centerX * 2, preferences.centerY * 2, 0, 60);
+            visible.clear();
+            y = 80;
         }
         else if (str[i] != '\n')
         {
@@ -554,6 +574,29 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
     std::string talkStr = " " + dialogue.text;
     const auto& nameStr = dialogue.name;
 
+    struct TextRun
+    {
+        std::string text;
+        int x, y;
+        uint32_t foreground, background;
+    };
+    std::vector<TextRun> visibleText;
+    auto dialogueLayer = render.layer([&]
+        {
+            render.drawRectangleWithoutFrame(render.surfaces().screen, 0, frameY, preferences.centerX * 2, 170, 0, 40);
+            if (showhead == 0 && headnum >= 0)
+            {
+                render.drawHeadPic(headnum, headX, Head_Y);
+            }
+            if (!nameStr.empty() || showhead != 0)
+            {
+                render.drawShadowText(nameStr, nameX, nameY, render.colColor(5), render.colColor(7));
+            }
+            for (const auto& run : visibleText)
+            {
+                render.drawShadowText(run.text, run.x, run.y, run.foreground, run.background);
+            }
+        });
     // 显示对话
     render.redraw();
     uint32_t drawForeGroundCol = render.colColor(foreGroundCol);
@@ -563,16 +606,7 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
     input.cleanKeyValue();
     while (true)
     {
-        render.redraw();
-        render.drawRectangleWithoutFrame(render.surfaces().screen, 0, frameY, preferences.centerX * 2, 170, 0, 40);
-        if (showhead == 0 && headnum >= 0)
-        {
-            render.drawHeadPic(headnum, headX, Head_Y);
-        }
-        if (!nameStr.empty() || showhead != 0)
-        {
-            render.drawShadowText(nameStr, nameX, nameY, render.colColor(5), render.colColor(7));
-        }
+        visibleText.clear();
         render.updateAllScreen();
 
         int ix = 0, iy = 0;
@@ -670,7 +704,7 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
                 int xtemp = talkX + colSpacing * ix;
                 // Pascal: uint16(tempstr[1]) < $1000 始终为真, 所有字符都 +5
                 xtemp += 5;
-                render.drawShadowText(tempstr, xtemp, talkY + rowSpacing * iy, drawForeGroundCol, drawBackGroundCol);
+                visibleText.push_back({ tempstr, xtemp, talkY + rowSpacing * iy, drawForeGroundCol, drawBackGroundCol });
                 i += len_utf8;
             }
             if (!skipSync && preferences.skipTalk == 0)

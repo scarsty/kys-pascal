@@ -78,112 +78,30 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
     uint8_t r, g, b;
     SDL_GetRGB(color, SDL_GetPixelFormatDetails(sur->format), SDL_GetSurfacePalette(sur), &r, &g, &b);
 
-    int len = (int)text.size();
-    int i = 0;
-    while (i < len)
+    for (size_t i = 0; i < text.size();)
     {
-        uint8_t c = (uint8_t)text[i];
-
-        if (c > 32 && c < 128)
+        const uint8_t c = text[i];
+        const size_t count = c < 128 ? 1 : c < 0xe0 ? 2 :
+            c < 0xf0                                ? 3 :
+                                                      4;
+        if (i + count > text.size())
         {
-            // ASCII字符 - 使用EnglishFont
-            int k = c;
-            SDL_Surface* glyph = gui->surfaces().glyphSurfaces.get(k);
-            if (!glyph)
-            {
-                SDL_Color white = { 255, 255, 255, 255 };
-                char buf[2] = { (char)c, 0 };
-                glyph = TTF_RenderText_Blended(gui->englishFont, buf, 1, white);
-                if (glyph)
-                {
-                    gui->surfaces().glyphSurfaces.set(k, glyph);
-                }
-            }
-            if (glyph)
-            {
-                SDL_SetSurfaceColorMod(glyph, r, g, b);
-                SDL_SetSurfaceBlendMode(glyph, SDL_BLENDMODE_BLEND);
-                SDL_SetSurfaceAlphaMod(glyph, 255);
-                SDL_Rect dst;
-                dst.x = xPos;
-                dst.y = yPos + 2;
-                char bytes[2] = { text[i], 0 };
-                gui->presenter.glyph(gui->englishFont, bytes, dst.x, dst.y, { r, g, b, 255 });
-                SDL_BlitSurface(glyph, nullptr, sur, &dst);
-            }
-            xPos += 10;
-            i += 1;
+            break;
         }
-        else if (c >= 0xC0 && c < 0xE0 && i + 1 < len)
+        if (c > 32)
         {
-            // 2字节UTF-8
-            int k = (uint8_t)text[i] + 256 * (uint8_t)text[i + 1];
-            SDL_Surface* glyph = gui->surfaces().glyphSurfaces.get(k);
-            if (!glyph)
+            uint32_t codepoint = c & (count == 1 ? 127 : count == 2 ? 31 :
+                                         count == 3                 ? 15 :
+                                                                      7);
+            for (size_t j = 1; j < count; ++j)
             {
-                SDL_Color white = { 255, 255, 255, 255 };
-                char buf[3] = { text[i], text[i + 1], 0 };
-                uint32_t codepoint = ((c & 31) << 6) | ((uint8_t)text[i + 1] & 63);
-                glyph = TTF_RenderText_Blended(chineseGlyphFont(codepoint), buf, 2, white);
-                if (glyph)
-                {
-                    gui->surfaces().glyphSurfaces.set(k, glyph);
-                }
+                codepoint = (codepoint << 6) | (text[i + j] & 63);
             }
-            if (glyph)
-            {
-                SDL_SetSurfaceColorMod(glyph, r, g, b);
-                SDL_SetSurfaceBlendMode(glyph, SDL_BLENDMODE_BLEND);
-                SDL_SetSurfaceAlphaMod(glyph, 255);
-                SDL_Rect dst;
-                dst.x = xPos;
-                dst.y = yPos;
-                char bytes[3] = { text[i], text[i + 1], 0 };
-                uint32_t codepoint = ((c & 31) << 6) | ((uint8_t)text[i + 1] & 63);
-                gui->presenter.glyph(chineseGlyphFont(codepoint), bytes, dst.x, dst.y, { r, g, b, 255 });
-                SDL_BlitSurface(glyph, nullptr, sur, &dst);
-            }
-            xPos += 10;
-            i += 2;
+            const auto glyph = text.substr(i, count);
+            gui->presenter.glyph(c < 128 ? gui->englishFont.get() : chineseGlyphFont(codepoint), glyph.c_str(), xPos, yPos + (c < 128 ? 2 : 0), { r, g, b, 255 });
         }
-        else if (c >= 0xE0 && i + 2 < len)
-        {
-            // 3字节UTF-8 (CJK等)
-            int k = (uint8_t)text[i] + 256 * (uint8_t)text[i + 1] + 65536 * (uint8_t)text[i + 2];
-            SDL_Surface* glyph = gui->surfaces().glyphSurfaces.get(k);
-            if (!glyph)
-            {
-                SDL_Color white = { 255, 255, 255, 255 };
-                char buf[4] = { text[i], text[i + 1], text[i + 2], 0 };
-                uint32_t codepoint = ((c & 15) << 12) | (((uint8_t)text[i + 1] & 63) << 6) | ((uint8_t)text[i + 2] & 63);
-                glyph = TTF_RenderText_Blended(chineseGlyphFont(codepoint), buf, 3, white);
-                if (glyph)
-                {
-                    gui->surfaces().glyphSurfaces.set(k, glyph);
-                }
-            }
-            if (glyph)
-            {
-                SDL_SetSurfaceColorMod(glyph, r, g, b);
-                SDL_SetSurfaceBlendMode(glyph, SDL_BLENDMODE_BLEND);
-                SDL_SetSurfaceAlphaMod(glyph, 255);
-                SDL_Rect dst;
-                dst.x = xPos;
-                dst.y = yPos;
-                char bytes[4] = { text[i], text[i + 1], text[i + 2], 0 };
-                uint32_t codepoint = ((c & 15) << 12) | (((uint8_t)text[i + 1] & 63) << 6) | ((uint8_t)text[i + 2] & 63);
-                gui->presenter.glyph(chineseGlyphFont(codepoint), bytes, dst.x, dst.y, { r, g, b, 255 });
-                SDL_BlitSurface(glyph, nullptr, sur, &dst);
-            }
-            xPos += 20;
-            i += 3;
-        }
-        else
-        {
-            // 空格或控制字符, 仅前进
-            xPos += 10;
-            i += 1;
-        }
+        xPos += count >= 3 ? 20 : 10;
+        i += count;
     }
 }
 
@@ -219,18 +137,6 @@ void GuiRenderer::drawBig5ShadowText(const char* word, int xPos, int yPos, uint3
     std::string utf8 = cp950toutf8(word);
     drawText(utf8, xPos + 1, yPos, color2);
     drawText(utf8, xPos, yPos, color1);
-}
-
-void GuiRenderer::drawTextWithRect(const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
-{
-
-    if (w < 0)
-    {
-        w = drawLength(word) * 10 + 7;
-    }
-    drawRectangle(gui->surfaces().screen, x, y, w, 28, 0, colColor(0xFF), 50);
-    drawShadowText(word, x + 3, y + 3, color1, color2);
-    updateScreen(gui->surfaces().screen, x, y, w + 1, 29);
 }
 
 void GuiRenderer::drawTextWithRectNoUpdate(const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)

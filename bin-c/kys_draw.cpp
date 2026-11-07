@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <format>
 #include <memory>
 #include <vector>
 
@@ -53,12 +54,12 @@ void GuiRenderer::drawTitlePic(int num, int px, int py)
     }
 #endif
     // 主标题图使用 smp 贴图
-    if (num < 0 || num >= gui->sPicAmount)
+    if (num < 0 || num >= int(gui->titleSprites.size()))
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->titleIdx.data(), gui->titlePic.data(),
-        nullptr, nullptr, 0, 0, 0, 0, 0);
+    drawSprite((const char*)gui->aCol, num, px, py, gui->titleSprites,
+        nullptr, nullptr, 0, 0);
 }
 
 void GuiRenderer::drawMPic(int num, int px, int py)
@@ -81,9 +82,9 @@ void GuiRenderer::drawMPic(int num, int px, int py, int shadow, int alpha, uint3
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->mIdx.data(), gui->mPic.data(),
-        nullptr, nullptr, 0, 0, 0, shadow, alpha,
-        nullptr, nullptr, 0, 0, 0, 4096, mixColor, mixAlpha, totalpix);
+    drawSprite((const char*)gui->aCol, num, px, py, gui->mSprites,
+        nullptr, nullptr, shadow, alpha,
+        nullptr, nullptr, 0, 0, 4096, mixColor, mixAlpha, totalpix);
 }
 
 void GuiRenderer::drawSPic(int num, int px, int py, int xx, int yy, int xw, int yh)
@@ -106,9 +107,9 @@ void GuiRenderer::drawSPic(int num, int px, int py, int xx, int yy, int xw, int 
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->sIdx.data(), gui->sPic.data(),
-        nullptr, gui->surfaces().screen, screenWidth(), screenHeight(), gui->surfaces().screen->pitch,
-        shadow, alpha, nullptr, nullptr, 0, 0, 0, 0, mixColor, mixAlpha);
+    drawSprite((const char*)gui->aCol, num, px, py, gui->sSprites,
+        nullptr, gui->surfaces().screen,
+        shadow, alpha, nullptr, nullptr, 0, 0, 0, mixColor, mixAlpha);
 }
 
 void GuiRenderer::drawSPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
@@ -124,14 +125,14 @@ void GuiRenderer::drawSPic(int num, int px, int py, int shadow, int alpha, int d
         num = 0;
         py -= 50;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->sIdx.data(), gui->sPic.data(),
-        nullptr, nullptr, 0, 0, 0, shadow, alpha,
+    drawSprite((const char*)gui->aCol, num, px, py, gui->sSprites,
+        nullptr, nullptr, shadow, alpha,
         (char*)gui->blockImg.data(), (const char*)&gui->blockScreen,
-        gui->imageWidth, gui->imageHeight, (int)sizeof(int16_t), depth, mixColor, mixAlpha);
+        gui->imageWidth, gui->imageHeight, depth, mixColor, mixAlpha);
 }
 
-void GuiRenderer::initialSPic(int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
-    char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
+void GuiRenderer::initialSPic(int num, int px, int py, SDL_Surface* img,
+    char* blockW, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     ensureMapTiles(MapTiles::Scene);
@@ -139,14 +140,14 @@ void GuiRenderer::initialSPic(int num, int px, int py, SDL_Surface* img, int wid
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->sIdx.data(), gui->sPic.data(),
-        nullptr, img, widthI, heightI, (int)sizeof(int16_t),
-        0, 0, blockW, nullptr, widthW, heightW, 0, depth, mixColor, mixAlpha);
+    drawSprite((const char*)gui->aCol, num, px, py, gui->sSprites,
+        nullptr, img,
+        0, 0, blockW, nullptr, 0, 0, depth, mixColor, mixAlpha);
 }
 
 // 带裁剪区域的InitialSPic - 匹配Pascal版 InitialSPic(num, px, py, x, y, w, h, needBlock, depth, temp)
 void GuiRenderer::initialSPic(int num, int px, int py, int areaX, int areaY, int areaW, int areaH,
-    int needBlock, int depth, int temp)
+    int needBlock, int depth)
 {
 
     ensureMapTiles(MapTiles::Scene);
@@ -154,8 +155,8 @@ void GuiRenderer::initialSPic(int num, int px, int py, int areaX, int areaY, int
     {
         return;
     }
-    SDL_Surface* pImg = (temp == 0) ? gui->surfaces().imgScene : gui->surfaces().imgSceneBack;
-    char* pBlock = (temp == 0) ? (char*)gui->blockImg.data() : (char*)gui->blockImg2.data();
+    SDL_Surface* pImg = gui->surfaces().mapGround;
+    char* pBlock = (char*)gui->blockImg.data();
     if (!pImg)
     {
         return;
@@ -176,14 +177,14 @@ void GuiRenderer::initialSPic(int num, int px, int py, int areaX, int areaY, int
     }
     if (needBlock != 0)
     {
-        drawRle8Pic((const char*)gui->aCol, num, px, py, gui->sIdx.data(), gui->sPic.data(),
-            (const char*)&area, pImg, gui->imageWidth, gui->imageHeight, (int)sizeof(int16_t),
-            0, 0, pBlock, nullptr, 0, 0, 0, depth, 0, 0);
+        drawSprite((const char*)gui->aCol, num, px, py, gui->sSprites,
+            (const char*)&area, pImg,
+            0, 0, pBlock, nullptr, 0, 0, depth, 0, 0);
     }
     else
     {
-        drawRle8Pic((const char*)gui->aCol, num, px, py, gui->sIdx.data(), gui->sPic.data(),
-            (const char*)&area, pImg, gui->imageWidth, gui->imageHeight, (int)sizeof(int16_t),
+        drawSprite((const char*)gui->aCol, num, px, py, gui->sSprites,
+            (const char*)&area, pImg,
             0);
     }
 }
@@ -204,15 +205,16 @@ void GuiRenderer::drawHeadPic(int num, int px, int py, SDL_Surface* scr)
     std::string str = view.content.appPath + "head/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
-        SurfacePtr temporary(nullptr, SurfaceDeleter{&gui->presenter});
-        SDL_Surface* image = (num < (int)gui->surfaces().headSurface.size()) ? gui->surfaces().headSurface[num] : nullptr;
-        if (!image)
+        auto& cache = gui->surfaces().headSurface;
+        if (size_t(num) >= cache.size())
         {
-            temporary.reset(loadSurfaceFromFile(str));
-            image = temporary.get();
-            if (num < (int)gui->surfaces().headSurface.size())
-                gui->surfaces().headSurface[num] = temporary.release();
+            cache.resize(size_t(num) + 1);
         }
+        if (!cache[num])
+        {
+            cache[num] = loadSurfaceFromFile(str);
+        }
+        SDL_Surface* image = cache[num];
         if (image)
         {
             SDL_Rect dest = { px, py, image->w, image->h };
@@ -222,14 +224,13 @@ void GuiRenderer::drawHeadPic(int num, int px, int py, SDL_Surface* scr)
     else
     {
         ensurePortraits();
-        if (num >= 0 && num < gui->hPicAmount && !gui->hPic.empty())
+        if (num >= 0 && num < gui->hPicAmount && !gui->hSprites.empty())
         {
-            int offset = (num > 0) ? gui->hIdx[num - 1] : 0;
-            int16_t ys = *(const int16_t*)(&gui->hPic[offset + 6]);
+            int ys = gui->hSprites[num].anchorY;
             SDL_Rect area = { 0, 0, scr->w, scr->h };
-            drawRle8Pic((const char*)gui->aCol1, num, px, py + ys, gui->hIdx.data(), gui->hPic.data(),
-                (const char*)&area, scr, scr->w, scr->h, 0, 0, 0,
-                nullptr, nullptr, 0, 0, 0, 0, 0, 0);
+            drawSprite((const char*)gui->aCol1, num, px, py + ys, gui->hSprites,
+                (const char*)&area, scr, 0, 0,
+                nullptr, nullptr, 0, 0, 0, 0, 0);
         }
     }
 }
@@ -244,15 +245,16 @@ void GuiRenderer::drawHeadPic(int num, int px, int py, int shadow, int alpha, in
     std::string str = view.content.appPath + "head/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
-        SurfacePtr temporary(nullptr, SurfaceDeleter{&gui->presenter});
-        SDL_Surface* image = (num < (int)gui->surfaces().headSurface.size()) ? gui->surfaces().headSurface[num] : nullptr;
-        if (!image)
+        auto& cache = gui->surfaces().headSurface;
+        if (size_t(num) >= cache.size())
         {
-            temporary.reset(loadSurfaceFromFile(str));
-            image = temporary.get();
-            if (num < (int)gui->surfaces().headSurface.size())
-                gui->surfaces().headSurface[num] = temporary.release();
+            cache.resize(size_t(num) + 1);
         }
+        if (!cache[num])
+        {
+            cache[num] = loadSurfaceFromFile(str);
+        }
+        SDL_Surface* image = cache[num];
         if (image)
         {
             SDL_Rect dest = { px, py - 60, image->w, image->h };
@@ -262,11 +264,11 @@ void GuiRenderer::drawHeadPic(int num, int px, int py, int shadow, int alpha, in
     else
     {
         ensurePortraits();
-        if (num >= 0 && num < gui->hPicAmount && !gui->hPic.empty())
+        if (num >= 0 && num < gui->hPicAmount && !gui->hSprites.empty())
         {
-            drawRle8Pic((const char*)gui->aCol1, num, px, py, gui->hIdx.data(), gui->hPic.data(),
-                nullptr, nullptr, 0, 0, 0, shadow, alpha,
-                nullptr, nullptr, 0, 0, 0, depth, mixColor, mixAlpha);
+            drawSprite((const char*)gui->aCol1, num, px, py, gui->hSprites,
+                nullptr, nullptr, shadow, alpha,
+                nullptr, nullptr, 0, 0, depth, mixColor, mixAlpha);
         }
     }
 }
@@ -287,15 +289,16 @@ void GuiRenderer::drawIPic(int num, int px, int py, int shadow, int alpha, uint3
     std::string str = view.content.appPath + "item/" + std::to_string(num) + ".png";
     if (filefunc::fileExist(str))
     {
-        SurfacePtr temporary(nullptr, SurfaceDeleter{&gui->presenter});
-        SDL_Surface* image = (num < (int)gui->surfaces().itemSurface.size()) ? gui->surfaces().itemSurface[num] : nullptr;
-        if (!image)
+        auto& cache = gui->surfaces().itemSurface;
+        if (size_t(num) >= cache.size())
         {
-            temporary.reset(loadSurfaceFromFile(str));
-            image = temporary.get();
-            if (num < (int)gui->surfaces().itemSurface.size())
-                gui->surfaces().itemSurface[num] = temporary.release();
+            cache.resize(size_t(num) + 1);
         }
+        if (!cache[num])
+        {
+            cache[num] = loadSurfaceFromFile(str);
+        }
+        SDL_Surface* image = cache[num];
         if (image)
         {
             SDL_Rect dest = { px, py, image->w, image->h };
@@ -335,16 +338,16 @@ void GuiRenderer::drawBPic(int num, int px, int py, int shadow, int alpha, int d
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->wIdx.data(), gui->wPic.data(),
-        nullptr, nullptr, 0, 0, 0,
+    drawSprite((const char*)gui->aCol, num, px, py, gui->wSprites,
+        nullptr, nullptr,
         shadow, alpha,
-        (char*)gui->blockImg2.data(), (const char*)&gui->blockScreen,
-        gui->imageWidth, gui->imageHeight, sizeof(int16_t),
+        (char*)gui->blockImg.data(), (const char*)&gui->blockScreen,
+        gui->imageWidth, gui->imageHeight,
         depth, mixColor, mixAlpha);
 }
 
-void GuiRenderer::initialBPic(int num, int px, int py, SDL_Surface* img, int widthI, int heightI,
-    char* blockW, int widthW, int heightW, int depth, uint32_t mixColor, int mixAlpha)
+void GuiRenderer::initialBPic(int num, int px, int py, SDL_Surface* img,
+    char* blockW, int depth, uint32_t mixColor, int mixAlpha)
 {
 
     ensureMapTiles(MapTiles::Battle);
@@ -352,9 +355,9 @@ void GuiRenderer::initialBPic(int num, int px, int py, SDL_Surface* img, int wid
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->wIdx.data(), gui->wPic.data(),
-        nullptr, img, widthI, heightI, (int)sizeof(int16_t),
-        0, 0, blockW, nullptr, widthW, heightW, 0, depth, mixColor, mixAlpha);
+    drawSprite((const char*)gui->aCol, num, px, py, gui->wSprites,
+        nullptr, img,
+        0, 0, blockW, nullptr, 0, 0, depth, mixColor, mixAlpha);
 }
 
 void GuiRenderer::drawEPic(int num, int px, int py)
@@ -365,8 +368,8 @@ void GuiRenderer::drawEPic(int num, int px, int py)
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->eIdx.data(), gui->ePic.data(),
-        nullptr, nullptr, 0, 0, 0, 0, 0);
+    drawSprite((const char*)gui->aCol, num, px, py, gui->eSprites,
+        nullptr, nullptr, 0, 0);
 }
 
 void GuiRenderer::drawEPic(int num, int px, int py, int shadow, int alpha, int depth, uint32_t mixColor, int mixAlpha)
@@ -377,11 +380,11 @@ void GuiRenderer::drawEPic(int num, int px, int py, int shadow, int alpha, int d
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->eIdx.data(), gui->ePic.data(),
-        nullptr, gui->surfaces().screen, screenWidth(), screenHeight(), gui->surfaces().screen->pitch,
+    drawSprite((const char*)gui->aCol, num, px, py, gui->eSprites,
+        nullptr, gui->surfaces().screen,
         shadow, alpha,
-        (char*)gui->blockImg2.data(), (const char*)&gui->blockScreen,
-        gui->imageWidth, gui->imageHeight, sizeof(int16_t),
+        (char*)gui->blockImg.data(), (const char*)&gui->blockScreen,
+        gui->imageWidth, gui->imageHeight,
         depth, mixColor, mixAlpha);
 }
 
@@ -404,19 +407,19 @@ void GuiRenderer::drawFPic(int headnum, int num, int px, int py, int shadow, int
     {
         return;
     }
-    if (gui->fPic[headnum].empty())
+    if (gui->fSprites[headnum].empty())
     {
         return;
     }
-    if (num < 0 || num >= (int)gui->fIdx[headnum].size())
+    if (num < 0 || num >= (int)gui->fSprites[headnum].size())
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->fIdx[headnum].data(), gui->fPic[headnum].data(),
-        nullptr, gui->surfaces().screen, screenWidth(), screenHeight(), gui->surfaces().screen->pitch,
+    drawSprite((const char*)gui->aCol, num, px, py, gui->fSprites[headnum],
+        nullptr, gui->surfaces().screen,
         shadow, alpha,
-        (char*)gui->blockImg2.data(), (const char*)&gui->blockScreen,
-        gui->imageWidth, gui->imageHeight, sizeof(int16_t),
+        (char*)gui->blockImg.data(), (const char*)&gui->blockScreen,
+        gui->imageWidth, gui->imageHeight,
         depth, mixColor, mixAlpha);
 }
 
@@ -427,8 +430,8 @@ void GuiRenderer::drawCPic(int num, int px, int py, int shadow, int alpha)
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->cIdx.data(), gui->cPic.data(),
-        nullptr, nullptr, 0, 0, 0, shadow, alpha);
+    drawSprite((const char*)gui->aCol, num, px, py, gui->cSprites,
+        nullptr, nullptr, shadow, alpha);
 }
 
 void GuiRenderer::drawCPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor, int mixAlpha)
@@ -438,33 +441,16 @@ void GuiRenderer::drawCPic(int num, int px, int py, int shadow, int alpha, uint3
     {
         return;
     }
-    drawRle8Pic((const char*)gui->aCol, num, px, py, gui->cIdx.data(), gui->cPic.data(),
-        nullptr, nullptr, 0, 0, 0, shadow, alpha,
-        nullptr, nullptr, 0, 0, 0, 0, mixColor, mixAlpha);
-}
-
-void getPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, int& xs, int& ys)
-{
-    w = 0;
-    h = 0;
-    xs = 0;
-    ys = 0;
-    if (!pidx || !ppic || num < 0)
-    {
-        return;
-    }
-    int offset = (num == 0) ? 0 : pidx[num - 1];
-    const uint8_t* p = ppic + offset;
-    w = *(int16_t*)(p);
-    h = *(int16_t*)(p + 2);
-    xs = *(int16_t*)(p + 4);
-    ys = *(int16_t*)(p + 6);
+    drawSprite((const char*)gui->aCol, num, px, py, gui->cSprites,
+        nullptr, nullptr, shadow, alpha,
+        nullptr, nullptr, 0, 0, 0, mixColor, mixAlpha);
 }
 
 // ---- 主绘制调度 ----
 
 void GuiRenderer::redraw()
 {
+    gui->presenter.clear(gui->surfaces().screen);
 
     switch (view.state.location)
     {
@@ -483,42 +469,74 @@ void GuiRenderer::redraw()
     }
 }
 
-void GuiRenderer::recordFreshScreen(int x, int y, int w, int h)
+void GuiRenderer::repaint()
 {
-
-    if (!gui->surfaces().screen || !gui->surfaces().freshScreen)
+    if (display.painting)
     {
         return;
     }
-    if (w == 0)
+    display.painting = true;
+    struct Reset
     {
-        w = screenWidth();
-    }
-    if (h == 0)
+        GuiDisplayState& s;
+        ~Reset() { s.painting = false; }
+    } reset{ display };
+    gui->presenter.clear(gui->surfaces().screen);
+    if (display.background)
     {
-        h = screenHeight();
+        display.background();
     }
-    SDL_Rect r = { x, y, w, h };
-    blit(gui->surfaces().screen, &r, gui->surfaces().freshScreen, &r);
+    else
+    {
+        redraw();
+    }
+    paintScriptOverlays();
+    for (const auto& layer : display.layers)
+    {
+        layer.paint();
+    }
 }
 
-void GuiRenderer::loadFreshScreen(int x, int y, int w, int h)
+void GuiRenderer::paintScriptOverlays()
 {
-
-    if (!gui->surfaces().screen || !gui->surfaces().freshScreen)
+    for (const auto& overlay : display.script)
     {
-        return;
+        std::visit([&](const auto& cue)
+            {
+                using T = std::decay_t<decltype(cue)>;
+                if constexpr (std::is_same_v<T, ScriptTextEvent>)
+                {
+                    drawShadowText(cue.text, cue.x, cue.y, colColor(cue.foreground), colColor(cue.background));
+                }
+                else if constexpr (std::is_same_v<T, ScriptRectangleEvent>)
+                {
+                    drawRectangle(gui->surfaces().screen, cue.x, cue.y, cue.width, cue.height, 0, colColor(255), 50);
+                }
+                else
+                {
+                    if (cue.kind == 0)
+                    {
+                        if (cue.world)
+                        {
+                            drawMPic(cue.picture / 2, cue.x, cue.y);
+                        }
+                        else
+                        {
+                            drawSPic(cue.picture / 2, cue.x, cue.y, 0, 0, screenWidth(), screenHeight());
+                        }
+                    }
+                    else if (cue.kind == 1)
+                    {
+                        drawHeadPic(cue.picture, cue.x, cue.y);
+                    }
+                    else if (cue.kind == 2)
+                    {
+                        displayImage(std::format("{}pic/{}.png", view.content.appPath, cue.picture).c_str(), cue.x, cue.y);
+                    }
+                }
+            },
+            overlay);
     }
-    if (w == 0)
-    {
-        w = screenWidth();
-    }
-    if (h == 0)
-    {
-        h = screenHeight();
-    }
-    SDL_Rect r = { x, y, w, h };
-    blit(gui->surfaces().freshScreen, &r, gui->surfaces().screen, &r);
 }
 
 // ---- 大地图绘制 ----
@@ -549,50 +567,46 @@ void WorldMapOverview::draw(GuiRenderer& renderer) const
     renderer.ensureMapTiles(MapTiles::World);
     // The overview is a single raster layer. Decode each terrain color once,
     // independently of the full-size sprite's offsets and clipping.
-    std::vector<uint32_t> colors(renderer.gui->mIdx.size(), 0);
+    std::vector<uint32_t> colors(renderer.gui->mSprites.size(), 0);
     auto terrainColor = [&](int num)
     {
-        if (num < 0 || num >= (int)colors.size())
+        if (num < 0 || num >= int(colors.size()))
         {
-            return uint32_t{ 0xFF000000 };
+            return uint32_t{ 0xff000000 };
         }
         auto& color = colors[num];
-        if (color != 0)
+        if (color)
         {
             return color;
         }
-        color = 0xFF000000;
-        size_t offset = num == 0 ? 0 : renderer.gui->mIdx[num - 1];
-        size_t end = std::min<size_t>(renderer.gui->mIdx[num], renderer.gui->mPic.size());
-        if (offset + 8 > end)
+        color = 0xff000000;
+        const auto& sprite = renderer.gui->mSprites[num];
+        if (!sprite.surface)
         {
             return color;
         }
-        for (size_t row = offset + 8; row < end;)
+        for (size_t i = 0; i < sprite.coverage.size(); ++i)
         {
-            size_t length = renderer.gui->mPic[row++];
-            size_t next = std::min(row + length, end);
-            while (row + 2 <= next)
+            if (sprite.coverage[i])
             {
-                row++;    // transparent run
-                int count = renderer.gui->mPic[row++];
-                if (count > 0 && row + count <= next)
-                {
-                    int index = renderer.gui->mPic[row] * 3;
-                    color = SDL_MapSurfaceRGB(renderer.gui->surfaces().screen, renderer.gui->aCol[index] * 4, renderer.gui->aCol[index + 1] * 4, renderer.gui->aCol[index + 2] * 4);
-                    return color;
-                }
+                auto* row = static_cast<uint8_t*>(sprite.surface->pixels) + (i / sprite.surface->w) * sprite.surface->pitch;
+                int index = row[i % sprite.surface->w] * 3;
+                color |= renderer.gui->aCol[index] * 4 << 16 | renderer.gui->aCol[index + 1] * 4 << 8 | renderer.gui->aCol[index + 2] * 4;
+                break;
             }
-            row = next;
         }
         return color;
     };
-
-    renderer.gui->presenter.clear(renderer.gui->surfaces().screen);
-    for (int y = 0; y < renderer.gui->surfaces().screen->h; y++)
+    auto& image = renderer.gui->surfaces().overview;
+    if (!image)
     {
-        auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(renderer.gui->surfaces().screen->pixels) + y * renderer.gui->surfaces().screen->pitch);
-        for (int x = 0; x < renderer.gui->surfaces().screen->w; x++)
+        image = SDL_CreateSurface(renderer.screenWidth(), renderer.screenHeight(), SDL_PIXELFORMAT_ARGB8888);
+    }
+    SDL_FillSurfaceRect(image, nullptr, 0xff000000);
+    for (int y = 0; y < image->h; y++)
+    {
+        auto* row = reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(image->pixels) + y * image->pitch);
+        for (int x = 0; x < image->w; x++)
         {
             auto tile = mapPosition((float)x, (float)y);
             if (tile.x >= 0 && tile.x < 480 && tile.y >= 0 && tile.y < 480)
@@ -601,6 +615,7 @@ void WorldMapOverview::draw(GuiRenderer& renderer) const
             }
         }
     }
+    renderer.blit(image, nullptr, renderer.surfaces().screen, nullptr);
 }
 
 void GuiRenderer::drawMMap()
@@ -670,10 +685,13 @@ void GuiRenderer::drawMMap()
                     BuildArray[k].b = num;
 
                     // 按Pascal版计算排序深度
-                    int16_t width = *(int16_t*)(&gui->mPic[gui->mIdx[num - 1]]);
-                    int16_t height = *(int16_t*)(&gui->mPic[gui->mIdx[num - 1] + 2]);
-                    int16_t xoffset = *(int16_t*)(&gui->mPic[gui->mIdx[num - 1] + 4]);
-                    int16_t yoffset = *(int16_t*)(&gui->mPic[gui->mIdx[num - 1] + 6]);
+                    const auto& sprite = gui->mSprites[num];
+                    if (!sprite.surface)
+                    {
+                        continue;
+                    }
+                    int width = sprite.surface->w, height = sprite.surface->h;
+                    int xoffset = sprite.anchorX, yoffset = sprite.anchorY;
                     BuildArray[k].c = ((i1 + i2) - (width + 35) / 36 - (yoffset - height + 1) / 9) * 1024 + i2;
                     if (i1 == view.state.worldX && i2 == view.state.worldY)
                     {
@@ -757,6 +775,10 @@ void GuiRenderer::drawScene()
 
 void GuiRenderer::drawScene(const SceneImage& image)
 {
+    if (gui->activeScene != image.scene || gui->mapDirty)
+    {
+        initialScene(image, 0);
+    }
 
     if (image.event < 0)
     {
@@ -789,8 +811,7 @@ void GuiRenderer::drawSceneWithoutRole()
 
 void GuiRenderer::drawSceneWithoutRole(int cx, int cy)
 {
-
-    if (!gui->surfaces().imgScene)
+    if (!gui->surfaces().mapGround)
     {
         return;
     }
@@ -834,33 +855,20 @@ void GuiRenderer::initialScene(int onlyvisible)
 
 void GuiRenderer::initialScene(const SceneImage& image, int onlyvisible)
 {
-
-    if (!gui->surfaces().imgScene)
+    if (!gui->surfaces().mapGround)
     {
         return;
     }
 
-#ifdef __EMSCRIPTEN__
-    if (onlyvisible == 0)
-    {
-        webLoading("正在准备场景…");
-    }
-#endif
     SDL_LockMutex(gui->mutex);
     preferences.loadingScene = true;
 
+    gui->activeScene = image.scene;
+    gui->displayedBattleMap = -1;
+    gui->mapDirty = false;
     int x1 = 0, y1 = 0, w = gui->imageWidth, h = gui->imageHeight;
 
-    if (onlyvisible == 0)
-    {
-        gui->presenter.fill(gui->surfaces().imgScene, nullptr, 0xFF000000);
-        if (gui->surfaces().imgSceneBack)
-        {
-            gui->presenter.fill(gui->surfaces().imgSceneBack, nullptr, 1);
-        }
-        expandGroundOnImg(gui->surfaces().imgScene, gui->imageWidth, gui->imageHeight, image.tiles[0], true);
-    }
-    else
+    if (onlyvisible != 0)
     {
         TPosition lt;
         if (image.event >= 0)
@@ -877,7 +885,17 @@ void GuiRenderer::initialScene(const SceneImage& image, int onlyvisible)
         h = screenHeight();
     }
 
-    int onback = (onlyvisible > 0 && image.scene >= 0) ? 1 : 0;
+    // Rebuild the changed region from terrain, including cleared pixels and
+    // depth. Repainting over the previous object leaves ghosts when it moves.
+    SDL_Rect bounds{ 0, 0, gui->imageWidth, gui->imageHeight }, region{ x1, y1, w, h };
+    SDL_GetRectIntersection(&bounds, &region, &region);
+    SDL_SetSurfaceClipRect(gui->surfaces().mapGround, &region);
+    gui->presenter.fill(gui->surfaces().mapGround, &region, 0xff000000);
+    for (int x = region.x; x < region.x + region.w; ++x)
+    {
+        std::fill_n(gui->blockImg.begin() + x * gui->imageHeight + region.y, region.h, 0);
+    }
+    expandGroundOnImg(gui->surfaces().mapGround, image.tiles[0], true);
 
     // 先绘制地面层（SData[4] <= 0）
     for (int i1 = 0; i1 < 64; i1++)
@@ -890,7 +908,7 @@ void GuiRenderer::initialScene(const SceneImage& image, int onlyvisible)
                 if (num > 0)
                 {
                     TPosition pos = calPosOnImage(i1, i2);
-                    initialSPic(num, pos.x, pos.y, x1, y1, w, h, 1, 0, onback);
+                    initialSPic(num, pos.x, pos.y, x1, y1, w, h, 1, 0);
                 }
             }
         }
@@ -899,50 +917,26 @@ void GuiRenderer::initialScene(const SceneImage& image, int onlyvisible)
     // 按对角线顺序绘制建筑层（保证正确遮挡）
     for (int mini = 0; mini < 64; mini++)
     {
-        initialSceneOnePosition(image, mini, mini, x1, y1, w, h, calBlock(mini, mini), onback);
+        initialSceneOnePosition(image, mini, mini, x1, y1, w, h, calBlock(mini, mini));
         for (int maxi = mini + 1; maxi < 64; maxi++)
         {
-            initialSceneOnePosition(image, maxi, mini, x1, y1, w, h, calBlock(maxi, mini), onback);
-            initialSceneOnePosition(image, mini, maxi, x1, y1, w, h, calBlock(mini, maxi), onback);
+            initialSceneOnePosition(image, maxi, mini, x1, y1, w, h, calBlock(maxi, mini));
+            initialSceneOnePosition(image, mini, maxi, x1, y1, w, h, calBlock(mini, maxi));
         }
     }
 
-    if (onlyvisible > 0 && image.scene >= 0 && x1 >= 0 && y1 >= 0)
-    {
-        // 遮挡值仅更新主角附近的即可
-        TPosition spos = calPosOnImage(image.x, image.y);
-        int bx = spos.x - 36;
-        int by = spos.y - 100;
-        for (int i1 = bx; i1 <= bx + 72; i1++)
-        {
-            if (i1 >= 0 && i1 < gui->imageWidth)
-            {
-                int num = i1 * gui->imageHeight + by;
-                if (by >= 0 && num >= 0 && num + 200 <= (int)gui->blockImg.size())
-                {
-                    memcpy(&gui->blockImg[num], &gui->blockImg2[num], 200 * sizeof(int16_t));
-                }
-            }
-        }
-        // 将ImgSceneBack的可见区域拷贝到ImgScene
-        if (gui->surfaces().imgSceneBack)
-        {
-            SDL_Rect rect = { x1, y1, w, h };
-            blit(gui->surfaces().imgSceneBack, &rect, gui->surfaces().imgScene, &rect);
-        }
-    }
-
+    SDL_SetSurfaceClipRect(gui->surfaces().mapGround, nullptr);
     preferences.loadingScene = false;
     SDL_UnlockMutex(gui->mutex);
 }
 
 // 匹配Pascal版: InitialSceneOnePosition(i1, i2, x1, y1, w, h, depth, temp)
-void GuiRenderer::initialSceneOnePosition(int x, int y, int x1, int y1, int w, int h, int depth, int temp)
+void GuiRenderer::initialSceneOnePosition(int x, int y, int x1, int y1, int w, int h, int depth)
 {
-    initialSceneOnePosition(sceneImage(), x, y, x1, y1, w, h, depth, temp);
+    initialSceneOnePosition(sceneImage(), x, y, x1, y1, w, h, depth);
 }
 
-void GuiRenderer::initialSceneOnePosition(const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth, int temp)
+void GuiRenderer::initialSceneOnePosition(const SceneImage& image, int x, int y, int x1, int y1, int w, int h, int depth)
 {
 
     if (image.scene < 0)
@@ -955,21 +949,21 @@ void GuiRenderer::initialSceneOnePosition(const SceneImage& image, int x, int y,
     if (image.tiles[4][x][y] > 0)
     {
         int num = image.tiles[0][x][y] / 2;
-        initialSPic(num, pos.x, pos.y, x1, y1, w, h, 1, depth, temp);
+        initialSPic(num, pos.x, pos.y, x1, y1, w, h, 1, depth);
     }
 
     // 建筑层1 (偏移 SData[4])
     if (image.tiles[1][x][y] > 0)
     {
         int num = image.tiles[1][x][y] / 2;
-        initialSPic(num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth, temp);
+        initialSPic(num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth);
     }
 
     // 建筑层2 (偏移 SData[5])
     if (image.tiles[2][x][y] > 0)
     {
         int num = image.tiles[2][x][y] / 2;
-        initialSPic(num, pos.x, pos.y - image.tiles[5][x][y], x1, y1, w, h, 1, depth, temp);
+        initialSPic(num, pos.x, pos.y - image.tiles[5][x][y], x1, y1, w, h, 1, depth);
     }
 
     // 事件图 (偏移 SData[4])
@@ -981,7 +975,7 @@ void GuiRenderer::initialSceneOnePosition(const SceneImage& image, int x, int y,
         {
             if (preferences.sceneAnimationMode == 2)
             {
-                initialSPic(num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth, temp);
+                initialSPic(num, pos.x, pos.y - image.tiles[4][x][y], x1, y1, w, h, 1, depth);
             }
         }
     }
@@ -992,15 +986,15 @@ int calBlock(int x, int y)
     return 128 * (x + y) + y;
 }
 
-void GuiRenderer::expandGroundOnImg(SDL_Surface* img, int imgW, int imgH)
+void GuiRenderer::expandGroundOnImg(SDL_Surface* img)
 {
     if (view.state.location == 1 && view.state.currentScene >= 0)
-        expandGroundOnImg(img, imgW, imgH, view.state.sceneTiles[view.state.currentScene][0], true);
+        expandGroundOnImg(img, view.state.sceneTiles[view.state.currentScene][0], true);
     else if (view.state.location == 2)
-        expandGroundOnImg(img, imgW, imgH, view.state.battleField[0], false);
+        expandGroundOnImg(img, view.state.battleField[0], false);
 }
 
-void GuiRenderer::expandGroundOnImg(SDL_Surface* img, int imgW, int imgH, const int16_t (&ground)[64][64], bool sceneMode)
+void GuiRenderer::expandGroundOnImg(SDL_Surface* img, const int16_t (&ground)[64][64], bool sceneMode)
 {
 
     if (preferences.expandGround == 0 || !img)
@@ -1071,11 +1065,11 @@ void GuiRenderer::expandGroundOnImg(SDL_Surface* img, int imgW, int imgH, const 
             int num = gui->extendedGround[x][y] / 2;
             if (sceneMode)
             {
-                initialSPic(num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
+                initialSPic(num, pos.x, pos.y, img, nullptr, 0);
             }
             else if (!sceneMode)
             {
-                initialBPic(num, pos.x, pos.y, img, imgW, imgH, nullptr, 0, 0, 0);
+                initialBPic(num, pos.x, pos.y, img, nullptr, 0);
             }
         }
     }
@@ -1083,8 +1077,7 @@ void GuiRenderer::expandGroundOnImg(SDL_Surface* img, int imgW, int imgH, const 
 
 void GuiRenderer::loadScenePart(int x1, int y1)
 {
-
-    if (!gui->surfaces().imgScene || !gui->surfaces().screen)
+    if (!gui->surfaces().mapGround || !gui->surfaces().screen)
     {
         return;
     }
@@ -1093,7 +1086,7 @@ void GuiRenderer::loadScenePart(int x1, int y1)
     SDL_Rect src = { x1, y1, preferences.centerX * 2, preferences.centerY * 2 };
     SDL_Rect dst = { 0, 0, preferences.centerX * 2, preferences.centerY * 2 };
     gui->presenter.clear(gui->surfaces().screen);
-    blit(gui->surfaces().imgScene, &src, gui->surfaces().screen, &dst);
+    blit(gui->surfaces().mapGround, &src, gui->surfaces().screen, &dst);
 }
 
 // ---- 战场绘制 ----
@@ -1122,8 +1115,12 @@ void GuiRenderer::drawBField(int needProgress)
 
 void GuiRenderer::drawBfieldWithoutRole()
 {
+    if (gui->activeScene >= 0 || gui->mapDirty)
+    {
+        initialBFieldImage();
+    }
 
-    if (!gui->surfaces().imgBField)
+    if (!gui->surfaces().mapGround)
     {
         return;
     }
@@ -1203,22 +1200,24 @@ void GuiRenderer::initialBFieldImage()
 
 void GuiRenderer::initialBFieldImage(const BattleMapImage& map)
 {
+    gui->activeScene = -1;
+    gui->mapDirty = false;
 
-    if (!gui->surfaces().imgBField)
+    if (!gui->surfaces().mapGround)
     {
         return;
     }
-    gui->presenter.fill(gui->surfaces().imgBField, nullptr, 0);
-    if (gui->surfaces().imgBBuild)
+    gui->presenter.fill(gui->surfaces().mapGround, nullptr, 0);
+    if (gui->surfaces().mapBuildings)
     {
-        gui->presenter.fill(gui->surfaces().imgBBuild, nullptr, SDL_MapSurfaceRGBA(gui->surfaces().imgBBuild, 0, 0, 0, 1));
+        gui->presenter.fill(gui->surfaces().mapBuildings, nullptr, SDL_MapSurfaceRGBA(gui->surfaces().mapBuildings, 0, 0, 0, 1));
     }
-    if (!gui->blockImg2.empty())
+    if (!gui->blockImg.empty())
     {
         // Pascal: FillChar($FF) → 每个 int16_t = -1, 表示"无建筑"(最小深度)
-        memset(gui->blockImg2.data(), 0xFF, gui->blockImg2.size() * sizeof(int16_t));
+        memset(gui->blockImg.data(), 0xFF, gui->blockImg.size() * sizeof(int16_t));
     }
-    expandGroundOnImg(gui->surfaces().imgBField, gui->imageWidth, gui->imageHeight, map.tiles[0], false);
+    expandGroundOnImg(gui->surfaces().mapGround, map.tiles[0], false);
 
     // Pascal: diagonal order for sumi=0..126, i1=63 downto 0, i2=sumi-i1
     for (int sumi = 0; sumi <= 126; sumi++)
@@ -1241,7 +1240,7 @@ void GuiRenderer::initialBFieldPosition(const BattleMapImage& map, int x, int y)
     int groundPic = map.tiles[0][x][y] / 2;
     if (preferences.expandGround == 0 && groundPic > 0)
     {
-        initialBPic(groundPic, pos.x, pos.y, gui->surfaces().imgBField, gui->imageWidth, gui->imageHeight, nullptr, 0, 0, 0);
+        initialBPic(groundPic, pos.x, pos.y, gui->surfaces().mapGround, nullptr, 0);
     }
 
     int buildPic = map.tiles[1][x][y] / 2;
@@ -1250,15 +1249,14 @@ void GuiRenderer::initialBFieldPosition(const BattleMapImage& map, int x, int y)
         // Pascal: depth = CalBlock(i1, i2), 与DrawRoleOnBfield中角色depth同一尺度
         int depth = calBlock(x, y);
         // Pascal: buildings go to ImgBBuild (needBlock=1)
-        initialBPic(buildPic, pos.x, pos.y, gui->surfaces().imgBBuild, gui->imageWidth, gui->imageHeight,
-            (char*)gui->blockImg2.data(), gui->imageWidth, gui->imageHeight, depth);
+        initialBPic(buildPic, pos.x, pos.y, gui->surfaces().mapBuildings,
+            (char*)gui->blockImg.data(), depth);
     }
 }
 
 void GuiRenderer::loadBfieldPart(int cx, int cy, int noBuild)
 {
-
-    if (!gui->surfaces().imgBField || !gui->surfaces().screen)
+    if (!gui->surfaces().mapGround || !gui->surfaces().screen)
     {
         return;
     }
@@ -1268,7 +1266,7 @@ void GuiRenderer::loadBfieldPart(int cx, int cy, int noBuild)
     SDL_Rect src = { lt.x, lt.y, preferences.centerX * 2, preferences.centerY * 2 };
     SDL_Rect dst = { 0, 0, preferences.centerX * 2, preferences.centerY * 2 };
     gui->presenter.clear(gui->surfaces().screen);
-    blit(gui->surfaces().imgBField, &src, gui->surfaces().screen, &dst);
+    blit(gui->surfaces().mapGround, &src, gui->surfaces().screen, &dst);
     if (noBuild == 0)
     {
         loadBFieldPart2(lt.x, lt.y, 0);
@@ -1277,15 +1275,14 @@ void GuiRenderer::loadBfieldPart(int cx, int cy, int noBuild)
 
 void GuiRenderer::loadBFieldPart2(int x, int y, int alpha)
 {
-
-    if (!gui->surfaces().imgBBuild || !gui->surfaces().screen)
+    if (!gui->surfaces().mapBuildings || !gui->surfaces().screen)
     {
         return;
     }
     SDL_Rect src = { x, y, preferences.centerX * 2, preferences.centerY * 2 };
     SDL_Rect dst = { 0, 0, preferences.centerX * 2, preferences.centerY * 2 };
-    SDL_SetSurfaceAlphaMod(gui->surfaces().imgBBuild, 255 - alpha * 255 / 100);
-    blit(gui->surfaces().imgBBuild, &src, gui->surfaces().screen, &dst);
+    SDL_SetSurfaceAlphaMod(gui->surfaces().mapBuildings, 255 - alpha * 255 / 100);
+    blit(gui->surfaces().mapBuildings, &src, gui->surfaces().screen, &dst);
 }
 
 void GuiRenderer::drawBattleCursor(const GuiBattleAim& request, int aimX, int aimY)
@@ -1298,14 +1295,14 @@ void GuiRenderer::drawBattleCursor(const GuiBattleAim& request, int aimX, int ai
     TPosition lt = calLtPosOnImageByCenter(request.originX, request.originY);
     int x = lt.x, y = lt.y;
     // Blit ground without building layer
-    if (gui->surfaces().imgBField && gui->surfaces().screen)
+    if (gui->surfaces().mapGround && gui->surfaces().screen)
     {
         gui->blockScreen.x = x;
         gui->blockScreen.y = y;
         SDL_Rect src = { x, y, preferences.centerX * 2, preferences.centerY * 2 };
         SDL_Rect dst = { 0, 0, preferences.centerX * 2, preferences.centerY * 2 };
         gui->presenter.clear(gui->surfaces().screen);
-        blit(gui->surfaces().imgBField, &src, gui->surfaces().screen, &dst);
+        blit(gui->surfaces().mapGround, &src, gui->surfaces().screen, &dst);
     }
     // Dim the entire screen
     transBlackScreen();

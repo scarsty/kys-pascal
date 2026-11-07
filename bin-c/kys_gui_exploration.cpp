@@ -138,7 +138,7 @@ void GuiExplorationInput::walk()
     int speed = 0;
     int gotoEntrance = -1;
     render.drawMMap();
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+    render.updateAllScreen();
     animation.mainMapStill = 0;
     animation.mainMapStillCount = 0;
 
@@ -418,7 +418,7 @@ void GuiExplorationInput::walk()
             }
             }
             render.redraw();
-            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+            render.updateAllScreen();
             if (view.state.location == 1)
             {
                 walking = 0;
@@ -429,7 +429,7 @@ void GuiExplorationInput::walk()
                 if (preferences.worldAnimationEnabled == 0)
                 {
                     render.redraw();
-                    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                    render.updateAllScreen();
                 }
             }
         }
@@ -458,7 +458,7 @@ void GuiExplorationInput::walk()
                 input.getMousePosition(axp2, ayp2, view.state.worldX, view.state.worldY);
                 TPosition pos = render.getPositionOnScreen(axp2, ayp2, view.state.worldX, view.state.worldY);
                 render.drawMPic(1, pos.x, pos.y, 0, 50, 0, 0);
-                render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                render.updateAllScreen();
             }
             SDL_Delay(40);
         }
@@ -600,7 +600,7 @@ int GuiExplorationInput::walkInScene()
                             audio.playMusic(view.state.scenes[view.state.currentScene].ExitMusic, -1);
                         }
                         render.redraw();
-                        render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                        render.updateAllScreen();
                         return 0;
                     }
                 }
@@ -761,7 +761,7 @@ int GuiExplorationInput::walkInScene()
             }
             }
             render.redraw();
-            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+            render.updateAllScreen();
         }
 
         if (releaseAfterStep && walking == 1)
@@ -788,7 +788,7 @@ int GuiExplorationInput::walkInScene()
                         render.drawMPic(1, pos.x, pos.y - view.state.sceneTiles[view.state.currentScene][4][axp2][ayp2], 0, 50, 0, 0);
                     }
                 }
-                render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                render.updateAllScreen();
             }
             SDL_Delay(40);
         }
@@ -807,12 +807,16 @@ void GuiExplorationInput::showSceneName(int snum)
     {
         return;
     }
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
     std::string name = cp950toutf8(view.state.scenes[snum].Name, sizeof(view.state.scenes[snum].Name));
     int nameLen = static_cast<int>(std::find(std::begin(view.state.scenes[snum].Name),
                                        std::end(view.state.scenes[snum].Name), '\0')
         - std::begin(view.state.scenes[snum].Name));
-    render.drawTextWithRect(name, preferences.centerX - nameLen * 5 + 7, 100, nameLen * 10 + 6, render.colColor(5), render.colColor(7));
+    auto nameLayer = render.layer([&]
+        {
+            render.drawTextWithRectNoUpdate(name, preferences.centerX - nameLen * 5 + 7, 100,
+                nameLen * 10 + 6, render.colColor(5), render.colColor(7));
+        });
+    render.updateAllScreen();
     if (view.state.scenes[snum].EntranceMusic >= 0)
     {
         audio.stopMusic();

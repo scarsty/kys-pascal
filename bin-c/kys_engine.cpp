@@ -43,56 +43,30 @@ namespace kysppc
 
 void GuiRenderer::applyRenderScale()
 {
-    auto& gui = *this->gui;
-    if (gui.screenTexture)
-    {
-        SDL_SetTextureScaleMode(gui.screenTexture, preferences.smooth == 0 ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
-    }
-}
-
-void GuiRenderer::updateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
-{
-
-    if (!gui->renderer || !scr1)
-    {
-        return;
-    }
-
-    SDL_Rect dest = { x, y, w, h };
-    if (w <= 0)
-    {
-        dest.w = preferences.centerX * 2;
-    }
-    if (h <= 0)
-    {
-        dest.h = preferences.centerY * 2;
-    }
-
-    if (scr1 == gui->surfaces().screen)
-    {
-#ifdef __EMSCRIPTEN__
-        audio.poll();
-#endif
-        void* p = (void*)((uintptr_t)gui->surfaces().screen->pixels + y * gui->surfaces().screen->pitch + x * 4);
-        SDL_UpdateTexture(gui->screenTexture, &dest, p, gui->surfaces().screen->pitch);
-        if (!gui->presenter.present(gui->renderer))
-        {
-            SDL_RenderTexture(gui->renderer, gui->screenTexture, nullptr, nullptr);
-        }
-        SDL_RenderPresent(gui->renderer);
-#ifdef __EMSCRIPTEN__
-        EM_ASM({ Module.gamePresented(); });
-#endif
-    }
+    gui->presenter.setScaleMode(preferences.smooth == 0 ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
 }
 
 void GuiRenderer::updateAllScreen()
 {
-
-    if (gui->surfaces().screen)
+    if (display.painting || !gui->renderer || !gui->surfaces().screen)
     {
-        updateScreen(gui->surfaces().screen, 0, 0, preferences.centerX * 2, preferences.centerY * 2);
+        return;
     }
+    if (!display.layers.empty() || !display.script.empty() || display.background || gui->presenter.commandCount() == 0)
+    {
+        repaint();
+    }
+#ifdef __EMSCRIPTEN__
+    audio.poll();
+#endif
+    if (!gui->presenter.present(gui->renderer))
+    {
+        return;
+    }
+    SDL_RenderPresent(gui->renderer);
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ Module.gamePresented(); });
+#endif
 }
 
 void GuiRenderer::transBlackScreen()
@@ -452,20 +426,17 @@ void GuiMenus::quitConfirm()
         return;
     }
     askingQuit = true;
-    SurfacePtr quitBackground(SDL_CreateSurface(render.surfaces().screen->w, render.surfaces().screen->h, render.surfaces().screen->format), render.surfaceDeleter());
-    auto* tempscr = quitBackground.get();
-    render.blit(render.surfaces().screen, nullptr, tempscr, nullptr);
-    render.blit(tempscr, nullptr, render.surfaces().screen, nullptr);
-    render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 50);
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+    auto dimmer = render.layer([&]
+        {
+            render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 50);
+        });
     std::string menuStr[2] = { "取消", "確認" };
     if (commonMenu(preferences.centerX * 2 - 50, 2, 45, menuStr) == 1)
     {
         requestQuit();
     }
-    render.redraw();
-    render.blit(tempscr, nullptr, render.surfaces().screen, nullptr);
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+    dimmer.hide();
+    render.updateAllScreen();
 
     askingQuit = false;
 }

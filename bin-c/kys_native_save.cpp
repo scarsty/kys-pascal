@@ -158,7 +158,6 @@ void Game::loadNativeRecords(int num)
     decodeNativeRecords(game.content, *snapshot, num);
     restoreSnapshot(*snapshot);
     game.exploration.rebuildEntrances();
-    game.battle.resetPresentationCache();
 }
 
 void saveR(const GameView& game, int num)

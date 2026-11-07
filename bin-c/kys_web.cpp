@@ -7,13 +7,6 @@
 namespace kysppc
 {
 
-void webLoading(const char* label)
-{
-    EM_ASM({ Module.beginLoading(UTF8ToString($0)); }, label);
-    // Give the browser a paint opportunity before CPU scene preparation.
-    emscripten_sleep(20);
-}
-
 bool webMusicReady(int track)
 {
     return EM_ASM_INT({ return Module.prepareMusic($0) ? 1 : 0; }, track) != 0;

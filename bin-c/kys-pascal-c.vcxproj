@@ -175,6 +175,8 @@
     <ClCompile Include="kys_gui_travel.cpp" />
     <ClCompile Include="kys_audio.cpp" />
     <ClCompile Include="kys_assets.cpp" />
+    <ClCompile Include="kys_presenter.cpp" />
+    <ClCompile Include="kys_sprite.cpp" />
     <ClCompile Include="kys_engine_draw.cpp" />
     <ClCompile Include="kys_engine_text.cpp" />
     <ClCompile Include="kys_gui_utils.cpp" />
@@ -253,6 +255,9 @@
     <ClInclude Include="kys_exploration.h" />
     <ClInclude Include="kys_failure_reporting.h" />
     <ClInclude Include="kys_gui_context.h" />
+    <ClInclude Include="kys_gui_display.h" />
+    <ClInclude Include="kys_sprite.h" />
+    <ClInclude Include="kys_presenter.h" />
     <ClInclude Include="kys_gui_input.h" />
     <ClInclude Include="kys_gui_menus.h" />
     <ClInclude Include="kys_gui_preferences.h" />
@@ -262,7 +267,6 @@
     <ClInclude Include="kys_observation.h" />
     <ClInclude Include="kys_party_execution.h" />
     <ClInclude Include="kys_presentation.h" />
-    <ClInclude Include="kys_presenter.h" />
     <ClInclude Include="kys_random.h" />
     <ClInclude Include="kys_resource_handle.h" />
     <ClInclude Include="kys_rule_execution.h" />

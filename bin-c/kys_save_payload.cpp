@@ -317,7 +317,6 @@ ActionResult Game::restoreSave(const GameSavePayload& save)
     restoreSnapshot(*save.state);
     game.legacySaveLineage = save.legacyLineage;
     game.exploration.rebuildEntrances();
-    game.battle.resetPresentationCache();
     game.presentationEvents.clear();
     if (game.state.location == 2 && (game.state.battleControl || game.state.battleOperation))
         game.presentationEvents.emplace_back(BattleStartedEvent{game.state.currentBattle, game.state.battleRecord.MusicNum,

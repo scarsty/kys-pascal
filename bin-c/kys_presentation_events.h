@@ -22,7 +22,8 @@ struct BattleSceneImage
 {
     int cameraX = 0, cameraY = 0, aimX = 0, aimY = 0;
     std::vector<BattleActorImage> actors;
-    std::shared_ptr<const BattleMapImage> map;
+    int map = -1;
+    std::unique_ptr<const BattleMapImage> terrain;
     bool progress = false;
 };
 struct BattleCaptionEvent { BattleSceneImage scene; std::string text; };
@@ -91,7 +92,7 @@ enum class SceneAnimationKind { Camera, Walk, Pictures };
 struct SceneSpriteAnimation { int event, begin, end; bool fullRange = false; };
 struct SceneAnimationEvent
 {
-    std::shared_ptr<const SceneImage> scene;
+    std::unique_ptr<const SceneImage> scene;
     SceneAnimationKind kind;
     int fromX = 0, fromY = 0, toX = 0, toY = 0;
     std::vector<SceneSpriteAnimation> sprites;

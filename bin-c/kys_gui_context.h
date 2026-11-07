@@ -16,13 +16,19 @@ private:
     GuiPreferences preferences;
     AudioPlayer audio;
     GuiAnimationState animation;
-    GuiRenderer render{view, animation, preferences, audio};
+    GuiDisplayState display;
+    GuiRenderer render{ view, display, animation, preferences, audio };
     GuiInput input{render, preferences, audio};
     GuiSessionCallbacks callbacks;
     GuiMenus menus{owner, render, input, preferences, audio, callbacks};
     GuiExplorationInput exploration{owner, render, input, menus, preferences, animation, audio, callbacks};
     int previousBattleMusic = -1;
-    void resetPresentation() { exploration.reset(); }
+    void resetPresentation()
+    {
+        display.script.clear();
+        exploration.reset();
+        render.invalidateMap();
+    }
     void playSceneAnimation(const SceneAnimationEvent& animation);
     void playScriptNotice(const ScriptNoticeEvent& notice);
     int waitDialogueAdvance();

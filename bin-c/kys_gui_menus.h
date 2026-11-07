@@ -63,7 +63,7 @@ private:
     void saveOptionToIni(const char* section, const char* key, const std::string& value);
     void saveSystemToggleSettings();
     std::string growthSettingLabel();
-    void menuGrowthSettings(const SDL_Rect& parent, const std::function<void()>& onChange);
+    void menuGrowthSettings(const SDL_Rect& parent);
     void showStatusByTeam(int tnum);
     int battleMenu(int bnum);
     int selectMagic(int rnum);

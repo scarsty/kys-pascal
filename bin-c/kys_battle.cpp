@@ -1538,7 +1538,6 @@ bool BattleSystem::blocksScript(size_t depth) const
         (data_->battleAttack && depth <= data_->battleAttack->scriptDepth);
 }
 BattleSystem::~BattleSystem() = default;
-void BattleSystem::resetPresentationCache() { presentationMap_.reset(); }
 void BattleSystem::setScriptAim(int x, int y) { data_->battleAimX = x; data_->battleAimY = y; }
 void BattleSystem::restore(const GameState& snapshot)
 {

@@ -29,14 +29,11 @@ int GuiMenus::selectTeamMembers()
     menuStr[0] = "   全員參戰";
     menuStr[max] = "   開始戰鬥";
     std::string str = "選擇參戰人物";
-    render.drawTextWithRect(str, preferences.centerX - 63, 100, 126, render.colColor(0x21), render.colColor(0x23));
-    render.updateAllScreen();
-    render.recordFreshScreen(0, 0, preferences.centerX * 2, preferences.centerY * 2);
-
     auto showMultiMenu = [&]()
     {
+        render.drawTextWithRectNoUpdate(str, preferences.centerX - 63, 100, 126, render.colColor(0x21), render.colColor(0x23));
         int x = preferences.centerX - 105, y = 150;
-        render.loadFreshScreen(x + 30, y, 151, max * 22 + 29);
+
         std::string str1 = "參戰";
         render.drawRectangle(render.surfaces().screen, x + 30, y, 150, max * 22 + 28, 0, render.colColor(255), 50);
         for (int i = 0; i <= max; i++)
@@ -51,10 +48,10 @@ int GuiMenus::selectTeamMembers()
                 render.drawShadowText(str1, x + 133, y + 3 + 22 * i, cs1, cs2);
             }
         }
-        render.updateScreen(render.surfaces().screen, x + 30, y, 151, max * 22 + 29);
     };
+    auto showMultiMenuLayer = render.layer(showMultiMenu);
 
-    showMultiMenu();
+    render.updateAllScreen();
     while (input.wait())
     {
         input.checkBasicEvent();
@@ -74,7 +71,7 @@ int GuiMenus::selectTeamMembers()
                 {
                     result = 0;
                 }
-                showMultiMenu();
+                render.updateAllScreen();
             }
             if ((input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE) && menu == max)
             {
@@ -90,7 +87,7 @@ int GuiMenus::selectTeamMembers()
                 {
                     menu = max;
                 }
-                showMultiMenu();
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_DOWN)
             {
@@ -99,7 +96,7 @@ int GuiMenus::selectTeamMembers()
                 {
                     menu = 0;
                 }
-                showMultiMenu();
+                render.updateAllScreen();
             }
         }
         if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
@@ -122,7 +119,7 @@ int GuiMenus::selectTeamMembers()
                     {
                         result = 0;
                     }
-                    showMultiMenu();
+                    render.updateAllScreen();
                 }
                 if (input.event().button.button == SDL_BUTTON_LEFT && menu == max && result != 0)
                 {
@@ -140,7 +137,7 @@ int GuiMenus::selectTeamMembers()
                 menu = (int)((my - 152) / 22);
                 if (menup != menu)
                 {
-                    showMultiMenu();
+                    render.updateAllScreen();
                 }
             }
         }
@@ -218,16 +215,13 @@ int GuiMenus::battleMenu(int bnum)
     }
 
     int menu = 0;
-    render.redraw();
-    showSimpleStatus(view.state.battleRoles[bnum].rnum, preferences.centerX + 100, 50);
     auto buf = std::format("回合{}", view.state.battleRound);
     std::string s(buf);
-    render.drawTextWithRect(s, 160, 50, drawLength(s) * 10 + 6, render.colColor(0x21), render.colColor(0x23));
-    render.recordFreshScreen(0, 0, render.screenWidth(), render.screenHeight());
-
     auto showBMenu = [&]()
     {
-        render.loadFreshScreen(100, 50, 48, max * 22 + 29);
+        showSimpleStatus(view.state.battleRoles[bnum].rnum, preferences.centerX + 100, 50);
+        render.drawTextWithRectNoUpdate(s, 160, 50, drawLength(s) * 10 + 6, render.colColor(0x21), render.colColor(0x23));
+
         render.drawRectangle(render.surfaces().screen, 100, 50, 47, max * 22 + 28, 0, render.colColor(255), 50);
         int p2 = 0;
         for (int i2 = 0; i2 < 10; i2++)
@@ -240,11 +234,10 @@ int GuiMenus::battleMenu(int bnum)
                 p2++;
             }
         }
-        render.updateScreen(render.surfaces().screen, 100, 50, 48, max * 22 + 29);
     };
+    auto showBMenuLayer = render.layer(showBMenu);
 
-    showBMenu();
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+    render.updateAllScreen();
     while (input.wait())
     {
         input.checkBasicEvent();
@@ -266,7 +259,7 @@ int GuiMenus::battleMenu(int bnum)
                 {
                     menu = max;
                 }
-                showBMenu();
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_DOWN)
             {
@@ -275,7 +268,7 @@ int GuiMenus::battleMenu(int bnum)
                 {
                     menu = 0;
                 }
-                showBMenu();
+                render.updateAllScreen();
             }
         }
         if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
@@ -310,7 +303,7 @@ int GuiMenus::battleMenu(int bnum)
                 }
                 if (menup != menu)
                 {
-                    showBMenu();
+                    render.updateAllScreen();
                 }
             }
         }
@@ -358,11 +351,12 @@ GuiBattleAimResult GuiMenus::selectGuiBattleAim(const GuiBattleAim& request)
         if (actor >= 0 && actor < view.state.battleRoleCount)
             showSimpleStatus(view.state.battleRoles[actor].rnum, preferences.centerX + 100, 50);
         if (request.area == 1)
-            render.drawTextWithRect("選擇攻擊方向", 280, 200, 125, render.colColor(0x23), render.colColor(0x21));
-        render.updateAllScreen();
+            render.drawTextWithRectNoUpdate("選擇攻擊方向", 280, 200, 125, render.colColor(0x23), render.colColor(0x21));
+
     };
+    auto aimBackground = render.background(draw);
     input.setBattleSelecting(true);
-    draw();
+    render.updateAllScreen();
     while (input.wait())
     {
         input.checkBasicEvent();
@@ -404,7 +398,7 @@ GuiBattleAimResult GuiMenus::selectGuiBattleAim(const GuiBattleAim& request)
             }
             if (valid(tx, ty)) { x = tx; y = ty; }
         }
-        draw();
+        render.updateAllScreen();
     }
     input.setBattleSelecting(false);
     return {false, x, y};
@@ -435,7 +429,7 @@ int GuiMenus::selectMagic(int rnum)
     // ShowMagicMenu lambda
     auto showMagicMenu = [&]()
     {
-        render.redraw();
+
         render.drawRectangle(render.surfaces().screen, 100, 50, 167, maxMenu * 22 + 28, 0, render.colColor(255), 30);
         int p2 = 0;
         for (int i2 = 0; i2 < 10; i2++)
@@ -455,12 +449,12 @@ int GuiMenus::selectMagic(int rnum)
                 p2++;
             }
         }
-        render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
     };
+    auto showMagicMenuLayer = render.layer(showMagicMenu);
 
     render.redraw();
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
-    showMagicMenu();
+    render.updateAllScreen();
 
     int result = 0;
     while (input.wait())
@@ -484,7 +478,7 @@ int GuiMenus::selectMagic(int rnum)
                 {
                     menu = maxMenu;
                 }
-                showMagicMenu();
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_DOWN)
             {
@@ -493,7 +487,7 @@ int GuiMenus::selectMagic(int rnum)
                 {
                     menu = 0;
                 }
-                showMagicMenu();
+                render.updateAllScreen();
             }
         }
         else if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
@@ -525,7 +519,7 @@ int GuiMenus::selectMagic(int rnum)
                 }
                 if (menup != menu)
                 {
-                    showMagicMenu();
+                    render.updateAllScreen();
                 }
             }
         }
@@ -584,7 +578,7 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
 
     auto showTeamModeMenu = [&]()
     {
-        render.loadFreshScreen(x, y, w + 1, h + 1);
+
         render.drawRectangle(render.surfaces().screen, x, y, w, h, 0, render.colColor(255), 50);
         for (int i = 0; i < amount; i++)
         {
@@ -607,12 +601,13 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
         {
             render.drawShadowText(confirmStr, x + 3, y + 3 + 22 * amount, render.colColor(0x21), render.colColor(0x23));
         }
-        render.updateScreen(render.surfaces().screen, x, y, w + 1, h + 1);
+
     };
+    auto showTeamModeMenuLayer = render.layer(showTeamModeMenu);
 
     bool result = true;
-    render.recordFreshScreen(0, 0, render.screenWidth(), render.screenHeight());
-    showTeamModeMenu();
+
+    render.updateAllScreen();
 
     while (input.wait())
     {
@@ -639,7 +634,7 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
                 {
                     menu = amount - 1;
                 }
-                showTeamModeMenu();
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_DOWN)
             {
@@ -652,7 +647,7 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
                 {
                     menu = 0;
                 }
-                showTeamModeMenu();
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_LEFT && menu >= 0 && menu < amount)
             {
@@ -661,7 +656,7 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
                 {
                     tempmode[a[menu]] = 3;
                 }
-                showTeamModeMenu();
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_RIGHT && menu >= 0 && menu < amount)
             {
@@ -670,7 +665,7 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
                 {
                     tempmode[a[menu]] = 0;
                 }
-                showTeamModeMenu();
+                render.updateAllScreen();
             }
         }
         else if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
@@ -687,7 +682,7 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
                         {
                             tempmode[a[menu]] = 0;
                         }
-                        showTeamModeMenu();
+                        render.updateAllScreen();
                     }
                     else if (menu == -2)
                     {
@@ -718,7 +713,7 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
                 }
                 if (menup != menu)
                 {
-                    showTeamModeMenu();
+                    render.updateAllScreen();
                 }
             }
         }

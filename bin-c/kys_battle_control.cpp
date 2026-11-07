@@ -176,15 +176,24 @@ std::vector<BattleActorImage> captureBattleImages(const GameStateView& state)
 BattleSceneImage BattleSystem::captureBattleScene(const GameView& game)
 {
     const auto& state = game.state;
-    auto map = presentationMap_.lock();
-    if (!map || std::memcmp(map->tiles, state.battleField, sizeof(map->tiles)) != 0)
+    BattleSceneImage image;
+    image.cameraX = state.battleCursorX;
+    image.cameraY = state.battleCursorY;
+    image.aimX = state.battleAimX;
+    image.aimY = state.battleAimY;
+    image.actors = captureBattleImages(state);
+    image.progress = state.semiRealTime == 1;
+    image.map = state.battleRecord.BFieldNum;
+    const auto& content = game.content;
+    const int offset = image.map > 0 && image.map <= int(content.battleFieldOffsets.size()) ? content.battleFieldOffsets[image.map - 1] / 2 : 0;
+    const size_t words = sizeof(BattleMapImage) / sizeof(int16_t);
+    if (image.map < 0 || image.map >= int(content.battleFieldOffsets.size()) || offset < 0 || size_t(offset) + words > content.battleFields.size() || std::memcmp(content.battleFields.data() + offset, state.battleField, sizeof(BattleMapImage)) != 0)
     {
-        auto captured = std::make_shared<BattleMapImage>();
-        std::memcpy(captured->tiles, state.battleField, sizeof(captured->tiles));
-        map = std::move(captured);
-        presentationMap_ = map;
+        auto terrain = std::make_unique<BattleMapImage>();
+        std::memcpy(terrain->tiles, state.battleField, sizeof(terrain->tiles));
+        image.terrain = std::move(terrain);
     }
-    return {state.battleCursorX, state.battleCursorY, state.battleAimX, state.battleAimY, captureBattleImages(state), std::move(map), state.semiRealTime == 1};
+    return image;
 }
 void BattleSystem::beginBattleControl()
 {

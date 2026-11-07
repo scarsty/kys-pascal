@@ -117,13 +117,12 @@ if(KYS_BUILD_GUI)
         kys_engine.cpp kys_draw.cpp kys_main.cpp kys_battle_gui.cpp
         kys_gui_settings.cpp kys_gui_exploration.cpp kys_gui_path.cpp
         kys_gui_menu.cpp kys_gui_status.cpp kys_gui_save_dialog.cpp kys_gui_travel.cpp
-        kys_audio.cpp kys_assets.cpp kys_engine_draw.cpp kys_engine_text.cpp kys_gui_utils.cpp)
+        kys_presenter.cpp kys_sprite.cpp kys_audio.cpp kys_assets.cpp kys_engine_draw.cpp kys_engine_text.cpp kys_gui_utils.cpp)
     target_link_libraries(kys_gui PUBLIC kys_backend SDL3::SDL3 SDL3_ttf::SDL3_ttf SDL3_mixer::SDL3_mixer)
     add_executable(kys main.cpp)
     target_link_libraries(kys PRIVATE kys_gui)
     if(EMSCRIPTEN)
         target_sources(kys PRIVATE kys_web.cpp)
-        target_sources(kys_gui PRIVATE kys_presenter.cpp)
         find_package(SDL3_image CONFIG REQUIRED)
         target_link_libraries(kys_gui PUBLIC SDL3_image::SDL3_image bz2 brotlidec brotlicommon)
         target_link_directories(kys PRIVATE "${WASM_DEPS_DIR}/lib")
@@ -160,4 +159,13 @@ if(BUILD_TESTING AND NOT EMSCRIPTEN)
     endif()
     add_test(NAME dragon_rules_regressions COMMAND kys_dragon_rules_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/presets/dragon_dos12.ini")
+endif()
+
+if(BUILD_TESTING AND KYS_BUILD_GUI AND NOT EMSCRIPTEN)
+    add_executable(kys_rendering_tests tests/rendering_tests.cpp)
+    target_link_libraries(kys_rendering_tests PRIVATE kys_gui)
+    if(WIN32)
+        target_link_libraries(kys_rendering_tests PRIVATE psapi)
+    endif()
+    add_test(NAME rendering_regressions COMMAND kys_rendering_tests)
 endif()

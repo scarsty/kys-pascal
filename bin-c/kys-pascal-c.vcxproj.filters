@@ -15,6 +15,12 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="kys_presenter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="kys_sprite.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="kys_game.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -217,6 +223,12 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="kys_sprite.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kys_gui_display.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="kys_game.h">
       <Filter>Header Files</Filter>
     </ClInclude>

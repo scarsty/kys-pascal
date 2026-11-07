@@ -237,8 +237,8 @@ void guiResourceOwnership(FixtureRuntime&)
             first->surfaces().titleLabels = surface();
             first->surfaces().headSurface.push_back(surface());
             first->bHead.push_back(first->surfaces().headSurface[0]);
-            first->surfaces().glyphSurfaces.set(1, surface());
-            first->surfaces().glyphSurfaces.set(1, surface()); // Replacing a cache entry releases its old surface.
+            first->surfaces().images["test"] = surface();
+            first->surfaces().images["test"] = surface();    // Replacing a cache entry releases its old surface.
             first->surfaces().virtualKeyA = surface();
             first->surfaces().virtualKeyA = surface();
             AudioPlayer audio;
@@ -248,7 +248,7 @@ void guiResourceOwnership(FixtureRuntime&)
             check(audio.musicCount() == 3 && audio.soundCount() == 2,
                 "Resetting audio retains its configured cache sizes");
             check(first->surfaces().screen && first->surfaces().headSurface[0], "Offscreen resources must allocate");
-            check(!second->surfaces().screen && second->surfaces().glyphSurfaces.empty() && second->bHead.empty(),
+            check(!second->surfaces().screen && second->surfaces().images.empty() && second->bHead.empty(),
                 "GUI sessions must not share resources or presentation caches");
             GuiPreferences firstSettings, secondSettings;
             secondSettings.volume = 7;
@@ -257,8 +257,7 @@ void guiResourceOwnership(FixtureRuntime&)
             {
                 first->releaseSurfaces();
                 first->releaseSurfaces();
-                check(!first->surfaces().screen && !first->surfaces().titleLabels && first->surfaces().glyphSurfaces.empty() &&
-                        first->surfaces().headSurface.empty() && first->bHead.empty(),
+                check(!first->surfaces().screen && !first->surfaces().titleLabels && first->surfaces().images.empty() && first->surfaces().headSurface.empty() && first->bHead.empty(),
                     "Resource cleanup must clear owners and borrowed portrait references and be repeatable");
             }
             // Exercise the same unwinding used by a nested quit or failed startup.
@@ -2263,19 +2262,28 @@ void capturedBattleMap(FixtureRuntime&)
     const auto first = runtime.battle.captureBattleScene(runtime);
     state.roles[0].CurrentHP = 5; state.battleField[4][10][11] = 2;
     const auto sameMap = runtime.battle.captureBattleScene(runtime);
-    check(first.map == sameMap.map && first.actors[0].role.CurrentHP == 100 && sameMap.actors[0].role.CurrentHP == 5,
-        "Battle presentation must share unchanged terrain while freezing actor values separately");
+    check(first.map == sameMap.map && first.terrain && sameMap.terrain && first.terrain.get() != sameMap.terrain.get() && first.actors[0].role.CurrentHP == 100 && sameMap.actors[0].role.CurrentHP == 5,
+        "Modified terrain snapshots must be exclusive and freeze actor values separately");
     state.battleField[0][10][11] = 999; state.battleField[1][20][21] = 998;
     state.semiRealTime = 0; state.battleCursorX = 20;
     const auto next = runtime.battle.captureBattleScene(runtime);
-    check(first.map != next.map && first.map->tiles[0][10][11] == 100 && first.map->tiles[1][20][21] == 200 &&
-            next.map->tiles[0][10][11] == 999 && first.progress && !next.progress && first.cameraX == 10 && state.gameRandomState == 1,
+    check(first.terrain.get() != next.terrain.get() && first.terrain->tiles[0][10][11] == 100 && first.terrain->tiles[1][20][21] == 200 && next.terrain->tiles[0][10][11] == 999 && first.progress && !next.progress && first.cameraX == 10 && state.gameRandomState == 1,
         "Delayed battle playback must retain its terrain, buildings, scheduler display and camera after later simulation");
+    auto& content = GameFixtureAccess::content(runtime);
+    content.battleFields.resize(sizeof(BattleMapImage) / sizeof(int16_t));
+    content.battleFieldOffsets = { int(sizeof(BattleMapImage)) };
+    std::memcpy(content.battleFields.data(), state.battleField, sizeof(BattleMapImage));
+    state.battleRecord.BFieldNum = 0;
+    const auto staticMap = runtime.battle.captureBattleScene(runtime);
+    const auto staticAgain = runtime.battle.captureBattleScene(runtime);
+    check(staticMap.map == 0 && staticAgain.map == 0 && !staticMap.terrain && !staticAgain.terrain,
+        "Unchanged battle terrain must reference content by ID without allocating event snapshots");
+    state.battleField[0][10][11] = 997;
     auto snapshot = captureGameSnapshot(runtime);
     check(owned.restoreSave(snapshot).accepted, "A captured campaign must restore");
     const auto restored = runtime.battle.captureBattleScene(runtime);
-    check(restored.map != next.map && restored.map->tiles[0][10][11] == 999,
-        "Restoring a campaign must invalidate its previous presentation cache");
+    check(restored.terrain.get() != next.terrain.get() && restored.terrain->tiles[0][10][11] == 997,
+        "Restoring a campaign must capture its modified terrain independently");
 }
 
 void sharedGuiPersistence(FixtureRuntime&)

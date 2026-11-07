@@ -193,8 +193,8 @@ void GuiSession::start()
 {
     audio.playMusic(preferences.startMusic, -1);
     owner.beginAction(ReturnToTitleAction{});
-    render.redraw();
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+    render.updateAllScreen();
 
     preferences.beginTime = visualRandom() % 1440;
     preferences.nowTime = preferences.beginTime;
@@ -207,10 +207,17 @@ void GuiSession::start()
 
     int x = preferences.titlePosition.x, y = preferences.titlePosition.y;
     int menu = 0;
-    render.redraw();
-    render.drawTitlePic(0, x, y);
-    render.drawTitlePic(menu + 1, x, y + menu * 20);
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+    auto paintTitle = [&]
+    {
+        if (view.state.location == 3)
+        {
+            render.drawTitlePic(0, x, y);
+            render.drawTitlePic(menu + 1, x, y + menu * 20);
+        }
+    };
+    auto titleLayer = render.layer(paintTitle);
+
+    render.updateAllScreen();
 
 #ifdef __EMSCRIPTEN__
     EM_ASM({ Module.gameReady($0, $1); }, render.screenWidth(), render.screenHeight());
@@ -233,10 +240,8 @@ void GuiSession::start()
                 {
                     menu = 2;
                 }
-                render.redraw();
-                render.drawTitlePic(0, x, y);
-                render.drawTitlePic(menu + 1, x, y + menu * 20);
-                render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+                render.updateAllScreen();
             }
             if (input.event().key.key == SDLK_DOWN)
             {
@@ -245,10 +250,8 @@ void GuiSession::start()
                 {
                     menu = 0;
                 }
-                render.redraw();
-                render.drawTitlePic(0, x, y);
-                render.drawTitlePic(menu + 1, x, y + menu * 20);
-                render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+                render.updateAllScreen();
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -273,10 +276,7 @@ void GuiSession::start()
                 menu = (my - y) / 20;
                 if (menu != menup)
                 {
-                    render.redraw();
-                    render.drawTitlePic(0, x, y);
-                    render.drawTitlePic(menu + 1, x, y + menu * 20);
-                    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+                    render.updateAllScreen();
                 }
             }
             break;
@@ -290,6 +290,7 @@ void GuiSession::start()
             case 1:            // 读档
                 if (menus.menuLoadAtBeginning() >= 0)
                 {
+                    titleLayer.hide();
                     if (view.state.location == 1)
                     {
                         exploration.walkInScene();
@@ -298,6 +299,7 @@ void GuiSession::start()
                 }
                 break;
             case 0:    // 新游戏
+                titleLayer.hide();
                 if (startNewGame())
                 {
                     if (view.state.location == 1) exploration.walkInScene();
@@ -306,10 +308,9 @@ void GuiSession::start()
                 break;
             }
             owner.beginAction(ReturnToTitleAction{});
-            render.redraw();
-            render.drawTitlePic(0, x, y);
-            render.drawTitlePic(menu + 1, x, y + menu * 20);
-            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+            titleLayer.show(paintTitle);
+
+            render.updateAllScreen();
             selected = false;
         }
     }
@@ -326,10 +327,13 @@ bool GuiSession::acceptStartingStats(bool fixed)
         render.drawRectangle(render.surfaces().screen, x, y, width, height, 0, render.colColor(0xFF), 50);
         render.drawShadowText(label, x + 10, y + 5, render.colColor(0x64), render.colColor(0x66));
     };
-    if (!fixed)
-        button(left, "重抽（空格）");
-    button(fixed ? left : left + width + gap, "確定（回車）");
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+    auto buttonLayer = render.layer([&]
+        {
+            if (!fixed)
+                button(left, "重抽（空格）");
+            button(fixed ? left : left + width + gap, "確定（回車）");
+        });
+    render.updateAllScreen();
     while (input.wait())
     {
         input.checkBasicEvent();
@@ -365,16 +369,22 @@ void GuiSession::driveGuiGameOperation()
         const auto pending = owner.pendingDecision();
         if (const auto* creation = std::get_if<CharacterNameDecision>(&pending))
         {
-            render.redraw();
-            render.drawTextWithRect("請輸入主角之姓名", preferences.centerX - 83, preferences.centerY - 30, 166, render.colColor(0x21), render.colColor(0x23));
+            auto titleLayer = render.layer([&]
+                {
+                    render.drawTextWithRectNoUpdate("請輸入主角之姓名", preferences.centerX - 83, preferences.centerY - 30, 166, render.colColor(0x21), render.colColor(0x23));
+                });
+            render.updateAllScreen();
             std::string name = creation->initial;
             bool named = menus.enterString(name, preferences.centerX - 43, preferences.centerY + 10, 86, 100);
             owner.beginAction(AnswerCharacterName{creation->id, name, !named});
         }
         else if (const auto* creation = std::get_if<StartingStatsDecision>(&pending))
         {
-            render.redraw(); menus.showStatus(0);
-            render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+            auto statusLayer = render.layer([&]
+                {
+                    menus.showStatus(0);
+                });
+            render.updateAllScreen();
             bool accept = acceptStartingStats(creation->fixedStats);
             owner.beginAction(AnswerStartingStats{creation->id, accept});
         }

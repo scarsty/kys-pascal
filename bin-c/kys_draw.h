@@ -3,7 +3,6 @@
 namespace kysppc
 {
 class GuiRenderer;
-void getPicSize(int num, const int* offsets, const uint8_t* bytes, int& width, int& height, int& x, int& y);
 int calBlock(int x, int y);
 class WorldMapOverview
 {

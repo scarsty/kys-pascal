@@ -55,9 +55,24 @@ int GuiMenus::menuSystem()
     word[2] = "設置";
     word[3] = "離開";
     int i = 0;
+    bool childOpen = false;
+    auto parentLayer = render.layer([&]
+        {
+            if (!childOpen)
+            {
+                return;
+            }
+            render.drawRectangle(render.surfaces().screen, 80, 30, 46, 94, 0, render.colColor(255), 50);
+            for (int row = 0; row < 4; ++row)
+            {
+                render.drawShadowText(word[row], 83, 32 + 22 * row, render.colColor(row == i ? 0x64 : 5), render.colColor(row == i ? 0x66 : 7));
+            }
+        });
     while (i >= 0)
     {
+        childOpen = false;
         i = commonMenu(80, 30, 46, word, i);
+        childOpen = true;
         switch (i)
         {
         case 0: menuLoad(); break;
@@ -69,9 +84,8 @@ int GuiMenus::menuSystem()
         {
             break;
         }
-        render.redraw();
-        showMenu(6);
-        render.updateScreen(render.surfaces().screen, 133, 0, render.screenWidth() - 133, render.screenHeight());
+
+        render.updateAllScreen();
     }
     return i;
 }
@@ -85,7 +99,11 @@ static std::string getFileDateStr(const std::string& filename)
 void GuiMenus::showSaveFailure(const ActionResult& outcome)
 {
     if (outcome.accepted) return;
-    render.drawTextWithRect(outcome.reason, 80, 230, 560, render.colColor(0x64), render.colColor(0x66));
+    auto errorLayer = render.layer([&]
+        {
+            render.drawTextWithRectNoUpdate(outcome.reason, 80, 230, 560, render.colColor(0x64), render.colColor(0x66));
+        });
+    render.updateAllScreen();
     waitAnyKey();
 }
 
@@ -106,22 +124,21 @@ void GuiMenus::menuLoad()
         if (!outcome.accepted) { showSaveFailure(outcome); return; }
         session.resetPresentation();
         session.playGuiGameEvents();
-        render.redraw();
+
         if (view.state.location == 1)
         {
             session.showSceneName(view.state.currentScene);
         }
-        render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+        render.updateAllScreen();
     }
-    showMenu(6);
 }
 
 int GuiMenus::menuLoadAtBeginning()
 {
     const char* names[] = { "載入進度一", "載入進度二", "載入進度三", "載入進度四", "載入進度五",
         "載入進度六", "載入進度七", "載入進度八", "載入進度九", "載入進度十", "載入自動檔" };
-    render.redraw();
-    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
+
+    render.updateAllScreen();
     std::string menuStr[11];
     for (int i = 0; i < 11; i++)
     {
@@ -145,7 +162,11 @@ void GuiMenus::menuSave()
     const auto availability = evaluateGameSave(view.state);
     if (!availability.accepted)
     {
-        render.drawTextWithRect("請先完成事件後再存檔", 133, 30, 240, render.colColor(0x21), render.colColor(0x23));
+        auto noticeLayer = render.layer([&]
+            {
+                render.drawTextWithRectNoUpdate("請先完成事件後再存檔", 133, 30, 240, render.colColor(0x21), render.colColor(0x23));
+            });
+        render.updateAllScreen();
         waitAnyKey();
         return;
     }
@@ -162,7 +183,6 @@ void GuiMenus::menuSave()
     {
         showSaveFailure(saveGuiGameSlot(owner, sel + 1));
     }
-    showMenu(6);
 }
 
 void GuiMenus::menuQuit()

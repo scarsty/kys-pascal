@@ -5,8 +5,7 @@
 namespace kysppc
 {
 
-GuiRenderer::GuiRenderer(GameView source, GuiAnimationState& clock, GuiPreferences& settings, AudioPlayer& player)
-    : preferences(settings), audio(player), view(source), animation(clock), gui(std::make_unique<Data>()) {}
+GuiRenderer::GuiRenderer(GameView source, GuiDisplayState& display, GuiAnimationState& clock, GuiPreferences& settings, AudioPlayer& player) : display(display), preferences(settings), audio(player), view(source), animation(clock), gui(std::make_unique<Data>()) { }
 GuiRenderer::~GuiRenderer() = default;
 GuiSession::GuiSession(Game& game) : view(game.view()), owner(game)
 {
