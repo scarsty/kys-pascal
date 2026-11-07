@@ -7,8 +7,8 @@
 namespace kysppc
 {
 
-// Authoritative mutable campaign data. Default construction starts empty;
-// loading baseline records and capturing saves are explicit operations.
+// Flat schema-7 snapshot and native-import representation. Live records belong
+// to their owners; capture/restore are explicit boundaries, never query helpers.
 struct GameState
 {
     int16_t inShip = 0, savedSceneIndex = 0;

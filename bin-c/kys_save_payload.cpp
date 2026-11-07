@@ -104,7 +104,7 @@ template <> struct glz::meta<kysppc::GameState>
 namespace kysppc
 {
 
-ActionResult evaluateGameSave(const GameState& state)
+ActionResult evaluateGameSave(const GameStateView& state)
 {
     if (!state.campaignStarted) return rejectAction("Start a campaign before saving");
     if (state.location != 0 && state.location != 1) return rejectAction("Saving requires an idle world or scene");
@@ -121,7 +121,7 @@ GameSaveCapture captureGameSave(const GameView& game, bool legacyLineage)
 
 GameSavePayload captureGameSnapshot(const GameView& game, bool legacyLineage)
 {
-    return {gameSaveVersion, game.content.identity, legacyLineage || game.legacySaveLineage, std::make_unique<GameState>(game.state)};
+    return {gameSaveVersion, game.content.identity, legacyLineage || game.legacySaveLineage, captureState(game.state)};
 }
 
 ActionResult validateGameSave(const GameView& game, const GameSavePayload& save)
@@ -313,7 +313,7 @@ ActionResult restoreGameSave(GameRuntime& game, const GameSavePayload& save)
 {
     auto validation = validateGameSave(game, save);
     if (!validation.accepted) return validation;
-    game.state = *save.state;
+    game.restoreSnapshot(*save.state);
     game.legacySaveLineage = save.legacyLineage;
     rebuildWorldEntrances(game);
     game.derived.battlePresentationMap.reset();

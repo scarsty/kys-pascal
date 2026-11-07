@@ -67,7 +67,7 @@ void writeSeed(TRole& hero, uint32_t seed)
     for (int i = 0; i < 4; ++i) hero.TakingItemAmount[i] = int16_t((value >> (15 * i)) & 0x7fff);
 }
 
-void prepareLoadedRoles(const GameContent& content, const GameState& state, std::span<TRole> roles)
+void prepareLoadedRoles(const GameContent& content, const GameStateView& state, std::span<TRole> roles)
 {
     if (!mods::find(content.modVersion).configurableGrowth() || roles.empty() || hasSeed(roles[0])) return;
     if (tagged(roles[0])) throw std::runtime_error("Damaged or unsupported growth RNG metadata; restore an unmodified save");
@@ -122,9 +122,9 @@ int fixedDraw(uint32_t seed, int roleIndex, int targetLevel, int group, int boun
     return int(value % uint32_t(bound));
 }
 
-void checkPersonalItemWrite(GameRuntime& game, int roleIndex)
+void checkPersonalItemWrite(const GameContent& content, const TRole& role, int roleIndex)
 {
-    if (roleIndex == 0 && hasConfigurableGrowth(game) && tagged(game.state.roles[0]))
+    if (roleIndex == 0 && mods::find(content.modVersion).configurableGrowth() && tagged(role))
         throw std::runtime_error("Instruction 41 cannot use role 0 personal inventory reserved for growth RNG; use the shared inventory");
 }
 }

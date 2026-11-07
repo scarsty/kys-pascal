@@ -71,7 +71,7 @@ public:
     {
         if (input_name == "晴空飛雪")
         {
-            changeInventoryQuantity(game, 19, 10000);
+            game.campaign.changeItemQuantity(19, 10000);
         }
     }
 };

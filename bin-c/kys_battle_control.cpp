@@ -99,7 +99,7 @@ ActionResult submitBattleRoster(GameRuntime& game, const AnswerBattleRoster& ans
         if (answer.mask & (1 << slot))
             initialBRole(game, {s.battleRoleCount++}, {s.teamList[slot]}, 0, {s.battleRecord.TeamX[slot], s.battleRecord.TeamY[slot]});
     for (int slot = 0; slot < 6; ++slot)
-        if (s.battleRecord.TeamMate[slot] > 0 && !isPartyMember(game.state, s.battleRecord.TeamMate[slot]))
+        if (s.battleRecord.TeamMate[slot] > 0 && !game.campaign.isPartyMember(s.battleRecord.TeamMate[slot]))
             initialBRole(game, {s.battleRoleCount++}, {s.battleRecord.TeamMate[slot]}, 0, {s.battleRecord.TeamX[slot], s.battleRecord.TeamY[slot] + 1});
     s.battleOperation->stage = BattleOperationStage::Enter;
     return {};
@@ -169,7 +169,7 @@ bool advanceBattleOperation(GameRuntime& game)
     return false;
 }
 
-std::vector<BattleActorImage> captureBattleImages(const GameState& state)
+std::vector<BattleActorImage> captureBattleImages(const GameStateView& state)
 {
     std::vector<BattleActorImage> result;
     result.reserve(state.battleRoleCount);
@@ -190,14 +190,14 @@ BattleSceneImage captureBattleScene(GameRuntime& game)
     }
     return {state.battleCursorX, state.battleCursorY, state.battleAimX, state.battleAimY, captureBattleImages(state), std::move(map), state.semiRealTime == 1};
 }
-void beginBattleControl(GameState& state)
+void beginBattleControl(GameLiveState& state)
 {
     if (state.battleRoleCount <= 0) throw std::runtime_error("Battle has no participants");
     state.battleCursorX = state.battleRoles[0].X;
     state.battleCursorY = state.battleRoles[0].Y;
     state.battleControl = BattleControlContinuation{};
 }
-ActionResult interruptBattleAuto(GameState& state)
+ActionResult interruptBattleAuto(GameLiveState& state)
 {
     if (!state.battleControl) return rejectAction("No active battle controller");
     state.battleControl->interruptAuto = true;
@@ -333,19 +333,19 @@ bool advanceBattleAttack(GameRuntime& game)
     case BattleAttackStage::Strike:
         if (attack.strike >= rules.strikeCount(role)) { attack.stage = BattleAttackStage::Finish; return true; }
         {
-            const int tier = rules.beginStrike(game, role, attack.slot, attack.level);
+            const int tier = game.campaign.beginStrike(game, s.battleRoles[attack.actor].rnum, attack.slot, attack.level);
             if (s.magics[attack.magic].Unknown[4] > 0) pushScriptFrame(game, s.magics[attack.magic].Unknown[4]);
             else attackAction(game, attack.actor, attack.magic, tier);
             attack.stage = BattleAttackStage::Return;
         }
         return true;
     case BattleAttackStage::Return:
-        rules.finishStrike(game, role, attack.slot);
+        game.campaign.finishStrike(game, s.battleRoles[attack.actor].rnum, attack.slot);
         ++attack.strike;
         attack.stage = BattleAttackStage::Strike;
         return true;
     case BattleAttackStage::Finish:
-        rules.finishAttack(role);
+        game.campaign.finishAttack(game, s.battleRoles[attack.actor].rnum);
         s.battleAttack.reset();
         return true;
     }

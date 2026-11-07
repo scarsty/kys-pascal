@@ -173,24 +173,24 @@ public:
         {
             for (int i = 1; i <= 14; i++)
             {
-                game.state.roles[i].MaxHP = 500;
-                game.state.roles[i].CurrentHP = 500;
-                game.state.roles[i].MaxMP = 500;
-                game.state.roles[i].CurrentMP = 500;
-                game.state.roles[i].MPType = 2;
-                game.state.roles[i].IncLife = 30;
-                game.state.roles[i].Attack = 300;
-                game.state.roles[i].Speed = 100;
-                game.state.roles[i].Defence = 130;
-                game.state.roles[i].Medicine = 130;
-                game.state.roles[i].UsePoi = 130;
-                game.state.roles[i].MedPoi = 130;
-                game.state.roles[i].Fist = 130;
-                game.state.roles[i].Sword = 130;
-                game.state.roles[i].Knife = 130;
-                game.state.roles[i].Unusual = 130;
-                game.state.roles[i].HidWeapon = 130;
-                game.state.roles[i].Aptitude = 100;
+                game.campaign.setRoleStat(i, RoleStat::MaxHP, 500);
+                game.campaign.setRoleStat(i, RoleStat::CurrentHP, 500);
+                game.campaign.setRoleStat(i, RoleStat::MaxMP, 500);
+                game.campaign.setRoleStat(i, RoleStat::CurrentMP, 500);
+                game.campaign.setRoleStat(i, RoleStat::MPType, 2);
+                game.campaign.setRoleStat(i, RoleStat::IncLife, 30);
+                game.campaign.setRoleStat(i, RoleStat::Attack, 300);
+                game.campaign.setRoleStat(i, RoleStat::Speed, 100);
+                game.campaign.setRoleStat(i, RoleStat::Defence, 130);
+                game.campaign.setRoleStat(i, RoleStat::Medicine, 130);
+                game.campaign.setRoleStat(i, RoleStat::UsePoi, 130);
+                game.campaign.setRoleStat(i, RoleStat::MedPoi, 130);
+                game.campaign.setRoleStat(i, RoleStat::Fist, 130);
+                game.campaign.setRoleStat(i, RoleStat::Sword, 130);
+                game.campaign.setRoleStat(i, RoleStat::Knife, 130);
+                game.campaign.setRoleStat(i, RoleStat::Unusual, 130);
+                game.campaign.setRoleStat(i, RoleStat::HidWeapon, 130);
+                game.campaign.setRoleStat(i, RoleStat::Aptitude, 100);
             }
         }
     }

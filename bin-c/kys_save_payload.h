@@ -8,10 +8,11 @@
 namespace kysppc
 {
 struct GameState;
+struct GameStateView;
 struct GameView;
 
-// New saves capture the live owner directly. Record-format compatibility is a
-// separate import/export concern, never a second list of authoritative fields.
+// Snapshots assemble the live owners explicitly. Record-format compatibility
+// remains a separate import/export concern; snapshots are never live mirrors.
 inline constexpr uint64_t gameSaveVersion = 7;
 struct GameSavePayload
 {
@@ -26,7 +27,7 @@ struct GameSaveCapture
     ActionResult outcome;
     std::optional<GameSavePayload> save;
 };
-ActionResult evaluateGameSave(const GameState& state);
+ActionResult evaluateGameSave(const GameStateView& state);
 GameSaveCapture captureGameSave(const GameView& game, bool legacyLineage = false);
 // Internal full-state snapshot for import conversion and continuation regression
 // fixtures. This does not grant a player save boundary.

@@ -1,3 +1,4 @@
+#include "kys_campaign_legacy.h"
 #include "kys_runtime.h"
 #include "kys_script.h"
 #include "kys_event.h"
@@ -104,14 +105,14 @@ void finishScriptFrame(GameRuntime& game)
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
     if (checkTransition) resolveSceneTransition(game);
 }
-char* scriptName(GameState& state, int kind, int record)
+char* scriptName(Campaign& campaign, int kind, int record)
 {
     switch (kind)
     {
-    case 0: return state.roles[record].Name;
-    case 1: return state.items[record].Name;
-    case 2: return state.magics[record].Name;
-    case 3: return state.scenes[record].Name;
+    case 0: return LegacyCampaignAccess(campaign).role(record).Name;
+    case 1: return LegacyCampaignAccess(campaign).item(record).Name;
+    case 2: return LegacyCampaignAccess(campaign).magic(record).Name;
+    case 3: return LegacyCampaignAccess(campaign).scene(record).Name;
     default: throw std::runtime_error("Invalid script name record kind");
     }
 }
@@ -196,7 +197,7 @@ bool yieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
         const int capacity = kind == 1 ? 20 : 10;
         if (maximum < 0 || maximum > capacity) throw std::runtime_error("Invalid script name length");
         continuation.decision = ScriptTextDecision{continuation.nextDecision++, "請輸入名字：",
-            cp950toutf8(scriptName(game.state, kind, record), capacity), kind, record, maximum};
+            cp950toutf8(scriptName(game.campaign, kind, record), capacity), kind, record, maximum};
         return true;
     }
     case 51:
@@ -261,7 +262,7 @@ ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptChoice& rep
             {
                 instruct_2(game, game.state.shops[shop].Item[slot], 1);
                 instruct_32(game, game.content.moneyId, -price);
-                --game.state.shops[shop].Amount[slot];
+                game.campaign.consumeShopStock(shop, slot);
                 instruct_1(game, 0xBA0, 0x6F, 0);
             }
             else instruct_1(game, 0xB9F, 0x6F, 0);
@@ -324,7 +325,7 @@ ActionResult submitScriptAnswer(GameRuntime& game, const AnswerScriptText& reply
     {
         const auto text = utf8tocp950(reply.text);
         const auto count = std::min(static_cast<size_t>(decision.maximumBytes), text.size());
-        char* destination = scriptName(game.state, decision.recordKind, decision.record);
+        char* destination = scriptName(game.campaign, decision.recordKind, decision.record);
         std::memcpy(destination, text.data(), count);
         if (count < 10) destination[count] = '\0';
     }
@@ -418,7 +419,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         finishScriptFrame(game);
         return true;
     case 8:
-        instruct_8(game.state, e[i + 1]);
+        instruct_8(game, e[i + 1]);
         i += 2;
         break;
     case 9:
@@ -461,7 +462,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         {
             list[j] = e[i + 1 + j];
         }
-        instruct_17(game.state, list);
+        instruct_17(game, list);
         i += 6;
         break;
     }
@@ -478,15 +479,15 @@ bool advanceScriptInstruction(GameRuntime& game)
         i += 3;
         break;
     case 21:
-        instruct_21(game.state, e[i + 1]);
+        instruct_21(game, e[i + 1]);
         i += 2;
         break;
     case 22:
-        instruct_22(game.state);
+        instruct_22(game);
         i += 1;
         break;
     case 23:
-        instruct_23(game.state, e[i + 1], e[i + 2]);
+        instruct_23(game, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 24:
@@ -534,7 +535,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         i += 3;
         break;
     case 35:
-        instruct_35(game.state, e[i + 1], e[i + 2], e[i + 3], e[i + 4]);
+        instruct_35(game, e[i + 1], e[i + 2], e[i + 3], e[i + 4]);
         i += 5;
         break;
     case 36:
@@ -542,7 +543,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         i += 4;
         break;
     case 37:
-        instruct_37(game.state, e[i + 1]);
+        instruct_37(game, e[i + 1]);
         i += 2;
         break;
     case 38:
@@ -550,7 +551,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         i += 5;
         break;
     case 39:
-        instruct_39(game.state, e[i + 1]);
+        instruct_39(game, e[i + 1]);
         i += 2;
         break;
     case 40:
@@ -590,7 +591,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         i += 3;
         break;
     case 49:
-        instruct_49(game.state, e[i + 1], e[i + 2]);
+        instruct_49(game, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 50:
@@ -643,7 +644,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         i += 1;
         break;
     case 54:
-        instruct_54(game.state);
+        instruct_54(game);
         i += 1;
         break;
     case 55:
@@ -662,7 +663,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         frame.tournament = TournamentContinuation{};
         break;
     case 59:
-        instruct_59(game.state);
+        instruct_59(game);
         i += 1;
         break;
     case 60:
@@ -679,7 +680,7 @@ bool advanceScriptInstruction(GameRuntime& game)
         finishScriptFrame(game);
         return true;
     case 63:
-        instruct_63(game.state, e[i + 1], e[i + 2]);
+        instruct_63(game, e[i + 1], e[i + 2]);
         i += 3;
         break;
     case 64:

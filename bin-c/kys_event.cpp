@@ -1,3 +1,4 @@
+#include "kys_campaign_legacy.h"
 #include "kys_runtime.h"
 // kys_event.cpp - 事件系统实现
 // 对应 kys_event.pas
@@ -78,13 +79,14 @@ void instruct_1(GameRuntime& game, int talknum, int headnum, int dismode)
 
 void instruct_2(GameRuntime& game, int inum, int amount)
 {
-    changeInventoryQuantity(game, inum, amount);
+    game.campaign.changeItemQuantity(inum, amount);
     game.presentationEvents.emplace_back(ItemChangeEvent{inum, amount,
         cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), game.state.location == 2});
 }
 
 void instruct_3(GameRuntime& game, std::vector<int> list)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     if (list[0] == -2)
     {
         list[0] = game.state.currentScene;
@@ -95,72 +97,55 @@ void instruct_3(GameRuntime& game, std::vector<int> list)
     }
     if (list[11] == -2)
     {
-        list[11] = game.state.sceneEvents[list[0]][list[1]][9];
+        list[11] = legacy.sceneEvents(list[0])[list[1]][9];
     }
     if (list[12] == -2)
     {
-        list[12] = game.state.sceneEvents[list[0]][list[1]][10];
+        list[12] = legacy.sceneEvents(list[0])[list[1]][10];
     }
-    int prePic = game.state.sceneEvents[list[0]][list[1]][5];
+    int prePic = legacy.sceneEvents(list[0])[list[1]][5];
     if (mods::active(game).clearPreviousEventTile(list[0], game.state.currentScene))
     {
-        game.state.sceneTiles[list[0]][3][game.state.sceneEvents[list[0]][list[1]][10]][game.state.sceneEvents[list[0]][list[1]][9]] = -1;
+        legacy.sceneTiles(list[0])[3][legacy.sceneEvents(list[0])[list[1]][10]][legacy.sceneEvents(list[0])[list[1]][9]] = -1;
     }
     for (int i = 0; i <= 10; i++)
     {
         if (list[2 + i] != -2)
         {
-            game.state.sceneEvents[list[0]][list[1]][i] = list[2 + i];
+            legacy.sceneEvents(list[0])[list[1]][i] = list[2 + i];
         }
     }
-    game.state.sceneTiles[list[0]][3][game.state.sceneEvents[list[0]][list[1]][10]][game.state.sceneEvents[list[0]][list[1]][9]] = list[1];
-    if (list[0] == game.state.currentScene && prePic != game.state.sceneEvents[list[0]][list[1]][5])
+    legacy.sceneTiles(list[0])[3][legacy.sceneEvents(list[0])[list[1]][10]][legacy.sceneEvents(list[0])[list[1]][9]] = list[1];
+    if (list[0] == game.state.currentScene && prePic != legacy.sceneEvents(list[0])[list[1]][5])
     {
         game.state.needRefreshScene = 1;
     }
 }
 
-int instruct_4(const GameState& state, int inum, int jump1, int jump2) { return (inum == state.currentItem) ? jump1 : jump2; }
+int instruct_4(const GameStateView& state, int inum, int jump1, int jump2) { return (inum == state.currentItem) ? jump1 : jump2; }
 
-void instruct_8(GameState& state, int musicnum) { state.exitSceneMusicNum = musicnum; }
+void instruct_8(GameRuntime& game, int musicnum) { game.state.exitSceneMusicNum = musicnum; }
 
 void instruct_10(GameRuntime& game, int rnum)
 {
-    for (int i = 0; i < 6; i++)
-    {
-        if (game.state.teamList[i] < 0)
-        {
-            game.state.teamList[i] = rnum;
-            for (int i1 = 0; i1 < 4; i1++)
-            {
-                if (game.state.roles[rnum].TakingItem[i1] >= 0 && game.state.roles[rnum].TakingItemAmount[i1] <= 0)
-                {
-                    game.state.roles[rnum].TakingItemAmount[i1] = 1;
-                }
-                if (game.state.roles[rnum].TakingItem[i1] >= 0 && game.state.roles[rnum].TakingItemAmount[i1] > 0)
-                {
-                    instruct_2(game, game.state.roles[rnum].TakingItem[i1], game.state.roles[rnum].TakingItemAmount[i1]);
-                    game.state.roles[rnum].TakingItem[i1] = -1;
-                    game.state.roles[rnum].TakingItemAmount[i1] = 0;
-                }
-            }
-            break;
-        }
-    }
+    for (const auto& item : game.campaign.addPartyMember(rnum))
+        game.presentationEvents.emplace_back(ItemChangeEvent{item.Number, item.Amount,
+            cp950toutf8(game.state.items[item.Number].Name, sizeof(game.state.items[item.Number].Name)), game.state.location == 2});
 }
 
 void instruct_12(GameRuntime& game)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     for (int i = 0; i < 6; i++)
     {
-        int rnum = game.state.teamList[i];
-        if (rnum >= 0 && !(game.state.roles[rnum].Hurt > 33 || game.state.roles[rnum].Poison > 0))
+        int rnum = legacy.party()[i];
+        if (rnum >= 0 && !(legacy.role(rnum).Hurt > 33 || legacy.role(rnum).Poison > 0))
         {
-            game.state.roles[rnum].CurrentHP = game.state.roles[rnum].MaxHP;
-            game.state.roles[rnum].CurrentMP = game.state.roles[rnum].MaxMP;
-            game.state.roles[rnum].PhyPower = game.content.maxPhysicalPower;
-            game.state.roles[rnum].Hurt = std::max(0, (int)(game.state.roles[rnum].Hurt - 33));
-            game.state.roles[rnum].Poison = std::max(0, (int)(game.state.roles[rnum].Poison - 33));
+            legacy.role(rnum).CurrentHP = legacy.role(rnum).MaxHP;
+            legacy.role(rnum).CurrentMP = legacy.role(rnum).MaxMP;
+            legacy.role(rnum).PhyPower = game.content.maxPhysicalPower;
+            legacy.role(rnum).Hurt = std::max(0, (int)(legacy.role(rnum).Hurt - 33));
+            legacy.role(rnum).Poison = std::max(0, (int)(legacy.role(rnum).Poison - 33));
         }
     }
 }
@@ -182,18 +167,20 @@ void instruct_15(GameRuntime& game)
     game.presentationEvents.emplace_back(GameOverEvent{});
 }
 
-int instruct_16(const GameState& state, int rnum, int jump1, int jump2)
+int instruct_16(const GameStateView& state, int rnum, int jump1, int jump2)
 {
-    return isPartyMember(state, rnum) ? jump1 : jump2;
+    return std::find(std::begin(state.teamList), std::end(state.teamList), rnum) != std::end(state.teamList) ? jump1 : jump2;
 }
 
-void instruct_17(GameState& state, std::vector<int> list)
+void instruct_17(GameRuntime& game, std::vector<int> list)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
+    auto& state = game.state;
     if (list[0] == -2)
     {
         list[0] = state.currentScene;
     }
-    state.sceneTiles[list[0]][list[1]][list[3]][list[2]] = list[4];
+    legacy.sceneTiles(list[0])[list[1]][list[3]][list[2]] = list[4];
     if (list[0] == state.currentScene)
     {
         state.needRefreshScene = 1;
@@ -202,9 +189,10 @@ void instruct_17(GameState& state, std::vector<int> list)
 
 int instruct_18(GameRuntime& game, int inum, int jump1, int jump2)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     for (int i = 0; i < game.content.maxItemAmount; i++)
     {
-        if (game.state.inventory[i].Number == inum)
+        if (legacy.inventory()[i].Number == inum)
         {
             return jump1;
         }
@@ -220,7 +208,7 @@ void instruct_19(GameRuntime& game, int x, int y)
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
 }
 
-int instruct_20(const GameState& state, int jump1, int jump2)
+int instruct_20(const GameStateView& state, int jump1, int jump2)
 {
     for (int i = 0; i < 6; i++)
     {
@@ -232,20 +220,25 @@ int instruct_20(const GameState& state, int jump1, int jump2)
     return jump1;
 }
 
-void instruct_21(GameState& state, int rnum) { removePartyMember(state, rnum); }
+void instruct_21(GameRuntime& game, int rnum) { game.campaign.removePartyMember(rnum); }
 
-void instruct_22(GameState& state)
+void instruct_22(GameRuntime& game)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
+
     for (int i = 0; i < 6; i++)
     {
-        if (state.teamList[i] >= 0)
+        if (legacy.party()[i] >= 0)
         {
-            state.roles[state.teamList[i]].CurrentMP = 0;
+            legacy.role(legacy.party()[i]).CurrentMP = 0;
         }
     }
 }
 
-void instruct_23(GameState& state, int rnum, int poison) { state.roles[rnum].UsePoi = poison; }
+void instruct_23(GameRuntime& game, int rnum, int poison) {
+    const LegacyCampaignAccess legacy(game.campaign);
+    legacy.role(rnum).UsePoi = poison;
+}
 
 void instruct_24() { }
 
@@ -258,13 +251,14 @@ void instruct_25(GameRuntime& game, int x1, int y1, int x2, int y2)
 
 void instruct_26(GameRuntime& game, int snum, int en, int add1, int add2, int add3)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     if (snum == -2)
     {
         snum = game.state.currentScene;
     }
-    game.state.sceneEvents[snum][en][2] += add1;
-    game.state.sceneEvents[snum][en][3] += add2;
-    game.state.sceneEvents[snum][en][4] += add3;
+    legacy.sceneEvents(snum)[en][2] += add1;
+    legacy.sceneEvents(snum)[en][3] += add2;
+    legacy.sceneEvents(snum)[en][4] += add3;
     if (snum == game.state.currentScene)
     {
         game.presentationEvents.emplace_back(SceneRefreshEvent{});
@@ -274,20 +268,22 @@ void instruct_26(GameRuntime& game, int snum, int en, int add1, int add2, int ad
 
 void instruct_27(GameRuntime& game, int en, int beginpic, int endpic)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     game.presentationEvents.emplace_back(SceneAnimationEvent{captureSceneImage(game.state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{en, beginpic, endpic, true}}});
     const int finalPicture = std::max(beginpic, endpic + 1);
     if (en == -1) game.state.sceneRolePic = finalPicture / 2;
-    else for (int i = 5; i <= 7; ++i) game.state.sceneEvents[game.state.currentScene][en][i] = finalPicture;
+    else for (int i = 5; i <= 7; ++i) legacy.sceneEvents(game.state.currentScene)[en][i] = finalPicture;
 }
 
-int instruct_28(const GameState& state, int rnum, int e1, int e2, int jump1, int jump2)
+int instruct_28(const GameStateView& state, int rnum, int e1, int e2, int jump1, int jump2)
 {
     return (state.roles[rnum].Ethics >= e1 && state.roles[rnum].Ethics <= e2) ? jump1 : jump2;
 }
 
 int instruct_29(GameRuntime& game, int rnum, int r1, int r2, int jump1, int jump2)
 {
-    return mods::active(game).attackRequirementMet(game.state.roles[rnum].Attack, r1, r2) ? jump1 : jump2;
+    const LegacyCampaignAccess legacy(game.campaign);
+    return mods::active(game).attackRequirementMet(legacy.role(rnum).Attack, r1, r2) ? jump1 : jump2;
 }
 
 void instruct_30(GameRuntime& game, int x1, int y1, int x2, int y2)
@@ -303,9 +299,10 @@ void instruct_30(GameRuntime& game, int x1, int y1, int x2, int y2)
 
 int instruct_31(GameRuntime& game, int moneynum, int jump1, int jump2)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     for (int i = 0; i < game.content.maxItemAmount; i++)
     {
-        if (game.state.inventory[i].Number == game.content.moneyId && game.state.inventory[i].Amount >= moneynum)
+        if (legacy.inventory()[i].Number == game.content.moneyId && legacy.inventory()[i].Amount >= moneynum)
         {
             return jump1;
         }
@@ -313,47 +310,51 @@ int instruct_31(GameRuntime& game, int moneynum, int jump1, int jump2)
     return jump2;
 }
 
-void instruct_32(GameRuntime& game, int inum, int amount) { changeInventoryQuantity(game, inum, amount); }
+void instruct_32(GameRuntime& game, int inum, int amount) { game.campaign.changeItemQuantity(inum, amount); }
 
 void instruct_33(GameRuntime& game, int rnum, int magicnum, int dismode)
 {
-    learnMagic(game.state, rnum, magicnum);
+    const LegacyCampaignAccess legacy(game.campaign);
+    game.campaign.learnMagic(rnum, magicnum);
     if (dismode == 0)
         game.presentationEvents.emplace_back(ScriptNoticeEvent{
-            cp950toutf8(game.state.roles[rnum].Name, sizeof(game.state.roles[rnum].Name)), "學會",
-            cp950toutf8(game.state.magics[magicnum].Name, sizeof(game.state.magics[magicnum].Name)), {}});
+            cp950toutf8(legacy.role(rnum).Name, sizeof(legacy.role(rnum).Name)), "學會",
+            cp950toutf8(legacy.magic(magicnum).Name, sizeof(legacy.magic(magicnum).Name)), {}});
 }
 
 void instruct_34(GameRuntime& game, int rnum, int iq)
 {
-    iq = std::min(iq, 100 - game.state.roles[rnum].Aptitude);
-    game.state.roles[rnum].Aptitude += iq;
+    const LegacyCampaignAccess legacy(game.campaign);
+    iq = std::min(iq, 100 - legacy.role(rnum).Aptitude);
+    legacy.role(rnum).Aptitude += iq;
     if (iq > 0) game.presentationEvents.emplace_back(ScriptNoticeEvent{
-        cp950toutf8(game.state.roles[rnum].Name, sizeof(game.state.roles[rnum].Name)), "資質增加", {}, iq});
+        cp950toutf8(legacy.role(rnum).Name, sizeof(legacy.role(rnum).Name)), "資質增加", {}, iq});
 }
 
-void instruct_35(GameState& state, int rnum, int magiclistnum, int magicnum, int exp)
+void instruct_35(GameRuntime& game, int rnum, int magiclistnum, int magicnum, int exp)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
+
     if (magiclistnum < 0 || magiclistnum > 9)
     {
         for (int i = 0; i < 10; i++)
         {
-            if (state.roles[rnum].Magic[i] <= 0)
+            if (legacy.role(rnum).Magic[i] <= 0)
             {
-                state.roles[rnum].Magic[i] = magicnum;
-                state.roles[rnum].MagLevel[i] = exp;
+                legacy.role(rnum).Magic[i] = magicnum;
+                legacy.role(rnum).MagLevel[i] = exp;
                 break;
             }
         }
     }
     else
     {
-        state.roles[rnum].Magic[magiclistnum] = magicnum;
-        state.roles[rnum].MagLevel[magiclistnum] = exp;
+        legacy.role(rnum).Magic[magiclistnum] = magicnum;
+        legacy.role(rnum).MagLevel[magiclistnum] = exp;
     }
 }
 
-int instruct_36(const GameState& state, int sexual, int jump1, int jump2)
+int instruct_36(const GameStateView& state, int sexual, int jump1, int jump2)
 {
     if (sexual > 255)
     {
@@ -362,21 +363,24 @@ int instruct_36(const GameState& state, int sexual, int jump1, int jump2)
     return (state.roles[0].Sexual == sexual) ? jump1 : jump2;
 }
 
-void instruct_37(GameState& state, int ethics)
+void instruct_37(GameRuntime& game, int ethics)
 {
-    state.roles[0].Ethics += ethics;
-    if (state.roles[0].Ethics > 100)
+    const LegacyCampaignAccess legacy(game.campaign);
+
+    legacy.role(0).Ethics += ethics;
+    if (legacy.role(0).Ethics > 100)
     {
-        state.roles[0].Ethics = 100;
+        legacy.role(0).Ethics = 100;
     }
-    if (state.roles[0].Ethics < 0)
+    if (legacy.role(0).Ethics < 0)
     {
-        state.roles[0].Ethics = 0;
+        legacy.role(0).Ethics = 0;
     }
 }
 
 void instruct_38(GameRuntime& game, int snum, int layernum, int oldpic, int newpic)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     if (snum == -2)
     {
         snum = game.state.currentScene;
@@ -385,9 +389,9 @@ void instruct_38(GameRuntime& game, int snum, int layernum, int oldpic, int newp
     {
         for (int i2 = 0; i2 < 64; i2++)
         {
-            if (game.state.sceneTiles[snum][layernum][i1][i2] == oldpic)
+            if (legacy.sceneTiles(snum)[layernum][i1][i2] == oldpic)
             {
-                game.state.sceneTiles[snum][layernum][i1][i2] = newpic;
+                legacy.sceneTiles(snum)[layernum][i1][i2] = newpic;
             }
         }
     }
@@ -398,7 +402,10 @@ void instruct_38(GameRuntime& game, int snum, int layernum, int oldpic, int newp
     }
 }
 
-void instruct_39(GameState& state, int snum) { state.scenes[snum].EnCondition = 0; }
+void instruct_39(GameRuntime& game, int snum) {
+    const LegacyCampaignAccess legacy(game.campaign);
+    legacy.scene(snum).EnCondition = 0;
+}
 
 void instruct_40(GameRuntime& game, int director)
 {
@@ -407,9 +414,9 @@ void instruct_40(GameRuntime& game, int director)
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
 }
 
-void instruct_41(GameRuntime& game, int rnum, int inum, int amount) { changePersonalItemQuantity(game, rnum, inum, amount); }
+void instruct_41(GameRuntime& game, int rnum, int inum, int amount) { game.campaign.changePersonalItemQuantity(rnum, inum, amount); }
 
-int instruct_42(const GameState& state, int jump1, int jump2)
+int instruct_42(const GameStateView& state, int jump1, int jump2)
 {
     for (int i = 0; i < 6; i++)
     {
@@ -425,6 +432,7 @@ int instruct_43(GameRuntime& game, int inum, int jump1, int jump2) { return inst
 
 void instruct_44(GameRuntime& game, int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int endpic2)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     if (enum1 == -1)
     {
         enum1 = game.state.currentEvent;
@@ -433,57 +441,64 @@ void instruct_44(GameRuntime& game, int enum1, int beginpic1, int endpic1, int e
     {
         enum2 = game.state.currentEvent;
     }
-    game.state.sceneTiles[game.state.currentScene][3][game.state.sceneEvents[game.state.currentScene][enum1][10]][game.state.sceneEvents[game.state.currentScene][enum1][9]] = enum1;
-    game.state.sceneTiles[game.state.currentScene][3][game.state.sceneEvents[game.state.currentScene][enum2][10]][game.state.sceneEvents[game.state.currentScene][enum2][9]] = enum2;
+    legacy.sceneTiles(game.state.currentScene)[3][legacy.sceneEvents(game.state.currentScene)[enum1][10]][legacy.sceneEvents(game.state.currentScene)[enum1][9]] = enum1;
+    legacy.sceneTiles(game.state.currentScene)[3][legacy.sceneEvents(game.state.currentScene)[enum2][10]][legacy.sceneEvents(game.state.currentScene)[enum2][9]] = enum2;
     game.presentationEvents.emplace_back(SceneAnimationEvent{captureSceneImage(game.state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}}});
     int count = std::max(0, endpic1 - beginpic1 + 1);
-    game.state.sceneEvents[game.state.currentScene][enum1][5] = beginpic1 + count;
-    game.state.sceneEvents[game.state.currentScene][enum2][5] = beginpic2 + count;
+    legacy.sceneEvents(game.state.currentScene)[enum1][5] = beginpic1 + count;
+    legacy.sceneEvents(game.state.currentScene)[enum2][5] = beginpic2 + count;
 }
 
 void instruct_44e(GameRuntime& game, int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int enum3, int beginpic3)
 {
-    game.state.sceneTiles[game.state.currentScene][3][game.state.sceneEvents[game.state.currentScene][enum1][10]][game.state.sceneEvents[game.state.currentScene][enum1][9]] = enum1;
-    game.state.sceneTiles[game.state.currentScene][3][game.state.sceneEvents[game.state.currentScene][enum2][10]][game.state.sceneEvents[game.state.currentScene][enum2][9]] = enum2;
-    game.state.sceneTiles[game.state.currentScene][3][game.state.sceneEvents[game.state.currentScene][enum3][10]][game.state.sceneEvents[game.state.currentScene][enum3][9]] = enum3;
+    const LegacyCampaignAccess legacy(game.campaign);
+    legacy.sceneTiles(game.state.currentScene)[3][legacy.sceneEvents(game.state.currentScene)[enum1][10]][legacy.sceneEvents(game.state.currentScene)[enum1][9]] = enum1;
+    legacy.sceneTiles(game.state.currentScene)[3][legacy.sceneEvents(game.state.currentScene)[enum2][10]][legacy.sceneEvents(game.state.currentScene)[enum2][9]] = enum2;
+    legacy.sceneTiles(game.state.currentScene)[3][legacy.sceneEvents(game.state.currentScene)[enum3][10]][legacy.sceneEvents(game.state.currentScene)[enum3][9]] = enum3;
     game.presentationEvents.emplace_back(SceneAnimationEvent{captureSceneImage(game.state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}, {enum3, beginpic3, endpic1 - beginpic1 + beginpic3}}});
     int count = std::max(0, endpic1 - beginpic1 + 1);
-    game.state.sceneEvents[game.state.currentScene][enum1][5] = beginpic1 + count;
-    game.state.sceneEvents[game.state.currentScene][enum2][5] = beginpic2 + count;
-    game.state.sceneEvents[game.state.currentScene][enum3][5] = beginpic3 + count;
+    legacy.sceneEvents(game.state.currentScene)[enum1][5] = beginpic1 + count;
+    legacy.sceneEvents(game.state.currentScene)[enum2][5] = beginpic2 + count;
+    legacy.sceneEvents(game.state.currentScene)[enum3][5] = beginpic3 + count;
 }
 
 void instruct_45(GameRuntime& game, int rnum, int speed)
 {
-    game.state.roles[rnum].Speed += speed;
+    const LegacyCampaignAccess legacy(game.campaign);
+    legacy.role(rnum).Speed += speed;
     game.presentationEvents.emplace_back(ScriptNoticeEvent{
-        cp950toutf8(game.state.roles[rnum].Name, sizeof(game.state.roles[rnum].Name)), "輕功增加", {}, speed});
+        cp950toutf8(legacy.role(rnum).Name, sizeof(legacy.role(rnum).Name)), "輕功增加", {}, speed});
 }
 
 void instruct_46(GameRuntime& game, int rnum, int mp)
 {
-    game.state.roles[rnum].MaxMP += mp;
-    game.state.roles[rnum].CurrentMP = game.state.roles[rnum].MaxMP;
+    const LegacyCampaignAccess legacy(game.campaign);
+    legacy.role(rnum).MaxMP += mp;
+    legacy.role(rnum).CurrentMP = legacy.role(rnum).MaxMP;
     game.presentationEvents.emplace_back(ScriptNoticeEvent{
-        cp950toutf8(game.state.roles[rnum].Name, sizeof(game.state.roles[rnum].Name)), "內力增加", {}, mp});
+        cp950toutf8(legacy.role(rnum).Name, sizeof(legacy.role(rnum).Name)), "內力增加", {}, mp});
 }
 
 void instruct_47(GameRuntime& game, int rnum, int attack)
 {
-    game.state.roles[rnum].Attack += attack;
+    const LegacyCampaignAccess legacy(game.campaign);
+    legacy.role(rnum).Attack += attack;
     game.presentationEvents.emplace_back(ScriptNoticeEvent{
-        cp950toutf8(game.state.roles[rnum].Name, sizeof(game.state.roles[rnum].Name)), "武力增加", {}, attack});
+        cp950toutf8(legacy.role(rnum).Name, sizeof(legacy.role(rnum).Name)), "武力增加", {}, attack});
 }
 
 void instruct_48(GameRuntime& game, int rnum, int hp)
 {
-    game.state.roles[rnum].MaxHP += hp;
-    game.state.roles[rnum].CurrentHP = game.state.roles[rnum].MaxHP;
+    const LegacyCampaignAccess legacy(game.campaign);
+    legacy.role(rnum).MaxHP += hp;
+    legacy.role(rnum).CurrentHP = legacy.role(rnum).MaxHP;
     game.presentationEvents.emplace_back(ScriptNoticeEvent{
-        cp950toutf8(game.state.roles[rnum].Name, sizeof(game.state.roles[rnum].Name)), "生命增加", {}, hp});
+        cp950toutf8(legacy.role(rnum).Name, sizeof(legacy.role(rnum).Name)), "生命增加", {}, hp});
 }
 
-void instruct_49(GameState& state, int rnum, int mpProportion) { state.roles[rnum].MPType = mpProportion; }
+void instruct_49(GameRuntime& game, int rnum, int mpProportion) {
+    const LegacyCampaignAccess legacy(game.campaign);
+     legacy.role(rnum).MPType = mpProportion; }
 
 int instruct_50(GameRuntime& game, std::vector<int> list)
 {
@@ -503,35 +518,40 @@ void instruct_51(GameRuntime& game) { instruct_1(game, game.content.softstarBegi
 
 void instruct_52(GameRuntime& game)
 {
-    game.presentationEvents.emplace_back(ScriptNoticeEvent{{}, "你的品德指數為：", {}, game.state.roles[0].Ethics});
+    const LegacyCampaignAccess legacy(game.campaign);
+    game.presentationEvents.emplace_back(ScriptNoticeEvent{{}, "你的品德指數為：", {}, legacy.role(0).Ethics});
 }
 
 void instruct_53(GameRuntime& game)
 {
-    game.presentationEvents.emplace_back(ScriptNoticeEvent{{}, "你的聲望指數為：", {}, game.state.roles[0].Repute});
+    const LegacyCampaignAccess legacy(game.campaign);
+    game.presentationEvents.emplace_back(ScriptNoticeEvent{{}, "你的聲望指數為：", {}, legacy.role(0).Repute});
 }
 
-void instruct_54(GameState& state)
+void instruct_54(GameRuntime& game)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
+
     for (int i = 0; i <= 100; i++)
     {
-        state.scenes[i].EnCondition = 0;
+        legacy.scene(i).EnCondition = 0;
     }
-    state.scenes[2].EnCondition = 2;
-    state.scenes[38].EnCondition = 2;
-    state.scenes[75].EnCondition = 1;
-    state.scenes[80].EnCondition = 1;
+    legacy.scene(2).EnCondition = 2;
+    legacy.scene(38).EnCondition = 2;
+    legacy.scene(75).EnCondition = 1;
+    legacy.scene(80).EnCondition = 1;
 }
 
-int instruct_55(const GameState& state, int en, int Value, int jump1, int jump2)
+int instruct_55(const GameStateView& state, int en, int Value, int jump1, int jump2)
 {
     return (state.sceneEvents[state.currentScene][en][2] == Value) ? jump1 : jump2;
 }
 
 void instruct_56(GameRuntime& game, int repute)
 {
-    game.state.roles[0].Repute += repute;
-    if (game.state.roles[0].Repute > 200 && game.state.roles[0].Repute - repute <= 200)
+    const LegacyCampaignAccess legacy(game.campaign);
+    legacy.role(0).Repute += repute;
+    if (legacy.role(0).Repute > 200 && legacy.role(0).Repute - repute <= 200)
     {
         std::vector<int> list = { 70, 11, 0, 11, 0x3A4, -1, -1, 0x1F20, 0x1F20, 0x1F20, 0, 18, 21 };
         instruct_3(game, list);
@@ -544,15 +564,17 @@ void instruct_57(GameRuntime& game)
     instruct_44e(game, 2, 3845 * 2, 3873 * 2, 3, 3874 * 2, 4, 3903 * 2);
 }
 
-void instruct_59(GameState& state)
+void instruct_59(GameRuntime& game)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
+
     for (int i = 1; i < 6; i++)
     {
-        state.teamList[i] = -1;
+        legacy.party()[i] = -1;
     }
 }
 
-int instruct_60(const GameState& state, int snum, int en, int pic, int jump1, int jump2)
+int instruct_60(const GameStateView& state, int snum, int en, int pic, int jump1, int jump2)
 {
     if (snum == -2)
     {
@@ -565,7 +587,7 @@ int instruct_60(const GameState& state, int snum, int en, int pic, int jump1, in
     return jump2;
 }
 
-int instruct_61(const GameState& state, int jump1, int jump2)
+int instruct_61(const GameStateView& state, int jump1, int jump2)
 {
     for (int i = 11; i <= 24; i++)
     {
@@ -591,7 +613,9 @@ void endAmi(GameRuntime& game)
     game.presentationEvents.emplace_back(EndingEvent{filefunc::readFileToString(game.content.appPath + "list/end.txt")});
 }
 
-void instruct_63(GameState& state, int rnum, int sexual) { state.roles[rnum].Sexual = sexual; }
+void instruct_63(GameRuntime& game, int rnum, int sexual) {
+    const LegacyCampaignAccess legacy(game.campaign);
+     legacy.role(rnum).Sexual = sexual; }
 
 void instruct_66(GameRuntime& game, int musicnum)
 {
@@ -603,7 +627,7 @@ void instruct_67(GameRuntime& game, int soundNumber)
     game.presentationEvents.emplace_back(SoundEvent{soundNumber});
 }
 
-int scriptValue(const GameState& state, int bit, int t, int x)
+int scriptValue(const GameStateView& state, int bit, int t, int x)
 {
     return (t & (1 << bit)) ? state.x50[x] : x;
 }
@@ -619,7 +643,8 @@ int cutRegion(int x)
 
 int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, int e5, int e6)
 {
-    ScriptMemoryView memory(game.state);
+    const LegacyCampaignAccess legacy(game.campaign);
+    ScriptMemoryView memory(game.state, game.campaign);
     int t1, i, len, i1, i2, x, y, w, h, w1, h1;
     char *p, *p1, *p2;
     std::string str, word, word1;
@@ -789,13 +814,13 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     {
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 1, e1, e3);
-        game.state.teamList[e2] = e3;
+        legacy.party()[e2] = e3;
     }
     break;
     case 19:
     {
         e2 = scriptValue(game.state, 0, e1, e2);
-        memory.word(e3) = game.state.teamList[e2];
+        memory.word(e3) = legacy.party()[e2];
     }
     break;
     case 20:
@@ -804,9 +829,9 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         memory.word(e3) = 0;
         for (i = 0; i < game.content.maxItemAmount; i++)
         {
-            if (game.state.inventory[i].Number == e2)
+            if (legacy.inventory()[i].Number == e2)
             {
-                memory.word(e3) = game.state.inventory[i].Amount;
+                memory.word(e3) = legacy.inventory()[i].Amount;
                 break;
             }
         }
@@ -818,7 +843,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e3 = scriptValue(game.state, 1, e1, e3);
         e4 = scriptValue(game.state, 2, e1, e4);
         e5 = scriptValue(game.state, 3, e1, e5);
-        game.state.sceneEvents[e2][e3][e4] = e5;
+        legacy.sceneEvents(e2)[e3][e4] = e5;
     }
     break;
     case 22:
@@ -826,7 +851,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 1, e1, e3);
         e4 = scriptValue(game.state, 2, e1, e4);
-        memory.word(e5) = game.state.sceneEvents[e2][e3][e4];
+        memory.word(e5) = legacy.sceneEvents(e2)[e3][e4];
     }
     break;
     case 23:
@@ -836,7 +861,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e4 = scriptValue(game.state, 2, e1, e4);
         e5 = scriptValue(game.state, 3, e1, e5);
         e6 = scriptValue(game.state, 4, e1, e6);
-        game.state.sceneTiles[e2][e3][e5][e4] = e6;
+        legacy.sceneTiles(e2)[e3][e5][e4] = e6;
     }
     break;
     case 24:
@@ -845,7 +870,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         e3 = scriptValue(game.state, 1, e1, e3);
         e4 = scriptValue(game.state, 2, e1, e4);
         e5 = scriptValue(game.state, 3, e1, e5);
-        memory.word(e6) = game.state.sceneTiles[e2][e3][e5][e4];
+        memory.word(e6) = legacy.sceneTiles(e2)[e3][e5][e4];
     }
     break;
     case 25:
@@ -864,11 +889,11 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         case legacyAddress::inventory:
             if (e6 % 4 <= 1)
             {
-                game.state.inventory[e6 / 4].Number = e5;
+                legacy.inventory()[e6 / 4].Number = e5;
             }
             else
             {
-                game.state.inventory[e6 / 4].Amount = e5;
+                legacy.inventory()[e6 / 4].Amount = e5;
             }
             break;
         case legacyAddress::palette:
@@ -904,11 +929,11 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
             i = t1 - legacyAddress::inventory;
             if (i % 4 <= 1)
             {
-                memory.word(e5) = game.state.inventory[i / 4].Number;
+                memory.word(e5) = legacy.inventory()[i / 4].Number;
             }
             else
             {
-                memory.word(e5) = game.state.inventory[i / 4].Amount;
+                memory.word(e5) = legacy.inventory()[i / 4].Amount;
             }
         }
         if (t1 >= legacyAddress::battleField && t1 < legacyAddress::battleFieldEnd)
@@ -1132,7 +1157,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     return 0;
 }
 
-bool haveMagic(const GameState& state, int person, int mnum, int lv)
+bool haveMagic(const GameStateView& state, int person, int mnum, int lv)
 {
     for (int i = 0; i < 10; i++)
     {
@@ -1178,6 +1203,7 @@ std::string replaceStr(const std::string& s, const std::string& srch, const std:
 
 void newTalk(GameRuntime& game, int headnum, int talknum, int namenum, int place, int showhead, int color, int frame, const std::string& content, const std::string& disname)
 {
+    const LegacyCampaignAccess legacy(game.campaign);
     std::string text = content;
     if (text.empty())
     {
@@ -1192,14 +1218,14 @@ void newTalk(GameRuntime& game, int headnum, int talknum, int namenum, int place
         {
             const int portrait = headnum >= 412 && headnum <= 429 ? 0 : headnum;
             for (int role = 0; role < game.state.roleCount; ++role)
-                if (game.state.roles[role].HeadNum == portrait || (role == 0 && portrait == 0))
+                if (legacy.role(role).HeadNum == portrait || (role == 0 && portrait == 0))
                 {
-                    name = cp950toutf8(game.state.roles[role].Name, sizeof(game.state.roles[role].Name));
+                    name = cp950toutf8(legacy.role(role).Name, sizeof(legacy.role(role).Name));
                     break;
                 }
         }
     }
-    text = replaceStr(text, "&&", cp950toutf8(game.state.roles[0].Name, sizeof(game.state.roles[0].Name)));
+    text = replaceStr(text, "&&", cp950toutf8(legacy.role(0).Name, sizeof(legacy.role(0).Name)));
     text = replaceStr(replaceStr(text, "$$", ""), "%%", "");
     game.presentationEvents.emplace_back(ExtendedDialogueEvent{std::move(text), std::move(name), headnum, place, showhead, color, frame});
 }

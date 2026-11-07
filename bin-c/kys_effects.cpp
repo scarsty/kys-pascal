@@ -10,7 +10,7 @@ namespace kysppc
 int effectMedcine(GameRuntime& game, int actor, int recipient)
 {
     const int injury = game.state.roles[recipient].Hurt;
-    const int amount = battleRules(game).heal(game, game.state.roles[actor], game.state.roles[recipient]);
+    const int amount = game.campaign.heal(game, actor, recipient);
     if (game.state.location != 2)
         game.presentationEvents.emplace_back(PartySkillEffectEvent{PartySkill::Medicine, recipient, game.state.roles[recipient],
             amount, injury - game.state.roles[recipient].Hurt});
@@ -18,21 +18,21 @@ int effectMedcine(GameRuntime& game, int actor, int recipient)
 }
 int effectMedPoison(GameRuntime& game, int actor, int recipient)
 {
-    const int amount = battleRules(game).detox(game, game.state.roles[actor], game.state.roles[recipient]);
+    const int amount = game.campaign.detox(game, actor, recipient);
     if (game.state.location != 2)
         game.presentationEvents.emplace_back(PartySkillEffectEvent{PartySkill::Detox, recipient, game.state.roles[recipient], amount, 0});
     return amount;
 }
 
-int eatOneItem(GameRuntime& game, int rnum, int inum, int times)
+int Campaign::applyItem(int rnum, int inum, int times)
 {
     if (inum < 0 || inum >= 725)
     {
         return 0;
     }
 
-    auto& role = game.state.roles[rnum];
-    const auto& item = game.state.items[inum];
+    auto& role = state_->roles[rnum];
+    const auto& item = state_->items[inum];
     int addvalue[std::size(ItemEffects)] = {};
     auto& hp = addvalue[itemEffectIndex(ItemEffect::CurrentHP)];
     auto& maxHp = addvalue[itemEffectIndex(ItemEffect::MaxHP)];
@@ -47,10 +47,10 @@ int eatOneItem(GameRuntime& game, int rnum, int inum, int times)
         if (effect.item)
             addvalue[i] = item.*effect.item * (effect.kind == ItemEffectKind::Additive ? times : 1);
     }
-    injury = -(hp / game.content.lifeHurt);
+    injury = -(hp / content_.lifeHurt);
     if (-injury > role.Hurt) injury = -role.Hurt;
-    if (maxHp + role.MaxHP > game.content.maxHp) maxHp = game.content.maxHp - role.MaxHP;
-    if (maxMp + role.MaxMP > game.content.maxMp) maxMp = game.content.maxMp - role.MaxMP;
+    if (maxHp + role.MaxHP > content_.maxHp) maxHp = content_.maxHp - role.MaxHP;
+    if (maxMp + role.MaxMP > content_.maxMp) maxMp = content_.maxMp - role.MaxMP;
     if (maxHp + role.MaxHP < 0) maxHp = -role.MaxHP;
     if (maxMp + role.MaxMP < 0) maxMp = -role.MaxMP;
     for (size_t i = itemEffectIndex(ItemEffect::Attack); i <= itemEffectIndex(ItemEffect::AttackPoison); ++i)
@@ -59,14 +59,14 @@ int eatOneItem(GameRuntime& game, int rnum, int inum, int times)
         const int value = role.*effect.role;
         if (addvalue[i] != 0)
         {
-            if (effect.limit == ItemEffectLimit::Property && addvalue[i] + value > game.content.maxProList[effect.propertyLimit])
-                addvalue[i] = game.content.maxProList[effect.propertyLimit] - value;
+            if (effect.limit == ItemEffectLimit::Property && addvalue[i] + value > content_.maxProList[effect.propertyLimit])
+                addvalue[i] = content_.maxProList[effect.propertyLimit] - value;
             if (addvalue[i] + value < 0) addvalue[i] = -value;
         }
     }
     if (hp + role.CurrentHP > maxHp + role.MaxHP) hp = maxHp + role.MaxHP - role.CurrentHP;
     if (poison + role.Poison < 0) poison = -role.Poison;
-    if (stamina + role.PhyPower > game.content.maxPhysicalPower) stamina = game.content.maxPhysicalPower - role.PhyPower;
+    if (stamina + role.PhyPower > content_.maxPhysicalPower) stamina = content_.maxPhysicalPower - role.PhyPower;
     if (mp + role.CurrentMP > maxMp + role.MaxMP) mp = maxMp + role.MaxMP - role.CurrentMP;
 
     int effective = 0;

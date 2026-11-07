@@ -61,14 +61,14 @@ void applyBaseCharacterSetup(GameRuntime& game, const std::string& input_name)
 {
     if (input_name == "TXDX尊使")
     {
-        game.state.magics[62].Attack[9] = 2000;
-        game.state.items[93].Magic = 26;
-        game.state.items[66].OnlyPracRole = -1;
-        game.state.items[79].OnlyPracRole = -1;
-        changeInventoryQuantity(game, 82, 1);
-        changeInventoryQuantity(game, 74, 1);
+        game.campaign.setMagicAttack(62, 9, 2000);
+        game.campaign.setItemMagic(93, 26);
+        game.campaign.setItemPracticeRole(66, -1);
+        game.campaign.setItemPracticeRole(79, -1);
+        game.campaign.changeItemQuantity(82, 1);
+        game.campaign.changeItemQuantity(74, 1);
     }
-    game.state.roles[13].Magic[1] = 91;
+    game.campaign.setMagicSlot(13, 1, 91, game.state.roles[13].MagLevel[1]);
 }
 
 const Definition& base()

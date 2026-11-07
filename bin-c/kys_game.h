@@ -11,6 +11,7 @@
 namespace kysppc
 {
 struct GameState;
+struct GameLiveState;
 struct GameView;
 
 struct GameRuntime;
@@ -119,8 +120,8 @@ bool worldTilePassable(const GameView& game, int x, int y);
 
 // Gameplay randomness is owned by the campaign. Growth retains its own
 // campaign seed stored in the role records.
-int gameRandom(GameState& state);
-void seedGameRandom(GameState& state, uint32_t seed);
+int gameRandom(GameLiveState& state);
+void seedGameRandom(GameLiveState& state, uint32_t seed);
 
 struct NavigationResult
 {

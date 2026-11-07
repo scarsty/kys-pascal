@@ -110,7 +110,8 @@ struct BattleCommandDecision { uint64_t id; int actor; };
 using PendingDecision = std::variant<std::monostate, ScriptChoiceDecision, ScriptNumberDecision, ScriptTextDecision,
     ScriptAimDecision, CharacterNameDecision, StartingStatsDecision, BattleRosterDecision, BattleCommandDecision>;
 struct GameState;
-bool hasAutomaticWork(const GameState& state);
-bool needsGameInput(const GameState& state);
+struct GameStateView;
+bool hasAutomaticWork(const GameStateView& state);
+bool needsGameInput(const GameStateView& state);
 
 } // namespace kysppc

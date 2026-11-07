@@ -1,0 +1,24 @@
+#include "kys_runtime.h"
+
+namespace kysppc
+{
+std::unique_ptr<GameState> captureState(const GameStateView& state)
+{
+    auto snapshot = std::make_unique<GameState>();
+#define KYS_CAMPAIGN_FIELD(name) copySnapshotField(snapshot->name, state.name);
+#define KYS_TRANSIENT_FIELD(name) KYS_CAMPAIGN_FIELD(name)
+#include "kys_state_fields.inc"
+#undef KYS_CAMPAIGN_FIELD
+#undef KYS_TRANSIENT_FIELD
+    return snapshot;
+}
+void GameRuntime::restoreSnapshot(const GameState& snapshot)
+{
+    campaign.restore(snapshot);
+#define KYS_CAMPAIGN_FIELD(name)
+#define KYS_TRANSIENT_FIELD(name) copySnapshotField(state.name, snapshot.name);
+#include "kys_state_fields.inc"
+#undef KYS_CAMPAIGN_FIELD
+#undef KYS_TRANSIENT_FIELD
+}
+} // namespace kysppc

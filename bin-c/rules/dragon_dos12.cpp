@@ -331,8 +331,6 @@ static dragon_dos12::HitContext hitContext(GameRuntime& game, int bnum1, int bnu
     return context;
 }
 
-namespace
-{
 class DragonProgression final : public ProgressionRules
 {
 public:
@@ -383,7 +381,7 @@ public:
     void resolveMagic(GameRuntime& game, int bnum, int mnum, int level) const override
     {
         int rnum = game.state.battleRoles[bnum].rnum;
-        auto& attacker = game.state.roles[rnum];
+        auto& attacker = game.campaign.policyRole(rnum);
         auto& magic = game.state.magics[mnum];
         // Snapshot this cast's cost before MP recovery and independently of
         // whether it hits a target. The old DOS cache survives only in saves.
@@ -395,7 +393,7 @@ public:
             {
                 continue;
             }
-            auto& defender = game.state.roles[game.state.battleRoles[i].rnum];
+            auto& defender = game.campaign.policyRole(game.state.battleRoles[i].rnum);
             if (magic.HurtType == 0)
             {
                 game.state.battleRoles[i].ShowNumber = dragon_dos12::applyHpHit(game, attacker, defender, magic, level,
@@ -412,12 +410,12 @@ public:
 
     int hpDamage(GameRuntime& game, int attacker, int defender, int magic, int trained) const override
     {
-        auto& role = game.state.roles[game.state.battleRoles[attacker].rnum];
-        return dragon_dos12::hpDamage(role, game.state.roles[game.state.battleRoles[defender].rnum], game.state.magics[magic],
+        auto& role = game.campaign.policyRole(game.state.battleRoles[attacker].rnum);
+        return dragon_dos12::hpDamage(role, game.campaign.policyRole(game.state.battleRoles[defender].rnum), game.state.magics[magic],
             dragon_dos12::effectiveLevel(role, game.state.magics[magic], trained), hitContext(game, attacker, defender, magic), [&game](int bound) { return rulesRandomDraw(game, bound); });
     }
 
-    void roundEnd(GameRuntime& game, int actor) const override { dragon_dos12::roundStatus(game, game.state.roles[game.state.battleRoles[actor].rnum], game.state.battleRoles[actor].Dead != 0); }
+    void roundEnd(GameRuntime& game, int actor) const override { dragon_dos12::roundStatus(game, game.campaign.policyRole(game.state.battleRoles[actor].rnum), game.state.battleRoles[actor].Dead != 0); }
 
     void paySkillCost(GameRuntime& game, TRole& role, BattleSkill skill) const override
     {
@@ -438,10 +436,10 @@ public:
 
     int hiddenWeapon(GameRuntime& game, int actor, int target, const TItem& item) const override
     {
-        return dragon_dos12::hiddenWeapon(game, game.state.roles[game.state.battleRoles[actor].rnum], game.state.roles[game.state.battleRoles[target].rnum], item, [&game](int bound) { return rulesRandomDraw(game, bound); });
+        return dragon_dos12::hiddenWeapon(game, game.campaign.policyRole(game.state.battleRoles[actor].rnum), game.campaign.policyRole(game.state.battleRoles[target].rnum), item, [&game](int bound) { return rulesRandomDraw(game, bound); });
     }
 
-    void rest(GameRuntime& game, int actor) const override { dragon_dos12::rest(game, game.state.roles[game.state.battleRoles[actor].rnum], game.state.battleRoles[actor].Step, [&game](int bound) { return rulesRandomDraw(game, bound); }); }
+    void rest(GameRuntime& game, int actor) const override { dragon_dos12::rest(game, game.campaign.policyRole(game.state.battleRoles[actor].rnum), game.state.battleRoles[actor].Step, [&game](int bound) { return rulesRandomDraw(game, bound); }); }
 
     MagicRuleInfo inspectMagic(const TRole* role, const TMagic& magic, int trained) const override
     {
@@ -452,7 +450,7 @@ public:
 
     int minimumCheckpointVersion() const override { return 4; }
 };
-}    //namespace
+
 
 const ProgressionRules& dragonDos12Progression()
 {

@@ -11,6 +11,7 @@
 namespace kysppc
 {
 struct GameState;
+struct GameStateView;
 
 // Each instance owns its live campaign. Public state access is read-only.
 class Game
@@ -21,7 +22,7 @@ public:
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
-    const GameState& state() const;
+    const GameStateView& state() const;
     GameView view() const;
     StateObservation observe() const;
     LegalActions legalActions() const;

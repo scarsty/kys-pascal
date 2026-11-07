@@ -59,7 +59,7 @@ public:
     {
         // Growth has its own seed and does not consume battle randomness.
         uint32_t seed = game.state.gameRandomState;
-        rules::growth::startCampaign(game, game.state.roles, seed);
+        game.campaign.startGrowthCampaign(game, seed);
     }
 };
 }    //namespace

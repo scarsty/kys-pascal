@@ -10,7 +10,7 @@ void fadeScreenOut(GameRuntime& game)
     game.presentationEvents.emplace_back(ScreenFadeEvent{true});
 }
 
-std::shared_ptr<const SceneImage> captureSceneImage(const GameState& state)
+std::shared_ptr<const SceneImage> captureSceneImage(const GameStateView& state)
 {
     auto result = std::make_shared<SceneImage>();
     auto& image = *result;

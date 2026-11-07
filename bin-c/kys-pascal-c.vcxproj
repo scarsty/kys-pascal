@@ -135,6 +135,8 @@
     <ClCompile Include="C:\project\mlcc\SimpleCC.cpp" />
     <ClCompile Include="C:\project\mlcc\strfunc.cpp" />
     <ClCompile Include="kys_battle.cpp" />
+    <ClCompile Include="kys_campaign.cpp" />
+    <ClCompile Include="kys_snapshot.cpp" />
     <ClCompile Include="kys_operations.cpp" />
     <ClCompile Include="kys_party.cpp" />
     <ClCompile Include="kys_exploration.cpp" />

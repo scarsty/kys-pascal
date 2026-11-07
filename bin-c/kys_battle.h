@@ -10,6 +10,8 @@
 namespace kysppc
 {
 struct GameState;
+struct GameLiveState;
+struct GameStateView;
 struct GameRuntime;
 
 // 战斗主流程
@@ -19,16 +21,16 @@ void initialBRole(GameRuntime& game, BattleActorIndex actor, RoleId role, int te
 // 战斗辅助
 void calMoveAbility(GameRuntime& game);
 void reArrangeBRole(GameRuntime& game);
-int battleStatus(GameState& state);
+int battleStatus(GameLiveState& state);
 bool moveBattleActor(GameRuntime& game, int bnum);
-void calCanSelect(GameState& state, int bnum, BattleSelectionMode mode, int step);
+void calCanSelect(GameLiveState& state, int bnum, BattleSelectionMode mode, int step);
 
 // 攻击系统
-void beginBattleAttack(GameState& state, int bnum, int i, int mnum, int level);
+void beginBattleAttack(GameLiveState& state, int bnum, int i, int mnum, int level);
 void attackAction(GameRuntime& game, int bnum, int mnum, int level);
 void emitBattleCaption(GameRuntime& game, int mnum, int mode = 0);
 void setAnimationPosition(GameRuntime& game, int mode, int step, int range = 0);
-void setAnimationPosition2(GameState& state, int bx1, int by1, int ax1, int ay1, int mode, int step, int range = 0);
+void setAnimationPosition2(GameLiveState& state, int bx1, int by1, int ax1, int ay1, int mode, int step, int range = 0);
 void emitBattleEffect(GameRuntime& game, int bnum, int enumv, int forTeam = 0);
 
 // 伤害计算
@@ -40,12 +42,12 @@ void calPoiHurtLife(GameRuntime& game);
 void clearDeadRolePic(GameRuntime& game);
 
 // 战斗状态管理
-void wait(GameState& state, int bnum);
+void wait(GameLiveState& state, int bnum);
 void restoreRoleStatus(GameRuntime& game);
 void awardBattleExperience(GameRuntime& game, int actor);
 bool advanceBattleLevel(GameRuntime& game, int actor);
 void advanceBattleBook(GameRuntime& game, int actor);
-int calRNum(const GameState& state, int team);
+int calRNum(const GameStateView& state, int team);
 
 // 战斗物品/武功使用
 void usePoison(GameRuntime& game, int bnum, bool targeted = false);

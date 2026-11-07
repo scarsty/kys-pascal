@@ -33,6 +33,8 @@
     <ClCompile Include="kys_battle.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="kys_campaign.cpp" />
+    <ClCompile Include="kys_snapshot.cpp" />
     <ClCompile Include="kys_operations.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

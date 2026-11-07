@@ -31,7 +31,7 @@ GameSavePayload readLegacyGameSave(const GameView& game, const std::filesystem::
 
     // Versions 1..5 stored only idle campaign fields. Omitted configuration
     // comes from the selected content; no suspended operation is imported.
-    auto imported = std::make_unique<GameState>(game.state);
+    auto imported = captureState(game.state);
     auto& s = *imported;
     s.scriptContinuation = {};
     s.characterCreation.reset();

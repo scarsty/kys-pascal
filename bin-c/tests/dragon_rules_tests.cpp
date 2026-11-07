@@ -34,6 +34,7 @@
 #include "kys_game.h"
 #include "mods/mod.h"
 #include <array>
+#include <map>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -50,8 +51,45 @@ namespace kysppc
 {
 
 // Tests construct synthetic campaigns directly; frontends have no mutable access.
+struct FixtureState
+{
+    GameLiveState& live;
+#define KYS_CAMPAIGN_FIELD(name) decltype(GameState::name)& name;
+#define KYS_TRANSIENT_FIELD(name) KYS_CAMPAIGN_FIELD(name)
+#include "kys_state_fields.inc"
+#undef KYS_CAMPAIGN_FIELD
+#undef KYS_TRANSIENT_FIELD
+    FixtureState(GameLiveState& simulation, CampaignData& records) : live(simulation)
+#define KYS_CAMPAIGN_FIELD(name) , name(records.name)
+#define KYS_TRANSIENT_FIELD(name) , name(simulation.name)
+#include "kys_state_fields.inc"
+#undef KYS_CAMPAIGN_FIELD
+#undef KYS_TRANSIENT_FIELD
+    {}
+    operator GameLiveState&() const { return live; }
+    FixtureState& operator=(const FixtureState& source)
+    {
+#define KYS_CAMPAIGN_FIELD(name) copySnapshotField(name, source.name);
+#define KYS_TRANSIENT_FIELD(name) KYS_CAMPAIGN_FIELD(name)
+#include "kys_state_fields.inc"
+#undef KYS_CAMPAIGN_FIELD
+#undef KYS_TRANSIENT_FIELD
+        return *this;
+    }
+};
+
 struct GameFixtureAccess
 {
+    static FixtureState& state(GameRuntime& game)
+    {
+        // Test-only borrowed projections. Rebind when a later fixture reuses a
+        // destroyed Game's address; no mutable fixture API exists in production.
+        static std::map<GameRuntime*, std::unique_ptr<FixtureState>> fixtures;
+        auto& fixture = fixtures[&game];
+        if (!fixture || &fixture->roles != &game.campaign.state_->roles)
+            fixture = std::make_unique<FixtureState>(game.state, *game.campaign.state_);
+        return *fixture;
+    }
     static GameRuntime& runtime(Game& game) { return *game.runtime_; }
     static GameContent& content(GameRuntime& game) { return game.contentStorage_; }
 };
@@ -241,7 +279,7 @@ struct TemporaryIni
         ("kys-mod-config-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".ini");
     ~TemporaryIni() { std::filesystem::remove(path); }
     void write(const std::string& text) const { std::ofstream out(path); out << text; }
-    void load(GameRuntime& game, const std::string& text) const { write(text); loadGameRules(GameFixtureAccess::content(game), path.string()); game.state.ruleConfig = game.content.initialRuleConfig; }
+    void load(GameRuntime& game, const std::string& text) const { write(text); loadGameRules(GameFixtureAccess::content(game), path.string()); GameFixtureAccess::state(game).ruleConfig = game.content.initialRuleConfig; }
 };
 
 void selectMod(GameRuntime& game, int version)
@@ -337,10 +375,10 @@ void startingStats(GameRuntime& game)
 
 void levelGrowth(GameRuntime& game)
 {
-    setGrowthMode(game.state, GrowthMode::FixedRandom);
-    game.state.roles[0] = role();
-    std::fill(std::begin(game.state.roles[0].TakingItem), std::end(game.state.roles[0].TakingItem), -1);
-    rules::growth::writeSeed(game.state.roles[0], 0x12345678);
+    game.campaign.setGrowthMode(GrowthMode::FixedRandom);
+    GameFixtureAccess::state(game).roles[0] = role();
+    std::fill(std::begin(GameFixtureAccess::state(game).roles[0].TakingItem), std::end(GameFixtureAccess::state(game).roles[0].TakingItem), -1);
+    rules::growth::writeSeed(GameFixtureAccess::state(game).roles[0], 0x12345678);
     for (int aptitude : { 0, 29, 30, 49, 50, 69, 70, 89, 90, 100 })
     {
         auto batch = role(), separate = batch;
@@ -358,7 +396,7 @@ void levelGrowth(GameRuntime& game)
             "Batch and separate growth must match for the same random sequence");
         check(batchSeed == 12345 && separateSeed == 12345, "Fixed growth must not consume the supplied ordinary RNG");
     }
-    setGrowthMode(game.state, GrowthMode::Average);
+    game.campaign.setGrowthMode(GrowthMode::Average);
     auto r = role();
     r.Exp = 750;
     dos::levelUp(game, r, [](int bound) { return std::min(1, bound - 1); });
@@ -372,7 +410,7 @@ void levelGrowth(GameRuntime& game)
     r.Sword = 21;
     r.HidWeapon = 0;
     r.Hurt = r.Poison = 50;
-    setGrowthMode(game.state, GrowthMode::Maximum);
+    game.campaign.setGrowthMode(GrowthMode::Maximum);
     dos::levelUp(game, r, maximum);
     check(r.Medicine == 100 && r.UsePoi == 100 && r.MedPoi == 100, "Medical caps must apply per level");
     check(r.Fist == 20 && r.Sword == 31 && r.HidWeapon == 10, "Growth eligibility must remain intact");
@@ -383,7 +421,7 @@ void levelGrowth(GameRuntime& game)
     check(dos::levelUp(game, r, maximum) == 24 && r.Level == 30, "Cumulative XP must reach level 30");
     check(dos::levelUp(game, r, maximum) == 0, "Level cap must prevent further growth");
     check(!describeGameRules(game).batchGrowth, "Rule metadata must describe per-level rolls");
-    setGrowthMode(game.state, GrowthMode::Original);
+    game.campaign.setGrowthMode(GrowthMode::Original);
 }
 
 template<class F> void rejects(F fn, const char* message)
@@ -400,13 +438,13 @@ void scriptMutationBounds(GameRuntime& game)
         GameRuntime& game;
         decltype(GameFixtureAccess::content(game).scriptOffsets) idx = std::move(GameFixtureAccess::content(game).scriptOffsets);
         decltype(GameFixtureAccess::content(game).scriptBytes) def = std::move(GameFixtureAccess::content(game).scriptBytes);
-        int16_t value = game.state.x50[0];
-        ~Restore() { GameFixtureAccess::content(game).scriptOffsets = std::move(idx); GameFixtureAccess::content(game).scriptBytes = std::move(def); game.state.x50[0] = value; }
+        int16_t value = GameFixtureAccess::state(game).x50[0];
+        ~Restore() { GameFixtureAccess::content(game).scriptOffsets = std::move(idx); GameFixtureAccess::content(game).scriptBytes = std::move(def); GameFixtureAccess::state(game).x50[0] = value; }
     } restore{game};
-    game.state.x50[0] = 7;
+    GameFixtureAccess::state(game).x50[0] = 7;
     auto run = [&game](int16_t target)
     {
-        game.state.scriptContinuation = {};
+        GameFixtureAccess::state(game).scriptContinuation = {};
         const std::array<int16_t, 9> script = { 50, 32, 0, 0, target, 0, 0, 0, 99 };
         GameFixtureAccess::content(game).scriptOffsets = { sizeof(script) };
         GameFixtureAccess::content(game).scriptBytes.resize(sizeof(script));
@@ -426,7 +464,7 @@ void sharedCommands(GameRuntime& source)
     Game owned;
     auto& game = GameFixtureAccess::runtime(owned);
     GameFixtureAccess::content(game) = GameFixtureAccess::content(source);
-    game.state = source.state;
+    GameFixtureAccess::state(game) = GameFixtureAccess::state(source);
     auto original = captureGameSnapshot(game);
     struct Restore
     {
@@ -436,77 +474,77 @@ void sharedCommands(GameRuntime& source)
         ~Restore() { restoreGameSave(game, state); GameFixtureAccess::content(game).maxProList[1] = maximumSpeed; }
     } restore{game, original};
     selectMod(game, 12);
-    game.state.roleCount = 2; game.state.magicCount = 2; game.state.itemCount = 1; GameFixtureAccess::content(game).maxProList[1] = 200;
+    GameFixtureAccess::state(game).roleCount = 2; GameFixtureAccess::state(game).magicCount = 2; GameFixtureAccess::state(game).itemCount = 1; GameFixtureAccess::content(game).maxProList[1] = 200;
     auto setup = [&]
     {
-        game.state.location = 2; game.state.battleResult = 0; game.state.battleRound = 1; game.state.battleRoleCount = 2;
-        std::memset(game.state.battleField, 0, sizeof(game.state.battleField));
-        std::fill(&game.state.battleField[2][0][0], &game.state.battleField[2][0][0] + 4096, -1);
+        GameFixtureAccess::state(game).location = 2; GameFixtureAccess::state(game).battleResult = 0; GameFixtureAccess::state(game).battleRound = 1; GameFixtureAccess::state(game).battleRoleCount = 2;
+        std::memset(GameFixtureAccess::state(game).battleField, 0, sizeof(GameFixtureAccess::state(game).battleField));
+        std::fill(&GameFixtureAccess::state(game).battleField[2][0][0], &GameFixtureAccess::state(game).battleField[2][0][0] + 4096, -1);
         for (int i = 0; i < 2; ++i)
         {
-            game.state.roles[i] = role(); game.state.roles[i].Speed = i == 0 ? 90 : 15;
-            game.state.battleRoles[i] = {}; game.state.battleRoles[i].rnum = i; game.state.battleRoles[i].Team = i;
-            game.state.battleRoles[i].X = 10 + i * 10; game.state.battleRoles[i].Y = 10;
-            game.state.battleRoles[i].Step = i == 0 ? 6 : 1;
-            game.state.battleRoles[i].RealSpeed = i == 0 ? 10000 : 1;
-            game.state.battleField[2][game.state.battleRoles[i].X][10] = i;
+            GameFixtureAccess::state(game).roles[i] = role(); GameFixtureAccess::state(game).roles[i].Speed = i == 0 ? 90 : 15;
+            GameFixtureAccess::state(game).battleRoles[i] = {}; GameFixtureAccess::state(game).battleRoles[i].rnum = i; GameFixtureAccess::state(game).battleRoles[i].Team = i;
+            GameFixtureAccess::state(game).battleRoles[i].X = 10 + i * 10; GameFixtureAccess::state(game).battleRoles[i].Y = 10;
+            GameFixtureAccess::state(game).battleRoles[i].Step = i == 0 ? 6 : 1;
+            GameFixtureAccess::state(game).battleRoles[i].RealSpeed = i == 0 ? 10000 : 1;
+            GameFixtureAccess::state(game).battleField[2][GameFixtureAccess::state(game).battleRoles[i].X][10] = i;
         }
-        seedGameRandom(game.state, 123);
+        seedGameRandom(GameFixtureAccess::state(game), 123);
     };
     setup();
-    game.state.battleCursorX = 10; game.state.battleCursorY = 10;
+    GameFixtureAccess::state(game).battleCursorX = 10; GameFixtureAccess::state(game).battleCursorY = 10;
     const auto enemy = nearestMoveByPro(game, {{0}, TargetTeam::Enemy, 1, 0, PropertyPreference::Nearest, TargetCondition::Any});
     check(enemy.target.x == 20 && enemy.target.y == 10 && enemy.move.x >= 10 && enemy.move.x < 20,
         "AI movement search must return a reachable move and its enemy target");
     const auto healthy = nearestMoveByPro(game, {{0}, TargetTeam::Ally, 0, 17, PropertyPreference::Lowest, TargetCondition::NeedsHealing});
     check(healthy.target.x == -1 && healthy.target.y == -1 && healthy.move.x == 10 && healthy.move.y == 10,
         "AI healing search must leave the target empty when no ally needs healing");
-    std::fill(&game.state.battleField[3][0][0], &game.state.battleField[3][0][0] + 4096, -1);
+    std::fill(&GameFixtureAccess::state(game).battleField[3][0][0], &GameFixtureAccess::state(game).battleField[3][0][0] + 4096, -1);
     const auto noAttack = tryMoveAttack(game, {{0}, 1, 1});
     check(noAttack.damage == -1 && noAttack.move.x == -1 && noAttack.target.x == -1,
         "AI attack search must report no candidate when no movement tile is selectable");
     for (int scheduler : {0, 1})
     {
-        setup(); game.state.semiRealTime = scheduler;
+        setup(); GameFixtureAccess::state(game).semiRealTime = scheduler;
         check(evaluateBattleAction(game, 0, {BattleAction::Wait}).available == (scheduler == 0),
             "Waiting must be enabled only by the round scheduler");
         for (auto [action, minimum] : {std::pair{BattleAction::Poison, 30}, {BattleAction::Medicine, 50}, {BattleAction::Detox, 50}})
         {
-            game.state.roles[0].UsePoi = game.state.roles[0].Medicine = game.state.roles[0].MedPoi = 30;
-            game.state.roles[0].PhyPower = minimum - 1;
+            GameFixtureAccess::state(game).roles[0].UsePoi = GameFixtureAccess::state(game).roles[0].Medicine = GameFixtureAccess::state(game).roles[0].MedPoi = 30;
+            GameFixtureAccess::state(game).roles[0].PhyPower = minimum - 1;
             check(!evaluateBattleAction(game, 0, {action}, false).available, "Skill must reject stamina below its boundary");
-            game.state.roles[0].PhyPower = minimum;
+            GameFixtureAccess::state(game).roles[0].PhyPower = minimum;
             check(evaluateBattleAction(game, 0, {action}, false).available, "Skill must accept stamina at its boundary");
         }
-        game.state.roles[0].PhyPower = 100;
-        const auto field = std::vector<int16_t>(&game.state.battleField[0][0][0], &game.state.battleField[0][0][0] + sizeof(game.state.battleField) / sizeof(int16_t));
+        GameFixtureAccess::state(game).roles[0].PhyPower = 100;
+        const auto field = std::vector<int16_t>(&GameFixtureAccess::state(game).battleField[0][0][0], &GameFixtureAccess::state(game).battleField[0][0][0] + sizeof(GameFixtureAccess::state(game).battleField) / sizeof(int16_t));
         auto tiles = reachableBattleTiles(game, 0);
-        check(!tiles.empty() && game.state.gameRandomState == 123 && !std::memcmp(field.data(), game.state.battleField, sizeof(game.state.battleField)),
+        check(!tiles.empty() && GameFixtureAccess::state(game).gameRandomState == 123 && !std::memcmp(field.data(), GameFixtureAccess::state(game).battleField, sizeof(GameFixtureAccess::state(game).battleField)),
             "Reachability inspection must preserve scratch fields and RNG");
-        beginBattleControl(game.state);
-        while (hasAutomaticWork(game.state)) advanceGameOperation(game);
-        check(game.state.battleControl && game.state.battleControl->actor == 0,
+        beginBattleControl(GameFixtureAccess::state(game));
+        while (hasAutomaticWork(GameFixtureAccess::state(game))) advanceGameOperation(game);
+        check(GameFixtureAccess::state(game).battleControl && GameFixtureAccess::state(game).battleControl->actor == 0,
             "Both schedulers must return the ready player's turn");
-        const auto turnRng = game.state.gameRandomState;
+        const auto turnRng = GameFixtureAccess::state(game).gameRandomState;
         auto submit = [&](BattleCommand command) {
-            auto result = submitBattleCommand(game, {game.state.battleControl->decision, command});
-            while (hasAutomaticWork(game.state)) advanceGameOperation(game);
+            auto result = submitBattleCommand(game, {GameFixtureAccess::state(game).battleControl->decision, command});
+            while (hasAutomaticWork(GameFixtureAccess::state(game))) advanceGameOperation(game);
             return result;
         };
-        check(!submit({BattleAction::Move, 20, 10}).accepted && game.state.battleRoles[0].X == 10 &&
-                game.state.battleRoles[0].Step == 6 && game.state.gameRandomState == turnRng,
+        check(!submit({BattleAction::Move, 20, 10}).accepted && GameFixtureAccess::state(game).battleRoles[0].X == 10 &&
+                GameFixtureAccess::state(game).battleRoles[0].Step == 6 && GameFixtureAccess::state(game).gameRandomState == turnRng,
             "Rejected commands must preserve the current turn and RNG");
-        check(submit({BattleAction::Move, 11, 10}).accepted && game.state.battleRoles[0].X == 11 && game.state.battleRoles[0].Step == 5,
+        check(submit({BattleAction::Move, 11, 10}).accepted && GameFixtureAccess::state(game).battleRoles[0].X == 11 && GameFixtureAccess::state(game).battleRoles[0].Step == 5,
             "Partial movement must preserve the remaining turn");
-        check(submit({BattleAction::Cancel}).accepted && game.state.battleRoles[0].X == 10 && game.state.battleRoles[0].Y == 10 && game.state.battleRoles[0].Step == 6,
+        check(submit({BattleAction::Cancel}).accepted && GameFixtureAccess::state(game).battleRoles[0].X == 10 && GameFixtureAccess::state(game).battleRoles[0].Y == 10 && GameFixtureAccess::state(game).battleRoles[0].Step == 6,
             "Cancel must restore turn-start position and movement in both schedulers");
-        game.state.battleControl.reset();
+        GameFixtureAccess::state(game).battleControl.reset();
     }
 #ifdef KYS_GUI_TESTS
     {
     GuiContext gui(owned);
     GuiTestSurface surface(gui);
-    setup(); game.state.semiRealTime = 0;
+    setup(); GameFixtureAccess::state(game).semiRealTime = 0;
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
     SDL_Event input{}; input.type = SDL_EVENT_KEY_UP; input.key.key = SDLK_RETURN;
     check(SDL_PushEvent(&input), "Native menu event must be queued");
@@ -514,63 +552,63 @@ void sharedCommands(GameRuntime& source)
     check(SDL_PushEvent(&input), "Native cursor movement must be queued");
     input.type = SDL_EVENT_KEY_UP; input.key.key = SDLK_RETURN;
     check(SDL_PushEvent(&input), "Native target confirmation must be queued");
-    const auto cursorField = std::vector<int16_t>(&game.state.battleField[0][0][0],
-        &game.state.battleField[0][0][0] + sizeof(game.state.battleField) / sizeof(int16_t));
-    const int aimX = game.state.battleAimX, aimY = game.state.battleAimY, aimFlag = game.state.x50[28927];
-    const auto cursorRng = game.state.gameRandomState;
+    const auto cursorField = std::vector<int16_t>(&GameFixtureAccess::state(game).battleField[0][0][0],
+        &GameFixtureAccess::state(game).battleField[0][0][0] + sizeof(GameFixtureAccess::state(game).battleField) / sizeof(int16_t));
+    const int aimX = GameFixtureAccess::state(game).battleAimX, aimY = GameFixtureAccess::state(game).battleAimY, aimFlag = GameFixtureAccess::state(game).x50[28927];
+    const auto cursorRng = GameFixtureAccess::state(game).gameRandomState;
     auto command = selectGuiBattleCommand(gui, 0);
-    check(!std::memcmp(cursorField.data(), game.state.battleField, sizeof(game.state.battleField)) &&
-            game.state.battleAimX == aimX && game.state.battleAimY == aimY && game.state.x50[28927] == aimFlag && game.state.gameRandomState == cursorRng,
+    check(!std::memcmp(cursorField.data(), GameFixtureAccess::state(game).battleField, sizeof(GameFixtureAccess::state(game).battleField)) &&
+            GameFixtureAccess::state(game).battleAimX == aimX && GameFixtureAccess::state(game).battleAimY == aimY && GameFixtureAccess::state(game).x50[28927] == aimFlag && GameFixtureAccess::state(game).gameRandomState == cursorRng,
         "GUI target browsing must preserve gameplay selection, coordinates, legacy flags and RNG");
     check(command.action == BattleAction::Move && command.x == 11 && command.y == 10,
         "GUI menu and target translation must produce the same shared move command");
     executeBattleCommand(game, 0, command);
-    check(game.state.battleRoles[0].X == 11 && game.state.battleRoles[0].Step == 5, "Translated GUI command must execute through the shared move path");
+    check(GameFixtureAccess::state(game).battleRoles[0].X == 11 && GameFixtureAccess::state(game).battleRoles[0].Step == 5, "Translated GUI command must execute through the shared move path");
 
     }
 #endif
 
-    game.state.location = 1; game.state.currentScene = 0; game.state.sceneAmount = 2; game.state.currentEvent = -1;
-    std::memset(&game.state.scenes[0], -1, sizeof(TScene) * 2);
-    std::memset(&game.state.sceneTiles[0], 0, sizeof(game.state.sceneTiles[0]) * 2);
+    GameFixtureAccess::state(game).location = 1; GameFixtureAccess::state(game).currentScene = 0; GameFixtureAccess::state(game).sceneAmount = 2; GameFixtureAccess::state(game).currentEvent = -1;
+    std::memset(&GameFixtureAccess::state(game).scenes[0], -1, sizeof(TScene) * 2);
+    std::memset(&GameFixtureAccess::state(game).sceneTiles[0], 0, sizeof(GameFixtureAccess::state(game).sceneTiles[0]) * 2);
     for (int scene = 0; scene < 2; ++scene)
-        std::fill(&game.state.sceneTiles[scene][3][0][0], &game.state.sceneTiles[scene][3][0][0] + 4096, -1);
-    game.state.sceneX = game.state.sceneY = 10; game.state.sceneStep = 0;
-    int face = game.state.sceneFacing;
-    check(!executeStep(game, 99).outcome.accepted && game.state.sceneFacing == face && game.state.sceneStep == 0,
+        std::fill(&GameFixtureAccess::state(game).sceneTiles[scene][3][0][0], &GameFixtureAccess::state(game).sceneTiles[scene][3][0][0] + 4096, -1);
+    GameFixtureAccess::state(game).sceneX = GameFixtureAccess::state(game).sceneY = 10; GameFixtureAccess::state(game).sceneStep = 0;
+    int face = GameFixtureAccess::state(game).sceneFacing;
+    check(!executeStep(game, 99).outcome.accepted && GameFixtureAccess::state(game).sceneFacing == face && GameFixtureAccess::state(game).sceneStep == 0,
         "Invalid direction must be rejected before any movement fields change");
     auto empty = executeInteraction(game);
     check(!empty.interacted && empty.outcome.accepted && empty.outcome.status == ActionStatus::NoEffect,
         "Talking to an empty tile must be an ordinary no-effect result");
     auto unreachable = navigateGame(game, -1, 10);
-    check(!unreachable.outcome.accepted && game.state.sceneX == 10 && game.state.sceneY == 10,
+    check(!unreachable.outcome.accepted && GameFixtureAccess::state(game).sceneX == 10 && GameFixtureAccess::state(game).sceneY == 10,
         "Unreachable navigation must reject before moving");
-    game.state.sceneTiles[0][4][11][10] = 20;
+    GameFixtureAccess::state(game).sceneTiles[0][4][11][10] = 20;
     auto blocked = executeStep(game, 3, StepMode::Path);
-    check(!blocked.moved && blocked.outcome.status == ActionStatus::Blocked && game.state.sceneX == 10, "Path movement must enforce native height restrictions");
-    check(executeStep(game, 3).moved && game.state.sceneX == 11, "Keyboard movement must retain its distinct native height semantics");
-    game.state.sceneX = 0;
+    check(!blocked.moved && blocked.outcome.status == ActionStatus::Blocked && GameFixtureAccess::state(game).sceneX == 10, "Path movement must enforce native height restrictions");
+    check(executeStep(game, 3).moved && GameFixtureAccess::state(game).sceneX == 11, "Keyboard movement must retain its distinct native height semantics");
+    GameFixtureAccess::state(game).sceneX = 0;
     check(!executeStep(game, 0, StepMode::Path).moved, "Path movement at the map edge must remain in bounds");
-    game.state.sceneX = 11; game.state.scenes[0].MainEntranceX1 = 1; game.state.scenes[0].JumpScene = 1;
-    game.state.scenes[0].JumpX1 = 12; game.state.scenes[0].JumpY1 = 10;
-    game.state.scenes[1].EntranceX = 20; game.state.scenes[1].EntranceY = 21;
+    GameFixtureAccess::state(game).sceneX = 11; GameFixtureAccess::state(game).scenes[0].MainEntranceX1 = 1; GameFixtureAccess::state(game).scenes[0].JumpScene = 1;
+    GameFixtureAccess::state(game).scenes[0].JumpX1 = 12; GameFixtureAccess::state(game).scenes[0].JumpY1 = 10;
+    GameFixtureAccess::state(game).scenes[1].EntranceX = 20; GameFixtureAccess::state(game).scenes[1].EntranceY = 21;
     auto jumped = executeStep(game, 3);
-    while (hasAutomaticWork(game.state)) advanceGameOperation(game);
-    check(jumped.transition && game.state.currentScene == 1 && game.state.sceneX == 20 && game.state.sceneY == 21 && game.state.sceneJumpGuardX == 20,
+    while (hasAutomaticWork(GameFixtureAccess::state(game))) advanceGameOperation(game);
+    check(jumped.transition && GameFixtureAccess::state(game).currentScene == 1 && GameFixtureAccess::state(game).sceneX == 20 && GameFixtureAccess::state(game).sceneY == 21 && GameFixtureAccess::state(game).sceneJumpGuardX == 20,
         "Shared stepping must resolve jumps and initialize the destination before returning");
-    game.state.scenes[1].ExitX[0] = 21; game.state.scenes[1].ExitY[0] = 21;
-    check(executeStep(game, 3).transition && game.state.location == 0, "Shared stepping must resolve scene exits");
+    GameFixtureAccess::state(game).scenes[1].ExitX[0] = 21; GameFixtureAccess::state(game).scenes[1].ExitY[0] = 21;
+    check(executeStep(game, 3).transition && GameFixtureAccess::state(game).location == 0, "Shared stepping must resolve scene exits");
     auto checkpoint = captureGameSnapshot(game);
-    auto expected = gameRandom(game.state);
-    game.state.roles[0].CurrentHP = 1; game.state.sceneX = 1;
+    auto expected = gameRandom(GameFixtureAccess::state(game));
+    GameFixtureAccess::state(game).roles[0].CurrentHP = 1; GameFixtureAccess::state(game).sceneX = 1;
     restoreGameSave(game, checkpoint);
-    check(gameRandom(game.state) == expected && game.state.roles[0].CurrentHP == checkpoint.state->roles[0].CurrentHP && game.state.sceneX == checkpoint.state->sceneX,
+    check(gameRandom(GameFixtureAccess::state(game)) == expected && GameFixtureAccess::state(game).roles[0].CurrentHP == checkpoint.state->roles[0].CurrentHP && GameFixtureAccess::state(game).sceneX == checkpoint.state->sceneX,
         "State restoration must restore native records, location and deterministic RNG continuation");
 }
 
 void originalGrowth(GameRuntime& game)
 {
-    setGrowthMode(game.state, GrowthMode::Original);
+    game.campaign.setGrowthMode(GrowthMode::Original);
     for (int roll : { 0, 5 })
     {
         auto r = role();
@@ -595,7 +633,7 @@ void originalGrowth(GameRuntime& game)
 
 void averageAndMaximum(GameRuntime& game)
 {
-    setGrowthMode(game.state, GrowthMode::Average);
+    game.campaign.setGrowthMode(GrowthMode::Average);
     for (auto [aptitude, twice] : { std::pair{ 0, 3 }, { 30, 4 }, { 50, 5 }, { 70, 6 }, { 90, 7 } })
     {
         auto r = role();
@@ -612,13 +650,13 @@ void averageAndMaximum(GameRuntime& game)
     dos::levelUp(game, r, [&game](int bound) { return rulesRandomDraw(game, bound); });
     check(r.Attack == 33 && r.MaxMP == 122 && rules::growth::hasHalf(r), "First 3.5 growth must carry a half");
     auto carry = r.UnUse;
-    auto seed = rules::growth::readSeed(game.state.roles[0]);
-    setGrowthMode(game.state, GrowthMode::Maximum);
-    setGrowthMaxPriority(game.state, GrowthMaxPriority::Stats);
+    auto seed = rules::growth::readSeed(GameFixtureAccess::state(game).roles[0]);
+    game.campaign.setGrowthMode(GrowthMode::Maximum);
+    game.campaign.setGrowthMaxPriority(GrowthMaxPriority::Stats);
     r.Exp = 150;
     dos::levelUp(game, r, [&game](int bound) { return rulesRandomDraw(game, bound); });
     check(r.Attack == 39 && r.MaxMP == 134 && r.UnUse == carry, "Maximum must preserve average carry and honor linked stats");
-    setGrowthMode(game.state, GrowthMode::Average);
+    game.campaign.setGrowthMode(GrowthMode::Average);
     r.Aptitude = 70;  // integer mean must not discard the old half
     r.Exp = 300;
     dos::levelUp(game, r, [&game](int bound) { return rulesRandomDraw(game, bound); });
@@ -627,11 +665,11 @@ void averageAndMaximum(GameRuntime& game)
     r.Exp = 500;
     dos::levelUp(game, r, [&game](int bound) { return rulesRandomDraw(game, bound); });
     check(r.Attack == 45 && !rules::growth::hasHalf(r), "Aptitude changes must share the same half-bit");
-    check(seed == rules::growth::readSeed(game.state.roles[0]), "Switching modes must never reseed growth");
-    setGrowthMode(game.state, GrowthMode::Maximum);
+    check(seed == rules::growth::readSeed(GameFixtureAccess::state(game).roles[0]), "Switching modes must never reseed growth");
+    game.campaign.setGrowthMode(GrowthMode::Maximum);
     for (auto priority : { GrowthMaxPriority::Stats, GrowthMaxPriority::Mp })
     {
-        setGrowthMaxPriority(game.state, priority);
+        game.campaign.setGrowthMaxPriority(priority);
         auto m = role();
         m.Aptitude = 90;
         m.Exp = 750;
@@ -646,39 +684,39 @@ void averageAndMaximum(GameRuntime& game)
             "Maximum must grow only eligible DOS abilities every level");
     }
     // Multiplication precedes rounding for custom factors (3.5*2=7).
-    auto factors = game.state.ruleConfig.growth;
-    game.state.ruleConfig.growth = { 3, 1, 2, 3, 0 };
-    setGrowthMode(game.state, GrowthMode::Average);
+    auto factors = GameFixtureAccess::state(game).ruleConfig.growth;
+    GameFixtureAccess::state(game).ruleConfig.growth = { 3, 1, 2, 3, 0 };
+    game.campaign.setGrowthMode(GrowthMode::Average);
     r = role(); r.Aptitude = 90; r.Exp = 50;
     dos::levelUp(game, r, [&game](int bound) { return rulesRandomDraw(game, bound); });
     check(r.Attack == 37 && r.Speed == 40 && r.Defence == 30 && r.MaxMP == 106, "Custom average factors must round after multiplication with complementary MP rounding");
     r.Exp = 150;
     dos::levelUp(game, r, [&game](int bound) { return rulesRandomDraw(game, bound); });
     check(r.Attack == 44 && r.Speed == 51 && r.MaxMP == 111, "Two average levels must exactly preserve custom-factor means");
-    game.state.ruleConfig.growth = factors;
-    setGrowthMaxPriority(game.state, GrowthMaxPriority::Stats);
-    setGrowthMode(game.state, GrowthMode::Original);
+    GameFixtureAccess::state(game).ruleConfig.growth = factors;
+    game.campaign.setGrowthMaxPriority(GrowthMaxPriority::Stats);
+    game.campaign.setGrowthMode(GrowthMode::Original);
 }
 
 void fixedGrowth(GameRuntime& game)
 {
-    setGrowthMode(game.state, GrowthMode::FixedRandom);
-    auto savedHero = game.state.roles[0];
+    game.campaign.setGrowthMode(GrowthMode::FixedRandom);
+    auto savedHero = GameFixtureAccess::state(game).roles[0];
     auto initial = role();
     initial.Aptitude = 90; initial.Exp = 750;
-    game.state.roles[17] = game.state.roles[18] = initial;
-    advanceRoleLevels(game, game.state.roles[17]);
-    auto result17 = game.state.roles[17];
-    advanceRoleLevels(game, game.state.roles[18]);
-    auto result18 = game.state.roles[18];
-    game.state.roles[0] = savedHero;
-    game.state.roles[17] = game.state.roles[18] = initial;
-    for (int i = 0; i < 100; ++i) gameRandom(game.state);
-    advanceRoleLevels(game, game.state.roles[18]);
-    advanceRoleLevels(game, game.state.roles[17]);
-    check(std::memcmp(&result17, &game.state.roles[17], sizeof(TRole)) == 0 && std::memcmp(&result18, &game.state.roles[18], sizeof(TRole)) == 0,
+    GameFixtureAccess::state(game).roles[17] = GameFixtureAccess::state(game).roles[18] = initial;
+    advanceRoleLevels(game, GameFixtureAccess::state(game).roles[17]);
+    auto result17 = GameFixtureAccess::state(game).roles[17];
+    advanceRoleLevels(game, GameFixtureAccess::state(game).roles[18]);
+    auto result18 = GameFixtureAccess::state(game).roles[18];
+    GameFixtureAccess::state(game).roles[0] = savedHero;
+    GameFixtureAccess::state(game).roles[17] = GameFixtureAccess::state(game).roles[18] = initial;
+    for (int i = 0; i < 100; ++i) gameRandom(GameFixtureAccess::state(game));
+    advanceRoleLevels(game, GameFixtureAccess::state(game).roles[18]);
+    advanceRoleLevels(game, GameFixtureAccess::state(game).roles[17]);
+    check(std::memcmp(&result17, &GameFixtureAccess::state(game).roles[17], sizeof(TRole)) == 0 && std::memcmp(&result18, &GameFixtureAccess::state(game).roles[18], sizeof(TRole)) == 0,
         "Reload, battle RNG consumption and other characters' leveling order must not reroll fixed growth");
-    check(std::memcmp(&savedHero, &game.state.roles[0], sizeof(TRole)) == 0, "Fixed draws must leave the persisted seed unchanged");
+    check(std::memcmp(&savedHero, &GameFixtureAccess::state(game).roles[0], sizeof(TRole)) == 0, "Fixed draws must leave the persisted seed unchanged");
     auto changed = initial;
     changed.Medicine = 0;
     dos::levelUp(game, changed, zero, 17);
@@ -700,7 +738,7 @@ void fixedGrowth(GameRuntime& game)
             if (group == 0) seen |= 1u << draw;
         }
     check(seen == 63, "Fixed growth must allow every original stat outcome");
-    setGrowthMode(game.state, GrowthMode::Original);
+    game.campaign.setGrowthMode(GrowthMode::Original);
 }
 
 void growthStorage(GameRuntime& game)
@@ -714,7 +752,7 @@ void growthStorage(GameRuntime& game)
     old[1].UnUse = 80;
     auto migrated = old, again = old;
     g::prepareLoadedRoles(game, migrated);
-    for (int i = 0; i < 50; ++i) gameRandom(game.state);
+    for (int i = 0; i < 50; ++i) gameRandom(GameFixtureAccess::state(game));
     g::prepareLoadedRoles(game, again);
     check(std::memcmp(migrated.data(), again.data(), sizeof(old)) == 0, "Importing the same old save must deterministically reproduce the seed");
     check(g::hasSeed(migrated[0]) && !g::hasHalf(migrated[0]) && !g::hasHalf(migrated[1]), "Unmarked legacy fields must not be mistaken for metadata");
@@ -743,17 +781,17 @@ void growthStorage(GameRuntime& game)
     }
     auto conflict = old;
     conflict[0].TakingItem[2] = 10;
-    setGrowthMode(game.state, GrowthMode::FixedRandom);
+    game.campaign.setGrowthMode(GrowthMode::FixedRandom);
     rejects([&] { g::prepareLoadedRoles(game, conflict); }, "Occupied hero personal items must reject fixed RNG storage");
     check(conflict[0].TakingItem[2] == 10 && conflict[0].TakingItemAmount[2] == 3, "A storage conflict must preserve real personal items");
-    game.state.roles[0] = migrated[0];
-    auto reserved = game.state.roles[0];
+    GameFixtureAccess::state(game).roles[0] = migrated[0];
+    auto reserved = GameFixtureAccess::state(game).roles[0];
     rejects([&] { instruct_41(game, 0, 5, 1); }, "Instruction 41 must reject conflicting metadata writes before mutation");
-    check(std::memcmp(&reserved, &game.state.roles[0], sizeof(TRole)) == 0, "Rejected event writes must preserve the seed");
+    check(std::memcmp(&reserved, &GameFixtureAccess::state(game).roles[0], sizeof(TRole)) == 0, "Rejected event writes must preserve the seed");
     g::storeHalf(migrated[1], true);
     g::startCampaign(game, migrated, 123);
     check(g::readSeed(migrated[0]) == 123 && !g::hasHalf(migrated[1]), "A new campaign must get its seed and reset recognized carry");
-    setGrowthMode(game.state, GrowthMode::Original);
+    game.campaign.setGrowthMode(GrowthMode::Original);
 }
 
 void saveRoundTrip(GameRuntime& game)
@@ -796,16 +834,16 @@ void saveRoundTrip(GameRuntime& game)
         grp.write(original.data(), original.size());
     }
     loadR(game, 1);
-    check(rules::growth::readSeed(game.state.roles[0]) == 0xffffffffu && rules::growth::hasHalf(game.state.roles[1]), "Native LoadR must restore seed and character carry");
+    check(rules::growth::readSeed(GameFixtureAccess::state(game).roles[0]) == 0xffffffffu && rules::growth::hasHalf(GameFixtureAccess::state(game).roles[1]), "Native LoadR must restore seed and character carry");
     saveR(game, 2);
     std::ifstream saved(dir / "save/r2.grp", std::ios::binary);
     std::vector<char> actual{ std::istreambuf_iterator<char>(saved), std::istreambuf_iterator<char>() };
     check(actual == original, "Native LoadR/SaveR must preserve every R byte, file length and existing section offset");
     saved.close();
-    game.state.x50[123] = 456; game.state.currentItem = 99;
-    game.state.gameRandomState = 12345;
-    game.state.expRate = 3; game.state.semiRealTime = 1; game.state.maxAddPro = 1;
-    setGrowthMode(game.state, GrowthMode::Average);
+    GameFixtureAccess::state(game).x50[123] = 456; GameFixtureAccess::state(game).currentItem = 99;
+    GameFixtureAccess::state(game).gameRandomState = 12345;
+    GameFixtureAccess::state(game).expRate = 3; GameFixtureAccess::state(game).semiRealTime = 1; GameFixtureAccess::state(game).maxAddPro = 1;
+    game.campaign.setGrowthMode(GrowthMode::Average);
     const auto imported = readNativeGameSave(game, 2);
     check(imported.legacyLineage && imported.state->gameRandomState == 1 && imported.state->x50[123] == 0 &&
             imported.state->currentItem == -1 && imported.state->currentEvent == -1 && imported.state->campaignStarted &&
@@ -813,27 +851,27 @@ void saveRoundTrip(GameRuntime& game)
             imported.state->ruleConfig.growthMode == GrowthMode::Average &&
             imported.state->scriptContinuation.frames.empty() && !imported.state->battleControl &&
             rules::growth::readSeed(imported.state->roles[0]) == 0xffffffffu && rules::growth::hasHalf(imported.state->roles[1]) &&
-            game.state.gameRandomState == 12345 && game.state.x50[123] == 456 && game.state.currentItem == 99,
+            GameFixtureAccess::state(game).gameRandomState == 12345 && GameFixtureAccess::state(game).x50[123] == 456 && GameFixtureAccess::state(game).currentItem == 99,
         "Native import must preserve growth metadata, start omitted runtime/RNG deterministically and leave the live owner unchanged");
     Game nativeHost;
     auto& nativeRuntime = GameFixtureAccess::runtime(nativeHost);
     GameFixtureAccess::content(nativeRuntime) = GameFixtureAccess::content(game);
-    nativeRuntime.state.inventory.resize(GameFixtureAccess::content(game).maxItemAmount);
-    nativeRuntime.state.ruleConfig = game.state.ruleConfig;
+    GameFixtureAccess::state(nativeRuntime).inventory.resize(GameFixtureAccess::content(game).maxItemAmount);
+    GameFixtureAccess::state(nativeRuntime).ruleConfig = GameFixtureAccess::state(game).ruleConfig;
     check(loadGuiGameSlot(nativeHost, 2).accepted && nativeHost.observe().legacy_checkpoint_lineage &&
             nativeHost.state().gameRandomState == 1 && saveGuiGameSlot(nativeHost, 3).accepted &&
             readGameSave(guiGameSlotPath(nativeRuntime, 3)).legacyLineage,
         "GUI legacy fallback must restore through the backend and retain import provenance in new JSON saves");
     fs::resize_file(dir / "save/s2.grp", 0);
     rejects([&] { readNativeGameSave(game, 2); }, "An incomplete native slot must reject before replacing live state");
-    check(game.state.gameRandomState == 12345 && game.state.x50[123] == 456,
+    check(GameFixtureAccess::state(game).gameRandomState == 12345 && GameFixtureAccess::state(game).x50[123] == 456,
         "A failed native import must preserve current state and RNG");
-    auto halfRole = game.state.roles[1];
-    setGrowthMode(game.state, GrowthMode::Average);
-    game.state.roles[1].Aptitude = 90; game.state.roles[1].Exp = 50;
-    advanceRoleLevels(game, game.state.roles[1]);
-    check(game.state.roles[1].Attack == halfRole.Attack + 4 && !rules::growth::hasHalf(game.state.roles[1]), "A reloaded character must resume its saved fractional carry");
-    setGrowthMode(game.state, GrowthMode::Original);
+    auto halfRole = GameFixtureAccess::state(game).roles[1];
+    game.campaign.setGrowthMode(GrowthMode::Average);
+    GameFixtureAccess::state(game).roles[1].Aptitude = 90; GameFixtureAccess::state(game).roles[1].Exp = 50;
+    advanceRoleLevels(game, GameFixtureAccess::state(game).roles[1]);
+    check(GameFixtureAccess::state(game).roles[1].Attack == halfRole.Attack + 4 && !rules::growth::hasHalf(GameFixtureAccess::state(game).roles[1]), "A reloaded character must resume its saved fractional carry");
+    game.campaign.setGrowthMode(GrowthMode::Original);
 
     // Other mods may use the same words for unrelated data, including values
     // that resemble damaged Dragon metadata. Load/save must leave them alone.
@@ -908,23 +946,23 @@ void modCompatibility(GameRuntime& game)
         "Dragon definition must own its presentation defaults");
     check(mods::active(game).defaultPlayerName("\xe8\xb3\x87") == "\xe5\xb0\x8f\xe8\x99\xbe\xe7\xb1\xb3" && mods::active(game).defaultPlayerName("custom") == "custom" && !mods::active(game).renameHomeScene(),
         "Dragon must repair only the known broken default name and preserve its starting scene name");
-    int previousScene = game.state.currentScene;
+    int previousScene = GameFixtureAccess::state(game).currentScene;
     for (int version : { 0, 12, 31 })
     {
         selectMod(game, version);
         for (bool current : { false, true })
         {
-            game.state.currentScene = current ? 4 : 3;
-            game.state.sceneEvents[4][0][9] = game.state.sceneEvents[4][0][10] = 1;
-            game.state.sceneTiles[4][3][1][1] = 77;
+            GameFixtureAccess::state(game).currentScene = current ? 4 : 3;
+            GameFixtureAccess::state(game).sceneEvents[4][0][9] = GameFixtureAccess::state(game).sceneEvents[4][0][10] = 1;
+            GameFixtureAccess::state(game).sceneTiles[4][3][1][1] = 77;
             std::vector<int> event(13, -2);
             event[0] = 4; event[1] = 0; event[11] = event[12] = 2;
             instruct_3(game, event);
-            check(game.state.sceneTiles[4][3][1][1] == (current || version == 0 ? -1 : 77) && game.state.sceneTiles[4][3][2][2] == 0,
+            check(GameFixtureAccess::state(game).sceneTiles[4][3][1][1] == (current || version == 0 ? -1 : 77) && GameFixtureAccess::state(game).sceneTiles[4][3][2][2] == 0,
                 "Event compatibility must preserve remote tiles for Dragon and mod 31 while updating the new event position");
         }
     }
-    game.state.currentScene = previousScene;
+    GameFixtureAccess::state(game).currentScene = previousScene;
     selectMod(game, 12);
 }
 
@@ -936,7 +974,7 @@ void configOptions(GameRuntime& game)
     auto load = [&](const std::string& options)
     {
         { std::ofstream out(path); out << "[rules]\nprofile=dragon_dos12\n" << options; }
-        loadGameRules(GameFixtureAccess::content(game), path.string()); game.state.ruleConfig = game.content.initialRuleConfig;
+        loadGameRules(GameFixtureAccess::content(game), path.string()); GameFixtureAccess::state(game).ruleConfig = game.content.initialRuleConfig;
     };
     for (auto [text, mode] : { std::pair{ "original", GrowthMode::Original }, { "fixed_random", GrowthMode::FixedRandom },
              { "average", GrowthMode::Average }, { "maximum", GrowthMode::Maximum } })
@@ -952,7 +990,7 @@ void configOptions(GameRuntime& game)
                  "growth_mode=unrelated\ngrowth_max_priority=unrelated\n" })
         {
             { std::ofstream out(path); out << "[rules]\n" << profiles << options; }
-            loadGameRules(GameFixtureAccess::content(game), path.string()); game.state.ruleConfig = game.content.initialRuleConfig;
+            loadGameRules(GameFixtureAccess::content(game), path.string()); GameFixtureAccess::state(game).ruleConfig = game.content.initialRuleConfig;
             auto info = describeGameRules(game);
             check(!hasConfigurableGrowth(game) && !info.growthMode && !info.growthMaxPriority,
                 "Only the Dragon mod may expose configurable growth");
@@ -969,19 +1007,19 @@ void nonDragonIsolation(GameRuntime& game)
     struct Restore
     {
         GameRuntime& game;
-        rules::Configuration config = game.state.ruleConfig;
+        rules::Configuration config = GameFixtureAccess::state(game).ruleConfig;
         int version = GameFixtureAccess::content(game).modVersion;
-        TRole hero = game.state.roles[0];
-        decltype(game.state.maxAddPro) maxAdd = game.state.maxAddPro;
+        TRole hero = GameFixtureAccess::state(game).roles[0];
+        decltype(GameFixtureAccess::state(game).maxAddPro) maxAdd = GameFixtureAccess::state(game).maxAddPro;
         int threshold = GameFixtureAccess::content(game).levelUpList[0];
         std::array<int, 16> caps;
         Restore(GameRuntime& context) : game(context) { std::copy(std::begin(GameFixtureAccess::content(game).maxProList), std::end(GameFixtureAccess::content(game).maxProList), caps.begin()); }
         ~Restore()
         {
-            game.state.ruleConfig = config;
+            GameFixtureAccess::state(game).ruleConfig = config;
             selectMod(game, version);
-            game.state.roles[0] = hero;
-            game.state.maxAddPro = maxAdd;
+            GameFixtureAccess::state(game).roles[0] = hero;
+            GameFixtureAccess::state(game).maxAddPro = maxAdd;
             GameFixtureAccess::content(game).levelUpList[0] = threshold;
             std::copy(caps.begin(), caps.end(), std::begin(GameFixtureAccess::content(game).maxProList));
         }
@@ -1005,7 +1043,7 @@ void nonDragonIsolation(GameRuntime& game)
             "Other mods must retain their own starting rolls");
         for (auto mode : { GrowthMode::Original, GrowthMode::FixedRandom, GrowthMode::Average, GrowthMode::Maximum })
         {
-            setGrowthMode(game.state, mode);
+            game.campaign.setGrowthMode(mode);
             for (const auto& fixture : fixtures)
             {
                 std::array<TRole, 2> saved{ fixture, role() };
@@ -1016,27 +1054,27 @@ void nonDragonIsolation(GameRuntime& game)
                 check(std::memcmp(unchanged.data(), saved.data(), sizeof(saved)) == 0,
                     "Other profiles must never initialize, validate or reset Dragon growth metadata");
             }
-            game.state.roles[0] = hero;
+            GameFixtureAccess::state(game).roles[0] = hero;
             instruct_41(game, 0, 5, 9);
-            check(game.state.roles[0].TakingItem[0] == 5 && game.state.roles[0].TakingItemAmount[0] == 9,
+            check(GameFixtureAccess::state(game).roles[0].TakingItem[0] == 5 && GameFixtureAccess::state(game).roles[0].TakingItemAmount[0] == 9,
                 "Other profiles must retain role 0 personal item events even with Dragon-like quantities");
         }
         for (int fixed : { 0, 1 })
         {
-            game.state.maxAddPro = fixed;
+            GameFixtureAccess::state(game).maxAddPro = fixed;
             TRole expected{ };
             int expectedRandom = 0;
             for (auto mode : { GrowthMode::Original, GrowthMode::FixedRandom, GrowthMode::Average, GrowthMode::Maximum })
             {
-                setGrowthMode(game.state, mode);
+                game.campaign.setGrowthMode(mode);
                 auto r = role();
                 r.Exp = 750;
                 g::storeHalf(r, true);
-                seedGameRandom(game.state, 12345);
+                seedGameRandom(GameFixtureAccess::state(game), 12345);
                 check(advanceRoleLevels(game, r) == 1 && r.Exp == 700 && g::hasHalf(r),
                     "Remake progression must retain one-level XP deduction and leave reserved words unchanged");
                 check(!fixed || r.Attack == 35, "Remake MAX_ADD_PRO must retain its aptitude-based stat increase");
-                int nextRandom = gameRandom(game.state);
+                int nextRandom = gameRandom(GameFixtureAccess::state(game));
                 if (mode == GrowthMode::Original) { expected = r; expectedRandom = nextRandom; }
                 check(std::memcmp(&r, &expected, sizeof(r)) == 0 && nextRandom == expectedRandom,
                     "Dragon modes must not change remake growth or RNG consumption with either MAX_ADD_PRO setting");
@@ -1078,29 +1116,29 @@ void dosDrainBenefits(GameRuntime& game)
 
 void setupBattle(GameRuntime& game)
 {
-    std::memset(game.state.battleField, 0, sizeof(game.state.battleField));
-    game.state.battleRoleCount = 3;
-    for (int i = 0; i < game.state.battleRoleCount; ++i)
+    std::memset(GameFixtureAccess::state(game).battleField, 0, sizeof(GameFixtureAccess::state(game).battleField));
+    GameFixtureAccess::state(game).battleRoleCount = 3;
+    for (int i = 0; i < GameFixtureAccess::state(game).battleRoleCount; ++i)
     {
-        game.state.battleRoles[i] = { };
-        game.state.battleRoles[i].rnum = i;
-        game.state.battleRoles[i].Team = i == 1 ? 1 : 0;
-        game.state.battleRoles[i].X = i + 1;
-        game.state.battleRoles[i].Y = 1;
-        game.state.roles[i] = role();
-        game.state.roles[i].MaxMP = 1000;
+        GameFixtureAccess::state(game).battleRoles[i] = { };
+        GameFixtureAccess::state(game).battleRoles[i].rnum = i;
+        GameFixtureAccess::state(game).battleRoles[i].Team = i == 1 ? 1 : 0;
+        GameFixtureAccess::state(game).battleRoles[i].X = i + 1;
+        GameFixtureAccess::state(game).battleRoles[i].Y = 1;
+        GameFixtureAccess::state(game).roles[i] = role();
+        GameFixtureAccess::state(game).roles[i].MaxMP = 1000;
     }
-    game.state.roles[0].CurrentMP = 80;
-    game.state.battleField[4][2][1] = 1;
-    game.state.magics[0] = { };
-    game.state.magics[0].HurtType = 1;
-    game.state.magics[0].NeedMP = 10;
+    GameFixtureAccess::state(game).roles[0].CurrentMP = 80;
+    GameFixtureAccess::state(game).battleField[4][2][1] = 1;
+    GameFixtureAccess::state(game).magics[0] = { };
+    GameFixtureAccess::state(game).magics[0].HurtType = 1;
+    GameFixtureAccess::state(game).magics[0].NeedMP = 10;
     for (int i = 0; i < 10; ++i)
     {
-        game.state.magics[0].AddMP[i] = 30;
-        game.state.magics[0].HurtMP[i] = 20;
+        GameFixtureAccess::state(game).magics[0].AddMP[i] = 30;
+        GameFixtureAccess::state(game).magics[0].HurtMP[i] = 20;
     }
-    seedGameRandom(game.state, 123);
+    seedGameRandom(GameFixtureAccess::state(game), 123);
 }
 
 void magicCosts(GameRuntime& game)
@@ -1108,45 +1146,45 @@ void magicCosts(GameRuntime& game)
     for (int cache : { 0, 2, 10 })
     {
         setupBattle(game);
-        restoreRuleState(game.state, { cache });
-        auto info = battleRules(game).inspectMagic(&game.state.roles[0], game.state.magics[0], 8);
+        game.campaign.restoreRuleState({ cache });
+        auto info = battleRules(game).inspectMagic(&GameFixtureAccess::state(game).roles[0], GameFixtureAccess::state(game).magics[0], 8);
         check(info.mpCost == 40 && !info.usesCachedTier, "Inspection must ignore historical MP-cost cache");
         battleRules(game).resolveMagic(game, 0, 0, 8);
-        check(game.state.roles[0].CurrentMP >= 68 && game.state.roles[0].CurrentMP <= 72,
+        check(GameFixtureAccess::state(game).roles[0].CurrentMP >= 68 && GameFixtureAccess::state(game).roles[0].CurrentMP <= 72,
             "Drain must pay this cast's cost while preserving original 28..32 MP recovery");
 
         setupBattle(game);
-        game.state.battleField[4][2][1] = 0;
+        GameFixtureAccess::state(game).battleField[4][2][1] = 0;
         battleRules(game).resolveMagic(game, 0, 0, 8);
-        check(game.state.roles[0].CurrentMP == 40, "A cast with no targets must still pay its own cost");
+        check(GameFixtureAccess::state(game).roles[0].CurrentMP == 40, "A cast with no targets must still pay its own cost");
     }
     setupBattle(game);
-    game.state.roles[0].CurrentMP = 25;
-    auto info = battleRules(game).inspectMagic(&game.state.roles[0], game.state.magics[0], 8);
+    GameFixtureAccess::state(game).roles[0].CurrentMP = 25;
+    auto info = battleRules(game).inspectMagic(&GameFixtureAccess::state(game).roles[0], GameFixtureAccess::state(game).magics[0], 8);
     check(info.mpCost == 20, "Cost must account for the current caster's MP");
     battleRules(game).resolveMagic(game, 0, 0, 8);
-    check(game.state.roles[0].CurrentMP >= 33 && game.state.roles[0].CurrentMP <= 37,
+    check(GameFixtureAccess::state(game).roles[0].CurrentMP >= 33 && GameFixtureAccess::state(game).roles[0].CurrentMP <= 37,
         "Recovery must not change a cost already determined for this cast");
 
     setupBattle(game);
-    game.state.roles[1].CurrentMP = 0;
+    GameFixtureAccess::state(game).roles[1].CurrentMP = 0;
     battleRules(game).resolveMagic(game, 0, 0, 8);
-    check(game.state.roles[0].CurrentMP >= 68 && game.state.roles[0].CurrentMP <= 72,
+    check(GameFixtureAccess::state(game).roles[0].CurrentMP >= 68 && GameFixtureAccess::state(game).roles[0].CurrentMP <= 72,
         "An empty target must still provide original recovery, with the corrected cast cost");
 
     setupBattle(game);
-    game.state.battleRoles[2].Team = 1;
-    game.state.battleField[4][3][1] = 1;
+    GameFixtureAccess::state(game).battleRoles[2].Team = 1;
+    GameFixtureAccess::state(game).battleField[4][3][1] = 1;
     battleRules(game).resolveMagic(game, 0, 0, 8);
-    check(game.state.roles[0].CurrentMP >= 96 && game.state.roles[0].CurrentMP <= 104,
+    check(GameFixtureAccess::state(game).roles[0].CurrentMP >= 96 && GameFixtureAccess::state(game).roles[0].CurrentMP <= 104,
         "Area attacks must charge exactly once");
 
     setupBattle(game);
-    game.state.magics[0].HurtType = 0;
-    game.state.roles[0].CurrentMP = 25;
-    game.state.battleField[4][2][1] = 0;
+    GameFixtureAccess::state(game).magics[0].HurtType = 0;
+    GameFixtureAccess::state(game).roles[0].CurrentMP = 25;
+    GameFixtureAccess::state(game).battleField[4][2][1] = 0;
     battleRules(game).resolveMagic(game, 0, 0, 8);
-    check(game.state.roles[0].CurrentMP == 5, "HP attacks must also pay their own cost when missing");
+    check(GameFixtureAccess::state(game).roles[0].CurrentMP == 5, "HP attacks must also pay their own cost when missing");
 }
 
 void resourceBounds(GameRuntime& game)
@@ -1155,7 +1193,7 @@ void resourceBounds(GameRuntime& game)
     ini.load(game, "[system]\nMODVersion=12\n[rules]\nmax_hp=32767\nmax_mp=32767\nmax_stamina=32767\n");
     for (auto mode : { GrowthMode::Original, GrowthMode::Average, GrowthMode::Maximum })
     {
-        setGrowthMode(game.state, mode);
+        game.campaign.setGrowthMode(mode);
         auto r = role();
         r.MaxHP = r.CurrentHP = r.MaxMP = r.CurrentMP = 32760;
         r.Exp = 50;
@@ -1186,17 +1224,17 @@ void resourceBounds(GameRuntime& game)
     for (int mp : { 0, 9 })
     {
         setupBattle(game);
-        game.state.roles[0].CurrentMP = mp;
+        GameFixtureAccess::state(game).roles[0].CurrentMP = mp;
         battleRules(game).resolveMagic(game, 0, 0, 8);
-        check(game.state.roles[0].CurrentMP == mp && game.state.roles[0].MaxMP == 1000
-                && game.state.roles[1].CurrentMP == 100 && game.state.battleRoles[0].ExpGot == 0,
+        check(GameFixtureAccess::state(game).roles[0].CurrentMP == mp && GameFixtureAccess::state(game).roles[0].MaxMP == 1000
+                && GameFixtureAccess::state(game).roles[1].CurrentMP == 100 && GameFixtureAccess::state(game).battleRoles[0].ExpGot == 0,
             "Zero-tier absorption must leave MP and experience unchanged");
     }
     setupBattle(game);
-    game.state.magics[0].NeedMP = 0;
-    game.state.roles[0].CurrentMP = game.state.roles[0].MaxMP = 32767;
+    GameFixtureAccess::state(game).magics[0].NeedMP = 0;
+    GameFixtureAccess::state(game).roles[0].CurrentMP = GameFixtureAccess::state(game).roles[0].MaxMP = 32767;
     battleRules(game).resolveMagic(game, 0, 0, 1);
-    check(game.state.roles[0].CurrentMP == 32767 && game.state.roles[0].MaxMP == 32767,
+    check(GameFixtureAccess::state(game).roles[0].CurrentMP == 32767 && GameFixtureAccess::state(game).roles[0].MaxMP == 32767,
         "Remake absorption must clamp MP before narrowing");
     ini.load(game, "[system]\nMODVersion=12\n");
 }
@@ -1298,17 +1336,17 @@ void returnedCompoundScripts(GameRuntime&)
         auto& game = GameFixtureAccess::runtime(owned);
         GameFixtureAccess::content(game).moneyId = 0;
         GameFixtureAccess::content(game).maxItemAmount = 3;
-        game.state.itemCount = 3;
-        game.state.inventory = {{0, 10}, {-1, 0}, {-1, 0}};
+        GameFixtureAccess::state(game).itemCount = 3;
+        GameFixtureAccess::state(game).inventory = {{0, 10}, {-1, 0}, {-1, 0}};
         GameFixtureAccess::content(game).scriptOffsets = {4};
         GameFixtureAccess::content(game).scriptBytes = {64, 0, 7, 0};
         GameFixtureAccess::content(game).talkOffsets.resize(0xBA1);
-        std::memcpy(game.state.items[1].Name, "Medicine", 9);
-        std::memcpy(game.state.items[2].Name, "Weapon", 7);
+        std::memcpy(GameFixtureAccess::state(game).items[1].Name, "Medicine", 9);
+        std::memcpy(GameFixtureAccess::state(game).items[2].Name, "Weapon", 7);
         for (int shop = 0; shop < 5; ++shop)
         {
-            game.state.shops[shop].Item[1] = 1; game.state.shops[shop].Price[1] = 5; game.state.shops[shop].Amount[1] = 2;
-            game.state.shops[shop].Item[4] = 2; game.state.shops[shop].Price[4] = 100; game.state.shops[shop].Amount[4] = 1;
+            GameFixtureAccess::state(game).shops[shop].Item[1] = 1; GameFixtureAccess::state(game).shops[shop].Price[1] = 5; GameFixtureAccess::state(game).shops[shop].Amount[1] = 2;
+            GameFixtureAccess::state(game).shops[shop].Item[4] = 2; GameFixtureAccess::state(game).shops[shop].Price[4] = 100; GameFixtureAccess::state(game).shops[shop].Amount[4] = 1;
         }
         check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.legalActions().answerChoice,
             "The script shop must return a decision without blocking in a menu");
@@ -1338,17 +1376,17 @@ void returnedCompoundScripts(GameRuntime&)
         auto& game = GameFixtureAccess::runtime(owned);
         TemporaryIni ini;
         ini.load(game, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
-        game.state.location = 1;
-        game.state.roleCount = 2;
+        GameFixtureAccess::state(game).location = 1;
+        GameFixtureAccess::state(game).roleCount = 2;
         GameFixtureAccess::content(game).maxItemAmount = 1;
-        game.state.inventory = {{-1, 0}};
-        std::fill(std::begin(game.state.teamList), std::end(game.state.teamList), -1);
-        game.state.teamList[0] = 0;
+        GameFixtureAccess::state(game).inventory = {{-1, 0}};
+        std::fill(std::begin(GameFixtureAccess::state(game).teamList), std::end(GameFixtureAccess::state(game).teamList), -1);
+        GameFixtureAccess::state(game).teamList[0] = 0;
         for (int roleId = 0; roleId < 2; ++roleId)
         {
-            game.state.roles[roleId] = role();
-            game.state.roles[roleId].PracticeBook = -1;
-            game.state.roles[roleId].Speed = roleId ? 15 : 90;
+            GameFixtureAccess::state(game).roles[roleId] = role();
+            GameFixtureAccess::state(game).roles[roleId].PracticeBook = -1;
+            GameFixtureAccess::state(game).roles[roleId].Speed = roleId ? 15 : 90;
         }
         TWarData war;
         std::memset(&war, -1, sizeof(war));
@@ -1379,7 +1417,7 @@ void returnedCompoundScripts(GameRuntime&)
             const auto decision = owned.state().battleControl->decision;
             check(owned.beginAction(SubmitBattleAction{decision, {BattleAction::Rest}}).accepted,
                 "Tournament commands must use the shared battle action path");
-            game.state.roles[victory ? 1 : 0].CurrentHP = 0;
+            GameFixtureAccess::state(game).roles[victory ? 1 : 0].CurrentHP = 0;
             auto advanced = owned.advanceAutomatic({256});
             check(advanced.state == (round + 1 == rounds ? WorkState::Idle : WorkState::NeedsInput),
                 "Tournament advancement must stop at the next roster or finish its explicit reward stage");
@@ -1398,17 +1436,17 @@ void returnedScriptBattle(GameRuntime&)
         auto& game = GameFixtureAccess::runtime(owned);
         TemporaryIni ini;
         ini.load(game, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
-        game.state.location = 1; game.state.semiRealTime = scheduler;
-        game.state.roleCount = 3;
-        game.state.sceneAmount = 1;
+        GameFixtureAccess::state(game).location = 1; GameFixtureAccess::state(game).semiRealTime = scheduler;
+        GameFixtureAccess::state(game).roleCount = 3;
+        GameFixtureAccess::state(game).sceneAmount = 1;
         GameFixtureAccess::content(game).maxProList[1] = 200;
-        std::fill(std::begin(game.state.teamList), std::end(game.state.teamList), -1);
-        game.state.teamList[0] = 0; game.state.teamList[2] = 2;
+        std::fill(std::begin(GameFixtureAccess::state(game).teamList), std::end(GameFixtureAccess::state(game).teamList), -1);
+        GameFixtureAccess::state(game).teamList[0] = 0; GameFixtureAccess::state(game).teamList[2] = 2;
         for (int actor = 0; actor < 3; ++actor)
         {
-            game.state.roles[actor] = role();
-            game.state.roles[actor].PracticeBook = -1;
-            game.state.roles[actor].Speed = actor == 1 ? 15 : 90;
+            GameFixtureAccess::state(game).roles[actor] = role();
+            GameFixtureAccess::state(game).roles[actor].PracticeBook = -1;
+            GameFixtureAccess::state(game).roles[actor].Speed = actor == 1 ? 15 : 90;
         }
         TWarData war;
         std::memset(&war, -1, sizeof(war));
@@ -1418,12 +1456,12 @@ void returnedScriptBattle(GameRuntime&)
         war.Enemy[0] = 1; war.EnemyX[0] = 20; war.EnemyY[0] = 10;
         GameFixtureAccess::content(game).battles = {war};
         GameFixtureAccess::content(game).battleFields.resize(8192);
-        game.state.roles[0].Magic[0] = 1;
-        game.state.roles[0].AmiFrameNum[1] = 2;
-        game.state.magics[1].Attack[0] = 10000;
-        game.state.magics[1].MoveDistance[0] = 20;
-        game.state.magics[1].MagicType = 1;
-        game.state.magics[1].AmiNum = 1;
+        GameFixtureAccess::state(game).roles[0].Magic[0] = 1;
+        GameFixtureAccess::state(game).roles[0].AmiFrameNum[1] = 2;
+        GameFixtureAccess::state(game).magics[1].Attack[0] = 10000;
+        GameFixtureAccess::state(game).magics[1].MoveDistance[0] = 20;
+        GameFixtureAccess::state(game).magics[1].MagicType = 1;
+        GameFixtureAccess::state(game).magics[1].AmiNum = 1;
         GameFixtureAccess::content(game).effectList[1] = 2;
         const std::vector<int16_t> script{6, 0, 0, 9, 0,
             50, 0, 1, 111, 0, 0, 0, 0, 7,
@@ -1457,9 +1495,9 @@ void returnedScriptBattle(GameRuntime&)
         const auto command = victory ? BattleCommand{BattleAction::Attack, 20, 10, 0} : BattleCommand{BattleAction::Rest};
         check(owned.beginAction(SubmitBattleAction{turn, command}).accepted,
             "The returned combat action must use shared validation and execution");
-        if (!victory) game.state.roles[0].CurrentHP = 0;
+        if (!victory) GameFixtureAccess::state(game).roles[0].CurrentHP = 0;
         auto settled = owned.advanceAutomatic({256});
-        const int expectedExperience = victory ? 100 + game.state.battleRoles[actor].ExpGot : 0;
+        const int expectedExperience = victory ? 100 + GameFixtureAccess::state(game).battleRoles[actor].ExpGot : 0;
         check(settled.state == WorkState::Idle && !owned.state().battleOperation && !owned.state().battleControl &&
                 owned.state().location == 1 && owned.state().battleResult == (victory ? 1 : 2) &&
                 owned.state().scriptContinuation.frames.empty() && owned.state().x50[1] == (victory ? 111 : 222),
@@ -1495,33 +1533,33 @@ void returnedScriptedAttack(GameRuntime&)
     auto& game = GameFixtureAccess::runtime(owned);
     TemporaryIni ini;
     ini.load(game, "[system]\nMODVersion=12\n");
-    game.state.location = 2;
-    game.state.roleCount = 2;
-    game.state.battleRoleCount = 2;
-    game.state.battleRound = 1;
-    std::fill(&game.state.battleField[2][0][0], &game.state.battleField[2][0][0] + 4096, -1);
+    GameFixtureAccess::state(game).location = 2;
+    GameFixtureAccess::state(game).roleCount = 2;
+    GameFixtureAccess::state(game).battleRoleCount = 2;
+    GameFixtureAccess::state(game).battleRound = 1;
+    std::fill(&GameFixtureAccess::state(game).battleField[2][0][0], &GameFixtureAccess::state(game).battleField[2][0][0] + 4096, -1);
     for (int actor = 0; actor < 2; ++actor)
     {
-        game.state.roles[actor] = role();
-        game.state.roles[actor].Speed = actor ? 15 : 90;
-        game.state.battleRoles[actor] = {};
-        game.state.battleRoles[actor].rnum = game.state.battleRoles[actor].Team = actor;
-        game.state.battleRoles[actor].X = 10 + actor * 10;
-        game.state.battleRoles[actor].Y = 10;
-        game.state.battleField[2][10 + actor * 10][10] = actor;
+        GameFixtureAccess::state(game).roles[actor] = role();
+        GameFixtureAccess::state(game).roles[actor].Speed = actor ? 15 : 90;
+        GameFixtureAccess::state(game).battleRoles[actor] = {};
+        GameFixtureAccess::state(game).battleRoles[actor].rnum = GameFixtureAccess::state(game).battleRoles[actor].Team = actor;
+        GameFixtureAccess::state(game).battleRoles[actor].X = 10 + actor * 10;
+        GameFixtureAccess::state(game).battleRoles[actor].Y = 10;
+        GameFixtureAccess::state(game).battleField[2][10 + actor * 10][10] = actor;
     }
-    game.state.roles[0].Magic[0] = 1;
-    game.state.roles[0].AttTwice = 1;
-    game.state.magics[1].MoveDistance[0] = 20;
-    game.state.magics[1].Unknown[4] = 1;
+    GameFixtureAccess::state(game).roles[0].Magic[0] = 1;
+    GameFixtureAccess::state(game).roles[0].AttTwice = 1;
+    GameFixtureAccess::state(game).magics[1].MoveDistance[0] = 20;
+    GameFixtureAccess::state(game).magics[1].Unknown[4] = 1;
     const std::vector<int16_t> scripts{7, 11, 0, 0,
         50, 3, 0, 0, 10, 10, 1, 0,
         50, 16, 0, 0, 1, 34, 0, 0, 7};
     GameFixtureAccess::content(game).scriptOffsets = {2, static_cast<int>(scripts.size() * 2)};
     GameFixtureAccess::content(game).scriptBytes.resize(scripts.size() * 2);
     std::memcpy(GameFixtureAccess::content(game).scriptBytes.data(), scripts.data(), scripts.size() * 2);
-    seedGameRandom(game.state, 42);
-    beginBattleControl(game.state);
+    seedGameRandom(GameFixtureAccess::state(game), 42);
+    beginBattleControl(GameFixtureAccess::state(game));
     owned.advanceAutomatic({256});
     const auto turn = owned.state().battleControl->decision;
     check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Attack, 20, 10, 0}}).accepted &&
@@ -1550,7 +1588,7 @@ void returnedScriptedAttack(GameRuntime&)
             owned.state().roles[0].PhyPower == 97 && owned.state().battleResult == 1,
         "Both returned strikes must finish once, pay the final attack cost once and reach battle completion");
     bool resolved = false;
-    game.state.roles[1].CurrentHP = 77;
+    GameFixtureAccess::state(game).roles[1].CurrentHP = 77;
     for (const auto& event : completed.events)
         if (const auto* result = std::get_if<BattleCommandResolvedEvent>(&event))
         {
@@ -1568,25 +1606,25 @@ void returnedBattleControl(GameRuntime&)
         Game owned;
         auto& runtime = GameFixtureAccess::runtime(owned);
         selectMod(runtime, 12);
-        runtime.state.roleCount = 2;
+        GameFixtureAccess::state(runtime).roleCount = 2;
         GameFixtureAccess::content(runtime).maxProList[1] = 200;
-        runtime.state.location = 2; runtime.state.semiRealTime = scheduler;
-        runtime.state.battleRoleCount = 2; runtime.state.battleRound = 1;
-        std::fill(&runtime.state.battleField[2][0][0], &runtime.state.battleField[2][0][0] + 4096, -1);
+        GameFixtureAccess::state(runtime).location = 2; GameFixtureAccess::state(runtime).semiRealTime = scheduler;
+        GameFixtureAccess::state(runtime).battleRoleCount = 2; GameFixtureAccess::state(runtime).battleRound = 1;
+        std::fill(&GameFixtureAccess::state(runtime).battleField[2][0][0], &GameFixtureAccess::state(runtime).battleField[2][0][0] + 4096, -1);
         for (int actor = 0; actor < 2; ++actor)
         {
-            runtime.state.roles[actor] = role();
-            runtime.state.roles[actor].Speed = actor ? 15 : 90;
-            runtime.state.battleRoles[actor] = {};
-            runtime.state.battleRoles[actor].rnum = actor;
-            runtime.state.battleRoles[actor].Team = actor;
-            runtime.state.battleRoles[actor].X = 10 + actor * 10;
-            runtime.state.battleRoles[actor].Y = 10;
-            runtime.state.battleField[2][10 + actor * 10][10] = actor;
+            GameFixtureAccess::state(runtime).roles[actor] = role();
+            GameFixtureAccess::state(runtime).roles[actor].Speed = actor ? 15 : 90;
+            GameFixtureAccess::state(runtime).battleRoles[actor] = {};
+            GameFixtureAccess::state(runtime).battleRoles[actor].rnum = actor;
+            GameFixtureAccess::state(runtime).battleRoles[actor].Team = actor;
+            GameFixtureAccess::state(runtime).battleRoles[actor].X = 10 + actor * 10;
+            GameFixtureAccess::state(runtime).battleRoles[actor].Y = 10;
+            GameFixtureAccess::state(runtime).battleField[2][10 + actor * 10][10] = actor;
         }
-        seedGameRandom(runtime.state, 123);
-        beginBattleControl(runtime.state);
-        runtime.state.battleRoles[0].Auto = 1;
+        seedGameRandom(GameFixtureAccess::state(runtime), 123);
+        beginBattleControl(GameFixtureAccess::state(runtime));
+        GameFixtureAccess::state(runtime).battleRoles[0].Auto = 1;
         check(owned.beginAction(InterruptBattleAutoAction{}).accepted,
             "Auto-battle interruption must be an explicit backend request");
         auto waiting = owned.advanceAutomatic({256});
@@ -1632,7 +1670,7 @@ void returnedBattleControl(GameRuntime&)
         save.state->battleControl->actor = 99;
         check(!owned.restoreSave(save).accepted && owned.state().battleRoles[0].X == 10,
             "A corrupt saved actor must reject before replacing the live battle");
-        runtime.state.roles[1].CurrentHP = 0;
+        GameFixtureAccess::state(runtime).roles[1].CurrentHP = 0;
         turn = owned.state().battleControl->decision;
         check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Rest}}).accepted &&
                 !owned.state().battleControl && owned.state().battleResult == 1 && owned.state().battleRound == 2,
@@ -1644,7 +1682,7 @@ void ownedExploration(GameRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     state.location = 1; state.currentScene = 0; state.sceneAmount = 2; state.campaignStarted = true;
     state.sceneX = state.sceneY = 10; state.sceneFacing = 3;
     for (int scene = 0; scene < 2; ++scene)
@@ -1663,7 +1701,7 @@ void ownedExploration(GameRuntime&)
     state.sceneTiles[0][3][11][10] = 0;
     state.sceneEvents[0][0][2] = state.sceneEvents[0][0][4] = 1;
     state.scenes[0].ExitX[0] = 11; state.scenes[0].ExitY[0] = 10;
-    seedGameRandom(runtime.state, 42);
+    seedGameRandom(GameFixtureAccess::state(runtime), 42);
     const auto start = captureGameSnapshot(runtime);
     check(!owned.beginAction(StepAction{3, static_cast<StepMode>(9)}).accepted && state.sceneX == 10 && state.sceneStep == 0 &&
             !owned.beginAction(FaceAction{9}).accepted && state.sceneFacing == 3 && state.gameRandomState == 42,
@@ -1712,7 +1750,7 @@ void gameplayOperations(GameRuntime&)
 {
     Game owned;
     auto& game = GameFixtureAccess::runtime(owned);
-    auto& state = game.state;
+    auto& state = GameFixtureAccess::state(game);
     state.roleCount = 3; state.itemCount = 10;
     for (int r = 0; r < 3; ++r)
     {
@@ -1724,16 +1762,19 @@ void gameplayOperations(GameRuntime&)
     state.items[1].ItemType = state.items[2].ItemType = 1;
     state.items[1].EquipType = state.items[2].EquipType = 1;
     state.items[3].ItemType = state.items[4].ItemType = 2;
-    assignEquipment(state, 0, 1);
-    assignEquipment(state, 1, 2);
-    assignEquipment(state, 1, 1);
+    state.teamList[0] = 0; state.teamList[1] = 1;
+    state.inventory = {{1, 1}, {2, 1}, {3, 1}, {4, 1}};
+    for (auto& item : state.items) { item.OnlyPracRole = -1; item.NeedMPType = 2; }
+    check(game.campaign.equip({1, 0, true, true}).accepted, "Validated assignment must succeed");
+    check(game.campaign.equip({2, 1, true, true}).accepted, "Validated assignment must succeed");
+    check(game.campaign.equip({1, 1, true, true}).accepted, "Validated assignment must succeed");
     check(state.roles[0].Equip[1] == -1 && state.roles[1].Equip[1] == 1 &&
             state.items[1].User == 1 && state.items[2].User == -1,
         "Equipment transfer must clear both the previous owner and the recipient's displaced item");
-    assignEquipment(state, 0, 3);
-    assignEquipment(state, 1, 4);
-    assignEquipment(state, 1, 3);
-    assignEquipment(state, 1, 3);
+    check(game.campaign.equip({3, 0, true, true}).accepted, "Validated assignment must succeed");
+    check(game.campaign.equip({4, 1, true, true}).accepted, "Validated assignment must succeed");
+    check(game.campaign.equip({3, 1, true, true}).accepted, "Validated assignment must succeed");
+    check(game.campaign.equip({3, 1, true, true}).accepted, "Validated assignment must succeed");
     check(state.roles[0].PracticeBook == -1 && state.roles[1].PracticeBook == 3 &&
             state.items[3].User == 1 && state.items[4].User == -1,
         "Book transfer and reassignment must preserve both sides of the assignment");
@@ -1742,13 +1783,13 @@ void gameplayOperations(GameRuntime&)
     instruct_32(game, 1, -1);
     check(state.roles[1].Equip[1] == 1 && state.items[1].User == 1,
         "Removing one of several owned copies must retain equipment links");
-    changeInventoryQuantity(game, 1, -1);
+    game.campaign.changeItemQuantity(1, -1);
     check(state.roles[1].Equip[1] == -1 && state.items[1].User == -1,
         "Removing the last equipment copy must clear the assignment");
     instruct_32(game, 3, -1);
     check(state.roles[1].PracticeBook == 3 && state.items[3].User == 1,
         "Inventory removal must preserve legacy practice book assignments");
-    learnMagic(state, 0, 5);
+    game.campaign.learnMagic(0, 5);
     instruct_33(game, 0, 5, 1);
     check(state.roles[0].Magic[0] == 5 && state.roles[0].MagLevel[0] == 100 && game.presentationEvents.empty(),
         "Gameplay and silent script learning must share the same magic progression");
@@ -1757,14 +1798,14 @@ void gameplayOperations(GameRuntime&)
     check(state.roles[0].MagLevel[0] == 999 && game.presentationEvents.size() == 1 &&
             std::holds_alternative<ScriptNoticeEvent>(game.presentationEvents.back()),
         "Script learning must cap the level and retain its notice");
-    changePersonalItemQuantity(game, 0, 6, 2);
+    game.campaign.changePersonalItemQuantity(0, 6, 2);
     instruct_41(game, 0, 6, -2);
     check(state.roles[0].TakingItem[0] == -1 && state.roles[0].TakingItemAmount[0] == 0,
         "Gameplay and script changes must share personal-item removal");
     int16_t team[] = {0, 1, 2, 1, -1, -1};
     std::copy(std::begin(team), std::end(team), std::begin(state.teamList));
     check(instruct_16(state, 2, 7, 9) == 7 && isPartyMember(state, 1), "Party queries must agree");
-    instruct_21(state, 1);
+    instruct_21(game, 1);
     check(state.teamList[0] == 0 && state.teamList[1] == 2 && state.teamList[2] == -1 &&
             !isPartyMember(state, 1) && instruct_16(state, 1, 7, 9) == 9,
         "Script party removal must preserve order and remove all matching entries");
@@ -1775,7 +1816,7 @@ void completeItemPartyCommands(GameRuntime&)
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
     selectMod(runtime, 12);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     state.location = 1; state.currentScene = 0; state.sceneAmount = 1; state.campaignStarted = true;
     state.roleCount = 3; state.itemCount = 100;
     std::fill(std::begin(state.teamList), std::end(state.teamList), -1);
@@ -1801,7 +1842,7 @@ void completeItemPartyCommands(GameRuntime&)
     GameFixtureAccess::content(runtime).scriptOffsets = {0, static_cast<int>(words.size() * 2)};
     GameFixtureAccess::content(runtime).scriptBytes.resize(words.size() * 2);
     std::memcpy(GameFixtureAccess::content(runtime).scriptBytes.data(), words.data(), words.size() * 2);
-    seedGameRandom(runtime.state, 42);
+    seedGameRandom(GameFixtureAccess::state(runtime), 42);
     const auto starting = captureGameSnapshot(runtime);
     const auto choices = owned.itemChoices(0);
     const auto party = owned.partySkillChoices(PartySkill::Medicine);
@@ -1899,7 +1940,7 @@ void ownedFrontendCommands(GameRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     state.campaignStarted = true; state.location = 0; state.sceneAmount = 1;
     state.worldX = state.worldY = 5; state.gameRandomState = 42;
     std::memset(&state.scenes[0], -1, sizeof(TScene));
@@ -1953,7 +1994,7 @@ void backendSaveAvailability(GameRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     GameSaveStore store({}, false);
     check(!owned.saveAvailability().accepted && !owned.captureSave().save,
         "An unstarted game must not offer or capture a player save");
@@ -1998,8 +2039,8 @@ void namedEffectsAndScriptMemory(GameRuntime&)
         offsetof(TBattleRole, X) == 6);
     Game owned;
     auto& game = GameFixtureAccess::runtime(owned);
-    auto& role = game.state.roles[0];
-    auto& item = game.state.items[0];
+    auto& role = GameFixtureAccess::state(game).roles[0];
+    auto& item = GameFixtureAccess::state(game).items[0];
     GameFixtureAccess::content(game).maxHp = 100; GameFixtureAccess::content(game).maxMp = 80;
     GameFixtureAccess::content(game).maxPhysicalPower = 100; GameFixtureAccess::content(game).lifeHurt = 10;
     std::fill(std::begin(GameFixtureAccess::content(game).maxProList), std::end(GameFixtureAccess::content(game).maxProList), 100);
@@ -2008,40 +2049,40 @@ void namedEffectsAndScriptMemory(GameRuntime&)
     item.ItemType = 2; item.AddCurrentHP = 20; item.AddMaxHP = 10;
     item.AddCurrentMP = 20; item.AddMaxMP = 20; item.AddAttack = 3;
     item.ChangeMPType = 2; item.AddAttTwice = 1;
-    check(eatOneItem(game, 0, 0, 3) == 1 && role.CurrentHP == 100 && role.MaxHP == 100 &&
+    check(game.campaign.applyItem(0, 0, 3) == 1 && role.CurrentHP == 100 && role.MaxHP == 100 &&
         role.Hurt == 2 && role.CurrentMP == 80 && role.MaxMP == 80 && role.Attack == 100 &&
         role.MPType == 2 && role.AttTwice == 1,
         "Item effects must retain caps, healing-derived injury and special effect behavior");
     item = {}; item.ItemType = 2; item.ChangeMPType = 2; item.AddAttTwice = 1;
-    check(eatOneItem(game, 0, 0, 2) == 0, "Already-applied special effects must not consume training items");
+    check(game.campaign.applyItem(0, 0, 2) == 0, "Already-applied special effects must not consume training items");
 
     instruct_50e(game, 16, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)) + 1, 321, 0);
     instruct_50e(game, 17, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)), 12, 0);
-    check(role.CurrentHP == 321 && game.state.x50[12] == 321,
+    check(role.CurrentHP == 321 && GameFixtureAccess::state(game).x50[12] == 321,
         "Script record accesses must retain legacy byte offset rounding and word values");
     const unsigned char bytes[] = {0xa4, 0x40, 0};
-    std::memcpy(&game.state.x50[20], bytes, sizeof(bytes));
+    std::memcpy(&GameFixtureAccess::state(game).x50[20], bytes, sizeof(bytes));
     instruct_50e(game, 10, 20, 22, 0, 0, 0, 0);
-    check(game.state.x50[22] == 2 && std::memcmp(&game.state.x50[20], bytes, sizeof(bytes)) == 0,
+    check(GameFixtureAccess::state(game).x50[22] == 2 && std::memcmp(&GameFixtureAccess::state(game).x50[20], bytes, sizeof(bytes)) == 0,
         "Script strings must measure and preserve Big5 bytes");
     instruct_50e(game, 31, 0, 0, static_cast<int>(offsetof(TBattleRole, X)), 7, 0, 0);
     instruct_50e(game, 30, 0, 0, static_cast<int>(offsetof(TBattleRole, X)), 13, 0, 0);
-    check(game.state.battleRoles[0].X == 7 && game.state.x50[13] == 7,
+    check(GameFixtureAccess::state(game).battleRoles[0].X == 7 && GameFixtureAccess::state(game).x50[13] == 7,
         "Battle record reads and writes must use the serialized offsets");
 
-    game.state.inventory.resize(200);
+    GameFixtureAccess::state(game).inventory.resize(200);
     instruct_50e(game, 25, 0, 0, 0xfe2c, 0x18, 42, 2);
     instruct_50e(game, 26, 0, 0, 0xfe2c, 0x18, 14, 2);
-    check(game.state.inventory[0].Amount == 42 && game.state.x50[14] == 42,
+    check(GameFixtureAccess::state(game).inventory[0].Amount == 42 && GameFixtureAccess::state(game).x50[14] == 42,
         "Legacy inventory addresses must preserve their word mapping");
 
-    game.state.sceneAmount = 1;
-    game.state.scenes[0].MainEntranceX1 = 4; game.state.scenes[0].MainEntranceY1 = 5;
-    game.state.scenes[0].MainEntranceX2 = -1;
+    GameFixtureAccess::state(game).sceneAmount = 1;
+    GameFixtureAccess::state(game).scenes[0].MainEntranceX1 = 4; GameFixtureAccess::state(game).scenes[0].MainEntranceY1 = 5;
+    GameFixtureAccess::state(game).scenes[0].MainEntranceX2 = -1;
     rebuildWorldEntrances(game);
     check(game.derived.entrance[4][5] == 0 && game.derived.entrance[5][5] == -1,
         "Entrance cache must be derived from campaign scenes");
-    game.state.scenes[0].MainEntranceX1 = 6;
+    GameFixtureAccess::state(game).scenes[0].MainEntranceX1 = 6;
     rebuildWorldEntrances(game);
     check(game.derived.entrance[4][5] == -1 && game.derived.entrance[6][5] == 0,
         "Rebuilding the entrance cache must discard stale campaign data");
@@ -2051,7 +2092,7 @@ void capturedScriptPresentation(GameRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     state.sceneAmount = 1; state.currentScene = 0; state.currentEvent = 0; state.location = 1;
     state.sceneX = 10; state.sceneY = 11; state.cameraX = 10; state.cameraY = 11;
     state.sceneRolePic = 100; state.roles[0] = role();
@@ -2113,7 +2154,7 @@ void contentAndCampaignInitialization(GameRuntime&)
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
     auto& content = GameFixtureAccess::content(runtime);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     state.expRate = 9; state.inventory = {{7, 3}};
     TemporaryIni ini;
     ini.write("[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
@@ -2123,7 +2164,9 @@ void contentAndCampaignInitialization(GameRuntime&)
         "Reading mod rules must not mutate a campaign");
     content.maxItemAmount = 3; content.initialMaxAddPro = 1;
     content.initialSemiRealTime = 1; content.initialExpRate = 2.5;
-    initializeCampaignState(state, content);
+    auto initial = captureState(runtime.state);
+    initializeCampaignState(*initial, content);
+    runtime.restoreSnapshot(*initial);
     check(state.maxAddPro == 1 && state.semiRealTime == 1 && state.expRate == 2.5 &&
             state.ruleConfig.growthMode == GrowthMode::Average && state.inventory.size() == 3 &&
             std::all_of(state.inventory.begin(), state.inventory.end(), [](const TItemList& item) { return item.Number == -1 && item.Amount == 0; }),
@@ -2137,7 +2180,7 @@ void capturedBattleMap(GameRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     state.battleRoleCount = 1; state.battleRoles[0].rnum = 0; state.roles[0] = role();
     state.semiRealTime = 1; state.battleCursorX = 10; state.battleCursorY = 11;
     state.battleField[0][10][11] = 100; state.battleField[1][20][21] = 200;
@@ -2167,14 +2210,14 @@ void sharedGuiPersistence(GameRuntime&)
     struct Cleanup { fs::path directory; ~Cleanup() { fs::remove_all(directory); } } cleanup{directory};
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     GameFixtureAccess::content(runtime).appPath = directory.generic_string() + "/";
     state.location = 1; state.currentScene = 0; state.campaignStarted = true;
     state.inventory = {{0, 2}};
     GameFixtureAccess::content(runtime).maxItemAmount = 1;
     state.roleCount = 1; state.itemCount = 1; state.sceneAmount = 1; state.magicCount = 1;
     state.roles[0] = role();
-    seedGameRandom(runtime.state, 42);
+    seedGameRandom(GameFixtureAccess::state(runtime), 42);
     state.x50[123] = 456;
     check(saveGuiGameSlot(owned, 1).accepted && fs::is_regular_file(guiGameSlotPath(runtime, 1)) &&
             !fs::exists(directory / "save/r1.grp") && guiGameSlotDisplayPath(runtime, 1) == guiGameSlotPath(runtime, 1),
@@ -2215,7 +2258,7 @@ void pendingDecisionQueryAndSave(GameRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     check(std::holds_alternative<std::monostate>(owned.pendingDecision()), "An idle game has no pending decision");
     state.characterCreation = CharacterCreationContinuation{CharacterCreationStage::Name, 10, 11, "Hero", false};
     check(std::get<CharacterNameDecision>(owned.pendingDecision()).initial == "Hero", "Name query retains the initial name");
@@ -2248,7 +2291,7 @@ void pendingDecisionQueryAndSave(GameRuntime&)
             "A nested script input takes priority over its retained battle continuations");
         writeGameSave(captureGameSnapshot(runtime), path);
         const auto loaded = readGameSave(path);
-        const auto& restored = loaded.state->scriptContinuation.decision;
+        const auto restored = loaded.state->scriptContinuation.decision;
         check(restored.index() == decision.index() &&
                 loaded.state->battleOperation && loaded.state->battleControl && loaded.state->battleAttack,
             "Legacy save fields retain each decision and all overlapping continuations");
@@ -2282,7 +2325,7 @@ void returnedScriptAim(GameRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
-    auto& state = runtime.state;
+    auto& state = GameFixtureAccess::state(runtime);
     const std::vector<int16_t> words{50, 29, 0, 0, 2, 90, 0, 0, 50, 29, 0, 0, 2, 91, 0, 0, 7};
     GameFixtureAccess::content(runtime).scriptOffsets = {static_cast<int>(words.size() * 2)};
     GameFixtureAccess::content(runtime).scriptBytes.resize(words.size() * 2);
@@ -2331,11 +2374,11 @@ void returnedExtendedScriptInputs(GameRuntime&)
     GameFixtureAccess::content(runtime).scriptOffsets = {static_cast<int>(words.size() * 2)};
     GameFixtureAccess::content(runtime).scriptBytes.resize(words.size() * 2);
     std::memcpy(GameFixtureAccess::content(runtime).scriptBytes.data(), words.data(), words.size() * 2);
-    std::memcpy(runtime.state.roles[0].Name, "Hero", 5);
-    runtime.state.x50[90] = 100; runtime.state.x50[91] = 105;
-    std::memcpy(&runtime.state.x50[100], "One", 4);
-    std::memcpy(&runtime.state.x50[105], "Two", 4);
-    std::memcpy(&runtime.state.x50[120], "A*B", 4);
+    std::memcpy(GameFixtureAccess::state(runtime).roles[0].Name, "Hero", 5);
+    GameFixtureAccess::state(runtime).x50[90] = 100; GameFixtureAccess::state(runtime).x50[91] = 105;
+    std::memcpy(&GameFixtureAccess::state(runtime).x50[100], "One", 4);
+    std::memcpy(&GameFixtureAccess::state(runtime).x50[105], "Two", 4);
+    std::memcpy(&GameFixtureAccess::state(runtime).x50[120], "A*B", 4);
     check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->options.size() == 8,
         "Legacy key reads must return a typed key choice without waiting for SDL");
     auto decision = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
@@ -2385,9 +2428,9 @@ void returnedCharacterCreation(GameRuntime&)
     GameFixtureAccess::content(runtime).maxItemAmount = 1;
     GameFixtureAccess::content(runtime).beginScene = GameFixtureAccess::content(runtime).beginEvent = 0;
     GameFixtureAccess::content(runtime).beginSx = GameFixtureAccess::content(runtime).beginSy = 10;
-    runtime.state.inventory.resize(1);
-    runtime.state.roles[0] = role();
-    std::memcpy(runtime.state.roles[0].Name, "Hero", 5);
+    GameFixtureAccess::state(runtime).inventory.resize(1);
+    GameFixtureAccess::state(runtime).roles[0] = role();
+    std::memcpy(GameFixtureAccess::state(runtime).roles[0].Name, "Hero", 5);
     std::array<int, 6> offsets{40};
     for (int i = 0; i < 5; ++i) offsets[i + 1] = offsets[i] + RecordStrides[i];
     {
@@ -2471,15 +2514,15 @@ void returnedScriptContinuation(GameRuntime&)
         "Rejected replies and legal-action queries must preserve continuation and RNG");
     // Persist the actual returned boundary, including the modified word buffer,
     // rule configuration and both random streams' campaign metadata.
-    runtime.state.ruleConfig.growthMode = GrowthMode::Average;
-    runtime.state.roles[0].Data[90] = 231;
+    GameFixtureAccess::state(runtime).ruleConfig.growthMode = GrowthMode::Average;
+    GameFixtureAccess::state(runtime).roles[0].Data[90] = 231;
     const auto path = std::filesystem::temp_directory_path() / "kys-owned-continuation-test.json";
     auto save = captureGameSnapshot(runtime);
     writeGameSave(save, path);
     auto loaded = readGameSave(path);
     std::filesystem::remove(path);
-    runtime.state.ruleConfig.growthMode = GrowthMode::Maximum;
-    runtime.state.roles[0].Data[90] = 0;
+    GameFixtureAccess::state(runtime).ruleConfig.growthMode = GrowthMode::Maximum;
+    GameFixtureAccess::state(runtime).roles[0].Data[90] = 0;
     check(owned.restoreSave(loaded).accepted, "A saved pending nested choice must restore through the public game contract");
     check(owned.state().scriptContinuation.frames.back().words[11] == 7 &&
             owned.state().ruleConfig.growthMode == GrowthMode::Average && owned.state().roles[0].Data[90] == 231 &&
@@ -2507,37 +2550,37 @@ void ownedGameIsolation(GameRuntime&)
     TemporaryIni ini;
     ini.load(left, "[system]\nMODVersion=12\n[rules]\ngrowth_mode=average\n");
     ini.load(right, "[system]\nMODVersion=0\n");
-    left.state.roles[0] = role();
-    right.state.roles[0] = role();
-    left.state.roles[0].Exp = right.state.roles[0].Exp = 50;
+    GameFixtureAccess::state(left).roles[0] = role();
+    GameFixtureAccess::state(right).roles[0] = role();
+    GameFixtureAccess::state(left).roles[0].Exp = GameFixtureAccess::state(right).roles[0].Exp = 50;
     GameFixtureAccess::content(right).levelUpList[0] = 50;
     GameFixtureAccess::content(right).maxLevel = 30;
     std::fill(std::begin(GameFixtureAccess::content(right).maxProList), std::end(GameFixtureAccess::content(right).maxProList), 999);
-    seedGameRandom(left.state, 123);
-    seedGameRandom(right.state, 456);
-    check(advanceRoleLevels(left, left.state.roles[0]) == 1, "First owned game must use its own progression");
+    seedGameRandom(GameFixtureAccess::state(left), 123);
+    seedGameRandom(GameFixtureAccess::state(right), 456);
+    check(advanceRoleLevels(left, GameFixtureAccess::state(left).roles[0]) == 1, "First owned game must use its own progression");
     check(first.state().roles[0].Level == 2 && second.state().roles[0].Level == 1 && second.state().gameRandomState == 456,
         "Advancing one game must leave the other game's state and RNG alone");
     check(describeGameRules(left).profile == "dragon_dos12" && describeGameRules(right).profile == "remake",
         "Interleaved game queries must retain each game's mod and rule configuration");
-    advanceRoleLevels(right, right.state.roles[0]);
+    advanceRoleLevels(right, GameFixtureAccess::state(right).roles[0]);
     check(first.state().gameRandomState == 123 && second.state().gameRandomState != 456,
         "Gameplay random draws must consume only their owner's stream");
 
-    left.state.sceneAmount = 2;
-    left.state.currentScene = 0;
-    left.state.sceneTiles[1][3][10][10] = -1;
-    left.state.roleCount = 1;
-    left.state.itemCount = 100;
-    left.state.teamList[0] = 0;
-    std::fill(std::begin(left.state.teamList) + 1, std::end(left.state.teamList), -1);
-    left.state.roles[0].Sexual = 0;
-    left.state.roles[0].PracticeBook = -1;
-    left.state.items[78] = {};
-    left.state.items[78].OnlyPracRole = -1;
-    left.state.items[78].NeedMPType = 2;
-    left.state.items[78].ItemType = 2;
-    left.state.inventory = {{78, 1}};
+    GameFixtureAccess::state(left).sceneAmount = 2;
+    GameFixtureAccess::state(left).currentScene = 0;
+    GameFixtureAccess::state(left).sceneTiles[1][3][10][10] = -1;
+    GameFixtureAccess::state(left).roleCount = 1;
+    GameFixtureAccess::state(left).itemCount = 100;
+    GameFixtureAccess::state(left).teamList[0] = 0;
+    std::fill(std::begin(GameFixtureAccess::state(left).teamList) + 1, std::end(GameFixtureAccess::state(left).teamList), -1);
+    GameFixtureAccess::state(left).roles[0].Sexual = 0;
+    GameFixtureAccess::state(left).roles[0].PracticeBook = -1;
+    GameFixtureAccess::state(left).items[78] = {};
+    GameFixtureAccess::state(left).items[78].OnlyPracRole = -1;
+    GameFixtureAccess::state(left).items[78].NeedMPType = 2;
+    GameFixtureAccess::state(left).items[78].ItemType = 2;
+    GameFixtureAccess::state(left).inventory = {{78, 1}};
     const auto rng = first.state().gameRandomState;
     check(canEquip(left, 0, 78), "Training eligibility must be available before the separate confirmation");
     auto scene = inspectScene(left, 1, false, 10, 10);
@@ -2572,7 +2615,7 @@ int main(int argc, char** argv)
     try
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
-        loadGameRules(GameFixtureAccess::content(game), argv[1]); game.state.ruleConfig = game.content.initialRuleConfig;
+        loadGameRules(GameFixtureAccess::content(game), argv[1]); GameFixtureAccess::state(game).ruleConfig = game.content.initialRuleConfig;
         for (auto [name, test] : { std::pair{ "dialogue input lifetime", dialogueInputLifetime }, std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "binary file reads", binaryFileReads }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "backend save availability", backendSaveAvailability }, std::pair{ "shared GUI persistence", sharedGuiPersistence }, std::pair{ "pending decision query and legacy save", pendingDecisionQueryAndSave }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },

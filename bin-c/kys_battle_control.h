@@ -7,14 +7,16 @@ namespace kysppc
 {
 struct GameView;
 struct GameState;
+struct GameLiveState;
+struct GameStateView;
 
-void beginBattleControl(GameState& state);
+void beginBattleControl(GameLiveState& state);
 bool advanceBattleControl(GameRuntime& game);
 bool advanceBattleAttack(GameRuntime& game);
 ActionResult validateBattleCommand(const GameView& game, const SubmitBattleAction& action);
 ActionResult submitBattleCommand(GameRuntime& game, const SubmitBattleAction& action);
-ActionResult interruptBattleAuto(GameState& state);
-std::vector<BattleActorImage> captureBattleImages(const GameState& state);
+ActionResult interruptBattleAuto(GameLiveState& state);
+std::vector<BattleActorImage> captureBattleImages(const GameStateView& state);
 BattleSceneImage captureBattleScene(GameRuntime& game);
 ActionResult validateBattleEntry(const GameView& game, int battle);
 void beginBattleOperation(GameRuntime& game, int battle, int getexp, bool returnToScript = false, int winJump = 0, int lossJump = 0);

@@ -125,15 +125,13 @@ ActionResult executeItemUse(GameRuntime& game, const UseItemAction& action)
     if (choices.type == 3)
     {
         const auto before = recipient;
-        eatOneItem(game, action.recipient, action.item);
-        changeInventoryQuantity(game, action.item, -1);
+        game.campaign.applyItem(action.recipient, action.item);
+        game.campaign.changeItemQuantity(action.item, -1);
         game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, action.recipient, recipient, 1,
             cp950toutf8(item.Name, sizeof(item.Name)), before});
         return {};
     }
-    if ((action.item == 78 || action.item == 93) && recipient.Sexual != 2) recipient.Sexual = 2;
-    assignEquipment(s, action.recipient, action.item);
-    return {};
+    return game.campaign.equip(action);
 }
 PartySkillChoices queryPartySkill(const GameView& game, PartySkill skill)
 {

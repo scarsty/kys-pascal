@@ -1,3 +1,4 @@
+#include "kys_campaign.h"
 #include "kys_runtime.h"
 #include "mods/mod.h"
 #include "kys_queries.h"
@@ -10,7 +11,7 @@ namespace kysppc
 namespace
 {
 int signof(int value) { return (value > 0) - (value < 0); }
-void seekSelection(const GameState& state, BattleSelection& result, int x, int y, int step, int myteam, int mode)
+void seekSelection(const GameStateView& state, BattleSelection& result, int x, int y, int step, int myteam, int mode)
 {
 
     // Pascal movement rules: water and living actors block movement; entering
@@ -98,7 +99,7 @@ void seekSelection(const GameState& state, BattleSelection& result, int x, int y
 }
 }
 
-BattleSelection buildBattleSelection(const GameState& state, int actor, BattleSelectionMode mode, int step)
+BattleSelection buildBattleSelection(const GameStateView& state, int actor, BattleSelectionMode mode, int step)
 {
     BattleSelection result;
     std::fill(&result.distance[0][0], &result.distance[0][0] + 4096, -1);
@@ -121,7 +122,7 @@ BattleSelection buildBattleSelection(const GameState& state, int actor, BattleSe
     return result;
 }
 
-std::vector<int> inventorySlots(const GameState& state, int itemType)
+std::vector<int> inventorySlots(const GameStateView& state, int itemType)
 {
     std::vector<int> result;
     for (int slot = 0; slot < static_cast<int>(state.inventory.size()); ++slot)
@@ -133,7 +134,7 @@ std::vector<int> inventorySlots(const GameState& state, int itemType)
     return result;
 }
 
-std::vector<BattleAutoMode> battleAutoModeChoices(const GameState& state)
+std::vector<BattleAutoMode> battleAutoModeChoices(const GameStateView& state)
 {
     std::vector<BattleAutoMode> result;
     for (int actor = 0; actor < state.battleRoleCount; ++actor)
@@ -142,7 +143,7 @@ std::vector<BattleAutoMode> battleAutoModeChoices(const GameState& state)
     return result;
 }
 
-std::vector<int> learnedMagicSlots(const GameState& state, int role)
+std::vector<int> learnedMagicSlots(const GameStateView& state, int role)
 {
     std::vector<int> result;
     if (role < 0 || role >= state.roleCount) return result;
@@ -252,95 +253,10 @@ bool canWalkInScene(const GameView& game, int x1, int y1, int x, int y)
 
 bool canEquip(const GameView& game, int rnum, int inum)
 {
-    if (rnum < 0 || rnum >= game.state.roleCount || inum < 0 || inum >= game.state.itemCount) return false;
-    bool result = true;
-    if (signof(game.state.items[inum].NeedMP) * game.state.roles[rnum].MaxMP < game.state.items[inum].NeedMP)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedAttack) * game.state.roles[rnum].Attack < game.state.items[inum].NeedAttack)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedSpeed) * game.state.roles[rnum].Speed < game.state.items[inum].NeedSpeed)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedUsePoi) * game.state.roles[rnum].UsePoi < game.state.items[inum].NeedUsePoi)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedMedicine) * game.state.roles[rnum].Medicine < game.state.items[inum].NeedMedicine)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedMedPoi) * game.state.roles[rnum].MedPoi < game.state.items[inum].NeedMedPoi)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedFist) * game.state.roles[rnum].Fist < game.state.items[inum].NeedFist)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedSword) * game.state.roles[rnum].Sword < game.state.items[inum].NeedSword)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedKnife) * game.state.roles[rnum].Knife < game.state.items[inum].NeedKnife)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedUnusual) * game.state.roles[rnum].Unusual < game.state.items[inum].NeedUnusual)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedHidWeapon) * game.state.roles[rnum].HidWeapon < game.state.items[inum].NeedHidWeapon)
-    {
-        result = false;
-    }
-    if (signof(game.state.items[inum].NeedAptitude) * game.state.roles[rnum].Aptitude < game.state.items[inum].NeedAptitude)
-    {
-        result = false;
-    }
-    // 内力性质
-    if (game.state.roles[rnum].MPType < 2 && game.state.items[inum].NeedMPType < 2)
-    {
-        if (game.state.roles[rnum].MPType != game.state.items[inum].NeedMPType)
-        {
-            result = false;
-        }
-    }
-    // 专用人物
-    if (game.state.items[inum].OnlyPracRole >= 0 && result)
-    {
-        result = (game.state.items[inum].OnlyPracRole == rnum);
-    }
-    // 武功槽满
-    int r = 0;
-    for (int i = 0; i < 10; i++)
-    {
-        if (game.state.roles[rnum].Magic[i] > 0)
-        {
-            r++;
-        }
-    }
-    if (r >= 10 && game.state.items[inum].Magic > 0)
-    {
-        result = false;
-    }
-    // 已有该武功且未满级
-    for (int i = 0; i < 10; i++)
-    {
-        if (game.state.roles[rnum].Magic[i] == game.state.items[inum].Magic && game.state.roles[rnum].MagLevel[i] < 900)
-        {
-            result = true;
-            break;
-        }
-    }
-    return result;
+    return game.campaign.canEquip(rnum, inum);
 }
 
-BattleEffectMask buildBattleEffectMask(const GameState& state, int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
+BattleEffectMask buildBattleEffectMask(const GameStateView& state, int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
 {
     BattleEffectMask result;
     if (bx1 < 0 || bx1 >= 64 || by1 < 0 || by1 >= 64 || ax1 < 0 || ax1 >= 64 || ay1 < 0 || ay1 >= 64) return result;

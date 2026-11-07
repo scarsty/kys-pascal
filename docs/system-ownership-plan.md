@@ -343,3 +343,22 @@ fixture to check replacement refusal for missing assets, independent sessions,
 repeatable reset and teardown. The native GUI suite passed and all 25 MCP
 responses plus three full v7 snapshots matched the reference. Browser backup
 tests passed.
+
+
+Checkpoint 2: `Campaign` owns the packed campaign records, inventory, roster,
+settings and persisted rule metadata. Inventory, equipment/book assignment,
+party transfer, learning and item effects now use owner methods. Borrowed const
+views point at that storage; capture/restore explicitly maps it to the unchanged
+flat schema-7 snapshot. Native import decodes before restoring the same owners.
+Legacy opcode writes use the named `LegacyCampaignAccess` adapter and retain
+the existing growth guards. Test-only fixture access supplies synthetic records.
+
+Both native configurations built and their regressions passed sequentially.
+The reference comparison matched all 25 MCP responses and three complete v7
+snapshots. WebAssembly built successfully and the browser rendered the title
+screen. The final browser gameplay smoke remains part of checkpoint 6.
+
+Tracked temporary paths: `GameLiveState` owns the remaining systems' fields;
+combat/progression policy methods still receive `GameRuntime&`. These paths
+must be removed in phases 3–6. The read-only live projection and explicit
+snapshot field list are the migration adapters, not duplicate live storage.

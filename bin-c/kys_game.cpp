@@ -1,3 +1,4 @@
+#include "kys_campaign_legacy.h"
 #include "kys_operations.h"
 #include "kys_queries.h"
 #include "kys_content_io.h"
@@ -24,9 +25,7 @@ namespace kysppc
 
 int ownedItemQuantity(const GameView& game, ItemId item)
 {
-    for (const auto& entry : game.state.inventory)
-        if (entry.Number == item.value) return entry.Amount;
-    return 0;
+    return game.campaign.itemQuantity(item.value);
 }
 
 std::vector<BattleTile> reachableBattleTiles(const GameView& game, int actor)
@@ -275,10 +274,10 @@ ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleComm
         if (game.state.items[item].ItemType == static_cast<int>(BattleItemCategory::MedicineOrFood))
         {
             const auto before = game.state.roles[role];
-            eatOneItem(game, role, item, 1);
+            game.campaign.applyItem(role, item, 1);
             game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, game.state.roles[role], 1,
                 cp950toutf8(game.state.items[item].Name, sizeof(game.state.items[item].Name)), before});
-            changeInventoryQuantity(game, item, -1);
+            game.campaign.changeItemQuantity(item, -1);
             b.Acted = 1;
         }
         else useHiddenWeapon(game, actor, item, true);
@@ -586,7 +585,7 @@ DismissResult dismissPartyMember(GameRuntime& game, int role)
     DismissResult result{role};
     result.outcome = evaluateExplorationAction(game);
     if (!result.outcome.accepted) return result;
-    if ((game.state.location != 0 && game.state.location != 1) || role <= 0 || role >= game.state.roleCount || !isPartyMember(game.state, role))
+    if ((game.state.location != 0 && game.state.location != 1) || role <= 0 || role >= game.state.roleCount || !game.campaign.isPartyMember(role))
     {
         result.outcome = rejectAction("Choose a non-protagonist party member outside battle");
         return result;
@@ -621,7 +620,7 @@ DebugResult executeDebugCommand(GameRuntime& game, const DebugCommand &command)
     game.state.cameraX = x;
     game.state.cameraY = y;
     game.state.sceneJumpGuardX = game.state.sceneJumpGuardY = -1;
-    if (command.field >= 0) game.state.roles[command.role].Data[command.field] = command.value;
+    if (command.field >= 0) LegacyCampaignAccess(game.campaign).role(command.role).Data[command.field] = command.value;
     if (command.script >= 0) pushScriptFrame(game, command.script);
     return {};
 }
@@ -630,12 +629,12 @@ bool validAimTarget(const GameView& game, int x, int y, int range)
     return x >= 0 && x < 64 && y >= 0 && y < 64 && std::abs(x - game.state.battleCursorX) + std::abs(y - game.state.battleCursorY) <= range && game.state.battleField[3][x][y] >= 0;
 }
 
-int gameRandom(GameState& state)
+int gameRandom(GameLiveState& state)
 {
     state.gameRandomState = state.gameRandomState * 1664525u + 1013904223u;
     return static_cast<int>(state.gameRandomState >> 1);
 }
 
-void seedGameRandom(GameState& state, uint32_t seed) { state.gameRandomState = seed; }
+void seedGameRandom(GameLiveState& state, uint32_t seed) { state.gameRandomState = seed; }
 
 } // namespace kysppc

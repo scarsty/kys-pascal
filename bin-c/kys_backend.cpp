@@ -17,10 +17,12 @@ Game::Game(const std::filesystem::path& contentDirectory, const std::filesystem:
     content.appPath = std::filesystem::absolute(contentDirectory).generic_string() + "/";
     content.appPathCommon = commonDirectory.empty() ? content.appPath : std::filesystem::absolute(commonDirectory).generic_string() + "/";
     readGameplayContent(content);
-    initializeCampaignState(runtime_->state, content);
+    auto initial = std::make_unique<GameState>();
+    initializeCampaignState(*initial, content);
+    runtime_->restoreSnapshot(*initial);
 }
 Game::~Game() = default;
-const GameState& Game::state() const { return runtime_->state; }
+const GameStateView& Game::state() const { return runtime_->stateView; }
 GameView Game::view() const { return *runtime_; }
 NavigationResult Game::navigate(int x, int y) { return navigateGame(*runtime_, x, y); }
 NavigationResult Game::travel(int scene) { return travelGame(*runtime_, scene); }

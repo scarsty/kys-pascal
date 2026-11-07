@@ -153,7 +153,9 @@ static void decodeNativeRecords(const GameContent& content, GameState& state, in
 
 void loadR(GameRuntime& game, int num)
 {
-    decodeNativeRecords(game.content, game.state, num);
+    auto snapshot = captureState(game.state);
+    decodeNativeRecords(game.content, *snapshot, num);
+    game.restoreSnapshot(*snapshot);
     rebuildWorldEntrances(game);
     game.derived.battlePresentationMap.reset();
 }

@@ -10,6 +10,7 @@
 namespace kysppc
 {
 struct GameState;
+struct GameStateView;
 struct GameView;
 struct GameRuntime;
 struct GameContent;
@@ -73,8 +74,6 @@ enum class GrowthMaxPriority { Stats, Mp };
 bool hasConfigurableGrowth(const GameView& game);
 GrowthMode getGrowthMode(const GameView& game);
 GrowthMaxPriority getGrowthMaxPriority(const GameView& game);
-void setGrowthMode(GameState& state, GrowthMode mode);
-void setGrowthMaxPriority(GameState& state, GrowthMaxPriority priority);
 const char* growthModeName(GrowthMode mode);
 const char* growthMaxPriorityName(GrowthMaxPriority priority);
 
@@ -95,8 +94,7 @@ struct RuleRuntimeState
     int32_t magicCostTier = 0;
 };
 
-RuleRuntimeState captureRuleState(const GameState& state);
-void restoreRuleState(GameState& state, RuleRuntimeState rules);
+RuleRuntimeState captureRuleState(const GameStateView& state);
 GameRuleDescription describeGameRules(const GameView& game);
 void loadGameRules(GameContent& content, const std::string& iniPath);
 int nextLevelExperience(const GameView& game, const TRole& role);    // -1 at cap

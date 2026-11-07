@@ -221,31 +221,31 @@ public:
         {
             for (int i = 0; i <= 9; i++)
             {
-                game.state.magics[15].Attack[i] = 1400;
-                game.state.magics[16].Attack[i] = 1400;
-                game.state.magics[17].Attack[i] = 1000;
-                game.state.magics[15].AttDistance[i] = 6;
-                game.state.magics[16].AttDistance[i] = 4;
-                game.state.magics[17].AttDistance[i] = 8;
+                game.campaign.setMagicAttack(15, i, 1400);
+                game.campaign.setMagicAttack(16, i, 1400);
+                game.campaign.setMagicAttack(17, i, 1000);
+                game.campaign.setMagicAttackDistance(15, i, 6);
+                game.campaign.setMagicAttackDistance(16, i, 4);
+                game.campaign.setMagicAttackDistance(17, i, 8);
             }
         }
         if (input_name == "南宮夢")
         {
-            game.state.magics[37].AttAreaType = 3;
-            game.state.magics[37].MoveDistance[9] = 4;
-            game.state.magics[37].AttDistance[9] = 4;
+            game.campaign.setMagicArea(37, 3);
+            game.campaign.setMagicMoveDistance(37, 9, 4);
+            game.campaign.setMagicAttackDistance(37, 9, 4);
         }
 
         if (input_name == "9523")
         {
             for (int i = 0; i <= 9; i++)
             {
-                game.state.magics[15].Attack[i] = 1400;
-                game.state.magics[16].Attack[i] = 1400;
-                game.state.magics[17].Attack[i] = 1000;
-                game.state.magics[15].AttDistance[i] = 6;
-                game.state.magics[16].AttDistance[i] = 4;
-                game.state.magics[17].AttDistance[i] = 8;
+                game.campaign.setMagicAttack(15, i, 1400);
+                game.campaign.setMagicAttack(16, i, 1400);
+                game.campaign.setMagicAttack(17, i, 1000);
+                game.campaign.setMagicAttackDistance(15, i, 6);
+                game.campaign.setMagicAttackDistance(16, i, 4);
+                game.campaign.setMagicAttackDistance(17, i, 8);
             }
         }
         if (input_name == "鳳凰ice")
@@ -254,17 +254,17 @@ public:
             {
                 if (game.content.leaveList[i] > 0)
                 {
-                    game.state.roles[game.content.leaveList[i]].IncLife = 30;
-                    game.state.roles[game.content.leaveList[i]].MPType = 2;
-                    game.state.roles[game.content.leaveList[i]].Attack = 90;
-                    game.state.roles[game.content.leaveList[i]].Aptitude = 95;
+                    game.campaign.setRoleStat(game.content.leaveList[i], RoleStat::IncLife, 30);
+                    game.campaign.setRoleStat(game.content.leaveList[i], RoleStat::MPType, 2);
+                    game.campaign.setRoleStat(game.content.leaveList[i], RoleStat::Attack, 90);
+                    game.campaign.setRoleStat(game.content.leaveList[i], RoleStat::Aptitude, 95);
                 }
             }
         }
-        game.state.roles[401] = game.state.roles[0];
-        game.state.roles[402] = game.state.roles[0];
-        game.state.roles[403] = game.state.roles[0];
-        game.state.roles[404] = game.state.roles[0];
+        game.campaign.copyRole(401, 0);
+        game.campaign.copyRole(402, 0);
+        game.campaign.copyRole(403, 0);
+        game.campaign.copyRole(404, 0);
     }
 };
 }    //namespace

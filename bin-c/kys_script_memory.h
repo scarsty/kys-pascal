@@ -1,6 +1,7 @@
 #pragma once
 
-#include "kys_state.h"
+#include "kys_live_state.h"
+#include "kys_campaign_legacy.h"
 #include <cstring>
 
 namespace kysppc
@@ -10,7 +11,7 @@ namespace kysppc
 class ScriptMemoryView
 {
 public:
-    explicit ScriptMemoryView(GameState& state) : state_(state) {}
+    ScriptMemoryView(GameLiveState& state, Campaign& campaign) : state_(state), campaign_(campaign) {}
     int16_t& word(int index) const { return state_.x50[index]; }
     char* bytes(int wordIndex) const { return reinterpret_cast<char*>(&word(wordIndex)); }
     void clear() const { std::memset(state_.x50, 0, sizeof(state_.x50)); }
@@ -18,11 +19,11 @@ public:
     {
         switch (kind)
         {
-        case 0: return &state_.roles[record].Data[byteOffset / 2];
-        case 1: return &state_.items[record].Data[byteOffset / 2];
-        case 2: return &state_.scenes[record].Data[byteOffset / 2];
-        case 3: return &state_.magics[record].Data[byteOffset / 2];
-        case 4: return &state_.shops[record].Data[byteOffset / 2];
+        case 0: return &campaign_.role(record).Data[byteOffset / 2];
+        case 1: return &campaign_.item(record).Data[byteOffset / 2];
+        case 2: return &campaign_.scene(record).Data[byteOffset / 2];
+        case 3: return &campaign_.magic(record).Data[byteOffset / 2];
+        case 4: return &campaign_.shop(record).Data[byteOffset / 2];
         default: return nullptr;
         }
     }
@@ -31,15 +32,16 @@ public:
     {
         switch (kind)
         {
-        case 0: return state_.roles[record].Name;
-        case 1: return state_.items[record].Name;
-        case 2: return state_.scenes[record].Name;
-        case 3: return state_.magics[record].Name;
+        case 0: return campaign_.role(record).Name;
+        case 1: return campaign_.item(record).Name;
+        case 2: return campaign_.scene(record).Name;
+        case 3: return campaign_.magic(record).Name;
         default: return "";
         }
     }
 private:
-    GameState& state_;
+    GameLiveState& state_;
+    LegacyCampaignAccess campaign_;
 };
 
 namespace legacyAddress

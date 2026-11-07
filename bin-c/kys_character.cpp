@@ -54,14 +54,7 @@ ActionResult submitCharacterName(GameRuntime& game, const AnswerCharacterName& a
     creation.name = game.conversion.toTraditional(game, creation.name);
     const auto name = utf8tocp950(creation.name);
     const auto home = utf8tocp950(name.size() >= 1 && name.size() <= 7 && creation.name != " " ? creation.name + "居" : "主角的家");
-    std::memset(game.state.roles[0].Name, 0, sizeof(game.state.roles[0].Name));
-    std::memcpy(game.state.roles[0].Name, name.data(), std::min(name.size(), size_t{9}));
-    if (mods::active(game).renameHomeScene())
-    {
-        auto& scene = game.state.scenes[game.content.beginScene];
-        std::memset(scene.Name, 0, sizeof(scene.Name));
-        std::memcpy(scene.Name, home.data(), std::min(home.size(), size_t{9}));
-    }
+    game.campaign.nameCharacter(name, home, mods::active(game).renameHomeScene());
     creation.stage = CharacterCreationStage::Roll;
     return {};
 }
@@ -80,8 +73,7 @@ void beginSceneEntry(GameRuntime& game, bool opening)
     s.currentEvent = -1;
     s.cameraX = s.sceneX; s.cameraY = s.sceneY;
     // These animation record words are script-visible and belong to simulation.
-    for (auto& event : s.sceneEvents[s.currentScene])
-        if (event[7] < event[6]) event[5] = event[7] + (event[8] * 2) % (event[6] - event[7] + 2);
+    game.campaign.initializeSceneAnimation(s.currentScene);
     s.sceneEntry = SceneEntryContinuation{};
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
     if (opening)
@@ -128,9 +120,7 @@ bool advanceCharacterCreation(GameRuntime& game)
     {
     case CharacterCreationStage::Roll:
     {
-        auto stats = mods::active(game).createStartingStats(s.roles[0], creation.name,
-            [&game](int bound) { return rulesRandomDraw(game, bound); });
-        creation.fixedStats = mods::active(game).applySpecialStartingStats(s.roles[0], creation.name) || stats.fixed;
+        creation.fixedStats = game.campaign.rollStartingStats(game, creation.name);
         creation.decision = creation.nextDecision++;
         creation.stage = CharacterCreationStage::Stats;
         return true;
@@ -160,7 +150,7 @@ bool advanceCharacterCreation(GameRuntime& game)
     }
 }
 
-bool needsGameInput(const GameState& state)
+bool needsGameInput(const GameStateView& state)
 {
     if (!std::holds_alternative<std::monostate>(state.scriptContinuation.decision)) return true;
     if (state.battleOperation && state.battleOperation->stage == BattleOperationStage::Roster) return true;
@@ -168,7 +158,7 @@ bool needsGameInput(const GameState& state)
     return state.characterCreation && (state.characterCreation->stage == CharacterCreationStage::Name ||
         state.characterCreation->stage == CharacterCreationStage::Stats);
 }
-bool hasAutomaticWork(const GameState& state)
+bool hasAutomaticWork(const GameStateView& state)
 {
     return !needsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation ||
         state.battleControl || state.battleOperation || state.battleAttack);

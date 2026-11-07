@@ -113,8 +113,6 @@ int advanceRoleLevels(GameRuntime& game, TRole& role) { return mods::active(game
 bool hasConfigurableGrowth(const GameView& game) { return mods::active(game).configurableGrowth(); }
 GrowthMode getGrowthMode(const GameView& game) { return game.state.ruleConfig.growthMode; }
 GrowthMaxPriority getGrowthMaxPriority(const GameView& game) { return game.state.ruleConfig.growthMaxPriority; }
-void setGrowthMode(GameState& state, GrowthMode mode) { growthModeName(mode); state.ruleConfig.growthMode = mode; }
-void setGrowthMaxPriority(GameState& state, GrowthMaxPriority priority) { growthMaxPriorityName(priority); state.ruleConfig.growthMaxPriority = priority; }
 
 const char* growthModeName(GrowthMode mode)
 {
@@ -148,16 +146,7 @@ GameRuleDescription describeGameRules(const GameView& game)
     return out;
 }
 
-RuleRuntimeState captureRuleState(const GameState& state) { return state.ruleRuntime; }
-
-void restoreRuleState(GameState& state, RuleRuntimeState rules)
-{
-    if (rules.magicCostTier < 0 || rules.magicCostTier > 10)
-    {
-        throw std::runtime_error("Invalid rule runtime state");
-    }
-    state.ruleRuntime = rules;
-}
+RuleRuntimeState captureRuleState(const GameStateView& state) { return state.ruleRuntime; }
 
 int rulesRandomDraw(GameRuntime& game, int bound) { return bound <= 1 || bound > 30000 ? 0 : gameRandom(game.state) % bound; }
 
@@ -189,11 +178,11 @@ ActionResult applyGameSetting(GameRuntime& game, const ChangeGameSettingAction& 
     if (!validation.accepted) return validation;
     switch (action.setting)
     {
-    case GameSetting::ExperienceRate: game.state.expRate = action.value; break;
-    case GameSetting::ProgressBattle: game.state.semiRealTime = action.value; break;
-    case GameSetting::MaximumGrowth: game.state.maxAddPro = action.value; break;
-    case GameSetting::GrowthMode: setGrowthMode(game.state, static_cast<GrowthMode>(action.value)); break;
-    case GameSetting::GrowthPriority: setGrowthMaxPriority(game.state, static_cast<GrowthMaxPriority>(action.value)); break;
+    case GameSetting::ExperienceRate: game.campaign.setExperienceRate(action.value); break;
+    case GameSetting::ProgressBattle: game.campaign.setProgressBattle(action.value); break;
+    case GameSetting::MaximumGrowth: game.campaign.setMaximumGrowth(action.value); break;
+    case GameSetting::GrowthMode: game.campaign.setGrowthMode(static_cast<GrowthMode>(action.value)); break;
+    case GameSetting::GrowthPriority: game.campaign.setGrowthMaxPriority(static_cast<GrowthMaxPriority>(action.value)); break;
     }
     return {};
 }
