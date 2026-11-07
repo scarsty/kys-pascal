@@ -33,6 +33,9 @@ def run(executable, mod, directory):
         value = json.loads(response["result"]["content"][0]["text"])
         if value.get("execution_failed"):
             raise RuntimeError(value)
+        if "persistence" in value:
+            assert Path(value["persistence"]).resolve() == directory.resolve()
+            value["persistence"] = "<session save directory>"
         transcript.append({"tool": name, "arguments": arguments, "response": value})
         return value
 

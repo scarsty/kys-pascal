@@ -195,7 +195,8 @@ void run(bool phoneMode)
         game.gui->blockImg.resize(game.gui->imageWidth * game.gui->imageHeight, 0);
         game.gui->blockImg2.resize(game.gui->imageWidth * game.gui->imageHeight, 0);
 
-        initialMusic(game);
+        game.gui->audio.setVolume(game.gui->volume, game.gui->soundVolume);
+        game.gui->audio.initialize(game.view.content.appPath, game.view.content.appPathCommon);
 
         game.gui->watchEvents(&game);
         game.gui->mutex = SDL_CreateMutex();
@@ -209,9 +210,7 @@ void run(bool phoneMode)
 
 void setModVersion(GuiContext& game)
 {
-    game.gui->audio.music.resize(200);
-    game.gui->audio.eSound.resize(300);
-    game.gui->audio.aSound.resize(200);
+    game.gui->audio.configure(200, 300, 200);
     game.gui->startMusic = 16;
     game.gui->title = "All Heros in Kam Yung's Stories - Replicated Edition";
     game.gui->openPicPosition = { -1, -1 };
@@ -223,7 +222,7 @@ void setModVersion(GuiContext& game)
     if (defaults.titleX) game.gui->titlePosition.x = *defaults.titleX;
     if (defaults.titleY) game.gui->titlePosition.y = *defaults.titleY;
     if (defaults.startMusic) game.gui->startMusic = *defaults.startMusic;
-    game.gui->audio.music.resize(defaults.musicCount);
+    game.gui->audio.configure(defaults.musicCount, 300, 200);
 }
 
 void readFiles(GuiContext& game)
@@ -289,7 +288,7 @@ void readFiles(GuiContext& game)
 
 void start(GuiContext& game)
 {
-    playMp3(game, game.gui->startMusic, -1);
+    game.gui->audio.playMusic(game.gui->startMusic, -1);
     game.owner.beginAction(ReturnToTitleAction{});
     redraw(game);
     updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));

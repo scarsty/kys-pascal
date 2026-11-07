@@ -608,8 +608,8 @@ int walkInScene(GuiContext& game)
                     {
                         if (game.view.state.currentScene >= 0 && game.view.state.scenes[game.view.state.currentScene].ExitMusic >= 0)
                         {
-                            stopMp3(game);
-                            playMp3(game, game.view.state.scenes[game.view.state.currentScene].ExitMusic, -1);
+                            game.gui->audio.stopMusic();
+                            game.gui->audio.playMusic(game.view.state.scenes[game.view.state.currentScene].ExitMusic, -1);
                         }
                         redraw(game);
                         updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
@@ -827,8 +827,8 @@ void showSceneName(GuiContext& game, int snum)
     drawTextWithRect(game, name, game.gui->centerX - nameLen * 5 + 7, 100, nameLen * 10 + 6, colColor(game, 5), colColor(game, 7));
     if (game.view.state.scenes[snum].EntranceMusic >= 0)
     {
-        stopMp3(game);
-        playMp3(game, game.view.state.scenes[snum].EntranceMusic, -1);
+        game.gui->audio.stopMusic();
+        game.gui->audio.playMusic(game.view.state.scenes[snum].EntranceMusic, -1);
     }
     SDL_Delay(500);
 }

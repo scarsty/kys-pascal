@@ -110,7 +110,7 @@ void guiResourceOwnership(GameRuntime&)
     static_assert(!std::is_convertible_v<int, BattleActorIndex>);
 #ifdef KYS_GUI_TESTS
     static_assert(!std::is_copy_constructible_v<SurfaceHandle> && std::is_move_constructible_v<SurfaceHandle>);
-    static_assert(!std::is_copy_constructible_v<AudioHandle> && std::is_move_constructible_v<AudioHandle>);
+    static_assert(!std::is_copy_constructible_v<AudioPlayer>);
     auto surface = [] { return SDL_CreateSurface(8, 8, SDL_PIXELFORMAT_ARGB8888); };
     // Warm SDL's allocation bookkeeping before checking repeated lifetimes.
     SDL_DestroySurface(surface());
@@ -129,11 +129,10 @@ void guiResourceOwnership(GameRuntime&)
             first->surfaces().glyphSurfaces.set(1, surface()); // Replacing a cache entry releases its old surface.
             first->surfaces().virtualKeyA = surface();
             first->surfaces().virtualKeyA = surface();
-            first->audio.music.resize(3);
-            first->audio.eSound.resize(2);
-            first->releaseAudio();
-            first->releaseAudio();
-            check(first->audio.music.size() == 3 && first->audio.eSound.size() == 2,
+            first->audio.configure(3, 2, 1);
+            first->audio.reset();
+            first->audio.reset();
+            check(first->audio.musicCount() == 3 && first->audio.soundCount() == 2,
                 "Resetting audio retains its configured cache sizes");
             check(first->surfaces().screen && first->surfaces().headSurface[0], "Offscreen resources must allocate");
             check(!second->surfaces().screen && second->surfaces().glyphSurfaces.empty() && second->bHead.empty(),
@@ -162,20 +161,46 @@ void guiResourceOwnership(GameRuntime&)
             "Partial startup and repeated GUI lifetimes must release all offscreen SDL allocations");
     }
     {
+        struct TemporaryAudio
+        {
+            std::filesystem::path path = std::filesystem::temp_directory_path() /
+                ("kys-audio-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            ~TemporaryAudio() { std::filesystem::remove_all(path); }
+        } assets;
+        std::filesystem::create_directories(assets.path / "music");
+        // SDL detects the WAV header even with the legacy music filename.
+        const unsigned char wave[] = {
+            'R','I','F','F',52,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,
+            1,0,1,0,34,86,0,0,68,172,0,0,2,0,16,0,'d','a','t','a',16,0,0,0,
+            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+        const auto music = assets.path / "music/0.mp3";
+        { std::ofstream output(music, std::ios::binary); output.write(reinterpret_cast<const char*>(wave), sizeof(wave)); }
         GuiResources resources;
-        check(resources.initializeAudio(), "Mixer must initialize");
-        const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, 22050};
-        const int16_t samples[8] = {};
-        resources.audio.music.resize(1);
-        resources.audio.mixer = MIX_CreateMixer(&spec);
-        resources.audio.music[0] = MIX_LoadRawAudio(nullptr, samples, sizeof(samples), &spec);
-        check(resources.audio.mixer && resources.audio.music[0], "In-memory audio resources must allocate");
-        resources.audio.musicTrack = MIX_CreateTrack(resources.audio.mixer);
-        check(resources.audio.musicTrack && MIX_SetTrackAudio(resources.audio.musicTrack, resources.audio.music[0]),
-            "Track must borrow cached audio");
-        resources.releaseAudio();
-        check(!resources.audio.mixer && !resources.audio.musicTrack && !resources.audio.music[0],
-            "Resetting audio must discard tracks before their cached audio");
+        // Exercise real tracks through the public lifecycle on a dummy device.
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+        resources.audio.configure(2, 2, 1);
+        const auto path = assets.path.generic_string() + "/";
+        resources.audio.initialize(path, path);
+        check(resources.audio.available(), "Dummy mixer device must initialize");
+        resources.audio.setVolume(7, 11);
+        resources.audio.playMusic(0, -1);
+        check(resources.audio.currentMusic() == 0, "Loaded music must play through the owning track");
+        resources.audio.playMusic(1, -1);
+        resources.audio.playMusic(-1, -1);
+        resources.audio.playSound(0);
+        resources.audio.playAttackSound(0, 0);
+        check(resources.audio.currentMusic() == 0, "Missing music must not replace current playback");
+        AudioPlayer second;
+        second.configure(2, 2, 1);
+        second.initialize(path, path);
+        check(second.currentMusic() == -1, "Audio sessions keep independent playback state");
+        second.playMusic(0, -1);
+        resources.audio.stopMusic();
+        resources.audio.reset();
+        resources.audio.reset();
+        check(second.available() && second.currentMusic() == 0, "Resetting one audio session must preserve the other");
+        check(!resources.audio.available() && resources.audio.musicCount() == 2 && resources.audio.soundCount() == 2,
+            "Resetting audio releases the mixer and retains configured cache sizes");
     }
 #endif
 }

@@ -19,28 +19,6 @@ bool webMusicReady(int track)
     return EM_ASM_INT({ return Module.prepareMusic($0) ? 1 : 0; }, track) != 0;
 }
 
-void webDeferMusic(GuiResources& gui, int track, int times, int fromBeginning)
-{
-    gui.pendingTrack = track;
-    gui.pendingTimes = times;
-    gui.pendingFromBeginning = fromBeginning;
-}
-
-void webCancelMusic(GuiResources& gui)
-{
-    gui.pendingTrack = -1;
-}
-
-void webPollMusic(GuiContext& game)
-{
-    if (game.gui->pendingTrack >= 0 && webMusicReady(game.gui->pendingTrack))
-    {
-        int track = game.gui->pendingTrack;
-        game.gui->pendingTrack = -1;
-        playMp3(game, track, game.gui->pendingTimes, game.gui->pendingFromBeginning);
-    }
-}
-
 // clang-format off
 EM_ASYNC_JS(int, BrowserEnterText, (char* buffer, int capacity), {
     const text = await Module.inputText(UTF8ToString(buffer));

@@ -312,12 +312,12 @@ void menuSettings(GuiContext& game)
         case 3:
             game.gui->volume = clampSetting(game.gui->volume + delta, 0, 100);
             saveIntegerSetting("music", "VOLUME", game.gui->volume);
-            applyAudioVolume(game);
+            game.gui->audio.setVolume(game.gui->volume, game.gui->soundVolume);
             return true;
         case 4:
             game.gui->soundVolume = clampSetting(game.gui->soundVolume + delta, 0, 100);
             saveIntegerSetting("music", "VOLUMEWAV", game.gui->soundVolume);
-            applyAudioVolume(game);
+            game.gui->audio.setVolume(game.gui->volume, game.gui->soundVolume);
             return true;
         case 5:
             game.owner.beginAction(ChangeGameSettingAction{GameSetting::ExperienceRate, clampSetting((int)std::lround(game.view.state.expRate) + delta, 1, 100)});

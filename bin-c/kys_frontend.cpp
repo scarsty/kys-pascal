@@ -105,9 +105,9 @@ void playBattleStarted(GuiContext& game, const BattleStartedEvent& started)
 {
     playScreenFade(game, true);
     prepareBattleMap(game, started.scene);
-    game.gui->previousBattleMusic = game.gui->nowMusic;
-    stopMp3(game);
-    playMp3(game, started.music, -1);
+    game.gui->previousBattleMusic = game.gui->audio.currentMusic();
+    game.gui->audio.stopMusic();
+    game.gui->audio.playMusic(started.music, -1);
     if (started.progress) game.gui->bHead.resize(started.scene.actors.size());
     for (size_t actor = 0; actor < started.scene.actors.size(); ++actor)
     {
@@ -220,7 +220,7 @@ void playBattleAction(GuiContext& game, const BattleActionAnimationEvent& action
     {
         checkBasicEvent(game);
         drawBattleSnapshot(game, action.scene, action.actor, frame);
-        if (frame == action.soundAt && action.sound >= 0) playSoundA(game, action.sound, 0);
+        if (frame == action.soundAt && action.sound >= 0) game.gui->audio.playAttackSound(action.sound, 0);
         updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
         SDL_Delay(game.gui->battleSpeed);
     }
@@ -232,7 +232,7 @@ void playBattleEffect(GuiContext& game, const BattleEffectEvent& effect)
     for (int index = 0; index < effect.effect; ++index) begin += game.view.content.effectList[index];
     const auto aim = getPositionOnScreen(*game.gui, effect.scene.aimX, effect.scene.aimY, game.gui->centerX, game.gui->centerY);
     const auto camera = getPositionOnScreen(*game.gui, effect.scene.cameraX, effect.scene.cameraY, game.gui->centerX, game.gui->centerY);
-    playSound(game, effect.effect, 0, aim.x - camera.x, camera.y - aim.y,
+    game.gui->audio.playSound(effect.effect, 0, aim.x - camera.x, camera.y - aim.y,
         -((effect.scene.aimX + effect.scene.aimY) - (effect.scene.cameraX + effect.scene.cameraY)) * 9);
     const int end = begin + game.view.content.effectList[effect.effect] - 1;
     // The original loop draws once even when no effect cell is selected.
@@ -425,8 +425,8 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
             }
             else if constexpr (std::is_same_v<T, ItemChangeEvent>) playItemChange(game, cue);
             else if constexpr (std::is_same_v<T, ScreenFadeEvent>) playScreenFade(game, cue.out);
-            else if constexpr (std::is_same_v<T, MusicEvent>) playMp3(game, cue.track, -1);
-            else if constexpr (std::is_same_v<T, SoundEvent>) playSoundA(game, cue.sound, 0);
+            else if constexpr (std::is_same_v<T, MusicEvent>) game.gui->audio.playMusic(cue.track, -1);
+            else if constexpr (std::is_same_v<T, SoundEvent>) game.gui->audio.playAttackSound(cue.sound, 0);
             else if constexpr (std::is_same_v<T, DelayEvent>) SDL_Delay(std::max(0, cue.milliseconds));
             else if constexpr (std::is_same_v<T, PaletteWriteEvent>)
             {
@@ -508,8 +508,8 @@ void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& e
                     game.gui->bHead.clear();
                     game.gui->event.key.key = 0;
                     game.gui->event.button.button = 0;
-                    stopMp3(game);
-                    playMp3(game, cue.music >= 0 ? cue.music : game.gui->previousBattleMusic, -1);
+                    game.gui->audio.stopMusic();
+                    game.gui->audio.playMusic(cue.music >= 0 ? cue.music : game.gui->previousBattleMusic, -1);
                 }
             }
             else if constexpr (std::is_same_v<T, BattleProgressEvent>)

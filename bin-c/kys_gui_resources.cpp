@@ -21,34 +21,12 @@ void GuiResources::initializeFonts()
     subsystems_.fonts = true;
 }
 
-bool GuiResources::initializeAudio()
-{
-    if (!subsystems_.audio) subsystems_.audio = MIX_Init();
-    return subsystems_.audio;
-}
-
 void GuiResources::watchEvents(void* context)
 {
     if (eventContext_) SDL_RemoveEventWatch(eventFilter, eventContext_);
     eventContext_ = nullptr;
     if (!SDL_AddEventWatch(eventFilter, context)) throw std::runtime_error(SDL_GetError());
     eventContext_ = context;
-}
-
-void AudioSystem::reset()
-{
-    AudioSystem replacement;
-    replacement.music.resize(music.size());
-    replacement.eSound.resize(eSound.size());
-    replacement.aSound.resize(aSound.size());
-    mixer.reset(); // Destroys all tracks before their borrowed audio.
-    *this = std::move(replacement);
-}
-
-void GuiResources::releaseAudio()
-{
-    audio.reset();
-    pendingTrack = -1;
 }
 
 void GuiResources::releaseSurfaces()
@@ -66,7 +44,6 @@ GuiResources::~GuiResources()
 
 SdlSubsystems::~SdlSubsystems()
 {
-    if (audio) MIX_Quit();
     if (fonts) TTF_Quit();
     if (video) SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }

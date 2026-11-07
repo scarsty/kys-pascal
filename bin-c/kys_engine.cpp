@@ -71,7 +71,7 @@ void updateScreen(GuiContext& game, SDL_Surface* scr1, int x, int y, int w, int 
     if (scr1 == game.gui->surfaces().screen)
     {
 #ifdef __EMSCRIPTEN__
-        webPollMusic(game);
+        game.gui->audio.poll();
 #endif
         void* p = (void*)((uintptr_t)game.gui->surfaces().screen->pixels + y * game.gui->surfaces().screen->pitch + x * 4);
         SDL_UpdateTexture(game.gui->screenTexture, &dest, p, game.gui->surfaces().screen->pitch);
@@ -237,10 +237,10 @@ bool eventFilter(void* p, SDL_Event* e)
         }
         return true;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
-        playMp3(game, game.gui->nowMusic, -1, 0);
+        game.gui->audio.playMusic(game.gui->audio.currentMusic(), -1, 0);
         return true;
     case SDL_EVENT_DID_ENTER_BACKGROUND:
-        stopMp3(game);
+        game.gui->audio.stopMusic();
         return true;
     }
     return true;
@@ -333,10 +333,10 @@ uint32_t checkBasicEvent(GuiContext& game)
         updateAllScreen(game);
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
-        playMp3(game, game.gui->nowMusic, -1, 0);
+        game.gui->audio.playMusic(game.gui->audio.currentMusic(), -1, 0);
         break;
     case SDL_EVENT_DID_ENTER_BACKGROUND:
-        stopMp3(game, 0);
+        game.gui->audio.stopMusic(0);
         break;
     case SDL_EVENT_FINGER_MOTION:
         /*if (CellPhone == 1)

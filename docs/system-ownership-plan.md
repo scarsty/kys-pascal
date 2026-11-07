@@ -329,3 +329,17 @@ availability, and compares full decoded v7 snapshots. Reference saves and
 transcripts are retained locally in `tmp/system-ownership-comparison/baseline`.
 Existing synthetic regressions cover nested mutable scripts, both schedulers,
 scripted attacks, transitions, settlement and pending-state restoration.
+
+Checkpoint 0 (`c6756f9`): both native configurations built; GUI and SDL-free
+regressions passed sequentially. The retained MCP executable produced the
+reference transcripts and schema-7 saves.
+
+Checkpoint 1: `AudioPlayer` privately owns audio initialization, mixer, tracks,
+clips, current/deferred playback and applied gain. Resource paths and cache
+sizes are supplied explicitly. Web polling calls the same session owner.
+The old audio free functions and external track/cache access are removed.
+Public-lifecycle regression coverage uses a dummy audio device and a tiny WAV
+fixture to check replacement refusal for missing assets, independent sessions,
+repeatable reset and teardown. The native GUI suite passed and all 25 MCP
+responses plus three full v7 snapshots matched the reference. Browser backup
+tests passed.
