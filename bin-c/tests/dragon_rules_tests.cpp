@@ -2014,14 +2014,14 @@ void ownedFrontendCommands(GameRuntime&)
     GuiContext gui(owned);
     state.sceneStep = 4;
     state.sceneEvents[0][0][5] = 10; state.sceneEvents[0][0][6] = 14; state.sceneEvents[0][0][7] = 10;
-    gui.ambientFrame = 1; gui.sceneIdle = true;
+    gui.animation.ambientFrame = 1; gui.animation.sceneIdle = true;
     const auto rendered = gui.sceneImage();
     check(rendered.objects[0][5] == 12 && rendered.step == 0 && state.sceneEvents[0][0][5] == 10 && state.sceneStep == 4 &&
             state.gameRandomState == 42,
         "Ambient and idle display frames must leave script-visible pictures, steps and RNG unchanged");
     gui.navigation->currentStep = 9;
     gui.resetPresentation();
-    check(gui.navigation->currentStep == 0 && gui.ambientFrame == 0 && !gui.sceneIdle,
+    check(gui.navigation->currentStep == 0 && gui.animation.ambientFrame == 0 && !gui.animation.sceneIdle,
         "Loading must invalidate GUI path and animation caches independently of the backend");
 #endif
     check(owned.beginAction(ReturnToTitleAction{}).accepted && state.location == 3 && !state.campaignStarted && owned.legalActions().newGame,

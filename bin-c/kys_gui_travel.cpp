@@ -98,11 +98,11 @@ bool isCave(int snum)
 
 int teleport(GuiContext& game)
 {
-    redraw(game);
-    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui), 0xFF000000, 50);
-    WorldMapOverview overview(screenWidth(*game.gui), screenHeight(*game.gui));
-    overview.draw(game);
-    recordFreshScreen(game, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.redraw();
+    game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight(), 0xFF000000, 50);
+    WorldMapOverview overview(game.render.screenWidth(), game.render.screenHeight());
+    overview.draw(game.render);
+    game.render.recordFreshScreen(0, 0, game.render.screenWidth(), game.render.screenHeight());
 
     auto sceneAt = [&](int x, int y)
     {
@@ -130,7 +130,7 @@ int teleport(GuiContext& game)
 
     auto drawOverview = [&](int hoverScene)
     {
-        loadFreshScreen(game, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        game.render.loadFreshScreen(0, 0, game.render.screenWidth(), game.render.screenHeight());
         for (int i = 0; i < game.view.state.sceneAmount; i++)
         {
             int sx = game.view.state.scenes[i].MainEntranceX1;
@@ -138,22 +138,22 @@ int teleport(GuiContext& game)
             if (sx > 0 && sx < 480 && sy > 0 && sy < 480)
             {
                 auto point = overview.screenPosition(sx, sy);
-                drawRectangleWithoutFrame(game, game.gui->surfaces().screen, point.x - 2, point.y - 2, 5, 5, 0xFFFFFFFF, 50);
+                game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, point.x - 2, point.y - 2, 5, 5, 0xFFFFFFFF, 50);
             }
         }
         auto player = overview.screenPosition(game.view.state.worldX, game.view.state.worldY);
-        drawRectangleWithoutFrame(game, game.gui->surfaces().screen, player.x - 2, player.y - 2, 5, 5, 0xFFFF0000, 50);
+        game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, player.x - 2, player.y - 2, 5, 5, 0xFFFF0000, 50);
         if (hoverScene >= 0)
         {
             auto point = overview.screenPosition(game.view.state.scenes[hoverScene].MainEntranceX1, game.view.state.scenes[hoverScene].MainEntranceY1);
-            drawRectangleWithoutFrame(game, game.gui->surfaces().screen, point.x - 2, point.y - 2, 5, 5, 0xFFFFFFFF, 50);
+            game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, point.x - 2, point.y - 2, 5, 5, 0xFFFFFFFF, 50);
             std::string name = cp950toutf8(game.view.state.scenes[hoverScene].Name, sizeof(game.view.state.scenes[hoverScene].Name));
             int width = drawLength(name) * 10 + 7;
-            int x = std::clamp(point.x + 7, 0, std::max(0, screenWidth(*game.gui) - width - 1));
-            int y = std::clamp(point.y - 5, 0, std::max(0, screenHeight(*game.gui) - 29));
-            drawTextWithRectNoUpdate(game, name, x, y, width, colColor(game, 5), colColor(game, 7));
+            int x = std::clamp(point.x + 7, 0, std::max(0, game.render.screenWidth() - width - 1));
+            int y = std::clamp(point.y - 5, 0, std::max(0, game.render.screenHeight() - 29));
+            game.render.drawTextWithRectNoUpdate(name, x, y, width, game.render.colColor(5), game.render.colColor(7));
         }
-        updateAllScreen(game);
+        game.render.updateAllScreen();
     };
 
     int mx, my;
@@ -176,8 +176,8 @@ int teleport(GuiContext& game)
                 }
                 break;
             case SDL_EVENT_MOUSE_MOTION:
-                mx = (int)std::lround(game.gui->event.motion.x * screenWidth(*game.gui) / game.gui->resolutionX);
-                my = (int)std::lround(game.gui->event.motion.y * screenHeight(*game.gui) / game.gui->resolutionY);
+                mx = (int)std::lround(game.gui->event.motion.x * game.render.screenWidth() / game.gui->resolutionX);
+                my = (int)std::lround(game.gui->event.motion.y * game.render.screenHeight() / game.gui->resolutionY);
                 break;
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 if (game.gui->event.button.button == SDL_BUTTON_RIGHT)
@@ -186,8 +186,8 @@ int teleport(GuiContext& game)
                 }
                 if (game.gui->event.button.button == SDL_BUTTON_LEFT)
                 {
-                    mx = (int)std::lround(game.gui->event.button.x * screenWidth(*game.gui) / game.gui->resolutionX);
-                    my = (int)std::lround(game.gui->event.button.y * screenHeight(*game.gui) / game.gui->resolutionY);
+                    mx = (int)std::lround(game.gui->event.button.x * game.render.screenWidth() / game.gui->resolutionX);
+                    my = (int)std::lround(game.gui->event.button.y * game.render.screenHeight() / game.gui->resolutionY);
                     int scene = sceneAt(mx, my);
                     auto tile = overview.mapPosition((float)mx, (float)my);
                     if (scene >= 0)
@@ -269,8 +269,8 @@ int teleportByList(GuiContext& game)
 
     if (sceneIdx.empty())
     {
-        redraw(game);
-        drawTextWithRect(game, "無可傳送場景", 80, 30, 172, colColor(game, 0x21), colColor(game, 0x23));
+        game.render.redraw();
+        game.render.drawTextWithRect("無可傳送場景", 80, 30, 172, game.render.colColor(0x21), game.render.colColor(0x23));
         waitAnyKey(game);
         return 0;
     }
@@ -303,8 +303,8 @@ int teleportByList(GuiContext& game)
         sceneMenu[i] = nameStr;
     }
 
-    redraw(game);
-    drawTextWithRect(game, "傳送列表", 80, 30, 640, colColor(game, 0x21), colColor(game, 0x23));
+    game.render.redraw();
+    game.render.drawTextWithRect("傳送列表", 80, 30, 640, game.render.colColor(0x21), game.render.colColor(0x23));
     int maxShowRows = 16;
     if (game.gui->cellPhone == 1)
     {
@@ -329,7 +329,7 @@ int teleportByList(GuiContext& game)
 void showIntroduction(GuiContext& game, const std::string& text)
 {
     playScreenFade(game, true);
-    redraw(game);
+    game.render.redraw();
     std::string str = text;
     if (str.empty())
     {
@@ -339,7 +339,7 @@ void showIntroduction(GuiContext& game, const std::string& text)
     str.push_back('\r');
 
     int x = 30, y = 80;
-    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
+    game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
 
     int p = 0;
     for (int i = 0; i <= len; i++)
@@ -351,18 +351,18 @@ void showIntroduction(GuiContext& game, const std::string& text)
         if (str[i] == '\r')
         {
             std::string line = str.substr(p, i - p);
-            drawShadowText(game, line, x, y, colColor(game, 0xFF), colColor(game, 0xFF));
+            game.render.drawShadowText(line, x, y, game.render.colColor(0xFF), game.render.colColor(0xFF));
             p = i + 1;
             y += 25;
-            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
         }
         if (str[i] == '*')
         {
             str[i] = ' ';
             y = 80;
-            redraw(game);
+            game.render.redraw();
             waitAnyKey(game);
-            drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 50, game.gui->centerX * 2, game.gui->centerY * 2 - 100, 0, 60);
+            game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 50, game.gui->centerX * 2, game.gui->centerY * 2 - 100, 0, 60);
         }
     }
     waitAnyKey(game);
@@ -390,13 +390,13 @@ bool enterString(GuiContext& game, std::string& str, int x, int y, int w, int h)
     while (true)
     {
         tick++;
-        redraw(game);
+        game.render.redraw();
         std::string display = str;
         if ((tick / 16) % 2 == 0)
         {
             display += "_";
         }
-        drawTextWithRect(game, display, drawX, drawY, w, colColor(game, 0x66), colColor(game, 0x63));
+        game.render.drawTextWithRect(display, drawX, drawY, w, game.render.colColor(0x66), game.render.colColor(0x63));
         SDL_PollEvent(&game.gui->event);
         checkBasicEvent(game);
         switch (game.gui->event.type)

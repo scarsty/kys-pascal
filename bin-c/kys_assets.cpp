@@ -59,8 +59,9 @@ SDL_Surface* loadSurfaceFromMem(const char* p, int len)
     return s;
 }
 
-void readTiles(GuiContext& game)
+void GuiRenderer::readTiles()
 {
+    auto& game = *this;
 
     std::string path = game.view.content.appPath;
 #ifdef __EMSCRIPTEN__
@@ -106,8 +107,9 @@ void readTiles(GuiContext& game)
 #endif
 }
 
-void ensureMapTiles(GuiContext& game, MapTiles tiles)
+void GuiRenderer::ensureMapTiles(MapTiles tiles)
 {
+    auto& game = *this;
 #ifdef __EMSCRIPTEN__
     switch (tiles)
     {
@@ -137,8 +139,9 @@ void ensureMapTiles(GuiContext& game, MapTiles tiles)
 #endif
 }
 
-void ensurePortraits(GuiContext& game)
+void GuiRenderer::ensurePortraits()
 {
+    auto& game = *this;
 #ifdef __EMSCRIPTEN__
     if (game.gui->hPic.empty())
     {
@@ -147,8 +150,9 @@ void ensurePortraits(GuiContext& game)
 #endif
 }
 
-void ensureEffects(GuiContext& game)
+void GuiRenderer::ensureEffects()
 {
+    auto& game = *this;
 #ifdef __EMSCRIPTEN__
     if (game.gui->ePic.empty())
     {
@@ -157,8 +161,9 @@ void ensureEffects(GuiContext& game)
 #endif
 }
 
-void initialFonts(GuiContext& game)
+void GuiRenderer::initialFonts()
 {
+    auto& game = *this;
     if (game.gui->chineseFont)
     {
         return;

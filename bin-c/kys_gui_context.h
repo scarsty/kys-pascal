@@ -2,7 +2,7 @@
 #include "kys_backend.h"
 #include "kys_content.h"
 #include "kys_text.h"
-#include "kys_gui_resources.h"
+#include "kys_gui_renderer.h"
 #include "kys_dialogue_input.h"
 #include <array>
 
@@ -24,18 +24,17 @@ struct GuiContext
     explicit GuiContext(Game& game) : view(game.view()), owner(game) {}
     GameView view;
     Game& owner;
-    std::unique_ptr<GuiResources> gui = std::make_unique<GuiResources>();
+    GuiAnimationState animation;
+    GuiRenderer render{view, animation};
+    GuiResources* gui = &render.migrationResources();
     ChineseConversion conversion;
     DialogueAdvanceState dialogueAdvance;
     std::unique_ptr<GuiNavigationCache> navigation = std::make_unique<GuiNavigationCache>();
-    int mainMapStep = 0, mainMapStill = 0, mainMapStillCount = 0;
-    bool sceneIdle = false;
-    unsigned ambientFrame = 0;
     void resetPresentation()
     {
         navigation->currentStep = 0;
-        ambientFrame = 0;
-        sceneIdle = false;
+        animation.ambientFrame = 0;
+        animation.sceneIdle = false;
     }
     SceneImage sceneImage() const;
 };

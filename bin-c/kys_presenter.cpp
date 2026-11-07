@@ -16,8 +16,8 @@ namespace kysppc
 
 struct Presenter::Impl
 {
-    explicit Impl(GuiResources& resources) : gui(resources) {}
-    GuiResources& gui;
+    const SurfaceHandle* screen = nullptr;
+    const TextureHandle* screenTexture = nullptr;
     struct Image
     {
         ResourceHandle<SDL_Surface, SDL_DestroySurface> surface;
@@ -93,7 +93,7 @@ struct Presenter::Impl
         {
             frame.base = copyImage(surface);
         }
-        if (surface == gui.surfaces().screen)
+        if (surface == screen->get())
         {
             screenFrame = &frame;
         }
@@ -158,7 +158,7 @@ struct Presenter::Impl
 
     void renderFrame(SDL_Renderer* renderer, const Frame& frame, float sx, float sy)
     {
-        SDL_Texture* base = frame.base->get(renderer, gui.screenTexture);
+        SDL_Texture* base = frame.base->get(renderer, screenTexture->get());
         SDL_SetTextureBlendMode(base, SDL_BLENDMODE_NONE);
         SDL_RenderTexture(renderer, base, nullptr, nullptr);
         for (const auto& command : frame.commands)
@@ -185,7 +185,7 @@ struct Presenter::Impl
                 }
                 if (image->surface)
                 {
-                    SDL_Texture* texture = image->get(renderer, gui.screenTexture);
+                    SDL_Texture* texture = image->get(renderer, screenTexture->get());
                     SDL_SetTextureColorMod(texture, draw->color.r, draw->color.g, draw->color.b);
                     SDL_SetTextureAlphaMod(texture, draw->color.a);
                     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
@@ -196,7 +196,7 @@ struct Presenter::Impl
             }
             else if (const auto* draw = std::get_if<Blit>(&command.operation))
             {
-                SDL_Texture* texture = draw->image->get(renderer, gui.screenTexture);
+                SDL_Texture* texture = draw->image->get(renderer, screenTexture->get());
                 SDL_SetTextureBlendMode(texture, draw->blend);
                 SDL_SetTextureColorMod(texture, draw->modulation.r, draw->modulation.g, draw->modulation.b);
                 SDL_SetTextureAlphaMod(texture, draw->modulation.a);
@@ -222,7 +222,7 @@ struct Presenter::Impl
         {
             from->second.pixelPatch.reset();
         }
-        if (source && target && (saved || (target == gui.surfaces().screen && screenFrame)))
+        if (source && target && (saved || (target == screen->get() && screenFrame)))
         {
             SDL_Rect src = sourceRect ? *sourceRect : SDL_Rect{ 0, 0, source->w, source->h };
             SDL_Rect dst = { targetRect ? targetRect->x : 0, targetRect ? targetRect->y : 0, src.w, src.h };
@@ -320,7 +320,7 @@ struct Presenter::Impl
 
     void pixel(SDL_Surface* target, int x, int y, Uint32 color)
     {
-        if (target != gui.surfaces().screen || !screenFrame)
+        if (target != screen->get() || !screenFrame)
         {
             return;
         }
@@ -341,7 +341,7 @@ struct Presenter::Impl
 
     void glyph(TTF_Font* font, const char* text, int x, int y, SDL_Color color)
     {
-        auto& frame = frameFor(gui.surfaces().screen);
+        auto& frame = frameFor(screen->get());
         frame.pixelPatch.reset();
         int width = 0, height = 0;
         TTF_GetStringSize(font, text, 0, &width, &height);
@@ -378,14 +378,19 @@ struct Presenter::Impl
             outputWidth = width;
             outputHeight = height;
         }
-        renderFrame(renderer, *screenFrame, static_cast<float>(width) / gui.surfaces().screen->w,
-            static_cast<float>(height) / gui.surfaces().screen->h);
+        renderFrame(renderer, *screenFrame, static_cast<float>(width) / screen->get()->w,
+            static_cast<float>(height) / screen->get()->h);
         screenFrame->pixelPatch.reset();
         return true;
     }
 };
 
-Presenter::Presenter(GuiResources& gui) : impl_(std::make_unique<Impl>(gui)) {}
+Presenter::Presenter() : impl_(std::make_unique<Impl>()) {}
+void Presenter::bindTarget(const SurfaceHandle& screen, const TextureHandle& texture)
+{
+    impl_->screen = &screen;
+    impl_->screenTexture = &texture;
+}
 Presenter::~Presenter() = default;
 bool Presenter::blit(SDL_Surface* source, const SDL_Rect* sourceRect, SDL_Surface* target, SDL_Rect* targetRect) { return impl_->blit(source, sourceRect, target, targetRect); }
 bool Presenter::blitScaled(SDL_Surface* source, const SDL_Rect* sourceRect, SDL_Surface* target, const SDL_Rect* targetRect) { return impl_->blitScaled(source, sourceRect, target, targetRect); }

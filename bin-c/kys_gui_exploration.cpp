@@ -67,7 +67,7 @@ static StepResult stepGuiGame(GuiContext& game, int direction, StepMode mode = S
     const auto outcome = game.owner.beginAction(StepAction{direction, mode});
     StepResult result{game.view.state.location == 0 ? (x != game.view.state.worldX || y != game.view.state.worldY) : (x != game.view.state.sceneX || y != game.view.state.sceneY),
         hasAutomaticWork(game.view.state) || needsGameInput(game.view.state), where != game.view.state.location || scene != game.view.state.currentScene, outcome};
-    game.sceneIdle = false;
+    game.animation.sceneIdle = false;
     if (result.outcome.accepted) driveGuiGameOperation(game);
     result.transition = result.transition || where != game.view.state.location || scene != game.view.state.currentScene;
     playGuiGameEvents(game);
@@ -141,10 +141,10 @@ void walk(GuiContext& game)
     int walking = 0;
     int speed = 0;
     int gotoEntrance = -1;
-    drawMMap(game);
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
-    game.mainMapStill = 0;
-    game.mainMapStillCount = 0;
+    game.render.drawMMap();
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
+    game.animation.mainMapStill = 0;
+    game.animation.mainMapStillCount = 0;
 
     while (true)
     {
@@ -180,19 +180,19 @@ void walk(GuiContext& game)
         {
             if (walking == 0)
             {
-                game.mainMapStillCount++;
+                game.animation.mainMapStillCount++;
             }
             else
             {
-                game.mainMapStillCount = 0;
+                game.animation.mainMapStillCount = 0;
             }
-            if (game.mainMapStillCount >= 10)
+            if (game.animation.mainMapStillCount >= 10)
             {
-                game.mainMapStill = 1;
-                game.mainMapStep++;
-                if (game.mainMapStep > 6)
+                game.animation.mainMapStill = 1;
+                game.animation.mainMapStep++;
+                if (game.animation.mainMapStep > 6)
                 {
-                    game.mainMapStep = 1;
+                    game.animation.mainMapStep = 1;
                 }
             }
             next_time = now + 320;
@@ -369,8 +369,8 @@ void walk(GuiContext& game)
         // 行走处理
         if (walking > 0)
         {
-            game.mainMapStill = 0;
-            game.mainMapStillCount = 0;
+            game.animation.mainMapStill = 0;
+            game.animation.mainMapStillCount = 0;
             switch (walking)
             {
             case 1:
@@ -378,10 +378,10 @@ void walk(GuiContext& game)
                 speed++;
                 if (speed == 1 || speed >= 5)
                 {
-                    game.mainMapStep++;
-                    if (game.mainMapStep >= 7)
+                    game.animation.mainMapStep++;
+                    if (game.animation.mainMapStep >= 7)
                     {
-                        game.mainMapStep = 1;
+                        game.animation.mainMapStep = 1;
                     }
                     stepGuiGame(game, game.view.state.worldFacing);
                 }
@@ -400,7 +400,7 @@ void walk(GuiContext& game)
                 }
                 else
                 {
-                    game.mainMapStill = 0;
+                    game.animation.mainMapStill = 0;
                     if (signof(game.navigation->pathX[game.navigation->currentStep] - game.view.state.worldX) < 0)
                     {
                         game.owner.beginAction(FaceAction{0});
@@ -417,10 +417,10 @@ void walk(GuiContext& game)
                     {
                         game.owner.beginAction(FaceAction{2});
                     }
-                    game.mainMapStep++;
-                    if (game.mainMapStep >= 7)
+                    game.animation.mainMapStep++;
+                    if (game.animation.mainMapStep >= 7)
                     {
-                        game.mainMapStep = 1;
+                        game.animation.mainMapStep = 1;
                     }
                     if (abs(game.view.state.worldX - game.navigation->pathX[game.navigation->currentStep]) + abs(game.view.state.worldY - game.navigation->pathY[game.navigation->currentStep]) != 1 || !stepGuiGame(game, game.view.state.worldFacing, StepMode::Path).moved)
                         walking = 0;
@@ -429,19 +429,19 @@ void walk(GuiContext& game)
                 break;
             }
             }
-            redraw(game);
-            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            game.render.redraw();
+            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             if (game.view.state.location == 1)
             {
                 walking = 0;
-                game.mainMapStep = 0;
-                game.mainMapStill = 0;
-                game.mainMapStillCount = 0;
+                game.animation.mainMapStep = 0;
+                game.animation.mainMapStill = 0;
+                game.animation.mainMapStillCount = 0;
                 speed = 0;
                 if (game.gui->worldAnimationEnabled == 0)
                 {
-                    redraw(game);
-                    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                    game.render.redraw();
+                    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                 }
             }
         }
@@ -465,12 +465,12 @@ void walk(GuiContext& game)
         {
             if (game.gui->worldAnimationEnabled > 0)
             {
-                redraw(game);
+                game.render.redraw();
                 int axp2, ayp2;
                 getMousePosition(*game.gui, axp2, ayp2, game.view.state.worldX, game.view.state.worldY);
-                TPosition pos = getPositionOnScreen(*game.gui, axp2, ayp2, game.view.state.worldX, game.view.state.worldY);
-                drawMPic(game, 1, pos.x, pos.y, 0, 50, 0, 0);
-                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                TPosition pos = game.render.getPositionOnScreen(axp2, ayp2, game.view.state.worldX, game.view.state.worldY);
+                game.render.drawMPic(1, pos.x, pos.y, 0, 50, 0, 0);
+                game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             }
             SDL_Delay(40);
         }
@@ -500,8 +500,8 @@ int walkInScene(GuiContext& game)
     int localStillcount = 0;
     int gotoevent_local = -1;
 
-    initialScene(game);
-    drawScene(game);
+    game.render.initialScene();
+    game.render.drawScene();
     showSceneName(game, game.view.state.currentScene);
 
     while (true)
@@ -514,10 +514,10 @@ int walkInScene(GuiContext& game)
         // 每200ms NPC动画+换色
         if ((int)(now - next_time) > 0)
         {
-            ++game.ambientFrame;
+            ++game.animation.ambientFrame;
             if (game.gui->sceneAnimationMode != 0)
             {
-                initialScene(game, 1);
+                game.render.initialScene(1);
             }
             if (walking == 0)
             {
@@ -529,7 +529,7 @@ int walkInScene(GuiContext& game)
             }
             if (localStillcount >= 20)
             {
-                game.sceneIdle = true;
+                game.animation.sceneIdle = true;
                 localStillcount = 0;
             }
             next_time = now + 200;
@@ -611,8 +611,8 @@ int walkInScene(GuiContext& game)
                             game.gui->audio.stopMusic();
                             game.gui->audio.playMusic(game.view.state.scenes[game.view.state.currentScene].ExitMusic, -1);
                         }
-                        redraw(game);
-                        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                        game.render.redraw();
+                        game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         return 0;
                     }
                 }
@@ -765,15 +765,15 @@ int walkInScene(GuiContext& game)
                     if (gotoevent_local >= 0)
                     {
                         game.owner.beginAction(FaceAction{gotoevent_local});
-                        redraw(game);
+                        game.render.redraw();
                         interactGuiGame(game);
                     }
                 }
                 break;
             }
             }
-            redraw(game);
-            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            game.render.redraw();
+            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
         }
 
         if (releaseAfterStep && walking == 1)
@@ -789,18 +789,18 @@ int walkInScene(GuiContext& game)
         {
             if (game.gui->sceneAnimationMode > 0)
             {
-                redraw(game);
+                game.render.redraw();
                 if (walking == 0)
                 {
                     int axp2, ayp2;
                     getMousePosition(*game.gui, axp2, ayp2, game.view.state.sceneX, game.view.state.sceneY, game.view.state.sceneTiles[game.view.state.currentScene][4][game.view.state.sceneX][game.view.state.sceneY]);
                     if (axp2 >= 0 && axp2 < 64 && ayp2 >= 0 && ayp2 < 64)
                     {
-                        TPosition pos = getPositionOnScreen(*game.gui, axp2, ayp2, game.view.state.sceneX, game.view.state.sceneY);
-                        drawMPic(game, 1, pos.x, pos.y - game.view.state.sceneTiles[game.view.state.currentScene][4][axp2][ayp2], 0, 50, 0, 0);
+                        TPosition pos = game.render.getPositionOnScreen(axp2, ayp2, game.view.state.sceneX, game.view.state.sceneY);
+                        game.render.drawMPic(1, pos.x, pos.y - game.view.state.sceneTiles[game.view.state.currentScene][4][axp2][ayp2], 0, 50, 0, 0);
                     }
                 }
-                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             }
             SDL_Delay(40);
         }
@@ -819,12 +819,12 @@ void showSceneName(GuiContext& game, int snum)
     {
         return;
     }
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
     std::string name = cp950toutf8(game.view.state.scenes[snum].Name, sizeof(game.view.state.scenes[snum].Name));
     int nameLen = static_cast<int>(std::find(std::begin(game.view.state.scenes[snum].Name),
                                        std::end(game.view.state.scenes[snum].Name), '\0')
         - std::begin(game.view.state.scenes[snum].Name));
-    drawTextWithRect(game, name, game.gui->centerX - nameLen * 5 + 7, 100, nameLen * 10 + 6, colColor(game, 5), colColor(game, 7));
+    game.render.drawTextWithRect(name, game.gui->centerX - nameLen * 5 + 7, 100, nameLen * 10 + 6, game.render.colColor(5), game.render.colColor(7));
     if (game.view.state.scenes[snum].EntranceMusic >= 0)
     {
         game.gui->audio.stopMusic();

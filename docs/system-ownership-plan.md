@@ -417,3 +417,14 @@ retain their private friendships and have no production accessor.
 
 Both native suites passed sequentially and all 25 MCP responses plus three v7
 snapshots match. GUI ownership and final Web/browser verification remain open.
+
+
+Checkpoint 5a: drawing, text, tile/portrait/effect/font loading, screen updates
+and rendering geometry are `GuiRenderer` methods with a retained read-only
+GameView and presentation clock. Presenter now binds only its target surface
+and texture handles, with explicit rebinding when surfaces are replaced. It has
+no GUI resource-container reference. The native GUI regression suite passed.
+
+The `migrationResources` borrow is a tracked temporary GUI cutover path. Input,
+menu and startup callers still use it until their state and operations move;
+this checkpoint does not complete phase 5.

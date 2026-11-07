@@ -74,9 +74,9 @@ int menuSystem(GuiContext& game)
         {
             break;
         }
-        redraw(game);
+        game.render.redraw();
         showMenu(game, 6);
-        updateScreen(game, game.gui->surfaces().screen, 133, 0, screenWidth(*game.gui) - 133, screenHeight(*game.gui));
+        game.render.updateScreen(game.gui->surfaces().screen, 133, 0, game.render.screenWidth() - 133, game.render.screenHeight());
     }
     return i;
 }
@@ -90,7 +90,7 @@ static std::string getFileDateStr(const std::string& filename)
 void showSaveFailure(GuiContext& game, const ActionResult& outcome)
 {
     if (outcome.accepted) return;
-    drawTextWithRect(game, outcome.reason, 80, 230, 560, colColor(game, 0x64), colColor(game, 0x66));
+    game.render.drawTextWithRect(outcome.reason, 80, 230, 560, game.render.colColor(0x64), game.render.colColor(0x66));
     waitAnyKey(game);
 }
 
@@ -111,12 +111,12 @@ void menuLoad(GuiContext& game)
         if (!outcome.accepted) { showSaveFailure(game, outcome); return; }
         game.resetPresentation();
         playGuiGameEvents(game);
-        redraw(game);
+        game.render.redraw();
         if (game.view.state.location == 1)
         {
             showSceneName(game, game.view.state.currentScene);
         }
-        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
     }
     showMenu(game, 6);
 }
@@ -125,8 +125,8 @@ int menuLoadAtBeginning(GuiContext& game)
 {
     const char* names[] = { "載入進度一", "載入進度二", "載入進度三", "載入進度四", "載入進度五",
         "載入進度六", "載入進度七", "載入進度八", "載入進度九", "載入進度十", "載入自動檔" };
-    redraw(game);
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.redraw();
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
     std::string menuStr[11];
     for (int i = 0; i < 11; i++)
     {
@@ -150,7 +150,7 @@ void menuSave(GuiContext& game)
     const auto availability = evaluateGameSave(game.view.state);
     if (!availability.accepted)
     {
-        drawTextWithRect(game, "請先完成事件後再存檔", 133, 30, 240, colColor(game, 0x21), colColor(game, 0x23));
+        game.render.drawTextWithRect("請先完成事件後再存檔", 133, 30, 240, game.render.colColor(0x21), game.render.colColor(0x23));
         waitAnyKey(game);
         return;
     }

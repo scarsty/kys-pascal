@@ -2,17 +2,19 @@
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <memory>
+#include "kys_resource_handle.h"
 
 namespace kysppc
 {
-class GuiResources;
+class SurfaceHandle;
 
 // Owns this session's web command, glyph and texture caches.
 class Presenter
 {
 public:
 #ifdef __EMSCRIPTEN__
-    explicit Presenter(GuiResources& gui);
+    Presenter();
+    void bindTarget(const SurfaceHandle& screen, const TextureHandle& texture);
     ~Presenter();
     bool blit(SDL_Surface* source, const SDL_Rect* sourceRect, SDL_Surface* target, SDL_Rect* targetRect);
     bool blitScaled(SDL_Surface* source, const SDL_Rect* sourceRect, SDL_Surface* target, const SDL_Rect* targetRect);
@@ -23,7 +25,8 @@ public:
     void shutdown();
     bool present(SDL_Renderer* renderer);
 #else
-    explicit Presenter(GuiResources&) {}
+    Presenter() = default;
+    void bindTarget(const SurfaceHandle&, const TextureHandle&) {}
     bool blit(SDL_Surface* source, const SDL_Rect* sourceRect, SDL_Surface* target, SDL_Rect* targetRect)
     { return SDL_BlitSurface(source, sourceRect, target, targetRect); }
     bool fill(SDL_Surface* target, const SDL_Rect* rect, Uint32 color)

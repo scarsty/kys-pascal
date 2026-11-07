@@ -42,16 +42,18 @@ namespace kysppc
 
 // ---- 屏幕管理 ----
 
-void applyRenderScale(GuiResources& gui)
+void GuiRenderer::applyRenderScale()
 {
+    auto& gui = *this->gui;
     if (gui.screenTexture)
     {
         SDL_SetTextureScaleMode(gui.screenTexture, gui.smooth == 0 ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     }
 }
 
-void updateScreen(GuiContext& game, SDL_Surface* scr1, int x, int y, int w, int h)
+void GuiRenderer::updateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
 {
+    auto& game = *this;
 
     if (!game.gui->renderer || !scr1)
     {
@@ -86,29 +88,33 @@ void updateScreen(GuiContext& game, SDL_Surface* scr1, int x, int y, int w, int 
     }
 }
 
-void updateAllScreen(GuiContext& game)
+void GuiRenderer::updateAllScreen()
 {
+    auto& game = *this;
 
     if (game.gui->surfaces().screen)
     {
-        updateScreen(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2);
+        updateScreen(game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2);
     }
 }
 
-void transBlackScreen(GuiContext& game)
+void GuiRenderer::transBlackScreen()
 {
+    auto& game = *this;
 
-    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 50);
+    drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 50);
 }
 
-void resizeWindow(GuiResources& gui, int w, int h)
+void GuiRenderer::resizeWindow(int w, int h)
 {
+    auto& gui = *this->gui;
     gui.resolutionX = w;
     gui.resolutionY = h;
 }
 
-void switchFullscreen(GuiContext& game)
+void GuiRenderer::switchFullscreen()
 {
+    auto& game = *this;
     if (!game.gui->window)
     {
         return;
@@ -119,15 +125,15 @@ void switchFullscreen(GuiContext& game)
     uint64_t flags = SDL_GetWindowFlags(game.gui->window);
     game.gui->fullscreen = (flags & SDL_WINDOW_FULLSCREEN) ? 1 : 0;
     SDL_GetWindowSize(game.gui->window, &game.gui->resolutionX, &game.gui->resolutionY);
-    updateAllScreen(game);
+    updateAllScreen();
 }
 
 void getMouseState(GuiResources& gui, int& x, int& y)
 {
     float fx, fy;
     SDL_GetMouseState(&fx, &fy);
-    x = (int)(fx * screenWidth(gui) / gui.resolutionX + 0.5f);
-    y = (int)(fy * screenHeight(gui) / gui.resolutionY + 0.5f);
+    x = (int)(fx * (gui.surfaces().screen ? gui.surfaces().screen->w : gui.centerX * 2) / gui.resolutionX + 0.5f);
+    y = (int)(fy * (gui.surfaces().screen ? gui.surfaces().screen->h : gui.centerY * 2) / gui.resolutionY + 0.5f);
 }
 
 void getMousePosition(GuiResources& gui, int& x, int& y, int x0, int y0, int yp)
@@ -139,8 +145,8 @@ void getMousePosition(GuiResources& gui, int& x, int& y, int x0, int y0, int yp)
 
 void getMapPositionFromScreen(GuiResources& gui, int& x, int& y, float px, float py, int x0, int y0, int yp)
 {
-    int x1 = (int)(px * screenWidth(gui) / gui.resolutionX + 0.5f);
-    int y1 = (int)(py * screenHeight(gui) / gui.resolutionY + 0.5f);
+    int x1 = (int)(px * (gui.surfaces().screen ? gui.surfaces().screen->w : gui.centerX * 2) / gui.resolutionX + 0.5f);
+    int y1 = (int)(py * (gui.surfaces().screen ? gui.surfaces().screen->h : gui.centerY * 2) / gui.resolutionY + 0.5f);
     x = (-x1 + gui.centerX + 2 * (y1 + yp) - 2 * gui.centerY + 18) / 36 + x0;
     y = (x1 - gui.centerX + 2 * (y1 + yp) - 2 * gui.centerY + 18) / 36 + y0;
 }
@@ -329,8 +335,8 @@ uint32_t checkBasicEvent(GuiContext& game)
         quitConfirm(game);
         break;
     case SDL_EVENT_WINDOW_RESIZED:
-        resizeWindow(*game.gui, game.gui->event.window.data1, game.gui->event.window.data2);
-        updateAllScreen(game);
+        game.render.resizeWindow(game.gui->event.window.data1, game.gui->event.window.data2);
+        game.render.updateAllScreen();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
         game.gui->audio.playMusic(game.gui->audio.currentMusic(), -1, 0);
@@ -452,16 +458,16 @@ void quitConfirm(GuiContext& game)
     auto* tempscr = quitBackground.get();
     game.gui->presenter.blit(game.gui->surfaces().screen, nullptr, tempscr, nullptr);
     game.gui->presenter.blit(tempscr, nullptr, game.gui->surfaces().screen, nullptr);
-    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui), 0, 50);
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight(), 0, 50);
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
     std::string menuStr[2] = { "取消", "確認" };
     if (commonMenu(game, game.gui->centerX * 2 - 50, 2, 45, menuStr) == 1)
     {
         requestQuit();
     }
-    redraw(game);
+    game.render.redraw();
     game.gui->presenter.blit(tempscr, nullptr, game.gui->surfaces().screen, nullptr);
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
 
     game.gui->askingQuit = false;
 }

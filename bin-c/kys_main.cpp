@@ -113,7 +113,7 @@ void run(bool phoneMode)
         game.gui->initializeVideo();
         game.gui->initializeFonts();
 #ifndef __EMSCRIPTEN__
-        initialFonts(game);
+        game.render.initialFonts();
 #endif
 
         // 初始化视频
@@ -171,7 +171,7 @@ void run(bool phoneMode)
         game.gui->screenTexture = SDL_CreateTexture(game.gui->renderer, SDL_PIXELFORMAT_ARGB8888,
             SDL_TEXTUREACCESS_STREAMING, game.gui->centerX * 2, game.gui->centerY * 2);
         if (!game.gui->screenTexture) throw std::runtime_error(SDL_GetError());
-        applyRenderScale(*game.gui);
+        game.render.applyRenderScale();
         game.gui->surfaces().freshScreen = SDL_CreateSurface(game.gui->centerX * 2, game.gui->centerY * 2,
             SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
         if (!game.gui->surfaces().freshScreen) throw std::runtime_error(SDL_GetError());
@@ -281,7 +281,7 @@ void readFiles(GuiContext& game)
     game.gui->surfaces().headSurface.resize(999);
     game.gui->surfaces().itemSurface.resize(999);
 
-    readTiles(game);
+    game.render.readTiles();
 }
 
 // ---- 游戏开始画面 ----
@@ -290,12 +290,12 @@ void start(GuiContext& game)
 {
     game.gui->audio.playMusic(game.gui->startMusic, -1);
     game.owner.beginAction(ReturnToTitleAction{});
-    redraw(game);
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.redraw();
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
 
     game.gui->beginTime = visualRandom() % 1440;
     game.gui->nowTime = game.gui->beginTime;
-    game.mainMapStep = 0;
+    game.animation.mainMapStep = 0;
     game.gui->fullscreen = 0;
     for (int i = 0; i < game.gui->cloudAmount; i++)
     {
@@ -304,13 +304,13 @@ void start(GuiContext& game)
 
     int x = game.gui->titlePosition.x, y = game.gui->titlePosition.y;
     int menu = 0;
-    redraw(game);
-    drawTitlePic(game, 0, x, y);
-    drawTitlePic(game, menu + 1, x, y + menu * 20);
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.redraw();
+    game.render.drawTitlePic(0, x, y);
+    game.render.drawTitlePic(menu + 1, x, y + menu * 20);
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
 
 #ifdef __EMSCRIPTEN__
-    EM_ASM({ Module.gameReady($0, $1); }, screenWidth(*game.gui), screenHeight(*game.gui));
+    EM_ASM({ Module.gameReady($0, $1); }, game.render.screenWidth(), game.render.screenHeight());
 #endif
     bool selected = false;
     while (SDL_WaitEvent(&game.gui->event))
@@ -330,10 +330,10 @@ void start(GuiContext& game)
                 {
                     menu = 2;
                 }
-                redraw(game);
-                drawTitlePic(game, 0, x, y);
-                drawTitlePic(game, menu + 1, x, y + menu * 20);
-                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                game.render.redraw();
+                game.render.drawTitlePic(0, x, y);
+                game.render.drawTitlePic(menu + 1, x, y + menu * 20);
+                game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             }
             if (game.gui->event.key.key == SDLK_DOWN)
             {
@@ -342,17 +342,17 @@ void start(GuiContext& game)
                 {
                     menu = 0;
                 }
-                redraw(game);
-                drawTitlePic(game, 0, x, y);
-                drawTitlePic(game, menu + 1, x, y + menu * 20);
-                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                game.render.redraw();
+                game.render.drawTitlePic(0, x, y);
+                game.render.drawTitlePic(menu + 1, x, y + menu * 20);
+                game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
             if (game.gui->event.button.button == SDL_BUTTON_LEFT)
             {
-                int mx = (int)(game.gui->event.button.x / ((float)game.gui->resolutionX / screenWidth(*game.gui)));
-                int my = (int)(game.gui->event.button.y / ((float)game.gui->resolutionY / screenHeight(*game.gui)));
+                int mx = (int)(game.gui->event.button.x / ((float)game.gui->resolutionX / game.render.screenWidth()));
+                int my = (int)(game.gui->event.button.y / ((float)game.gui->resolutionY / game.render.screenHeight()));
                 if (mx > x && mx < x + 80 && my > y && my < y + 60)
                 {
                     selected = true;
@@ -362,18 +362,18 @@ void start(GuiContext& game)
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            int mx = (int)(game.gui->event.motion.x / ((float)game.gui->resolutionX / screenWidth(*game.gui)));
-            int my = (int)(game.gui->event.motion.y / ((float)game.gui->resolutionY / screenHeight(*game.gui)));
+            int mx = (int)(game.gui->event.motion.x / ((float)game.gui->resolutionX / game.render.screenWidth()));
+            int my = (int)(game.gui->event.motion.y / ((float)game.gui->resolutionY / game.render.screenHeight()));
             if (mx > x && mx < x + 80 && my > y && my < y + 60)
             {
                 int menup = menu;
                 menu = (my - y) / 20;
                 if (menu != menup)
                 {
-                    redraw(game);
-                    drawTitlePic(game, 0, x, y);
-                    drawTitlePic(game, menu + 1, x, y + menu * 20);
-                    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                    game.render.redraw();
+                    game.render.drawTitlePic(0, x, y);
+                    game.render.drawTitlePic(menu + 1, x, y + menu * 20);
+                    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                 }
             }
             break;
@@ -403,10 +403,10 @@ void start(GuiContext& game)
                 break;
             }
             game.owner.beginAction(ReturnToTitleAction{});
-            redraw(game);
-            drawTitlePic(game, 0, x, y);
-            drawTitlePic(game, menu + 1, x, y + menu * 20);
-            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            game.render.redraw();
+            game.render.drawTitlePic(0, x, y);
+            game.render.drawTitlePic(menu + 1, x, y + menu * 20);
+            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             selected = false;
         }
     }
@@ -416,17 +416,17 @@ void start(GuiContext& game)
 static bool acceptStartingStats(GuiContext& game, bool fixed)
 {
     const int width = 170, height = 30, gap = 16;
-    const int y = screenHeight(*game.gui) - height - 10;
-    const int left = (screenWidth(*game.gui) - (fixed ? width : 2 * width + gap)) / 2;
+    const int y = game.render.screenHeight() - height - 10;
+    const int left = (game.render.screenWidth() - (fixed ? width : 2 * width + gap)) / 2;
     auto button = [&](int x, const std::string& label)
     {
-        drawRectangle(game, game.gui->surfaces().screen, x, y, width, height, 0, colColor(game, 0xFF), 50);
-        drawShadowText(game, label, x + 10, y + 5, colColor(game, 0x64), colColor(game, 0x66));
+        game.render.drawRectangle(game.gui->surfaces().screen, x, y, width, height, 0, game.render.colColor(0xFF), 50);
+        game.render.drawShadowText(label, x + 10, y + 5, game.render.colColor(0x64), game.render.colColor(0x66));
     };
     if (!fixed)
         button(left, "重抽（空格）");
     button(fixed ? left : left + width + gap, "確定（回車）");
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
     while (SDL_WaitEvent(&game.gui->event))
     {
         checkBasicEvent(game);
@@ -439,8 +439,8 @@ static bool acceptStartingStats(GuiContext& game, bool fixed)
         }
         else if (game.gui->event.type == SDL_EVENT_MOUSE_BUTTON_UP && game.gui->event.button.button == SDL_BUTTON_LEFT)
         {
-            int x = static_cast<int>(game.gui->event.button.x * screenWidth(*game.gui) / game.gui->resolutionX);
-            int mouseY = static_cast<int>(game.gui->event.button.y * screenHeight(*game.gui) / game.gui->resolutionY);
+            int x = static_cast<int>(game.gui->event.button.x * game.render.screenWidth() / game.gui->resolutionX);
+            int mouseY = static_cast<int>(game.gui->event.button.y * game.render.screenHeight() / game.gui->resolutionY);
             if (mouseY >= y && mouseY < y + height)
             {
                 if (x >= left && x < left + width)
@@ -462,16 +462,16 @@ void driveGuiGameOperation(GuiContext& game)
         const auto pending = game.owner.pendingDecision();
         if (const auto* creation = std::get_if<CharacterNameDecision>(&pending))
         {
-            redraw(game);
-            drawTextWithRect(game, "請輸入主角之姓名", game.gui->centerX - 83, game.gui->centerY - 30, 166, colColor(game, 0x21), colColor(game, 0x23));
+            game.render.redraw();
+            game.render.drawTextWithRect("請輸入主角之姓名", game.gui->centerX - 83, game.gui->centerY - 30, 166, game.render.colColor(0x21), game.render.colColor(0x23));
             std::string name = creation->initial;
             bool named = enterString(game, name, game.gui->centerX - 43, game.gui->centerY + 10, 86, 100);
             game.owner.beginAction(AnswerCharacterName{creation->id, name, !named});
         }
         else if (const auto* creation = std::get_if<StartingStatsDecision>(&pending))
         {
-            redraw(game); showStatus(game, 0);
-            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            game.render.redraw(); showStatus(game, 0);
+            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             bool accept = acceptStartingStats(game, creation->fixedStats);
             game.owner.beginAction(AnswerStartingStats{creation->id, accept});
         }

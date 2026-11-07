@@ -10,11 +10,12 @@ namespace kysppc
 {
 class GuiResources;
 struct GuiContext;
+class GuiRenderer;
 struct BattleCommandResolvedEvent;
 
 // Window dimensions and local event playback belong to the SDL frontend.
-int screenWidth(GuiResources& gui);
-int screenHeight(GuiResources& gui);
+
+
 int visualRandom();
 
 void playGuiGameEvents(GuiContext& game);

@@ -18,11 +18,11 @@ void playSceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
 {
     if (!animation.scene || !game.gui->surfaces().screen) return;
     auto image = *animation.scene;
-    initialScene(game, image, 0);
+    game.render.initialScene(image, 0);
     auto draw = [&](int milliseconds) {
         checkBasicEvent(game);
-        drawScene(game, image);
-        updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+        game.render.drawScene(image);
+        game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
         SDL_Delay(milliseconds);
     };
     if (animation.kind == SceneAnimationKind::Pictures)
@@ -39,7 +39,7 @@ void playSceneAnimation(GuiContext& game, const SceneAnimationEvent& animation)
                     for (int field = 5; field <= (sprite.fullRange ? 7 : 5); ++field)
                         image.objects[sprite.event][field] = sprite.begin + frame;
             }
-            initialScene(game, image, 1);
+            game.render.initialScene(image, 1);
             draw(20);
         }
         return;
@@ -72,14 +72,14 @@ void playScriptNotice(GuiContext& game, const ScriptNoticeEvent& notice)
     const bool hasName = !notice.name.empty();
     const int width = hasName ? 145 : 220;
     const int x = game.gui->centerX - width / 2;
-    drawRectangle(game, game.gui->surfaces().screen, x, 98, width, notice.detail.empty() ? (hasName ? 51 : 26) : 76, 0, colColor(game, 255), 50);
-    if (hasName) drawShadowText(game, notice.name, x + 5, 100, colColor(game, 0x21), colColor(game, 0x23));
-    drawShadowText(game, notice.label, x + 5, hasName ? 125 : 100, colColor(game, 5), colColor(game, 7));
-    if (notice.amount) drawEngShadowText(game, std::format("{:4d}", *notice.amount), x + width - 50, hasName ? 125 : 100, colColor(game, 0x64), colColor(game, 0x66));
-    if (!notice.detail.empty()) drawShadowText(game, notice.detail, x + 5, 150, colColor(game, 0x64), colColor(game, 0x66));
-    updateAllScreen(game);
+    game.render.drawRectangle(game.gui->surfaces().screen, x, 98, width, notice.detail.empty() ? (hasName ? 51 : 26) : 76, 0, game.render.colColor(255), 50);
+    if (hasName) game.render.drawShadowText(notice.name, x + 5, 100, game.render.colColor(0x21), game.render.colColor(0x23));
+    game.render.drawShadowText(notice.label, x + 5, hasName ? 125 : 100, game.render.colColor(5), game.render.colColor(7));
+    if (notice.amount) game.render.drawEngShadowText(std::format("{:4d}", *notice.amount), x + width - 50, hasName ? 125 : 100, game.render.colColor(0x64), game.render.colColor(0x66));
+    if (!notice.detail.empty()) game.render.drawShadowText(notice.detail, x + 5, 150, game.render.colColor(0x64), game.render.colColor(0x66));
+    game.render.updateAllScreen();
     waitAnyKey(game);
-    redraw(game);
+    game.render.redraw();
 }
 
 static int waitDialogueAdvance(GuiContext& game)
@@ -175,10 +175,10 @@ void playDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
         diagy = game.gui->centerY * 2 - 130;
         break;
     }
-    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
+    game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
     if (headx > 0)
     {
-        drawHeadPic(game, headnum, headx, heady);
+        game.render.drawHeadPic(headnum, headx, heady);
     }
 
     // 分行
@@ -224,32 +224,32 @@ void playDialogue(GuiContext& game, const std::string& talkstr, int headnum, int
     int li = 0;
     for (size_t i = 0; i < lines.size(); i++)
     {
-        drawShadowText(game, lines[i], diagx + 20, diagy + li * 22, colColor(game, 0xFF), colColor(game, 0));
+        game.render.drawShadowText(lines[i], diagx + 20, diagy + li * 22, game.render.colColor(0xFF), game.render.colColor(0));
         li++;
         if (li >= 4 && i < lines.size() - 1)
         {
-            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             int key;
             do
             {
                 key = waitDialogueAdvance(game);
             } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-            redraw(game);
-            drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
+            game.render.redraw();
+            game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, diagy - 10, game.gui->centerX * 2, 120, 0, 60);
             if (headx > 0)
             {
-                drawHeadPic(game, headnum, headx, heady);
+                game.render.drawHeadPic(headnum, headx, heady);
             }
             li = 0;
         }
     }
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
     int key;
     do
     {
         key = waitDialogueAdvance(game);
     } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-    redraw(game);
+    game.render.redraw();
 }
 
 int enterNumber(GuiContext& game, int minValue, int maxValue, int x, int y, int initialValue)
@@ -299,18 +299,18 @@ int enterNumber(GuiContext& game, int minValue, int maxValue, int x, int y, int 
     int lastButton = 13;
 
     // 绘制底板和按钮框
-    drawRectangle(game, game.gui->surfaces().screen, x, y, 180, 180, 0, colColor(game, 255), 50);
-    drawRectangle(game, game.gui->surfaces().screen, x + 20, y + 10, 140, 23, 0, colColor(game, 255), 75);
+    game.render.drawRectangle(game.gui->surfaces().screen, x, y, 180, 180, 0, game.render.colColor(255), 50);
+    game.render.drawRectangle(game.gui->surfaces().screen, x + 20, y + 10, 140, 23, 0, game.render.colColor(255), 75);
     for (int i = 0; i <= lastButton; i++)
     {
-        drawRectangle(game, game.gui->surfaces().screen, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h, 0, colColor(game, 255), 50);
+        game.render.drawRectangle(game.gui->surfaces().screen, buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h, 0, game.render.colColor(255), 50);
     }
-    updateAllScreen(game);
-    recordFreshScreen(game, x, y, 181, 181);
+    game.render.updateAllScreen();
+    game.render.recordFreshScreen(x, y, 181, 181);
 
     // 显示范围提示
     auto strv = std::format("{}~{}", minValue, maxValue);
-    drawTextWithRect(game, strv, x, y - 35, drawLength(strv) * 10 + 7, colColor(game, 0x21), colColor(game, 0x27));
+    game.render.drawTextWithRect(strv, x, y - 35, drawLength(strv) * 10 + 7, game.render.colColor(0x21), game.render.colColor(0x27));
 
     int menu = -1;
     int sure = 0;    // 1=键盘, 2=鼠标
@@ -382,20 +382,20 @@ int enterNumber(GuiContext& game, int minValue, int maxValue, int x, int y, int 
         // 刷新界面
         if (value != previousValue || menu != previousMenu)
         {
-            loadFreshScreen(game, x, y, 181, 181);
+            game.render.loadFreshScreen(x, y, 181, 181);
             auto vbuf = std::format("{:6d}", value);
-            drawShadowText(game, vbuf, x + 80, y + 10, colColor(game, 0x64), colColor(game, 0x66));
+            game.render.drawShadowText(vbuf, x + 80, y + 10, game.render.colColor(0x64), game.render.colColor(0x66));
             if (menu >= 0 && menu <= lastButton)
             {
-                drawRectangle(game, game.gui->surfaces().screen, buttons[menu].x, buttons[menu].y, buttons[menu].w, buttons[menu].h,
-                    colColor(game, visualRandom() % 20), colColor(game, 255), 50);
+                game.render.drawRectangle(game.gui->surfaces().screen, buttons[menu].x, buttons[menu].y, buttons[menu].w, buttons[menu].h,
+                    game.render.colColor(visualRandom() % 20), game.render.colColor(255), 50);
             }
             for (int i = 0; i <= lastButton; i++)
             {
-                drawShadowText(game, str[i], buttons[i].x + 8, buttons[i].y + buttons[i].h / 2 - 11,
-                    colColor(game, 5), colColor(game, 7));
+                game.render.drawShadowText(str[i], buttons[i].x + 8, buttons[i].y + buttons[i].h / 2 - 11,
+                    game.render.colColor(5), game.render.colColor(7));
             }
-            updateAllScreen(game);
+            game.render.updateAllScreen();
             previousValue = value;
             previousMenu = menu;
         }
@@ -437,10 +437,10 @@ int enterNumber(GuiContext& game, int minValue, int maxValue, int x, int y, int 
     int result = regionParameter(value, minValue, maxValue);
     if (result != value)
     {
-        redraw(game);
-        updateAllScreen(game);
+        game.render.redraw();
+        game.render.updateAllScreen();
         auto msg = std::format("依據範圍自動調整為{}！", result);
-        drawTextWithRect(game, msg, x, y, drawLength(msg) * 10 + 7, colColor(game, 0x64), colColor(game, 0x66));
+        game.render.drawTextWithRect(msg, x, y, drawLength(msg) * 10 + 7, game.render.colColor(0x64), game.render.colColor(0x66));
         waitAnyKey(game);
     }
     cleanKeyValue(*game.gui);
@@ -449,7 +449,7 @@ int enterNumber(GuiContext& game, int minValue, int maxValue, int x, int y, int 
 
 void playEnding(GuiContext& game, const EndingEvent& ending)
 {
-    redraw(game);
+    game.render.redraw();
     std::string str = ending.text;
     if (str.empty())
     {
@@ -457,7 +457,7 @@ void playEnding(GuiContext& game, const EndingEvent& ending)
     }
     int len = (int)str.size();
     int x = 30, y = 80;
-    drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
+    game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
     std::string line;
     for (int i = 0; i <= len; i++)
     {
@@ -465,8 +465,8 @@ void playEnding(GuiContext& game, const EndingEvent& ending)
         {
             if (!line.empty())
             {
-                drawShadowText(game, line, x, y, colColor(game, 0xFF), colColor(game, 0xFF));
-                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                game.render.drawShadowText(line, x, y, game.render.colColor(0xFF), game.render.colColor(0xFF));
+                game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                 y += 25;
             }
             line.clear();
@@ -478,9 +478,9 @@ void playEnding(GuiContext& game, const EndingEvent& ending)
         else if (str[i] == '*')
         {
             y = 80;
-            redraw(game);
+            game.render.redraw();
             waitAnyKey(game);
-            drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
+            game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 60);
         }
         else if (str[i] != '\n')
         {
@@ -559,25 +559,25 @@ void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
     const auto& nameStr = dialogue.name;
 
     // 显示对话
-    redraw(game);
-    uint32_t drawForeGroundCol = colColor(game, foreGroundCol);
-    uint32_t drawBackGroundCol = colColor(game, backGroundCol);
+    game.render.redraw();
+    uint32_t drawForeGroundCol = game.render.colColor(foreGroundCol);
+    uint32_t drawBackGroundCol = game.render.colColor(backGroundCol);
     int len = (int)talkStr.size();
     int i = 0;    // 0-based index in C++
     cleanKeyValue(*game.gui);
     while (true)
     {
-        redraw(game);
-        drawRectangleWithoutFrame(game, game.gui->surfaces().screen, 0, frameY, game.gui->centerX * 2, 170, 0, 40);
+        game.render.redraw();
+        game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, frameY, game.gui->centerX * 2, 170, 0, 40);
         if (showhead == 0 && headnum >= 0)
         {
-            drawHeadPic(game, headnum, headX, Head_Y);
+            game.render.drawHeadPic(headnum, headX, Head_Y);
         }
         if (!nameStr.empty() || showhead != 0)
         {
-            drawShadowText(game, nameStr, nameX, nameY, colColor(game, 5), colColor(game, 7));
+            game.render.drawShadowText(nameStr, nameX, nameY, game.render.colColor(5), game.render.colColor(7));
         }
-        updateAllScreen(game);
+        game.render.updateAllScreen();
 
         int ix = 0, iy = 0;
         bool skipSync = false;
@@ -639,15 +639,15 @@ void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
                 char code[3] = { '^', (char)('0' + i2), 0 };
                 if (i + 1 < len && talkStr.substr(i, 2) == code)
                 {
-                    drawBackGroundCol = colColor(game, 0x6F);
+                    drawBackGroundCol = game.render.colColor(0x6F);
                     switch (i2)
                     {
-                    case 0: drawForeGroundCol = colColor(game, 0x63); break;
-                    case 1: drawForeGroundCol = colColor(game, 0x05); break;
-                    case 2: drawForeGroundCol = colColor(game, 0x13); break;
-                    case 3: drawForeGroundCol = colColor(game, 0x93); break;
-                    case 4: drawForeGroundCol = colColor(game, 0x32); break;
-                    case 5: drawForeGroundCol = colColor(game, 0x22); break;
+                    case 0: drawForeGroundCol = game.render.colColor(0x63); break;
+                    case 1: drawForeGroundCol = game.render.colColor(0x05); break;
+                    case 2: drawForeGroundCol = game.render.colColor(0x13); break;
+                    case 3: drawForeGroundCol = game.render.colColor(0x93); break;
+                    case 4: drawForeGroundCol = game.render.colColor(0x32); break;
+                    case 5: drawForeGroundCol = game.render.colColor(0x22); break;
                     }
                     i += 2;
                     changed = true;
@@ -661,8 +661,8 @@ void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
             // 检查^^ 恢复默认颜色
             if (i + 1 < len && talkStr.substr(i, 2) == "^^")
             {
-                drawBackGroundCol = colColor(game, backGroundCol);
-                drawForeGroundCol = colColor(game, foreGroundCol);
+                drawBackGroundCol = game.render.colColor(backGroundCol);
+                drawForeGroundCol = game.render.colColor(foreGroundCol);
                 i += 2;
                 continue;
             }
@@ -674,13 +674,13 @@ void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
                 int xtemp = talkX + colSpacing * ix;
                 // Pascal: uint16(tempstr[1]) < $1000 始终为真, 所有字符都 +5
                 xtemp += 5;
-                drawShadowText(game, tempstr, xtemp, talkY + rowSpacing * iy, drawForeGroundCol, drawBackGroundCol);
+                game.render.drawShadowText(tempstr, xtemp, talkY + rowSpacing * iy, drawForeGroundCol, drawBackGroundCol);
                 i += len_utf8;
             }
             if (!skipSync && game.gui->skipTalk == 0)
             {
                 SDL_Delay(5);
-                updateAllScreen(game);
+                game.render.updateAllScreen();
             }
             ix++;
             if (ix >= talkW || iy >= talkH)
@@ -691,7 +691,7 @@ void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
                 {
                     if (i < len)
                     {
-                        updateAllScreen(game);
+                        game.render.updateAllScreen();
                         if (game.gui->skipTalk == 0)
                         {
                             waitDialogueAdvance(game);
@@ -702,7 +702,7 @@ void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
                             skipSync = false;
                         }
                     }
-                    updateAllScreen(game);
+                    game.render.updateAllScreen();
                     break;
                 }
             }
@@ -712,7 +712,7 @@ void playExtendedDialogue(GuiContext& game, const ExtendedDialogueEvent& dialogu
             break;
         }
     }
-    updateAllScreen(game);
+    game.render.updateAllScreen();
     if (game.gui->skipTalk == 0)
     {
         waitDialogueAdvance(game);

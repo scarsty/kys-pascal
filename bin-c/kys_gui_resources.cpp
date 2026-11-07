@@ -5,7 +5,10 @@
 
 namespace kysppc
 {
-GuiResources::GuiResources() : presenter(*this), surfaces_(std::make_unique<SurfaceResources>(presenter)) {}
+GuiResources::GuiResources() : surfaces_(std::make_unique<SurfaceResources>(presenter))
+{
+    presenter.bindTarget(surfaces_->screen, screenTexture);
+}
 
 void GuiResources::initializeVideo()
 {
@@ -34,6 +37,7 @@ void GuiResources::releaseSurfaces()
     presenter.shutdown();
     bHead.clear(); // Portraits borrow surfaces in the cache.
     surfaces_ = std::make_unique<SurfaceResources>(presenter);
+    presenter.bindTarget(surfaces_->screen, screenTexture);
 }
 
 GuiResources::~GuiResources()

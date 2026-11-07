@@ -77,19 +77,19 @@ int commonMenu(GuiContext& game, int x, int y, int w, std::span<const std::strin
 
     auto showCommonMenu = [&]()
     {
-        loadFreshScreen(game, x, y, w + 1, menuH);
-        drawRectangle(game, game.gui->surfaces().screen, x, y, w, max * rowHeight + 28, 0, colColor(game, 0xFF), 50);
+        game.render.loadFreshScreen(x, y, w + 1, menuH);
+        game.render.drawRectangle(game.gui->surfaces().screen, x, y, w, max * rowHeight + 28, 0, game.render.colColor(0xFF), 50);
         for (int i = 0; i <= max; i++)
         {
-            uint32_t col1 = (i == menu) ? colColor(game, 0x64) : colColor(game, 0x05);
-            uint32_t col2 = (i == menu) ? colColor(game, 0x66) : colColor(game, 0x07);
-            drawShadowText(game, menuString[i], x + 3, y + 2 + rowHeight * i, col1, col2);
+            uint32_t col1 = (i == menu) ? game.render.colColor(0x64) : game.render.colColor(0x05);
+            uint32_t col2 = (i == menu) ? game.render.colColor(0x66) : game.render.colColor(0x07);
+            game.render.drawShadowText(menuString[i], x + 3, y + 2 + rowHeight * i, col1, col2);
         }
     };
 
-    recordFreshScreen(game, x, y, w + 1, menuH);
+    game.render.recordFreshScreen(x, y, w + 1, menuH);
     showCommonMenu();
-    updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, menuH);
+    game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, menuH);
     if (fn)
     {
         fn(game, menu);
@@ -116,7 +116,7 @@ int commonMenu(GuiContext& game, int x, int y, int w, std::span<const std::strin
                     menu = 0;
                 }
                 showCommonMenu();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, menuH);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, menuH);
                 if (fn)
                 {
                     fn(game, menu);
@@ -130,7 +130,7 @@ int commonMenu(GuiContext& game, int x, int y, int w, std::span<const std::strin
                     menu = max;
                 }
                 showCommonMenu();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, menuH);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, menuH);
                 if (fn)
                 {
                     fn(game, menu);
@@ -159,8 +159,8 @@ int commonMenu(GuiContext& game, int x, int y, int w, std::span<const std::strin
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = static_cast<float>(game.gui->resolutionX) / screenWidth(*game.gui);
-            float sy = static_cast<float>(game.gui->resolutionY) / screenHeight(*game.gui);
+            float sx = static_cast<float>(game.gui->resolutionX) / game.render.screenWidth();
+            float sy = static_cast<float>(game.gui->resolutionY) / game.render.screenHeight();
             int emx = static_cast<int>(game.gui->event.motion.x / sx);
             int emy = static_cast<int>(game.gui->event.motion.y / sy);
             if (emx >= x && emx < x + w && emy > y && emy < y + menuH)
@@ -178,7 +178,7 @@ int commonMenu(GuiContext& game, int x, int y, int w, std::span<const std::strin
                 if (menup != menu)
                 {
                     showCommonMenu();
-                    updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, menuH);
+                    game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, menuH);
                     if (fn)
                     {
                         fn(game, menu);
@@ -200,19 +200,19 @@ int commonMenu2(GuiContext& game, int x, int y, int w, std::span<const std::stri
 
     auto showCommonMenu2 = [&]()
     {
-        loadFreshScreen(game, x, y, w + 1, 29);
-        drawRectangle(game, game.gui->surfaces().screen, x, y, w, 28, 0, colColor(game, 0xFF), 50);
+        game.render.loadFreshScreen(x, y, w + 1, 29);
+        game.render.drawRectangle(game.gui->surfaces().screen, x, y, w, 28, 0, game.render.colColor(0xFF), 50);
         for (int i = 0; i <= 1; i++)
         {
-            uint32_t col1 = (i == menu) ? colColor(game, 0x64) : colColor(game, 0x05);
-            uint32_t col2 = (i == menu) ? colColor(game, 0x66) : colColor(game, 0x07);
-            drawShadowText(game, menuString[i], x + 3 + i * 50, y + 2, col1, col2);
+            uint32_t col1 = (i == menu) ? game.render.colColor(0x64) : game.render.colColor(0x05);
+            uint32_t col2 = (i == menu) ? game.render.colColor(0x66) : game.render.colColor(0x07);
+            game.render.drawShadowText(menuString[i], x + 3 + i * 50, y + 2, col1, col2);
         }
     };
 
-    recordFreshScreen(game, x, y, w + 1, 29);
+    game.render.recordFreshScreen(x, y, w + 1, 29);
     showCommonMenu2();
-    updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, 29);
+    game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, 29);
 
     auto finishCommonMenu2 = [&](int result)
     {
@@ -231,7 +231,7 @@ int commonMenu2(GuiContext& game, int x, int y, int w, std::span<const std::stri
             {
                 menu = 1 - menu;
                 showCommonMenu2();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, 29);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, 29);
             }
             break;
         case SDL_EVENT_KEY_UP:
@@ -251,8 +251,8 @@ int commonMenu2(GuiContext& game, int x, int y, int w, std::span<const std::stri
             }
             if (game.gui->event.button.button == SDL_BUTTON_LEFT)
             {
-                float sx = (float)game.gui->resolutionX / screenWidth(*game.gui);
-                float sy = (float)game.gui->resolutionY / screenHeight(*game.gui);
+                float sx = (float)game.gui->resolutionX / game.render.screenWidth();
+                float sy = (float)game.gui->resolutionY / game.render.screenHeight();
                 int emx = (int)(game.gui->event.button.x / sx);
                 int emy = (int)(game.gui->event.button.y / sy);
                 if (emx >= x && emx < x + w && emy > y && emy < y + 29)
@@ -263,8 +263,8 @@ int commonMenu2(GuiContext& game, int x, int y, int w, std::span<const std::stri
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = (float)game.gui->resolutionX / screenWidth(*game.gui);
-            float sy = (float)game.gui->resolutionY / screenHeight(*game.gui);
+            float sx = (float)game.gui->resolutionX / game.render.screenWidth();
+            float sy = (float)game.gui->resolutionY / game.render.screenHeight();
             int emx = (int)(game.gui->event.motion.x / sx);
             int emy = (int)(game.gui->event.motion.y / sy);
             if (emx >= x && emx < x + w && emy > y && emy < y + 29)
@@ -282,7 +282,7 @@ int commonMenu2(GuiContext& game, int x, int y, int w, std::span<const std::stri
                 if (menup != menu)
                 {
                     showCommonMenu2();
-                    updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, 29);
+                    game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, 29);
                 }
             }
             break;
@@ -306,19 +306,19 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
 
     auto showCommonScrollMenu = [&]()
     {
-        loadFreshScreen(game, x, y, w + 1, maxshow * 22 + 29);
-        drawRectangle(game, game.gui->surfaces().screen, x, y, w, maxshow * 22 + 6, 0, colColor(game, 0xFF), 50);
+        game.render.loadFreshScreen(x, y, w + 1, maxshow * 22 + 29);
+        game.render.drawRectangle(game.gui->surfaces().screen, x, y, w, maxshow * 22 + 6, 0, game.render.colColor(0xFF), 50);
         for (int i = menutop; i <= menutop + maxshow - 1 && i <= max; i++)
         {
-            uint32_t col1 = (i == menu) ? colColor(game, 0x64) : colColor(game, 0x05);
-            uint32_t col2 = (i == menu) ? colColor(game, 0x66) : colColor(game, 0x07);
-            drawShadowText(game, menuString[i], x + 3, y + 3 + 22 * (i - menutop), col1, col2);
+            uint32_t col1 = (i == menu) ? game.render.colColor(0x64) : game.render.colColor(0x05);
+            uint32_t col2 = (i == menu) ? game.render.colColor(0x66) : game.render.colColor(0x07);
+            game.render.drawShadowText(menuString[i], x + 3, y + 3 + 22 * (i - menutop), col1, col2);
         }
     };
 
-    recordFreshScreen(game, x, y, w + 1, max * 22 + 29);
+    game.render.recordFreshScreen(x, y, w + 1, max * 22 + 29);
     showCommonScrollMenu();
-    updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+    game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
 
     auto finishCommonScrollMenu = [&](int result)
     {
@@ -346,7 +346,7 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
                     menutop = 0;
                 }
                 showCommonScrollMenu();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
             }
             if (game.gui->event.key.key == SDLK_UP)
             {
@@ -365,7 +365,7 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
                     }
                 }
                 showCommonScrollMenu();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
             }
             if (game.gui->event.key.key == SDLK_PAGEDOWN)
             {
@@ -384,7 +384,7 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
                     menutop = 0;
                 }
                 showCommonScrollMenu();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
             }
             if (game.gui->event.key.key == SDLK_PAGEUP)
             {
@@ -399,7 +399,7 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
                     menutop = 0;
                 }
                 showCommonScrollMenu();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
             }
             break;
         case SDL_EVENT_KEY_UP:
@@ -419,8 +419,8 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
             }
             if (game.gui->event.button.button == SDL_BUTTON_LEFT)
             {
-                float sx = (float)game.gui->resolutionX / screenWidth(*game.gui);
-                float sy = (float)game.gui->resolutionY / screenHeight(*game.gui);
+                float sx = (float)game.gui->resolutionX / game.render.screenWidth();
+                float sy = (float)game.gui->resolutionY / game.render.screenHeight();
                 int emx = (int)(game.gui->event.button.x / sx);
                 int emy = (int)(game.gui->event.button.y / sy);
                 if (emx >= x && emx < x + w && emy > y && emy < y + max * 22 + 29)
@@ -443,7 +443,7 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
                     menutop = 0;
                 }
                 showCommonScrollMenu();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
             }
             if (game.gui->event.wheel.y > 0)
             {
@@ -462,13 +462,13 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
                     }
                 }
                 showCommonScrollMenu();
-                updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
             }
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = (float)game.gui->resolutionX / screenWidth(*game.gui);
-            float sy = (float)game.gui->resolutionY / screenHeight(*game.gui);
+            float sx = (float)game.gui->resolutionX / game.render.screenWidth();
+            float sy = (float)game.gui->resolutionY / game.render.screenHeight();
             int emx = (int)(game.gui->event.motion.x / sx);
             int emy = (int)(game.gui->event.motion.y / sy);
             if (emx >= x && emx < x + w && emy > y && emy < y + max * 22 + 29)
@@ -486,7 +486,7 @@ int commonScrollMenu(GuiContext& game, int x, int y, int w, int maxshow, std::sp
                 if (menup != menu)
                 {
                     showCommonScrollMenu();
-                    updateScreen(game, game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
+                    game.render.updateScreen(game.gui->surfaces().screen, x, y, w + 1, maxshow * 22 + 29);
                 }
             }
             break;
@@ -513,8 +513,8 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
     {
         uint32_t col_gray1 = SDL_MapRGB(SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format), SDL_GetSurfacePalette(game.gui->surfaces().screen), 120, 120, 120);
         uint32_t col_gray2 = SDL_MapRGB(SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format), SDL_GetSurfacePalette(game.gui->surfaces().screen), 60, 60, 60);
-        loadFreshScreen(game, x, y, areaW, areaH);
-        drawRectangle(game, game.gui->surfaces().screen, x, y, cols * cellW, maxShowRows * 22 + 6, 0, colColor(game, 255), 50);
+        game.render.loadFreshScreen(x, y, areaW, areaH);
+        game.render.drawRectangle(game.gui->surfaces().screen, x, y, cols * cellW, maxShowRows * 22 + 6, 0, game.render.colColor(255), 50);
         for (int r = 0; r < maxShowRows; r++)
         {
             for (int c = 0; c < cols; c++)
@@ -526,23 +526,23 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
                 }
                 if (static_cast<size_t>(idx) < disabled.size() && disabled[idx])
                 {
-                    drawShadowText(game, menuString[idx], x + 3 + c * cellW, y + 3 + 22 * r, col_gray1, col_gray2);
+                    game.render.drawShadowText(menuString[idx], x + 3 + c * cellW, y + 3 + 22 * r, col_gray1, col_gray2);
                 }
                 else if (idx == menu)
                 {
-                    drawShadowText(game, menuString[idx], x + 3 + c * cellW, y + 3 + 22 * r, colColor(game, 0x64), colColor(game, 0x66));
+                    game.render.drawShadowText(menuString[idx], x + 3 + c * cellW, y + 3 + 22 * r, game.render.colColor(0x64), game.render.colColor(0x66));
                 }
                 else
                 {
-                    drawShadowText(game, menuString[idx], x + 3 + c * cellW, y + 3 + 22 * r, colColor(game, 0x5), colColor(game, 0x7));
+                    game.render.drawShadowText(menuString[idx], x + 3 + c * cellW, y + 3 + 22 * r, game.render.colColor(0x5), game.render.colColor(0x7));
                 }
             }
         }
     };
 
-    recordFreshScreen(game, x, y, areaW, areaH);
+    game.render.recordFreshScreen(x, y, areaW, areaH);
     showGrid();
-    updateScreen(game, game.gui->surfaces().screen, x, y, areaW, areaH);
+    game.render.updateScreen(game.gui->surfaces().screen, x, y, areaW, areaH);
 
     while (SDL_WaitEvent(&game.gui->event))
     {
@@ -593,7 +593,7 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
             if (prev != menu)
             {
                 showGrid();
-                updateScreen(game, game.gui->surfaces().screen, x, y, areaW, areaH);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, areaW, areaH);
             }
             break;
         }
@@ -651,7 +651,7 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
                     }
                 }
                 showGrid();
-                updateScreen(game, game.gui->surfaces().screen, x, y, areaW, areaH);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, areaW, areaH);
             }
             if (game.gui->event.wheel.y > 0 && topRow > 0)
             {
@@ -665,7 +665,7 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
                     }
                 }
                 showGrid();
-                updateScreen(game, game.gui->surfaces().screen, x, y, areaW, areaH);
+                game.render.updateScreen(game.gui->surfaces().screen, x, y, areaW, areaH);
             }
             break;
         case SDL_EVENT_MOUSE_MOTION:
@@ -682,7 +682,7 @@ int commonGridMenu(GuiContext& game, int x, int y, int cols, int cellW, int maxS
                 {
                     menu = hit;
                     showGrid();
-                    updateScreen(game, game.gui->surfaces().screen, x, y, areaW, areaH);
+                    game.render.updateScreen(game.gui->surfaces().screen, x, y, areaW, areaH);
                 }
             }
             break;
@@ -775,8 +775,8 @@ void menuEsc(GuiContext& game)
                 {
                     i1 = teleportByList(game);
                 }
-                redraw(game);
-                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                game.render.redraw();
+                game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                 if (i1 != 0)
                 {
                     i = -1;
@@ -785,7 +785,7 @@ void menuEsc(GuiContext& game)
             }
             else
             {
-                drawTextWithRect(game, "子場景不可傳送!", 80, 30, 172, colColor(game, 0x21), colColor(game, 0x23));
+                game.render.drawTextWithRect("子場景不可傳送!", 80, 30, 172, game.render.colColor(0x21), game.render.colColor(0x23));
                 waitAnyKey(game);
             }
             break;
@@ -807,8 +807,8 @@ void menuEsc(GuiContext& game)
             {
                 game.owner.beginAction(InvokeScriptAction{statusEvent});
                 while (hasAutomaticWork(game.view.state) || needsGameInput(game.view.state)) driveGuiGameStep(game);
-                redraw(game);
-                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                game.render.redraw();
+                game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
             }
             else
             {
@@ -817,15 +817,15 @@ void menuEsc(GuiContext& game)
             break;
         }
         }
-        redraw(game);
-        updateScreen(game, game.gui->surfaces().screen, 80, 0, screenWidth(*game.gui) - 80, screenHeight(*game.gui));
+        game.render.redraw();
+        game.render.updateScreen(game.gui->surfaces().screen, 80, 0, game.render.screenWidth() - 80, game.render.screenHeight());
         if (game.view.state.location == 3)
         {
             break;
         }
     }
-    redraw(game);
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.redraw();
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
 }
 
 void showMenu(GuiContext& game, int menu)
@@ -839,20 +839,20 @@ void showMenu(GuiContext& game, int menu)
     word[5] = "傳送";
     word[6] = "系統";
     int max = 6;
-    redraw(game);
-    drawRectangle(game, game.gui->surfaces().screen, 27, 30, 46, max * 22 + 28, 0, colColor(game, 255), 50);
+    game.render.redraw();
+    game.render.drawRectangle(game.gui->surfaces().screen, 27, 30, 46, max * 22 + 28, 0, game.render.colColor(255), 50);
     for (int i = 0; i <= max; i++)
     {
         if (i == menu)
         {
-            drawShadowText(game, word[i], 30, 32 + 22 * i, colColor(game, 0x64), colColor(game, 0x66));
+            game.render.drawShadowText(word[i], 30, 32 + 22 * i, game.render.colColor(0x64), game.render.colColor(0x66));
         }
         else
         {
-            drawShadowText(game, word[i], 30, 32 + 22 * i, colColor(game, 0x5), colColor(game, 0x7));
+            game.render.drawShadowText(word[i], 30, 32 + 22 * i, game.render.colColor(0x5), game.render.colColor(0x7));
         }
     }
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
 }
 
 int selectGuiItem(GuiContext& game)
@@ -926,14 +926,14 @@ int selectGuiItem(GuiContext& game)
         if (menu == 6)
         {
             sortById = true;
-            redraw(game);
+            game.render.redraw();
             continue;
         }
 
         if (menu >= 0 && menu < 6)
         {
-            redraw(game);
-            recordFreshScreen(game, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            game.render.redraw();
+            game.render.recordFreshScreen(0, 0, game.render.screenWidth(), game.render.screenHeight());
             auto itemSlots = inventorySlots(game.view.state, itemType);
             if (sortById)
                 std::stable_sort(itemSlots.begin(), itemSlots.end(), [&](int first, int second) {
@@ -951,11 +951,11 @@ int selectGuiItem(GuiContext& game)
             auto showMenuItem = [&]()
             {
                 int w2 = col * 42 + 8;
-                loadFreshScreen(game, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
-                drawRectangle(game, game.gui->surfaces().screen, 110, 30, w2, 25, 0, colColor(game, 255), 50);
-                drawRectangle(game, game.gui->surfaces().screen, 110, 60, w2, 25, 0, colColor(game, 255), 50);
-                drawRectangle(game, game.gui->surfaces().screen, 110, 90, w2, 218, 0, colColor(game, 255), 50);
-                drawRectangle(game, game.gui->surfaces().screen, 110, 313, w2, 25, 0, colColor(game, 255), 50);
+                game.render.loadFreshScreen(0, 0, game.render.screenWidth(), game.render.screenHeight());
+                game.render.drawRectangle(game.gui->surfaces().screen, 110, 30, w2, 25, 0, game.render.colColor(255), 50);
+                game.render.drawRectangle(game.gui->surfaces().screen, 110, 60, w2, 25, 0, game.render.colColor(255), 50);
+                game.render.drawRectangle(game.gui->surfaces().screen, 110, 90, w2, 218, 0, game.render.colColor(255), 50);
+                game.render.drawRectangle(game.gui->surfaces().screen, 110, 313, w2, 25, 0, game.render.colColor(255), 50);
 
                 for (int i12 = 0; i12 < row; i12++)
                 {
@@ -969,11 +969,11 @@ int selectGuiItem(GuiContext& game)
                             {
                                 if (i12 == y && i22 == x)
                                 {
-                                    drawIPic(game, num, i22 * 42 + 115, i12 * 42 + 95, 0, 0, 0, 0);
+                                    game.render.drawIPic(num, i22 * 42 + 115, i12 * 42 + 95, 0, 0, 0, 0);
                                 }
                                 else
                                 {
-                                    drawIPic(game, num, i22 * 42 + 115, i12 * 42 + 95, 0, 25, 0, 15);
+                                    game.render.drawIPic(num, i22 * 42 + 115, i12 * 42 + 95, 0, 25, 0, 15);
                                 }
                             }
                         }
@@ -990,31 +990,31 @@ int selectGuiItem(GuiContext& game)
                 if (listnum2 >= 0 && listnum2 < game.view.content.maxItemAmount && game.view.state.inventory[listnum2].Amount > 0)
                 {
                     auto buf = std::format("{:5d}", game.view.state.inventory[listnum2].Amount);
-                    drawEngShadowText(game, buf, 110 + w2 - 80, 32, colColor(game, 0x64), colColor(game, 0x66));
+                    game.render.drawEngShadowText(buf, 110 + w2 - 80, 32, game.render.colColor(0x64), game.render.colColor(0x66));
 
                     std::string itemName = cp950toutf8(game.view.state.items[item2].Name, sizeof(game.view.state.items[item2].Name));
-                    drawShadowText(game, itemName, 110 + w2 / 2 - (int)drawLength(itemName) * 5, 32, colColor(game, 0x21), colColor(game, 0x23));
+                    game.render.drawShadowText(itemName, 110 + w2 / 2 - (int)drawLength(itemName) * 5, 32, game.render.colColor(0x21), game.render.colColor(0x23));
 
                     std::string intro = cp950toutf8(game.view.state.items[item2].Introduction, sizeof(game.view.state.items[item2].Introduction));
-                    drawShadowText(game, intro, 110 + w2 / 2 - (int)drawLength(intro) * 5, 62, colColor(game, 0x5), colColor(game, 0x7));
+                    game.render.drawShadowText(intro, 110 + w2 / 2 - (int)drawLength(intro) * 5, 62, game.render.colColor(0x5), game.render.colColor(0x7));
 
                     std::string typeNames[] = { "劇情物品", "神兵寶甲", "武功秘笈", "靈丹妙藥", "傷人暗器" };
                     if (game.view.state.items[item2].ItemType >= 0 && game.view.state.items[item2].ItemType <= 4)
                     {
-                        drawShadowText(game, typeNames[game.view.state.items[item2].ItemType], 117, 315, colColor(game, 0x21), colColor(game, 0x23));
+                        game.render.drawShadowText(typeNames[game.view.state.items[item2].ItemType], 117, 315, game.render.colColor(0x21), game.render.colColor(0x23));
                     }
 
                     if (game.view.state.items[item2].User >= 0)
                     {
-                        drawShadowText(game, "使用人：", 207, 315, colColor(game, 0x21), colColor(game, 0x23));
+                        game.render.drawShadowText("使用人：", 207, 315, game.render.colColor(0x21), game.render.colColor(0x23));
                         std::string userName = cp950toutf8(game.view.state.roles[game.view.state.items[item2].User].Name, sizeof(game.view.state.roles[game.view.state.items[item2].User].Name));
-                        drawShadowText(game, userName, 297, 315, colColor(game, 0x64), colColor(game, 0x66));
+                        game.render.drawShadowText(userName, 297, 315, game.render.colColor(0x64), game.render.colColor(0x66));
                     }
                     if (item2 == game.view.content.compassId)
                     {
-                        drawShadowText(game, "你的位置：", 207, 315, colColor(game, 0x21), colColor(game, 0x23));
+                        game.render.drawShadowText("你的位置：", 207, 315, game.render.colColor(0x21), game.render.colColor(0x23));
                         buf = std::format("{:3d}, {:3d}", game.view.state.worldY, game.view.state.worldX);
-                        drawEngShadowText(game, buf, 317, 315, colColor(game, 0x64), colColor(game, 0x66));
+                        game.render.drawEngShadowText(buf, 317, 315, game.render.colColor(0x64), game.render.colColor(0x66));
                     }
                 }
 
@@ -1066,7 +1066,7 @@ int selectGuiItem(GuiContext& game)
 
                     if (len22 + len32 + extraRows > 0)
                     {
-                        drawRectangle(game, game.gui->surfaces().screen, 110, 344, w2, 20 * (rows22 + rows32 + extraRows) + 5, 0, colColor(game, 255), 50);
+                        game.render.drawRectangle(game.gui->surfaces().screen, 110, 344, w2, 20 * (rows22 + rows32 + extraRows) + 5, 0, game.render.colColor(255), 50);
                     }
 
                     int i12 = 0;
@@ -1091,16 +1091,16 @@ int selectGuiItem(GuiContext& game)
                             uint32_t c1, c2;
                             if (i3 == 0 || i3 == 5)
                             {
-                                c1 = colColor(game, 0x10);
-                                c2 = colColor(game, 0x13);
+                                c1 = game.render.colColor(0x10);
+                                c2 = game.render.colColor(0x13);
                             }
                             else
                             {
-                                c1 = colColor(game, 0x64);
-                                c2 = colColor(game, 0x66);
+                                c1 = game.render.colColor(0x64);
+                                c2 = game.render.colColor(0x66);
                             }
-                            drawShadowText(game, words22[i3], 117 + (i12 % 6) * 95, i12 / 6 * 20 + 346, colColor(game, 0x5), colColor(game, 0x7));
-                            drawShadowText(game, buf2, 137 + (i12 % 6) * 95, i12 / 6 * 20 + 346, c1, c2);
+                            game.render.drawShadowText(words22[i3], 117 + (i12 % 6) * 95, i12 / 6 * 20 + 346, game.render.colColor(0x5), game.render.colColor(0x7));
+                            game.render.drawShadowText(buf2, 137 + (i12 % 6) * 95, i12 / 6 * 20 + 346, c1, c2);
                             i12++;
                         }
                     }
@@ -1127,16 +1127,16 @@ int selectGuiItem(GuiContext& game)
                             uint32_t c1, c2;
                             if (i3 == 1)
                             {
-                                c1 = colColor(game, 0x10);
-                                c2 = colColor(game, 0x13);
+                                c1 = game.render.colColor(0x10);
+                                c2 = game.render.colColor(0x13);
                             }
                             else
                             {
-                                c1 = colColor(game, 0x64);
-                                c2 = colColor(game, 0x66);
+                                c1 = game.render.colColor(0x64);
+                                c2 = game.render.colColor(0x66);
                             }
-                            drawShadowText(game, words32[i3], 117 + (i12 % 6) * 95, (rows22 + i12 / 6) * 20 + 346, colColor(game, 0x50), colColor(game, 0x4E));
-                            drawShadowText(game, buf2, 137 + (i12 % 6) * 95, (rows22 + i12 / 6) * 20 + 346, c1, c2);
+                            game.render.drawShadowText(words32[i3], 117 + (i12 % 6) * 95, (rows22 + i12 / 6) * 20 + 346, game.render.colColor(0x50), game.render.colColor(0x4E));
+                            game.render.drawShadowText(buf2, 137 + (i12 % 6) * 95, (rows22 + i12 / 6) * 20 + 346, c1, c2);
                             i12++;
                         }
                     }
@@ -1145,8 +1145,8 @@ int selectGuiItem(GuiContext& game)
                     {
                         std::string roleName = cp950toutf8(game.view.state.roles[game.view.state.items[item2].OnlyPracRole].Name, sizeof(game.view.state.roles[game.view.state.items[item2].OnlyPracRole].Name));
                         int onlyRoleY = (rows22 + rows32) * 20 + 346;
-                        drawShadowText(game, "僅限修煉", 117, onlyRoleY, colColor(game, 0x50), colColor(game, 0x4E));
-                        drawShadowText(game, roleName, 207, onlyRoleY, colColor(game, 0x64), colColor(game, 0x66));
+                        game.render.drawShadowText("僅限修煉", 117, onlyRoleY, game.render.colColor(0x50), game.render.colColor(0x4E));
+                        game.render.drawShadowText(roleName, 207, onlyRoleY, game.render.colColor(0x64), game.render.colColor(0x66));
                     }
 
                     // 如果可修炼出武功，显示武功名、10级威力、攻击范围
@@ -1166,15 +1166,15 @@ int selectGuiItem(GuiContext& game)
                         default: areaStr = std::format("{}", areaType); break;
                         }
                         int magicY = (rows22 + rows32 + extraRows) * 20 + 346 + 5;
-                        drawRectangle(game, game.gui->surfaces().screen, 110, magicY, w2, 25, 0, colColor(game, 255), 50);
-                        drawShadowText(game, "修炼", 117, magicY + 3, colColor(game, 0x50), colColor(game, 0x4E));
-                        drawShadowText(game, magicName, 157, magicY + 3, colColor(game, 0x21), colColor(game, 0x23));
-                        drawShadowText(game, "威力", 317, magicY + 3, colColor(game, 0x5), colColor(game, 0x7));
-                        drawShadowText(game, std::format("{}", atk10), 357, magicY + 3, colColor(game, 0x64), colColor(game, 0x66));
-                        drawShadowText(game, "經驗", 397, magicY + 3, colColor(game, 0x5), colColor(game, 0x7));
-                        drawShadowText(game, std::format("{}", game.view.state.items[item2].NeedExp), 437, magicY + 3, colColor(game, 0x64), colColor(game, 0x66));
-                        drawShadowText(game, "範圍", 477, magicY + 3, colColor(game, 0x5), colColor(game, 0x7));
-                        drawShadowText(game, areaStr, 517, magicY + 3, colColor(game, 0x64), colColor(game, 0x66));
+                        game.render.drawRectangle(game.gui->surfaces().screen, 110, magicY, w2, 25, 0, game.render.colColor(255), 50);
+                        game.render.drawShadowText("修炼", 117, magicY + 3, game.render.colColor(0x50), game.render.colColor(0x4E));
+                        game.render.drawShadowText(magicName, 157, magicY + 3, game.render.colColor(0x21), game.render.colColor(0x23));
+                        game.render.drawShadowText("威力", 317, magicY + 3, game.render.colColor(0x5), game.render.colColor(0x7));
+                        game.render.drawShadowText(std::format("{}", atk10), 357, magicY + 3, game.render.colColor(0x64), game.render.colColor(0x66));
+                        game.render.drawShadowText("經驗", 397, magicY + 3, game.render.colColor(0x5), game.render.colColor(0x7));
+                        game.render.drawShadowText(std::format("{}", game.view.state.items[item2].NeedExp), 437, magicY + 3, game.render.colColor(0x64), game.render.colColor(0x66));
+                        game.render.drawShadowText("範圍", 477, magicY + 3, game.render.colColor(0x5), game.render.colColor(0x7));
+                        game.render.drawShadowText(areaStr, 517, magicY + 3, game.render.colColor(0x64), game.render.colColor(0x66));
                     }
                 }
 
@@ -1182,7 +1182,7 @@ int selectGuiItem(GuiContext& game)
             };
 
             showMenuItem();
-            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
 
             auto runItemMenu = [&]() -> int
             {
@@ -1208,7 +1208,7 @@ int selectGuiItem(GuiContext& game)
                                 y = row - 1;
                             }
                             showMenuItem();
-                            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         }
                         if (game.gui->event.key.key == SDLK_UP)
                         {
@@ -1222,7 +1222,7 @@ int selectGuiItem(GuiContext& game)
                                 }
                             }
                             showMenuItem();
-                            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         }
                         if (game.gui->event.key.key == SDLK_PAGEDOWN)
                         {
@@ -1241,7 +1241,7 @@ int selectGuiItem(GuiContext& game)
                                 }
                             }
                             showMenuItem();
-                            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         }
                         if (game.gui->event.key.key == SDLK_PAGEUP)
                         {
@@ -1256,7 +1256,7 @@ int selectGuiItem(GuiContext& game)
                                 }
                             }
                             showMenuItem();
-                            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         }
                         if (game.gui->event.key.key == SDLK_RIGHT)
                         {
@@ -1266,7 +1266,7 @@ int selectGuiItem(GuiContext& game)
                                 x = 0;
                             }
                             showMenuItem();
-                            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         }
                         if (game.gui->event.key.key == SDLK_LEFT)
                         {
@@ -1276,7 +1276,7 @@ int selectGuiItem(GuiContext& game)
                                 x = col - 1;
                             }
                             showMenuItem();
-                            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         }
                         break;
                     case SDL_EVENT_KEY_UP:
@@ -1303,8 +1303,8 @@ int selectGuiItem(GuiContext& game)
                         {
                             // 手机触屏防误触: TouchWalk关闭时(防误触模式)鼠标点击无效，仅虚拟按键可操作
                             if (game.gui->cellPhone != 0 && !game.gui->touchWalk) { break; }
-                            int mx = (int)(game.gui->event.button.x / ((float)game.gui->resolutionX / screenWidth(*game.gui)));
-                            int my = (int)(game.gui->event.button.y / ((float)game.gui->resolutionY / screenHeight(*game.gui)));
+                            int mx = (int)(game.gui->event.button.x / ((float)game.gui->resolutionX / game.render.screenWidth()));
+                            int my = (int)(game.gui->event.button.y / ((float)game.gui->resolutionY / game.render.screenHeight()));
                             if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
                             {
                                 int sel_idx = y * col + x + atlu;
@@ -1331,7 +1331,7 @@ int selectGuiItem(GuiContext& game)
                                 y = row - 1;
                             }
                             showMenuItem();
-                            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         }
                         if (game.gui->event.wheel.y > 0)
                         {
@@ -1345,15 +1345,15 @@ int selectGuiItem(GuiContext& game)
                                 }
                             }
                             showMenuItem();
-                            updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                            game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                         }
                         break;
                     case SDL_EVENT_MOUSE_MOTION:
                     {
                         // 手机触屏防误触: TouchWalk关闭时(防误触模式)鼠标移动无效
                         if (game.gui->cellPhone != 0 && !game.gui->touchWalk) { break; }
-                        int mx = (int)(game.gui->event.motion.x / ((float)game.gui->resolutionX / screenWidth(*game.gui)));
-                        int my = (int)(game.gui->event.motion.y / ((float)game.gui->resolutionY / screenHeight(*game.gui)));
+                        int mx = (int)(game.gui->event.motion.x / ((float)game.gui->resolutionX / game.render.screenWidth()));
+                        int my = (int)(game.gui->event.motion.y / ((float)game.gui->resolutionY / game.render.screenHeight()));
                         if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
                         {
                             int xp = x, yp = y;
@@ -1378,7 +1378,7 @@ int selectGuiItem(GuiContext& game)
                             if (x != xp || y != yp)
                             {
                                 showMenuItem();
-                                updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+                                game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
                             }
                         }
                         break;
@@ -1391,7 +1391,7 @@ int selectGuiItem(GuiContext& game)
             const int selected = runItemMenu();
             if (selected >= 0) return selected;
         }
-        redraw(game);
+        game.render.redraw();
         if (game.view.state.location == 2)
         {
             break;
@@ -1408,17 +1408,17 @@ void drawItemFrame(GuiContext& game, int x, int y)
     {
         uint8_t t = 250 - i * 3;
         uint32_t c = SDL_MapSurfaceRGB(game.gui->surfaces().screen, t, t, t);
-        putPixel(game, game.gui->surfaces().screen, x * d + 6 + i + xp, y * d + 36 + yp, c);
-        putPixel(game, game.gui->surfaces().screen, x * d + 6 + 39 - i + xp, y * d + 36 + 39 + yp, c);
-        putPixel(game, game.gui->surfaces().screen, x * d + 6 + xp, y * d + 36 + i + yp, c);
-        putPixel(game, game.gui->surfaces().screen, x * d + 6 + 39 + xp, y * d + 36 + 39 - i + yp, c);
+        game.render.putPixel(game.gui->surfaces().screen, x * d + 6 + i + xp, y * d + 36 + yp, c);
+        game.render.putPixel(game.gui->surfaces().screen, x * d + 6 + 39 - i + xp, y * d + 36 + 39 + yp, c);
+        game.render.putPixel(game.gui->surfaces().screen, x * d + 6 + xp, y * d + 36 + i + yp, c);
+        game.render.putPixel(game.gui->surfaces().screen, x * d + 6 + 39 + xp, y * d + 36 + 39 - i + yp, c);
     }
 }
 
 void menuLeave(GuiContext& game)
 {
     std::string str = mods::active(game.view).partySelectionPrompt();
-    drawTextWithRect(game, str, 80, 30, 132, colColor(game, 0x21), colColor(game, 0x23));
+    game.render.drawTextWithRect(str, 80, 30, 132, game.render.colColor(0x21), game.render.colColor(0x23));
     int menu = selectOneTeamMember(game, 80, 65, "%3d", 15, 0);
     if (menu >= 0)
     {
@@ -1426,8 +1426,8 @@ void menuLeave(GuiContext& game)
         if (result.outcome.accepted) driveGuiGameOperation(game);
         playGuiGameEvents(game);
     }
-    redraw(game);
-    updateScreen(game, game.gui->surfaces().screen, 0, 0, screenWidth(*game.gui), screenHeight(*game.gui));
+    game.render.redraw();
+    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
 }
 
 

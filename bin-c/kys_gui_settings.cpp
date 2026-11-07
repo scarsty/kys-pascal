@@ -113,7 +113,7 @@ static std::string growthSettingLabel(GuiContext& game)
 static void menuGrowthSettings(GuiContext& game, const SDL_Rect& parent, const std::function<void()>& onChange)
 {
     const int x = parent.x + parent.w + 7, y = parent.y;
-    const int width = std::min(390, screenWidth(*game.gui) - x - 10);
+    const int width = std::min(390, game.render.screenWidth() - x - 10);
     constexpr int rowHeight = 48;
     const int priorityY = 52 + 4 * rowHeight + 8;
     const int height = std::max(parent.h, priorityY + 122);
@@ -151,40 +151,40 @@ static void menuGrowthSettings(GuiContext& game, const SDL_Rect& parent, const s
     auto draw = [&]()
     {
         restore();
-        drawRectangle(game, game.gui->surfaces().screen, x, y, width - 1, height - 1, 0, colColor(game, 0xFF), 75);
-        drawShadowText(game, "升級成長", x + 12, y + 4, colColor(game, 0x64), colColor(game, 0x66));
-        drawShadowText(game, "戰鬥隨機不變", x + 12, y + 27, descriptionColor, shadowColor);
+        game.render.drawRectangle(game.gui->surfaces().screen, x, y, width - 1, height - 1, 0, game.render.colColor(0xFF), 75);
+        game.render.drawShadowText("升級成長", x + 12, y + 4, game.render.colColor(0x64), game.render.colColor(0x66));
+        game.render.drawShadowText("戰鬥隨機不變", x + 12, y + 27, descriptionColor, shadowColor);
         for (int i = 0; i < 7; ++i)
         {
             const auto& rect = targets[i];
             bool active = i < 4 ? i == static_cast<int>(getGrowthMode(game.view)) :
                 i < 6 ? i - 4 == static_cast<int>(getGrowthMaxPriority(game.view)) : false;
-            uint32_t frame = !enabled(i) ? disabledColor : colColor(game, i == selected ? 0x64 : 0x07);
+            uint32_t frame = !enabled(i) ? disabledColor : game.render.colColor(i == selected ? 0x64 : 0x07);
             if (i == selected || i >= 4)
-                drawRectangle(game, game.gui->surfaces().screen, rect.x, rect.y, rect.w - 1, rect.h - 1, 0, frame, 55);
-            uint32_t text = !enabled(i) ? disabledColor : colColor(game, active || i == selected ? 0x64 : 0x05);
+                game.render.drawRectangle(game.gui->surfaces().screen, rect.x, rect.y, rect.w - 1, rect.h - 1, 0, frame, 55);
+            uint32_t text = !enabled(i) ? disabledColor : game.render.colColor(active || i == selected ? 0x64 : 0x05);
             if (i < 4)
             {
-                drawShadowText(game, active ? "[x]" : "[ ]", rect.x + 4, rect.y, text, colColor(game, 0x07));
-                drawShadowText(game, names[i], rect.x + 42, rect.y, text, colColor(game, 0x07));
-                if (active) drawShadowText(game, "使用中", rect.x + rect.w - 64, rect.y, text, colColor(game, 0x07));
-                drawShadowText(game, descriptions[i], rect.x + 4, rect.y + 21, descriptionColor, shadowColor);
+                game.render.drawShadowText(active ? "[x]" : "[ ]", rect.x + 4, rect.y, text, game.render.colColor(0x07));
+                game.render.drawShadowText(names[i], rect.x + 42, rect.y, text, game.render.colColor(0x07));
+                if (active) game.render.drawShadowText("使用中", rect.x + rect.w - 64, rect.y, text, game.render.colColor(0x07));
+                game.render.drawShadowText(descriptions[i], rect.x + 4, rect.y + 21, descriptionColor, shadowColor);
             }
             else if (i < 6)
             {
-                drawShadowText(game, active ? "[x]" : "[ ]", rect.x + 4, rect.y + 3, text, shadowColor);
-                drawShadowText(game, i == 4 ? "三維高、內力低" : "內力高、三維低", rect.x + 42, rect.y + 3, text, shadowColor);
+                game.render.drawShadowText(active ? "[x]" : "[ ]", rect.x + 4, rect.y + 3, text, shadowColor);
+                game.render.drawShadowText(i == 4 ? "三維高、內力低" : "內力高、三維低", rect.x + 42, rect.y + 3, text, shadowColor);
             }
-            else drawShadowText(game, "< 返回", rect.x + 8, rect.y + 2, text, colColor(game, 0x07));
+            else game.render.drawShadowText("< 返回", rect.x + 8, rect.y + 2, text, game.render.colColor(0x07));
         }
-        drawShadowText(game, "最大檔取捨", x + 12, y + priorityY, colColor(game, 0x05), colColor(game, 0x07));
-        drawShadowText(game, "僅最大檔生效", x + width - 132, y + priorityY, descriptionColor, shadowColor);
-        drawShadowText(game, "選擇即保存", x + width - 112, y + height - 29, descriptionColor, shadowColor);
-        updateScreen(game, game.gui->surfaces().screen, x, y, width, height);
+        game.render.drawShadowText("最大檔取捨", x + 12, y + priorityY, game.render.colColor(0x05), game.render.colColor(0x07));
+        game.render.drawShadowText("僅最大檔生效", x + width - 132, y + priorityY, descriptionColor, shadowColor);
+        game.render.drawShadowText("選擇即保存", x + width - 112, y + height - 29, descriptionColor, shadowColor);
+        game.render.updateScreen(game.gui->surfaces().screen, x, y, width, height);
     };
     auto hit = [&](float px, float py)
     {
-        int mx = int(px * screenWidth(*game.gui) / game.gui->resolutionX), my = int(py * screenHeight(*game.gui) / game.gui->resolutionY);
+        int mx = int(px * game.render.screenWidth() / game.gui->resolutionX), my = int(py * game.render.screenHeight() / game.gui->resolutionY);
         for (int i = 0; i < 7; ++i)
         {
             const auto& rect = targets[i];
@@ -223,8 +223,8 @@ static void menuGrowthSettings(GuiContext& game, const SDL_Rect& parent, const s
             close = game.gui->event.button.button == SDL_BUTTON_RIGHT;
             if (game.gui->event.button.button == SDL_BUTTON_LEFT)
             {
-                const int mx = int(game.gui->event.button.x * screenWidth(*game.gui) / game.gui->resolutionX);
-                const int my = int(game.gui->event.button.y * screenHeight(*game.gui) / game.gui->resolutionY);
+                const int mx = int(game.gui->event.button.x * game.render.screenWidth() / game.gui->resolutionX);
+                const int my = int(game.gui->event.button.y * game.render.screenHeight() / game.gui->resolutionY);
                 if (mx >= parent.x && mx < parent.x + parent.w && my >= parent.y && my < parent.y + parent.h)
                 {
                     // Let the settings menu handle the same click after closing its child.
@@ -254,7 +254,7 @@ static void menuGrowthSettings(GuiContext& game, const SDL_Rect& parent, const s
     game.gui->event.key.key = 0;
     game.gui->event.button.button = 0;
     restore();
-    updateScreen(game, game.gui->surfaces().screen, x, y, width, height);
+    game.render.updateScreen(game.gui->surfaces().screen, x, y, width, height);
 }
 
 void menuSettings(GuiContext& game)
@@ -357,7 +357,7 @@ void menuSettings(GuiContext& game)
     auto showSettingsMenu = [&](int menu)
     {
         restoreSettingsBackground();
-        drawRectangle(game, game.gui->surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW, settingsMenuMax * 22 + 28, 0, colColor(game, 0xFF), 50);
+        game.render.drawRectangle(game.gui->surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW, settingsMenuMax * 22 + 28, 0, game.render.colColor(0xFF), 50);
 
         const std::string labels[17] = {
             "地圖延時", "場景延時", "戰鬥延時", "音樂音量", "音效音量", "經驗倍率",
@@ -385,20 +385,20 @@ void menuSettings(GuiContext& game)
 
         for (int row = 0; row <= settingsMenuMax; row++)
         {
-            uint32_t col1 = (row == menu) ? colColor(game, 0x64) : colColor(game, 0x05);
-            uint32_t col2 = (row == menu) ? colColor(game, 0x66) : colColor(game, 0x07);
+            uint32_t col1 = (row == menu) ? game.render.colColor(0x64) : game.render.colColor(0x05);
+            uint32_t col2 = (row == menu) ? game.render.colColor(0x66) : game.render.colColor(0x07);
             int y = settingsMenuY + 2 + 22 * row;
-            drawShadowText(game, labels[row], settingsMenuX + 3, y, col1, col2);
+            game.render.drawShadowText(labels[row], settingsMenuX + 3, y, col1, col2);
             if (row < settingsMenuMax)
             {
                 const bool submenu = row == 11 && hasConfigurableGrowth(game.view);
                 int stateX = stateRight - drawLength(states[row]) * 10 - (submenu ? 16 : 0);
-                drawShadowText(game, states[row], stateX, y, col1, col2);
-                if (submenu) drawShadowText(game, ">", stateRight - 10, y, col1, col2);
+                game.render.drawShadowText(states[row], stateX, y, col1, col2);
+                if (submenu) game.render.drawShadowText(">", stateRight - 10, y, col1, col2);
             }
         }
 
-        updateScreen(game, game.gui->surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH);
+        game.render.updateScreen(game.gui->surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH);
     };
 
     int i = 0;
@@ -469,8 +469,8 @@ void menuSettings(GuiContext& game)
             }
             if (game.gui->event.button.button == SDL_BUTTON_LEFT)
             {
-                float sx = (float)game.gui->resolutionX / screenWidth(*game.gui);
-                float sy = (float)game.gui->resolutionY / screenHeight(*game.gui);
+                float sx = (float)game.gui->resolutionX / game.render.screenWidth();
+                float sy = (float)game.gui->resolutionY / game.render.screenHeight();
                 int emx = (int)(game.gui->event.button.x / sx);
                 int emy = (int)(game.gui->event.button.y / sy);
                 if (emx > settingsMenuX && emx < settingsMenuX + settingsMenuW && emy > settingsMenuY && emy < settingsMenuY + settingsMenuH)
@@ -511,8 +511,8 @@ void menuSettings(GuiContext& game)
             continue;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = (float)game.gui->resolutionX / screenWidth(*game.gui);
-            float sy = (float)game.gui->resolutionY / screenHeight(*game.gui);
+            float sx = (float)game.gui->resolutionX / game.render.screenWidth();
+            float sy = (float)game.gui->resolutionY / game.render.screenHeight();
             int emx = (int)(game.gui->event.motion.x / sx);
             int emy = (int)(game.gui->event.motion.y / sy);
             if (emx >= settingsMenuX && emx < settingsMenuX + settingsMenuW && emy > settingsMenuY && emy < settingsMenuY + settingsMenuH)
@@ -564,7 +564,7 @@ void menuSettings(GuiContext& game)
             saveSystemToggleSettings(game);
             break;
         case 7:
-            switchFullscreen(game);
+            game.render.switchFullscreen();
             saveSystemToggleSettings(game);
             break;
         case 8:
@@ -600,7 +600,7 @@ void menuSettings(GuiContext& game)
             saveSystemToggleSettings(game);
             if (game.view.state.location == 2)
             {
-                redraw(game);
+                game.render.redraw();
             }
             break;
         case 14:
@@ -608,18 +608,18 @@ void menuSettings(GuiContext& game)
             saveSystemToggleSettings(game);
             if (game.view.state.location == 1)
             {
-                initialScene(game);
+                game.render.initialScene();
             }
             else if (game.view.state.location == 2)
             {
-                initialBFieldImage(game);
+                game.render.initialBFieldImage();
             }
-            redraw(game);
+            game.render.redraw();
             break;
         case 15:
             game.gui->smooth = game.gui->smooth == 0 ? 2 : 0;
             saveIntegerSetting("system", "SMOOTH", game.gui->smooth);
-            applyRenderScale(*game.gui);
+            game.render.applyRenderScale();
             break;
         case 16:
             i = -1;
@@ -637,7 +637,7 @@ void menuSettings(GuiContext& game)
     }
 
     restoreSettingsBackground();
-    updateScreen(game, game.gui->surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH);
+    game.render.updateScreen(game.gui->surfaces().screen, settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH);
 }
 
 

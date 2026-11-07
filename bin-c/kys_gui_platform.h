@@ -6,6 +6,7 @@
 namespace kysppc
 {
 struct GuiContext;
+class GuiRenderer;
 class GuiResources;
 struct TPosition;
 struct TBuildInfo;
@@ -13,16 +14,16 @@ bool eventFilter(void* p, SDL_Event* e);
 
 // 系统
 void changeCol(GuiContext& game);
-void updateScreen(GuiContext& game, SDL_Surface* scr1, int x, int y, int w, int h);
+
 void getMouseState(GuiResources& gui, int& x, int& y);
-void resizeWindow(GuiResources& gui, int w, int h);
-void switchFullscreen(GuiContext& game);
+
+
 void quitConfirm(GuiContext& game);
 uint32_t checkBasicEvent(GuiContext& game);
 int angleToDirection(GuiResources& gui, double y, double x);
-void updateAllScreen(GuiContext& game);
-void applyRenderScale(GuiResources& gui);
-void transBlackScreen(GuiContext& game);
+
+
+
 void cleanKeyValue(GuiResources& gui);
 bool inReturn(GuiResources& gui, int x, int y);
 bool inEscape(GuiResources& gui, int x, int y);
