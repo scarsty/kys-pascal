@@ -1,3 +1,4 @@
+#include "kys_gui_resources.h"
 #include "kys_gui_context.h"
 #include "kys_frontend.h"
 
@@ -22,6 +23,9 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <ctime>
+#include <stdexcept>
+#include "kys_gui_utils.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -61,36 +65,35 @@ SDL_Surface* loadSurfaceFromMem(const char* p, int len)
 
 void GuiRenderer::readTiles()
 {
-    auto& game = *this;
 
-    std::string path = game.view.content.appPath;
+    std::string path = view.content.appPath;
 #ifdef __EMSCRIPTEN__
-    game.gui->mIdx = readBinaryVector<int>(path + "resource/mmap.idx");
-    game.gui->sIdx = readBinaryVector<int>(path + "resource/sdx");
-    game.gui->wIdx = readBinaryVector<int>(path + "resource/wdx");
-    game.gui->mPicAmount = (int)game.gui->mIdx.size();
-    game.gui->sPicAmount = (int)game.gui->sIdx.size();
-    game.gui->bPicAmount = (int)game.gui->wIdx.size();
+    gui->mIdx = readBinaryVector<int>(path + "resource/mmap.idx");
+    gui->sIdx = readBinaryVector<int>(path + "resource/sdx");
+    gui->wIdx = readBinaryVector<int>(path + "resource/wdx");
+    gui->mPicAmount = (int)gui->mIdx.size();
+    gui->sPicAmount = (int)gui->sIdx.size();
+    gui->bPicAmount = (int)gui->wIdx.size();
 #else
-    loadIdxGrp(path + "resource/mmap.idx", path + "resource/mmap.grp", game.gui->mIdx, game.gui->mPic);
-    game.gui->mPicAmount = (int)game.gui->mIdx.size();
-    loadIdxGrp(path + "resource/sdx", path + "resource/smp", game.gui->sIdx, game.gui->sPic);
-    game.gui->sPicAmount = (int)game.gui->sIdx.size();
-    loadIdxGrp(path + "resource/wdx", path + "resource/wmp", game.gui->wIdx, game.gui->wPic);
-    game.gui->bPicAmount = (int)game.gui->wIdx.size();
+    loadIdxGrp(path + "resource/mmap.idx", path + "resource/mmap.grp", gui->mIdx, gui->mPic);
+    gui->mPicAmount = (int)gui->mIdx.size();
+    loadIdxGrp(path + "resource/sdx", path + "resource/smp", gui->sIdx, gui->sPic);
+    gui->sPicAmount = (int)gui->sIdx.size();
+    loadIdxGrp(path + "resource/wdx", path + "resource/wmp", gui->wIdx, gui->wPic);
+    gui->bPicAmount = (int)gui->wIdx.size();
 #endif
 #ifndef __EMSCRIPTEN__
-    loadIdxGrp(path + "resource/eft.idx", path + "resource/eft.grp", game.gui->eIdx, game.gui->ePic);
-    game.gui->ePicAmount = (int)game.gui->eIdx.size();
-    loadIdxGrp(path + "resource/cloud.idx", path + "resource/cloud.grp", game.gui->cIdx, game.gui->cPic);
-    game.gui->cPicAmount = (int)game.gui->cIdx.size();
-    loadIdxGrp(path + "resource/hdgrp.idx", path + "resource/hdgrp.grp", game.gui->hIdx, game.gui->hPic);
-    game.gui->hPicAmount = (int)game.gui->hIdx.size();
+    loadIdxGrp(path + "resource/eft.idx", path + "resource/eft.grp", gui->eIdx, gui->ePic);
+    gui->ePicAmount = (int)gui->eIdx.size();
+    loadIdxGrp(path + "resource/cloud.idx", path + "resource/cloud.grp", gui->cIdx, gui->cPic);
+    gui->cPicAmount = (int)gui->cIdx.size();
+    loadIdxGrp(path + "resource/hdgrp.idx", path + "resource/hdgrp.grp", gui->hIdx, gui->hPic);
+    gui->hPicAmount = (int)gui->hIdx.size();
 #else
-    game.gui->cIdx = readBinaryVector<int>(path + "resource/cloud.idx");
-    game.gui->cPicAmount = static_cast<int>(game.gui->cIdx.size());
+    gui->cIdx = readBinaryVector<int>(path + "resource/cloud.idx");
+    gui->cPicAmount = static_cast<int>(gui->cIdx.size());
 #endif
-    loadIdxGrp(path + "resource/title.idx", path + "resource/title.grp", game.gui->titleIdx, game.gui->titlePic);
+    loadIdxGrp(path + "resource/title.idx", path + "resource/title.grp", gui->titleIdx, gui->titlePic);
 
     // Browser builds load each fighter when the battle needs it.
 #ifndef __EMSCRIPTEN__
@@ -101,7 +104,7 @@ void GuiRenderer::readTiles()
         std::string fgrp = path + std::format("fight/fight{:03d}.grp", i);
         if (filefunc::fileExist(fidx))
         {
-            loadIdxGrp(fidx, fgrp, game.gui->fIdx[i], game.gui->fPic[i]);
+            loadIdxGrp(fidx, fgrp, gui->fIdx[i], gui->fPic[i]);
         }
     }
 #endif
@@ -109,30 +112,29 @@ void GuiRenderer::readTiles()
 
 void GuiRenderer::ensureMapTiles(MapTiles tiles)
 {
-    auto& game = *this;
 #ifdef __EMSCRIPTEN__
     switch (tiles)
     {
     case MapTiles::World:
-        if (game.gui->mPic.empty())
+        if (gui->mPic.empty())
         {
             webLoading("正在准备大地图…");
-            game.gui->mPic = readBinaryVector<uint8_t>(game.view.content.appPath + "resource/mmap.grp");
-            loadIdxGrp(game.view.content.appPath + "resource/cloud.idx", game.view.content.appPath + "resource/cloud.grp", game.gui->cIdx, game.gui->cPic);
+            gui->mPic = readBinaryVector<uint8_t>(view.content.appPath + "resource/mmap.grp");
+            loadIdxGrp(view.content.appPath + "resource/cloud.idx", view.content.appPath + "resource/cloud.grp", gui->cIdx, gui->cPic);
         }
         break;
     case MapTiles::Scene:
-        if (game.gui->sPic.empty())
+        if (gui->sPic.empty())
         {
             webLoading("正在准备场景…");
-            game.gui->sPic = readBinaryVector<uint8_t>(game.view.content.appPath + "resource/smp");
+            gui->sPic = readBinaryVector<uint8_t>(view.content.appPath + "resource/smp");
         }
         break;
     case MapTiles::Battle:
-        if (game.gui->wPic.empty())
+        if (gui->wPic.empty())
         {
             webLoading("正在准备战斗…");
-            game.gui->wPic = readBinaryVector<uint8_t>(game.view.content.appPath + "resource/wmp");
+            gui->wPic = readBinaryVector<uint8_t>(view.content.appPath + "resource/wmp");
         }
         break;
     }
@@ -141,43 +143,293 @@ void GuiRenderer::ensureMapTiles(MapTiles tiles)
 
 void GuiRenderer::ensurePortraits()
 {
-    auto& game = *this;
 #ifdef __EMSCRIPTEN__
-    if (game.gui->hPic.empty())
+    if (gui->hPic.empty())
     {
-        game.gui->hPicAmount = loadIdxGrp(game.view.content.appPath + "resource/hdgrp.idx", game.view.content.appPath + "resource/hdgrp.grp", game.gui->hIdx, game.gui->hPic);
+        gui->hPicAmount = loadIdxGrp(view.content.appPath + "resource/hdgrp.idx", view.content.appPath + "resource/hdgrp.grp", gui->hIdx, gui->hPic);
     }
 #endif
 }
 
 void GuiRenderer::ensureEffects()
 {
-    auto& game = *this;
 #ifdef __EMSCRIPTEN__
-    if (game.gui->ePic.empty())
+    if (gui->ePic.empty())
     {
-        game.gui->ePicAmount = loadIdxGrp(game.view.content.appPath + "resource/eft.idx", game.view.content.appPath + "resource/eft.grp", game.gui->eIdx, game.gui->ePic);
+        gui->ePicAmount = loadIdxGrp(view.content.appPath + "resource/eft.idx", view.content.appPath + "resource/eft.grp", gui->eIdx, gui->ePic);
     }
 #endif
 }
 
 void GuiRenderer::initialFonts()
 {
-    auto& game = *this;
-    if (game.gui->chineseFont)
+    if (gui->chineseFont)
     {
         return;
     }
-    game.gui->chineseFont = TTF_OpenFont(checkFileName(game.view, game.gui->chineseFontPath).c_str(), game.gui->chineseFontSize);
-    game.gui->englishFont = TTF_OpenFont(checkFileName(game.view, game.gui->englishFontPath).c_str(), game.gui->englishFontSize);
+    gui->chineseFont = TTF_OpenFont(checkFileName(view, preferences.chineseFontPath).c_str(), preferences.chineseFontSize);
+    gui->englishFont = TTF_OpenFont(checkFileName(view, preferences.englishFontPath).c_str(), preferences.englishFontSize);
     SDL_Color white = { 255, 255, 255, 255 };
-    SurfacePtr textOwner(TTF_RenderText_Solid(game.gui->chineseFont, " ", 1, white), SurfaceDeleter{&game.gui->presenter});
+    SurfacePtr textOwner(TTF_RenderText_Solid(gui->chineseFont, " ", 1, white), SurfaceDeleter{&gui->presenter});
     SDL_Surface* text = textOwner.get();
     if (text)
     {
-        game.gui->chineseFontSpaceWidth = text->w;
+        preferences.chineseFontSpaceWidth = text->w;
     }
 }
 
+void GuiRenderer::cloudCreateOnSide(int num)
+{
+    auto& gui = *this->gui;
+    if (num < 0 || num >= preferences.cloudAmount)
+    {
+        return;
+    }
+    if ((int)gui.cloud.size() <= num)
+    {
+        gui.cloud.resize(num + 1);
+    }
+    gui.cloud[num].Picnum = visualRandom() % std::max(1, gui.cPicAmount);
+    gui.cloud[num].Shadow = 0;
+    gui.cloud[num].Alpha = 10 + visualRandom() % 50;
+    gui.cloud[num].mixColor = (uint32_t)(visualRandom() % 256) + ((uint32_t)(visualRandom() % 256) << 8)
+        + ((uint32_t)(visualRandom() % 256) << 16) + ((uint32_t)(visualRandom() % 256) << 24);
+    gui.cloud[num].mixAlpha = 10 + visualRandom() % 50;
+    gui.cloud[num].Positionx = 0;
+    gui.cloud[num].Positiony = visualRandom() % 8640;
+    gui.cloud[num].Speedx = 1 + visualRandom() % 3;
+    gui.cloud[num].Speedy = 0;
+}
+
+void GuiRenderer::cloudCreate(int num)
+{
+    auto& gui = *this->gui;
+    cloudCreateOnSide(num);
+    if (num >= 0 && num < (int)gui.cloud.size())
+    {
+        gui.cloud[num].Positionx = visualRandom() % 17280;
+    }
+}
+
+void GuiRenderer::changeCol()
+{
+
+    uint32_t now = SDL_GetTicks();
+    if (preferences.nightEffect == 1)
+    {
+        preferences.nowTime += 0.3;
+        if (preferences.nowTime > 1440)
+        {
+            preferences.nowTime = 0;
+        }
+        double p = preferences.nowTime / 1440.0;
+        if (p > 0.5)
+        {
+            p = 1.0 - p;
+        }
+        double p0 = 0.6 + p;
+        double p1 = 0.6 + p;
+        double p2 = 1.0 - 0.4 / 1.3 + p / 1.3;
+        for (int i = 0; i < 256; i++)
+        {
+            int b = i * 3;
+            gui->aCol1[b] = (uint8_t)std::min((int)(gui->aCol2[b] * p0), 63);
+            gui->aCol1[b + 1] = (uint8_t)std::min((int)(gui->aCol2[b + 1] * p1), 63);
+            gui->aCol1[b + 2] = (uint8_t)std::min((int)(gui->aCol2[b + 2] * p2), 63);
+        }
+        memcpy(gui->aCol, gui->aCol1, 768);
+    }
+
+    int add0 = 0xE0;
+    int len = 8;
+    int a = now / 200 % len;
+    memcpy(gui->aCol + add0 * 3 + a * 3, gui->aCol1 + add0 * 3, (len - a) * 3);
+    memcpy(gui->aCol + add0 * 3, gui->aCol1 + add0 * 3 + (len - a) * 3, a * 3);
+
+    add0 = 0xF4;
+    len = 9;
+    a = now / 200 % len;
+    memcpy(gui->aCol + add0 * 3 + a * 3, gui->aCol1 + add0 * 3, (len - a) * 3);
+    memcpy(gui->aCol + add0 * 3, gui->aCol1 + add0 * 3 + (len - a) * 3, a * 3);
+}
+
+void GuiRenderer::tic()
+{
+    auto& gui = *this->gui;
+    gui.timerStart = SDL_GetTicksNS();
+}
+
+void GuiRenderer::toc()
+{
+    auto& gui = *this->gui;
+    uint64_t now = SDL_GetTicksNS();
+    kyslog("toc: %llu ms", (unsigned long long)(now - gui.timerStart) / 1000000);
+}
+
+void GuiRenderer::prepareBattleMap(const BattleSceneImage& scene)
+{
+    if (scene.map && gui->displayedBattleMap != scene.map)
+    {
+        initialBFieldImage(*scene.map);
+        gui->displayedBattleMap = scene.map;
+    }
+}
+
+void GuiRenderer::prepareBattleAssets(const BattleStartedEvent& started)
+{
+    if (started.progress) gui->bHead.resize(started.scene.actors.size());
+    for (size_t actor = 0; actor < started.scene.actors.size(); ++actor)
+    {
+        const int head = started.scene.actors[actor].role.HeadNum;
+        if (started.progress)
+        {
+            if (!gui->surfaces().headSurface[head]) gui->surfaces().headSurface[head] = loadSurfaceFromFile(std::format("{}head/{}.png", view.content.appPath, head));
+            gui->bHead[actor] = gui->surfaces().headSurface[head];
+            if (!gui->bHead[actor])
+            {
+                gui->surfaces().headSurface[head] = gui->bHead[actor] = SDL_CreateSurface(56, 71, SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+                SDL_FillSurfaceRect(gui->bHead[actor], nullptr, 1);
+                SDL_SetSurfaceColorKey(gui->bHead[actor], true, 1);
+                drawHeadPic(head, 0, 0, gui->bHead[actor]);
+            }
+        }
+        const auto path = std::format("{}fight/fight{:03d}", view.content.appPath, head);
+        gui->fPicAmount = loadIdxGrp(path + ".idx", path + ".grp", gui->fIdx[head], gui->fPic[head]);
+    }
+}
+
+void GuiRenderer::initializeWindow()
+{
+    gui->mutex = SDL_CreateMutex();
+    gui->initializeVideo();
+    gui->initializeFonts();
+#ifndef __EMSCRIPTEN__
+    initialFonts();
+#endif
+
+    // 初始化视频
+    srand((unsigned)time(nullptr));
+    uint32_t screenFlag = SDL_WINDOW_RESIZABLE;
+#ifdef __EMSCRIPTEN__
+    screenFlag |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
+    gui->window = SDL_CreateWindow(preferences.title.c_str(), preferences.resolutionX, preferences.resolutionY, screenFlag);
+    if (!gui->window) throw std::runtime_error(SDL_GetError());
+    if (preferences.cellPhone == 1)
+    {
+        SDL_SetWindowFullscreen(gui->window, true);
+        preferences.fullscreen = 1;
+    }
+    else if (preferences.fullscreen != 0)
+    {
+        SDL_SetWindowFullscreen(gui->window, true);
+        preferences.fullscreen = 1;
+    }
+    SDL_GetWindowSize(gui->window, &preferences.resolutionX, &preferences.resolutionY);
+    kyslog(std::format("Window size: {}x{}", preferences.resolutionX, preferences.resolutionY).c_str());
+
+    const char* rendererName = "direct3d";
+#ifdef _WIN32
+    if (preferences.rendererDriverIndex == 1)
+    {
+        rendererName = "opengl";
+    }
+    if (preferences.rendererDriverIndex == 2)
+    {
+        rendererName = "software";
+    }
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "direct3d,direct3d12,direct3d11,opengl,software");
+#elif defined(__EMSCRIPTEN__)
+    rendererName = "opengles2";
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2,software");
+#else
+    rendererName = "opengles2";
+    if (preferences.rendererDriverIndex == 1)
+    {
+        rendererName = "opengl";
+    }
+    if (preferences.rendererDriverIndex == 2)
+    {
+        rendererName = "software";
+    }
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "opengles2,opengl,software");
+#endif
+    gui->renderer = SDL_CreateRenderer(gui->window, rendererName);
+    if (!gui->renderer) throw std::runtime_error(SDL_GetError());
+    gui->surfaces().screen = SDL_CreateSurface(preferences.centerX * 2, preferences.centerY * 2,
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+    if (!gui->surfaces().screen) throw std::runtime_error(SDL_GetError());
+    gui->screenTexture = SDL_CreateTexture(gui->renderer, SDL_PIXELFORMAT_ARGB8888,
+        SDL_TEXTUREACCESS_STREAMING, preferences.centerX * 2, preferences.centerY * 2);
+    if (!gui->screenTexture) throw std::runtime_error(SDL_GetError());
+    applyRenderScale();
+    gui->surfaces().freshScreen = SDL_CreateSurface(preferences.centerX * 2, preferences.centerY * 2,
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+    if (!gui->surfaces().freshScreen) throw std::runtime_error(SDL_GetError());
+
+    gui->imageWidth = (36 * 32 + preferences.centerX) * 2;
+    gui->imageHeight = (18 * 32 + preferences.centerY) * 2;
+
+    gui->surfaces().imgScene = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+    if (!gui->surfaces().imgScene) throw std::runtime_error(SDL_GetError());
+    gui->surfaces().imgSceneBack = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+    if (!gui->surfaces().imgSceneBack) throw std::runtime_error(SDL_GetError());
+    gui->surfaces().imgBField = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+    if (!gui->surfaces().imgBField) throw std::runtime_error(SDL_GetError());
+    gui->surfaces().imgBBuild = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
+    if (!gui->surfaces().imgBBuild) throw std::runtime_error(SDL_GetError());
+
+    gui->blockImg.resize(gui->imageWidth * gui->imageHeight, 0);
+    gui->blockImg2.resize(gui->imageWidth * gui->imageHeight, 0);
+
+}
+
+void GuiRenderer::loadVirtualKeys()
+{
+    gui->surfaces().virtualKeyU = SDL_LoadSurface(checkFileName(view, "resource/u.png").c_str());
+    gui->surfaces().virtualKeyD = SDL_LoadSurface(checkFileName(view, "resource/d.png").c_str());
+    gui->surfaces().virtualKeyL = SDL_LoadSurface(checkFileName(view, "resource/l.png").c_str());
+    gui->surfaces().virtualKeyR = SDL_LoadSurface(checkFileName(view, "resource/r.png").c_str());
+    gui->surfaces().virtualKeyA = SDL_LoadSurface(checkFileName(view, "resource/a.png").c_str());
+    gui->surfaces().virtualKeyB = SDL_LoadSurface(checkFileName(view, "resource/b.png").c_str());
+}
+
+void GuiRenderer::loadInterfaceAssets()
+{
+    constexpr size_t paletteByteCount = 256 * 3;
+    readFileInto(std::as_writable_bytes(std::span{gui->aCol}.first(paletteByteCount)), view.content.appPath + "resource/mmap.col");
+    memcpy(gui->aCol1, gui->aCol, 768);
+    memcpy(gui->aCol2, gui->aCol, 768);
+
+    gui->surfaces().headSurface.resize(999);
+    gui->surfaces().itemSurface.resize(999);
+
+    readTiles();
+}
+
+void GuiRenderer::advanceClouds()
+{
+    for (int i = 0; i < preferences.cloudAmount && i < (int)gui->cloud.size(); i++)
+    {
+        gui->cloud[i].Positionx += gui->cloud[i].Speedx;
+        gui->cloud[i].Positiony += gui->cloud[i].Speedy;
+        if (gui->cloud[i].Positionx > 17279 || gui->cloud[i].Positionx < 0 || gui->cloud[i].Positiony > 8639 || gui->cloud[i].Positiony < 0)
+        {
+            cloudCreateOnSide(i);
+        }
+    }
+
+}
+
+void GuiRenderer::writePalette(const PaletteWriteEvent& cue)
+{
+        if (cue.offset >= 0 && cue.offset + 1 < sizeof(gui->aCol))
+            for (auto* palette : {gui->aCol, gui->aCol1, gui->aCol2})
+                std::memcpy(palette + cue.offset, &cue.value, sizeof(uint16_t));
+}
 
 } // namespace kysppc

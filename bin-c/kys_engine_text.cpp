@@ -1,3 +1,4 @@
+#include "kys_gui_resources.h"
 #include "kys_gui_context.h"
 #include "kys_frontend.h"
 
@@ -9,8 +10,6 @@
 #include "kys_content_io.h"
 #include "kys_assets.h"
 #include "kys_engine_draw.h"
-#include "kys_engine_text.h"
-#include "kys_gui_platform.h"
 #include "kys_gui_utils.h"
 #include "kys_presenter.h"
 
@@ -43,39 +42,37 @@ namespace kysppc
 
 TTF_Font* GuiRenderer::chineseGlyphFont(uint32_t codepoint)
 {
-    auto& game = *this;
 #ifdef __EMSCRIPTEN__
     // A BOM in the opening text has no visible glyph in either font.
-    if (codepoint != 0xFEFF && !TTF_FontHasGlyph(game.gui->chineseFont, codepoint))
+    if (codepoint != 0xFEFF && !TTF_FontHasGlyph(gui->chineseFont, codepoint))
     {
-        if (!game.gui->fullChineseFont)
+        if (!gui->fullChineseFont)
         {
-            game.gui->fullChineseFont = TTF_OpenFont(checkFileName(game.view, "resource/chinese-full.ttf").c_str(), game.gui->chineseFontSize);
+            gui->fullChineseFont = TTF_OpenFont(checkFileName(view, "resource/chinese-full.ttf").c_str(), preferences.chineseFontSize);
         }
-        return game.gui->fullChineseFont;
+        return gui->fullChineseFont;
     }
 #endif
-    return game.gui->chineseFont;
+    return gui->chineseFont;
 }
 
 void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t color)
 {
-    auto& game = *this;
 
-    SDL_Surface* sur = game.gui->surfaces().screen;
+    SDL_Surface* sur = gui->surfaces().screen;
     if (!sur || word.empty())
     {
         return;
     }
     initialFonts();
-    if (!game.gui->chineseFont)
+    if (!gui->chineseFont)
     {
         return;
     }
     std::string text = word;
-    if (game.gui->simple == 1)
+    if (preferences.simple == 1)
     {
-        text = game.conversion.toSimplified(game.view, text);
+        text = conversion.toSimplified(view, text);
     }
 
     uint8_t r, g, b;
@@ -91,15 +88,15 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
         {
             // ASCII字符 - 使用EnglishFont
             int k = c;
-            SDL_Surface* glyph = game.gui->surfaces().glyphSurfaces.get(k);
+            SDL_Surface* glyph = gui->surfaces().glyphSurfaces.get(k);
             if (!glyph)
             {
                 SDL_Color white = { 255, 255, 255, 255 };
                 char buf[2] = { (char)c, 0 };
-                glyph = TTF_RenderText_Blended(game.gui->englishFont, buf, 1, white);
+                glyph = TTF_RenderText_Blended(gui->englishFont, buf, 1, white);
                 if (glyph)
                 {
-                    game.gui->surfaces().glyphSurfaces.set(k, glyph);
+                    gui->surfaces().glyphSurfaces.set(k, glyph);
                 }
             }
             if (glyph)
@@ -111,7 +108,7 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
                 dst.x = xPos;
                 dst.y = yPos + 2;
                 char bytes[2] = { text[i], 0 };
-                game.gui->presenter.glyph(game.gui->englishFont, bytes, dst.x, dst.y, { r, g, b, 255 });
+                gui->presenter.glyph(gui->englishFont, bytes, dst.x, dst.y, { r, g, b, 255 });
                 SDL_BlitSurface(glyph, nullptr, sur, &dst);
             }
             xPos += 10;
@@ -121,7 +118,7 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
         {
             // 2字节UTF-8
             int k = (uint8_t)text[i] + 256 * (uint8_t)text[i + 1];
-            SDL_Surface* glyph = game.gui->surfaces().glyphSurfaces.get(k);
+            SDL_Surface* glyph = gui->surfaces().glyphSurfaces.get(k);
             if (!glyph)
             {
                 SDL_Color white = { 255, 255, 255, 255 };
@@ -130,7 +127,7 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
                 glyph = TTF_RenderText_Blended(chineseGlyphFont(codepoint), buf, 2, white);
                 if (glyph)
                 {
-                    game.gui->surfaces().glyphSurfaces.set(k, glyph);
+                    gui->surfaces().glyphSurfaces.set(k, glyph);
                 }
             }
             if (glyph)
@@ -143,7 +140,7 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
                 dst.y = yPos;
                 char bytes[3] = { text[i], text[i + 1], 0 };
                 uint32_t codepoint = ((c & 31) << 6) | ((uint8_t)text[i + 1] & 63);
-                game.gui->presenter.glyph(chineseGlyphFont(codepoint), bytes, dst.x, dst.y, { r, g, b, 255 });
+                gui->presenter.glyph(chineseGlyphFont(codepoint), bytes, dst.x, dst.y, { r, g, b, 255 });
                 SDL_BlitSurface(glyph, nullptr, sur, &dst);
             }
             xPos += 10;
@@ -153,7 +150,7 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
         {
             // 3字节UTF-8 (CJK等)
             int k = (uint8_t)text[i] + 256 * (uint8_t)text[i + 1] + 65536 * (uint8_t)text[i + 2];
-            SDL_Surface* glyph = game.gui->surfaces().glyphSurfaces.get(k);
+            SDL_Surface* glyph = gui->surfaces().glyphSurfaces.get(k);
             if (!glyph)
             {
                 SDL_Color white = { 255, 255, 255, 255 };
@@ -162,7 +159,7 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
                 glyph = TTF_RenderText_Blended(chineseGlyphFont(codepoint), buf, 3, white);
                 if (glyph)
                 {
-                    game.gui->surfaces().glyphSurfaces.set(k, glyph);
+                    gui->surfaces().glyphSurfaces.set(k, glyph);
                 }
             }
             if (glyph)
@@ -175,7 +172,7 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
                 dst.y = yPos;
                 char bytes[4] = { text[i], text[i + 1], text[i + 2], 0 };
                 uint32_t codepoint = ((c & 15) << 12) | (((uint8_t)text[i + 1] & 63) << 6) | ((uint8_t)text[i + 2] & 63);
-                game.gui->presenter.glyph(chineseGlyphFont(codepoint), bytes, dst.x, dst.y, { r, g, b, 255 });
+                gui->presenter.glyph(chineseGlyphFont(codepoint), bytes, dst.x, dst.y, { r, g, b, 255 });
                 SDL_BlitSurface(glyph, nullptr, sur, &dst);
             }
             xPos += 20;
@@ -192,14 +189,12 @@ void GuiRenderer::drawText(const std::string& word, int xPos, int yPos, uint32_t
 
 void GuiRenderer::drawEngText(const std::string& word, int xPos, int yPos, uint32_t color)
 {
-    auto& game = *this;
 
     drawText(word, xPos, yPos + 2, color);
 }
 
 void GuiRenderer::drawShadowText(const std::string& word, int xPos, int yPos, uint32_t color1, uint32_t color2)
 {
-    auto& game = *this;
 
     drawText(word, xPos + 1, yPos, color2);
     drawText(word, xPos, yPos, color1);
@@ -207,14 +202,12 @@ void GuiRenderer::drawShadowText(const std::string& word, int xPos, int yPos, ui
 
 void GuiRenderer::drawEngShadowText(const std::string& word, int xPos, int yPos, uint32_t color1, uint32_t color2)
 {
-    auto& game = *this;
 
     drawShadowText(word, xPos, yPos, color1, color2);
 }
 
 void GuiRenderer::drawBig5Text(const char* str, int xPos, int yPos, uint32_t color)
 {
-    auto& game = *this;
 
     std::string utf8 = cp950toutf8(str);
     drawText(utf8, xPos, yPos, color);
@@ -222,7 +215,6 @@ void GuiRenderer::drawBig5Text(const char* str, int xPos, int yPos, uint32_t col
 
 void GuiRenderer::drawBig5ShadowText(const char* word, int xPos, int yPos, uint32_t color1, uint32_t color2)
 {
-    auto& game = *this;
 
     std::string utf8 = cp950toutf8(word);
     drawText(utf8, xPos + 1, yPos, color2);
@@ -231,28 +223,25 @@ void GuiRenderer::drawBig5ShadowText(const char* word, int xPos, int yPos, uint3
 
 void GuiRenderer::drawTextWithRect(const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
 {
-    auto& game = *this;
 
     if (w < 0)
     {
         w = drawLength(word) * 10 + 7;
     }
-    drawRectangle(game.gui->surfaces().screen, x, y, w, 28, 0, colColor(0xFF), 50);
+    drawRectangle(gui->surfaces().screen, x, y, w, 28, 0, colColor(0xFF), 50);
     drawShadowText(word, x + 3, y + 3, color1, color2);
-    updateScreen(game.gui->surfaces().screen, x, y, w + 1, 29);
+    updateScreen(gui->surfaces().screen, x, y, w + 1, 29);
 }
 
 void GuiRenderer::drawTextWithRectNoUpdate(const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
 {
-    auto& game = *this;
 
     if (w < 0)
     {
         w = drawLength(word) * 10 + 7;
     }
-    drawRectangle(game.gui->surfaces().screen, x, y, w, 28, 0, colColor(0xFF), 50);
+    drawRectangle(gui->surfaces().screen, x, y, w, 28, 0, colColor(0xFF), 50);
     drawShadowText(word, x + 3, y + 3, color1, color2);
 }
-
 
 } // namespace kysppc

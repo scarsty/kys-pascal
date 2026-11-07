@@ -1,6 +1,6 @@
 # System ownership and methods refactor
 
-Status: implementation in progress, 2026-11-07. Checkpoints and the audited
+Status: implementation complete, 2026-11-08. Checkpoints and the audited
 field assignments are recorded below.
 
 Baseline: `c16bf89` (`Modernize content I/O and menu interfaces`).
@@ -295,8 +295,8 @@ The baseline GUI assignment is:
 - Rendering/assets: presenter, all surface/font/texture/window/renderer handles,
   palette arrays, sprite bytes/indices/counts, portrait borrows, occlusion data,
   extended ground, image dimensions, clouds, title geometry, displayed battle
-  map, fonts and rendering/display preferences.
-- Input/menus: event/watch state, mutex, navigation scratch, dialogue repeat,
+  map, fonts, the scene-image mutex and rendering/display preferences.
+- Input/menus: event/watch state, navigation scratch, dialogue repeat,
   joystick/touch/virtual-key state, free-walking/battle-selection flags, quit
   state, destination event, inventory sorting and local menu selections.
 - Session presentation/settings: remaining title/version, speed/animation,
@@ -428,3 +428,52 @@ no GUI resource-container reference. The native GUI regression suite passed.
 The `migrationResources` borrow is a tracked temporary GUI cutover path. Input,
 menu and startup callers still use it until their state and operations move;
 this checkpoint does not complete phase 5.
+
+Checkpoint 5b: `GuiSession` privately composes preferences, AudioPlayer,
+GuiRenderer, GuiInput, GuiMenus and GuiExplorationInput. Menus, settings,
+startup, presentation and walking now use retained collaborators and owner
+methods. Specific callbacks coordinate session presentation/control transfers;
+components never retrieve a mutable session or sibling resource container.
+Input event/repeat/watch state and menu sorting/quit state are private.
+Navigation scratch belongs to exploration input. The scene-image mutex belongs
+to rendering because only scene image generation locks it.
+
+The `migrationResources` path and procedural GUI forwarding headers are removed.
+The test-only runtime alias is explicitly named `FixtureRuntime`. Lifecycle
+coverage also checks repeated event-watch registration, event/session isolation
+and continued input after another session is destroyed. Both native builds and
+regression suites passed sequentially. All 25 MCP responses and three full v7
+snapshots still match the retained baseline. Browser backup tests passed.
+WebAssembly builds and packages successfully; the final interactive browser
+smoke is in progress.
+
+Checkpoint 6: all temporary ownership adapters are removed. Production code has
+no mutable `GameRuntime`, `GameLiveState`, `GuiContext`, `migrationResources` or
+`AudioSystem` path. Game keeps the owner composition private; domain operations
+and typed control transfers provide the mutation boundaries. Test-only fixture
+friendships remain separate from production interfaces. The manual Visual
+Studio project and filters include the final owner/source inventory.
+
+Final verification passed:
+
+- Native GUI/MCP and SDL-free builds, with both regression suites run sequentially.
+- All 25 complete MCP responses and three full schema-7 snapshots match the
+  retained pre-refactor executable, including RNG and continuation data.
+- Browser backup tests and the WebAssembly build/package.
+- Browser new game, name/stats confirmation, opening dialogue/repeat, post-intro
+  load, movement, inventory rendering, menu cancellation and idle save/load.
+- Browser pre-battle load and roster selection, manual movement, movement-target
+  cancellation and rest through the next round.
+- Retained pre-refactor v7 saves load in both browser and native MCP as idle,
+  saveable games. Existing native import coverage also passes.
+
+Reusable local checkpoints now live in `work/gui-smoke-checkpoints/`: slot 9
+after the intro and slot 10 immediately before battle, plus an exported browser
+backup, checksummed manifest and screenshots. Both slots were saved through the
+in-game menu. The local `kys-dragon-web` test skill defaults to restoring these
+checkpoints; full intro runs are reserved for creation/opening tests. Slot 10
+uses boosted debug stats for control smoke tests. These ignored local fixtures
+are not packaged game data or shared repository requirements.
+
+The existing Emscripten main-loop timing and FluidSynth note-off warnings were
+observed during browser smoke; neither blocked gameplay. No deployment was made.

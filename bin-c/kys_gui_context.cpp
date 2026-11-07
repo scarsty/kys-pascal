@@ -1,12 +1,26 @@
+#include "kys_gui_resources.h"
 #include "kys_gui_context.h"
 #include "kys_presentation.h"
 
 namespace kysppc
 {
 
-GuiRenderer::GuiRenderer(GameView source, GuiAnimationState& clock) : view(source), animation(clock) {}
+GuiRenderer::GuiRenderer(GameView source, GuiAnimationState& clock, GuiPreferences& settings, AudioPlayer& player)
+    : preferences(settings), audio(player), view(source), animation(clock), gui(std::make_unique<Data>()) {}
 GuiRenderer::~GuiRenderer() = default;
-SceneImage GuiContext::sceneImage() const { return render.sceneImage(); }
+GuiSession::GuiSession(Game& game) : view(game.view()), owner(game)
+{
+    callbacks.driveGuiGameOperation = [this] { driveGuiGameOperation(); };
+    callbacks.driveGuiGameStep = [this] { driveGuiGameStep(); };
+    callbacks.playGuiGameEvents = [this] { playGuiGameEvents(); };
+    callbacks.resetPresentation = [this] { resetPresentation(); };
+    callbacks.playScreenFade = [this](bool out) { playScreenFade(out); };
+    callbacks.showSceneName = [this](int scene) { exploration.showSceneName(scene); };
+    callbacks.walkInScene = [this] { return exploration.walkInScene(); };
+    callbacks.useGuiItem = [this](int item) { return useGuiItem(item); };
+    callbacks.useGuiPartySkill = [this](PartySkill skill) { return useGuiPartySkill(skill); };
+    input.setQuitHandler([this] { menus.quitConfirm(); });
+}
 
 SceneImage GuiRenderer::sceneImage() const
 {

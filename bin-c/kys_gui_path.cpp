@@ -1,7 +1,6 @@
 #include "kys_battle_gui.h"
 #include "kys_queries.h"
 #include "kys_gui_context.h"
-#include "kys_gui_path.h"
 #include "kys_content_io.h"
 #include "kys_frontend.h"
 #include "kys_presenter.h"
@@ -11,11 +10,7 @@
 #include "kys_draw.h"
 #include "kys_audio.h"
 #include "kys_engine_draw.h"
-#include "kys_engine_text.h"
-#include "kys_gui_platform.h"
-#include "kys_gui_startup.h"
 #include "kys_gui_exploration.h"
-#include "kys_gui_menu.h"
 #include "kys_gui_travel.h"
 #include "kys_rules.h"
 #include "mods/mod.h"
@@ -54,7 +49,7 @@ namespace kysppc
 {
 
 // 严格按Pascal版: BFS寻路
-void findWay(GuiContext& game, int x1, int y1)
+void GuiExplorationInput::findWay(int x1, int y1)
 {
     int16_t xlist[4097], Ylist[4097];
     int16_t steplist[4097];
@@ -64,7 +59,7 @@ void findWay(GuiContext& game, int x1, int y1)
     xlist[0] = x1;
     Ylist[0] = y1;
     steplist[0] = 0;
-    game.navigation->pathCost[x1][y1] = 0;
+    navigation->pathCost[x1][y1] = 0;
 
     while (curgrid < totalgrid)
     {
@@ -74,16 +69,16 @@ void findWay(GuiContext& game, int x1, int y1)
         for (int i = 0; i < 4; i++)
         {
             const int nx = curX + xinc[i], ny = curY + yinc[i];
-            const int size = game.view.state.location == 1 ? 64 : 480;
-            const bool canwalk = nx >= 0 && nx < size && ny >= 0 && ny < size && game.navigation->pathCost[nx][ny] < 0 &&
-                (game.view.state.location == 1 ? canWalkInScene(game.view, curX, curY, nx, ny) : worldPathTilePassable(game.view, nx, ny));
+            const int size = view.state.location == 1 ? 64 : 480;
+            const bool canwalk = nx >= 0 && nx < size && ny >= 0 && ny < size && navigation->pathCost[nx][ny] < 0 &&
+                (view.state.location == 1 ? canWalkInScene(view, curX, curY, nx, ny) : worldPathTilePassable(view, nx, ny));
             if (canwalk)
             {
                 int nx = curX + xinc[i], ny = curY + yinc[i];
                 xlist[totalgrid] = nx;
                 Ylist[totalgrid] = ny;
                 steplist[totalgrid] = curstep + 1;
-                game.navigation->pathCost[nx][ny] = steplist[totalgrid];
+                navigation->pathCost[nx][ny] = steplist[totalgrid];
                 totalgrid++;
                 if (totalgrid > 4096)
                 {
@@ -92,7 +87,7 @@ void findWay(GuiContext& game, int x1, int y1)
             }
         }
         curgrid++;
-        if (game.view.state.location == 0 && curX - game.view.state.worldX > 22 && curY - game.view.state.worldY > 22)
+        if (view.state.location == 0 && curX - view.state.worldX > 22 && curY - view.state.worldY > 22)
         {
             break;
         }
@@ -100,30 +95,29 @@ void findWay(GuiContext& game, int x1, int y1)
 }
 
 // 严格按Pascal版: 从目标回溯路径
-void moveman(GuiContext& game, int x1, int y1, int x2, int y2)
+void GuiExplorationInput::moveman(int x1, int y1, int x2, int y2)
 {
-    if (game.navigation->pathCost[x2][y2] > 0)
+    if (navigation->pathCost[x2][y2] > 0)
     {
         int xinc[4] = { 0, 1, -1, 0 };
         int yinc[4] = { -1, 0, 0, 1 };
-        game.navigation->pathX[0] = x2;
-        game.navigation->pathY[0] = y2;
-        for (int a = 1; a <= game.navigation->pathCost[x2][y2]; a++)
+        navigation->pathX[0] = x2;
+        navigation->pathY[0] = y2;
+        for (int a = 1; a <= navigation->pathCost[x2][y2]; a++)
         {
             for (int i = 0; i < 4; i++)
             {
-                int tempx = game.navigation->pathX[a - 1] + xinc[i];
-                int tempy = game.navigation->pathY[a - 1] + yinc[i];
-                if (tempx >= 0 && tempx < 480 && tempy >= 0 && tempy < 480 && game.navigation->pathCost[tempx][tempy] == game.navigation->pathCost[game.navigation->pathX[a - 1]][game.navigation->pathY[a - 1]] - 1)
+                int tempx = navigation->pathX[a - 1] + xinc[i];
+                int tempy = navigation->pathY[a - 1] + yinc[i];
+                if (tempx >= 0 && tempx < 480 && tempy >= 0 && tempy < 480 && navigation->pathCost[tempx][tempy] == navigation->pathCost[navigation->pathX[a - 1]][navigation->pathY[a - 1]] - 1)
                 {
-                    game.navigation->pathX[a] = tempx;
-                    game.navigation->pathY[a] = tempy;
+                    navigation->pathX[a] = tempx;
+                    navigation->pathY[a] = tempy;
                     break;
                 }
             }
         }
     }
 }
-
 
 } // namespace kysppc

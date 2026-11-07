@@ -1,5 +1,9 @@
 #pragma once
-#include "kys_gui_resources.h"
+#include "kys_records.h"
+#include "kys_presentation_events.h"
+#include "kys_presenter.h"
+#include "kys_audio.h"
+#include "kys_gui_preferences.h"
 #include "kys_view.h"
 #include "kys_text.h"
 #include "kys_assets.h"
@@ -7,6 +11,7 @@
 #include <span>
 namespace kysppc
 {
+struct SurfaceResources;
 struct GuiAnimationState
 {
     int mainMapStep = 0, mainMapStill = 0, mainMapStillCount = 0;
@@ -16,7 +21,7 @@ struct GuiAnimationState
 class GuiRenderer
 {
 public:
-    GuiRenderer(GameView view, GuiAnimationState& animation);
+    GuiRenderer(GameView view, GuiAnimationState& animation, GuiPreferences& preferences, AudioPlayer& audio);
     ~GuiRenderer();
     SceneImage sceneImage() const;
     void drawTitlePic(int num, int px, int py);
@@ -133,14 +138,35 @@ public:
     void transBlackScreen();
     int screenWidth();
     int screenHeight();
-    // Removed after the remaining GUI component cutovers.
-    GuiResources& migrationResources() { return *gui; }
+    void initializeWindow();
+    void loadVirtualKeys();
+    void loadInterfaceAssets();
+    void prepareBattleMap(const BattleSceneImage& scene);
+    void prepareBattleAssets(const BattleStartedEvent& started);
+    void cloudCreate(int num);
+    void cloudCreateOnSide(int num);
+    void advanceClouds();
+    void changeCol();
+    void tic();
+    void toc();
+    void writePalette(const PaletteWriteEvent& cue);
+    const SurfaceResources& surfaces() const;
+    void clearBattlePortraits();
+    SurfaceDeleter surfaceDeleter();
+    SurfacePtr temporarySurface(SDL_Surface* surface);
+    bool blit(SDL_Surface* from, const SDL_Rect* source, SDL_Surface* to, SDL_Rect* destination);
+    void startTextInput(const SDL_Rect& area);
+    void stopTextInput();
 private:
+    GuiPreferences& preferences;
+    AudioPlayer& audio;
     GameView view;
     GuiAnimationState& animation;
     ChineseConversion conversion;
-    std::unique_ptr<GuiResources> gui = std::make_unique<GuiResources>();
+    struct Data;
+    std::unique_ptr<Data> gui;
     friend class WorldMapOverview;
+    friend struct GameFixtureAccess;
     TTF_Font* chineseGlyphFont(uint32_t codepoint);
 };
 }

@@ -1,3 +1,4 @@
+#include "kys_gui_resources.h"
 #include "kys_gui_context.h"
 #include "kys_frontend.h"
 // kys_engine.cpp - 基础引擎实现
@@ -11,10 +12,8 @@
 #include "kys_content_io.h"
 #include "kys_audio.h"
 #include "kys_engine_draw.h"
-#include "kys_gui_platform.h"
 #include "kys_gui_utils.h"
 #include "kys_main.h"
-#include "kys_gui_menu.h"
 #include "kys_presenter.h"
 
 #include <SDL3/SDL.h>
@@ -47,15 +46,14 @@ void GuiRenderer::applyRenderScale()
     auto& gui = *this->gui;
     if (gui.screenTexture)
     {
-        SDL_SetTextureScaleMode(gui.screenTexture, gui.smooth == 0 ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+        SDL_SetTextureScaleMode(gui.screenTexture, preferences.smooth == 0 ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     }
 }
 
 void GuiRenderer::updateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
 {
-    auto& game = *this;
 
-    if (!game.gui->renderer || !scr1)
+    if (!gui->renderer || !scr1)
     {
         return;
     }
@@ -63,25 +61,25 @@ void GuiRenderer::updateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
     SDL_Rect dest = { x, y, w, h };
     if (w <= 0)
     {
-        dest.w = game.gui->centerX * 2;
+        dest.w = preferences.centerX * 2;
     }
     if (h <= 0)
     {
-        dest.h = game.gui->centerY * 2;
+        dest.h = preferences.centerY * 2;
     }
 
-    if (scr1 == game.gui->surfaces().screen)
+    if (scr1 == gui->surfaces().screen)
     {
 #ifdef __EMSCRIPTEN__
-        game.gui->audio.poll();
+        audio.poll();
 #endif
-        void* p = (void*)((uintptr_t)game.gui->surfaces().screen->pixels + y * game.gui->surfaces().screen->pitch + x * 4);
-        SDL_UpdateTexture(game.gui->screenTexture, &dest, p, game.gui->surfaces().screen->pitch);
-        if (!game.gui->presenter.present(game.gui->renderer))
+        void* p = (void*)((uintptr_t)gui->surfaces().screen->pixels + y * gui->surfaces().screen->pitch + x * 4);
+        SDL_UpdateTexture(gui->screenTexture, &dest, p, gui->surfaces().screen->pitch);
+        if (!gui->presenter.present(gui->renderer))
         {
-            SDL_RenderTexture(game.gui->renderer, game.gui->screenTexture, nullptr, nullptr);
+            SDL_RenderTexture(gui->renderer, gui->screenTexture, nullptr, nullptr);
         }
-        SDL_RenderPresent(game.gui->renderer);
+        SDL_RenderPresent(gui->renderer);
 #ifdef __EMSCRIPTEN__
         EM_ASM({ Module.gamePresented(); });
 #endif
@@ -90,113 +88,110 @@ void GuiRenderer::updateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
 
 void GuiRenderer::updateAllScreen()
 {
-    auto& game = *this;
 
-    if (game.gui->surfaces().screen)
+    if (gui->surfaces().screen)
     {
-        updateScreen(game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2);
+        updateScreen(gui->surfaces().screen, 0, 0, preferences.centerX * 2, preferences.centerY * 2);
     }
 }
 
 void GuiRenderer::transBlackScreen()
 {
-    auto& game = *this;
 
-    drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 0, game.gui->centerX * 2, game.gui->centerY * 2, 0, 50);
+    drawRectangleWithoutFrame(gui->surfaces().screen, 0, 0, preferences.centerX * 2, preferences.centerY * 2, 0, 50);
 }
 
 void GuiRenderer::resizeWindow(int w, int h)
 {
     auto& gui = *this->gui;
-    gui.resolutionX = w;
-    gui.resolutionY = h;
+    preferences.resolutionX = w;
+    preferences.resolutionY = h;
 }
 
 void GuiRenderer::switchFullscreen()
 {
-    auto& game = *this;
-    if (!game.gui->window)
+    if (!gui->window)
     {
         return;
     }
-    bool targetFullscreen = (game.gui->fullscreen == 0);
-    SDL_SetWindowFullscreen(game.gui->window, targetFullscreen);
+    bool targetFullscreen = (preferences.fullscreen == 0);
+    SDL_SetWindowFullscreen(gui->window, targetFullscreen);
 
-    uint64_t flags = SDL_GetWindowFlags(game.gui->window);
-    game.gui->fullscreen = (flags & SDL_WINDOW_FULLSCREEN) ? 1 : 0;
-    SDL_GetWindowSize(game.gui->window, &game.gui->resolutionX, &game.gui->resolutionY);
+    uint64_t flags = SDL_GetWindowFlags(gui->window);
+    preferences.fullscreen = (flags & SDL_WINDOW_FULLSCREEN) ? 1 : 0;
+    SDL_GetWindowSize(gui->window, &preferences.resolutionX, &preferences.resolutionY);
     updateAllScreen();
 }
 
-void getMouseState(GuiResources& gui, int& x, int& y)
+void GuiInput::getMouseState(int& x, int& y)
 {
     float fx, fy;
     SDL_GetMouseState(&fx, &fy);
-    x = (int)(fx * (gui.surfaces().screen ? gui.surfaces().screen->w : gui.centerX * 2) / gui.resolutionX + 0.5f);
-    y = (int)(fy * (gui.surfaces().screen ? gui.surfaces().screen->h : gui.centerY * 2) / gui.resolutionY + 0.5f);
+    x = (int)(fx * render.screenWidth() / preferences.resolutionX + 0.5f);
+    y = (int)(fy * render.screenHeight() / preferences.resolutionY + 0.5f);
 }
 
-void getMousePosition(GuiResources& gui, int& x, int& y, int x0, int y0, int yp)
+void GuiInput::getMousePosition(int& x, int& y, int x0, int y0, int yp)
 {
     float px, py;
     SDL_GetMouseState(&px, &py);
-    getMapPositionFromScreen(gui, x, y, px, py, x0, y0, yp);
+    getMapPositionFromScreen(x, y, px, py, x0, y0, yp);
 }
 
-void getMapPositionFromScreen(GuiResources& gui, int& x, int& y, float px, float py, int x0, int y0, int yp)
+void GuiInput::getMapPositionFromScreen(int& x, int& y, float px, float py, int x0, int y0, int yp)
 {
-    int x1 = (int)(px * (gui.surfaces().screen ? gui.surfaces().screen->w : gui.centerX * 2) / gui.resolutionX + 0.5f);
-    int y1 = (int)(py * (gui.surfaces().screen ? gui.surfaces().screen->h : gui.centerY * 2) / gui.resolutionY + 0.5f);
-    x = (-x1 + gui.centerX + 2 * (y1 + yp) - 2 * gui.centerY + 18) / 36 + x0;
-    y = (x1 - gui.centerX + 2 * (y1 + yp) - 2 * gui.centerY + 18) / 36 + y0;
+    int x1 = (int)(px * render.screenWidth() / preferences.resolutionX + 0.5f);
+    int y1 = (int)(py * render.screenHeight() / preferences.resolutionY + 0.5f);
+    x = (-x1 + preferences.centerX + 2 * (y1 + yp) - 2 * preferences.centerY + 18) / 36 + x0;
+    y = (x1 - preferences.centerX + 2 * (y1 + yp) - 2 * preferences.centerY + 18) / 36 + y0;
 }
 
-bool mouseInRegion(GuiResources& gui, int x, int y, int w, int h)
+bool GuiInput::mouseInRegion(int x, int y, int w, int h)
 {
     int mx, my;
-    getMouseState(gui, mx, my);
+    getMouseState(mx, my);
     return mx >= x && mx < x + w && my >= y && my < y + h;
 }
 
-bool mouseInRegion(GuiResources& gui, int x, int y, int w, int h, int& x1, int& y1)
+bool GuiInput::mouseInRegion(int x, int y, int w, int h, int& x1, int& y1)
 {
-    getMouseState(gui, x1, y1);
+    getMouseState(x1, y1);
     return x1 >= x && x1 < x + w && y1 >= y && y1 < y + h;
 }
 
-void cleanKeyValue(GuiResources& gui)
+void GuiInput::cleanKeyValue()
 {
-    gui.event.key.key = 0;
-    gui.event.button.button = 0;
+    event_.key.key = 0;
+    event_.button.button = 0;
 }
 
 // ---- 事件处理 ----
 
-bool inReturn(GuiResources& gui, int x, int y)
+bool GuiInput::inReturn(int x, int y)
 {
-    return inRegion(x, y, gui.virtualAx, gui.virtualAy, 100, 100);
+    return inRegion(x, y, preferences.virtualAx, preferences.virtualAy, 100, 100);
 }
 
-bool inEscape(GuiResources& gui, int x, int y)
+bool GuiInput::inEscape(int x, int y)
 {
-    return inRegion(x, y, gui.virtualBx, gui.virtualBy, 100, 100);
+    return inRegion(x, y, preferences.virtualBx, preferences.virtualBy, 100, 100);
 }
 
-uint32_t inVirtualKey(GuiResources& gui, int x, int y, uint32_t& key)
+uint32_t GuiInput::inVirtualKey(int x, int y, uint32_t& key)
 {
-    int crossX = gui.virtualCrossX;
-    int crossY = gui.virtualCrossY;
-    int keySize = gui.virtualKeySize;
+    int crossX = preferences.virtualCrossX;
+    int crossY = preferences.virtualCrossY;
+    int keySize = preferences.virtualKeySize;
 
     uint32_t result = 0;
 
     // Tab区域1: 右下角 200x200（与Pascal版一致）
-    if (inRegion(x, y, gui.centerX * 2 - 200, gui.centerY * 2 - 200, 200, 200))
+    if (inRegion(x, y, preferences.centerX * 2 - 200, preferences.centerY * 2 - 200, 200, 200))
     {
         result = SDLK_TAB;
     }
     // Tab区域2: 十字键左侧+下方大区域
-    if (inRegion(x, y, 0, crossY, keySize * 2 + crossX, gui.centerY * 2 - crossY))
+    if (inRegion(x, y, 0, crossY, keySize * 2 + crossX, preferences.centerY * 2 - crossY))
     {
         result = SDLK_TAB;
     }
@@ -225,9 +220,12 @@ uint32_t inVirtualKey(GuiResources& gui, int x, int y, uint32_t& key)
     return result;
 }
 
-bool eventFilter(void* p, SDL_Event* e)
+bool GuiInput::eventFilter(void* p, SDL_Event* event)
 {
-    auto& game = *static_cast<GuiContext*>(p);
+    return static_cast<GuiInput*>(p)->filter(event);
+}
+bool GuiInput::filter(SDL_Event* e)
+{
     switch (e->type)
     {
     case SDL_EVENT_FINGER_UP:
@@ -237,29 +235,29 @@ bool eventFilter(void* p, SDL_Event* e)
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
         return false;
     case SDL_EVENT_FINGER_MOTION:
-        if (game.gui->cellPhone == 0)
+        if (preferences.cellPhone == 0)
         {
             return false;
         }
         return true;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
-        game.gui->audio.playMusic(game.gui->audio.currentMusic(), -1, 0);
+        audio.playMusic(audio.currentMusic(), -1, 0);
         return true;
     case SDL_EVENT_DID_ENTER_BACKGROUND:
-        game.gui->audio.stopMusic();
+        audio.stopMusic();
         return true;
     }
     return true;
 }
 
-uint32_t checkBasicEvent(GuiContext& game)
+uint32_t GuiInput::checkBasicEvent()
 {
 
     // 刷掉无用事件
     SDL_FlushEvent(SDL_EVENT_MOUSE_WHEEL);
     SDL_FlushEvent(SDL_EVENT_JOYSTICK_AXIS_MOTION);
     SDL_FlushEvent(SDL_EVENT_FINGER_MOTION);
-    if (game.gui->cellPhone == 1)
+    if (preferences.cellPhone == 1)
     {
         SDL_FlushEvent(SDL_EVENT_MOUSE_MOTION);
     }
@@ -269,7 +267,7 @@ uint32_t checkBasicEvent(GuiContext& game)
     {
         int mx, my;
         SDL_GetMouseState2(mx, my);
-        inVirtualKey(*game.gui, mx, my, VirtualKeyValue);
+        inVirtualKey(mx, my, VirtualKeyValue);
     }
     else
     {
@@ -277,72 +275,72 @@ uint32_t checkBasicEvent(GuiContext& game)
     }*/
 
     // 检测ESC键抬起，设置全局标志（防止自动战斗动画消耗事件后被后续事件覆盖）
-    if (game.gui->event.type == SDL_EVENT_KEY_UP && game.gui->event.key.key == SDLK_ESCAPE)
+    if (event_.type == SDL_EVENT_KEY_UP && event_.key.key == SDLK_ESCAPE)
     {
-        game.gui->battleAutoEscapePressed = true;
+        battleAutoEscapePressed = true;
     }
 
-    uint32_t result = game.gui->event.type;
-    switch (game.gui->event.type)
+    uint32_t result = event_.type;
+    switch (event_.type)
     {
     case SDL_EVENT_JOYSTICK_BUTTON_UP:
-        game.gui->event.type = SDL_EVENT_KEY_UP;
-        if (game.gui->event.jbutton.button == game.gui->joyEscape)
+        event_.type = SDL_EVENT_KEY_UP;
+        if (event_.jbutton.button == joyEscape)
         {
-            game.gui->event.key.key = SDLK_ESCAPE;
+            event_.key.key = SDLK_ESCAPE;
         }
-        else if (game.gui->event.jbutton.button == game.gui->joyReturn)
+        else if (event_.jbutton.button == joyReturn)
         {
-            game.gui->event.key.key = SDLK_RETURN;
+            event_.key.key = SDLK_RETURN;
         }
-        else if (game.gui->event.jbutton.button == game.gui->joyUp)
+        else if (event_.jbutton.button == joyUp)
         {
-            game.gui->event.key.key = SDLK_UP;
+            event_.key.key = SDLK_UP;
         }
-        else if (game.gui->event.jbutton.button == game.gui->joyDown)
+        else if (event_.jbutton.button == joyDown)
         {
-            game.gui->event.key.key = SDLK_DOWN;
+            event_.key.key = SDLK_DOWN;
         }
-        else if (game.gui->event.jbutton.button == game.gui->joyLeft)
+        else if (event_.jbutton.button == joyLeft)
         {
-            game.gui->event.key.key = SDLK_LEFT;
+            event_.key.key = SDLK_LEFT;
         }
-        else if (game.gui->event.jbutton.button == game.gui->joyRight)
+        else if (event_.jbutton.button == joyRight)
         {
-            game.gui->event.key.key = SDLK_RIGHT;
+            event_.key.key = SDLK_RIGHT;
         }
         break;
     case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
-        game.gui->event.type = SDL_EVENT_KEY_DOWN;
-        if (game.gui->event.jbutton.button == game.gui->joyUp)
+        event_.type = SDL_EVENT_KEY_DOWN;
+        if (event_.jbutton.button == joyUp)
         {
-            game.gui->event.key.key = SDLK_UP;
+            event_.key.key = SDLK_UP;
         }
-        else if (game.gui->event.jbutton.button == game.gui->joyDown)
+        else if (event_.jbutton.button == joyDown)
         {
-            game.gui->event.key.key = SDLK_DOWN;
+            event_.key.key = SDLK_DOWN;
         }
-        else if (game.gui->event.jbutton.button == game.gui->joyLeft)
+        else if (event_.jbutton.button == joyLeft)
         {
-            game.gui->event.key.key = SDLK_LEFT;
+            event_.key.key = SDLK_LEFT;
         }
-        else if (game.gui->event.jbutton.button == game.gui->joyRight)
+        else if (event_.jbutton.button == joyRight)
         {
-            game.gui->event.key.key = SDLK_RIGHT;
+            event_.key.key = SDLK_RIGHT;
         }
         break;
     case SDL_EVENT_QUIT:
-        quitConfirm(game);
+        if (quitHandler) quitHandler();
         break;
     case SDL_EVENT_WINDOW_RESIZED:
-        game.render.resizeWindow(game.gui->event.window.data1, game.gui->event.window.data2);
-        game.render.updateAllScreen();
+        render.resizeWindow(event_.window.data1, event_.window.data2);
+        render.updateAllScreen();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
-        game.gui->audio.playMusic(game.gui->audio.currentMusic(), -1, 0);
+        audio.playMusic(audio.currentMusic(), -1, 0);
         break;
     case SDL_EVENT_DID_ENTER_BACKGROUND:
-        game.gui->audio.stopMusic(0);
+        audio.stopMusic(0);
         break;
     case SDL_EVENT_FINGER_MOTION:
         /*if (CellPhone == 1)
@@ -375,15 +373,15 @@ uint32_t checkBasicEvent(GuiContext& game)
             FingerCount = 0;
             int mx, my;
             SDL_GetMouseState2(mx, my);
-            if (inEscape(*game.gui, mx, my))
+            if (inEscape(mx, my))
             {
                 event.type = 0;
             }
-            if (inReturn(*game.gui, mx, my))
+            if (inReturn(mx, my))
             {
                 event.type = 0;
             }
-            inVirtualKey(*game.gui, mx, my, VirtualKeyValue);
+            inVirtualKey(mx, my, VirtualKeyValue);
         }*/
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -391,7 +389,7 @@ uint32_t checkBasicEvent(GuiContext& game)
         {
             int mx, my;
             SDL_GetMouseState2(mx, my);
-            inVirtualKey(*game.gui, mx, my, VirtualKeyValue);
+            inVirtualKey(mx, my, VirtualKeyValue);
             if (VirtualKeyValue != 0)
             {
                 event.type = SDL_EVENT_KEY_DOWN;
@@ -405,15 +403,15 @@ uint32_t checkBasicEvent(GuiContext& game)
         {
             int mx, my;
             SDL_GetMouseState2(mx, my);
-            inVirtualKey(*game.gui, mx, my, VirtualKeyValue);
-            if (inEscape(*game.gui, mx, my))
+            inVirtualKey(mx, my, VirtualKeyValue);
+            if (inEscape(mx, my))
             {
                 event.button.button = SDL_BUTTON_RIGHT;
                 event.key.key = SDLK_ESCAPE;
                 BattleAutoEscapePressed = true;
                 kyslog("Change to escape");
             }
-            else if (inReturn(*game.gui, mx, my))
+            else if (inReturn(mx, my))
             {
                 event.type = SDL_EVENT_KEY_UP;
                 event.key.key = SDLK_RETURN;
@@ -433,46 +431,46 @@ uint32_t checkBasicEvent(GuiContext& game)
                 event.button.button = 0;
             }
         }*/
-        if (game.gui->event.key.key == SDLK_KP_ENTER)
+        if (event_.key.key == SDLK_KP_ENTER)
         {
-            game.gui->event.key.key = SDLK_RETURN;
+            event_.key.key = SDLK_RETURN;
         }
         break;
     }
     return result;
 }
 
-void quitConfirm(GuiContext& game)
+void GuiMenus::quitConfirm()
 {
-    if (game.gui->exitGame == 0 || game.gui->askingQuit)
+    if (preferences.exitGame == 0 || askingQuit)
     {
         requestQuit();
         return;
     }
-    if (game.gui->askingQuit)
+    if (askingQuit)
     {
         return;
     }
-    game.gui->askingQuit = true;
-    SurfacePtr quitBackground(SDL_CreateSurface(game.gui->surfaces().screen->w, game.gui->surfaces().screen->h, game.gui->surfaces().screen->format), SurfaceDeleter{&game.gui->presenter});
+    askingQuit = true;
+    SurfacePtr quitBackground(SDL_CreateSurface(render.surfaces().screen->w, render.surfaces().screen->h, render.surfaces().screen->format), render.surfaceDeleter());
     auto* tempscr = quitBackground.get();
-    game.gui->presenter.blit(game.gui->surfaces().screen, nullptr, tempscr, nullptr);
-    game.gui->presenter.blit(tempscr, nullptr, game.gui->surfaces().screen, nullptr);
-    game.render.drawRectangleWithoutFrame(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight(), 0, 50);
-    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
+    render.blit(render.surfaces().screen, nullptr, tempscr, nullptr);
+    render.blit(tempscr, nullptr, render.surfaces().screen, nullptr);
+    render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 50);
+    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
     std::string menuStr[2] = { "取消", "確認" };
-    if (commonMenu(game, game.gui->centerX * 2 - 50, 2, 45, menuStr) == 1)
+    if (commonMenu(preferences.centerX * 2 - 50, 2, 45, menuStr) == 1)
     {
         requestQuit();
     }
-    game.render.redraw();
-    game.gui->presenter.blit(tempscr, nullptr, game.gui->surfaces().screen, nullptr);
-    game.render.updateScreen(game.gui->surfaces().screen, 0, 0, game.render.screenWidth(), game.render.screenHeight());
+    render.redraw();
+    render.blit(tempscr, nullptr, render.surfaces().screen, nullptr);
+    render.updateScreen(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight());
 
-    game.gui->askingQuit = false;
+    askingQuit = false;
 }
 
-int angleToDirection(GuiResources& gui, double y, double x)
+int GuiInput::angleToDirection(double y, double x)
 {
     // 与Pascal版一致: arctan2(-y, x)，方向区域各占PI/2
     double angle = atan2(-y, x);
@@ -494,7 +492,7 @@ int angleToDirection(GuiResources& gui, double y, double x)
     {
         result = SDLK_DOWN;
     }
-    if (gui.screenRotate == 1)
+    if (preferences.screenRotate == 1)
     {
         if (result == SDLK_UP)
         {
@@ -516,5 +514,16 @@ int angleToDirection(GuiResources& gui, double y, double x)
     return result;
 }
 
+GuiInput::~GuiInput()
+{
+    if (watching) SDL_RemoveEventWatch(eventFilter, this);
+}
+void GuiInput::watchEvents()
+{
+    if (watching) SDL_RemoveEventWatch(eventFilter, this);
+    watching = false;
+    if (!SDL_AddEventWatch(eventFilter, this)) throw std::runtime_error(SDL_GetError());
+    watching = true;
+}
 
 } // namespace kysppc

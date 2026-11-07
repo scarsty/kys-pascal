@@ -8,23 +8,11 @@
 
 namespace kysppc
 {
-class GuiResources;
-struct GuiContext;
 class GuiRenderer;
 struct BattleCommandResolvedEvent;
 
 // Window dimensions and local event playback belong to the SDL frontend.
 
-
 int visualRandom();
-
-void playGuiGameEvents(GuiContext& game);
-void playGuiGameEvents(GuiContext& game, const std::vector<PresentationEvent>& events);
-void playScreenFade(GuiContext& game, bool out);
-void driveGuiGameStep(GuiContext& game);
-bool answerGuiScriptInput(GuiContext& game);
-
-ActionResult useGuiItem(GuiContext& game, int item);
-ActionResult useGuiPartySkill(GuiContext& game, PartySkill skill);
 
 } // namespace kysppc

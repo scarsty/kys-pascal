@@ -7,7 +7,6 @@
 #include "kys_draw.h"
 #include "kys_text.h"
 #include "kys_content_io.h"
-#include "kys_gui_platform.h"
 #include "kys_gui_utils.h"
 #include "kys_presenter.h"
 
@@ -117,62 +116,9 @@ void quickSortB(TBuildInfo* a, int l, int r)
     }
 }
 
-void changeCol(GuiContext& game)
-{
-
-    uint32_t now = SDL_GetTicks();
-    if (game.gui->nightEffect == 1)
-    {
-        game.gui->nowTime += 0.3;
-        if (game.gui->nowTime > 1440)
-        {
-            game.gui->nowTime = 0;
-        }
-        double p = game.gui->nowTime / 1440.0;
-        if (p > 0.5)
-        {
-            p = 1.0 - p;
-        }
-        double p0 = 0.6 + p;
-        double p1 = 0.6 + p;
-        double p2 = 1.0 - 0.4 / 1.3 + p / 1.3;
-        for (int i = 0; i < 256; i++)
-        {
-            int b = i * 3;
-            game.gui->aCol1[b] = (uint8_t)std::min((int)(game.gui->aCol2[b] * p0), 63);
-            game.gui->aCol1[b + 1] = (uint8_t)std::min((int)(game.gui->aCol2[b + 1] * p1), 63);
-            game.gui->aCol1[b + 2] = (uint8_t)std::min((int)(game.gui->aCol2[b + 2] * p2), 63);
-        }
-        memcpy(game.gui->aCol, game.gui->aCol1, 768);
-    }
-
-    int add0 = 0xE0;
-    int len = 8;
-    int a = now / 200 % len;
-    memcpy(game.gui->aCol + add0 * 3 + a * 3, game.gui->aCol1 + add0 * 3, (len - a) * 3);
-    memcpy(game.gui->aCol + add0 * 3, game.gui->aCol1 + add0 * 3 + (len - a) * 3, a * 3);
-
-    add0 = 0xF4;
-    len = 9;
-    a = now / 200 % len;
-    memcpy(game.gui->aCol + add0 * 3 + a * 3, game.gui->aCol1 + add0 * 3, (len - a) * 3);
-    memcpy(game.gui->aCol + add0 * 3, game.gui->aCol1 + add0 * 3 + (len - a) * 3, a * 3);
-}
-
 // ---- 简繁转换 ----
 
 // ---- 调试 ----
-
-void tic(GuiResources& gui)
-{
-    gui.timerStart = SDL_GetTicksNS();
-}
-
-void toc(GuiResources& gui)
-{
-    uint64_t now = SDL_GetTicksNS();
-    kyslog("toc: %llu ms", (unsigned long long)(now - gui.timerStart) / 1000000);
-}
 
 void kyslog(const char* fmt, ...)
 {
@@ -188,6 +134,5 @@ bool inRegion(int x1, int y1, int x, int y, int w, int h)
 {
     return x1 >= x && x1 < x + w && y1 >= y && y1 < y + h;
 }
-
 
 } // namespace kysppc

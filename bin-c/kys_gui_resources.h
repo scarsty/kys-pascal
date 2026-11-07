@@ -1,5 +1,6 @@
 #pragma once
 #include "kys_records.h"
+#include "kys_gui_renderer.h"
 #include "kys_presentation_events.h"
 #include "kys_presenter.h"
 #include <SDL3/SDL.h>
@@ -81,18 +82,17 @@ struct SdlSubsystems
     ~SdlSubsystems();
 };
 
-// One frontend session owns its settings, caches and native resources.
+// Private renderer storage owns its caches and native resources.
 // Never copied: every SDL handle has exactly one teardown owner.
-class GuiResources
+struct GuiRenderer::Data
 {
 public:
-    GuiResources();
-    ~GuiResources();
-    GuiResources(const GuiResources&) = delete;
-    GuiResources& operator=(const GuiResources&) = delete;
+    Data();
+    ~Data();
+    Data(const Data&) = delete;
+    Data& operator=(const Data&) = delete;
     void initializeVideo();
     void initializeFonts();
-    void watchEvents(void* context);
     void releaseSurfaces();
 private:
     // Declaration order keeps SDL and the presenter alive until their dependants die.
@@ -104,7 +104,7 @@ private:
 public:
     SurfaceResources& surfaces() { return *surfaces_; }
     const SurfaceResources& surfaces() const { return *surfaces_; }
-    AudioPlayer audio;
+    MutexHandle mutex;
     WindowHandle window;
     RendererHandle renderer;
     TextureHandle screenTexture;
@@ -112,41 +112,11 @@ public:
 #ifdef __EMSCRIPTEN__
     FontHandle fullChineseFont;
 #endif
-    MutexHandle mutex;
-    bool sortInventoryById = false;
-    int previousBattleMusic = -1;
     std::shared_ptr<const BattleMapImage> displayedBattleMap;
-private:
-    void* eventContext_ = nullptr;
-public:
-    std::string title = "All Heros in Kam Yung's Stories";
-    std::string version = "";
-
-    const char* chineseFontPath = "resource/chinese.ttf";
-    int chineseFontSize = 20;
-    const char* englishFontPath = "resource/eng.ttf";
-    int englishFontSize = 19;
-    int chineseFontSpaceWidth = 10;
-
-    int centerX = 400;
-    int centerY = 225;
 
     uint8_t aCol[769] = { };
     uint8_t aCol1[769] = { };
     uint8_t aCol2[769] = { };
-
-    int bigPngTile = 0;
-    int fullscreen = 0;    // 是否全屏
-    int resolutionX = 1280;
-    int resolutionY = 720;
-    int simple = 1;       // 是否简体
-    int smooth = 1;       // 平滑设置: 0-完全不平滑, 1-仅标准分辨率不平滑, 2-任何时候都使用平滑
-    int wmp4Pic = 0;    // 战场人物的静止贴图使用WMP中的图片，否则直接从fight中计算
-
-    SDL_Event event = { };
-    bool battleAutoEscapePressed = false;    // 自动战斗中ESC被按下的标志（防止事件被后续事件覆盖）
-
-    uint32 screenFlag = 0;
 
     std::vector<int16_t> blockImg;    // 场景和战场的遮挡信息
     std::vector<int16_t> blockImg2;
@@ -163,58 +133,12 @@ public:
 
     std::vector<SDL_Surface*> bHead; // Borrows from surfaces().headSurface.
 
-    int volume = 30, soundVolume = 30, sound3D = 1;    // 音乐音量, 音效音量, 是否启用3D音效
-    int startMusic = 16;
-
-    int sceneAnimationMode = 2;            // 场景内动态效果处理方式: 0-关闭, 1-打开, 2-用另一线程处理
-
-    int cloudAmount = 60;    // 云的数量
     std::vector<TCloud> cloud;
 
-    int walkSpeed = 10, walkSpeed2 = 10, battleSpeed = 10;    // 行走时的主延时, 如果觉得行走速度慢可以修改这里
-    int worldAnimationEnabled = 1;                                             // 主地图动态效果
-    int showSubsceneName = 0;                                  // 主地图是否显示当前子场景名称
-    int showBattleHp = 1;                                      // 战斗时是否显示头顶血条
-    int nightEffect = 0;                                        // 是否使用白昼和黑夜效果
-    int exitGame = 1;                                           // 退出时的提问方式
-    int expandGround = 1;
-
-    TPosition titlePosition = { };
-    TPosition openPicPosition = { -1, -1 };
-
     uint32 changeColorList[2][21] = { };    // 替换色表, 无用
-    bool askingQuit = false;                // 是否正在提问退出
-    int beginTime = 0;                      // 游戏开始时间, 单位为分钟, 0~1439
-    double nowTime = 0;
-    bool loadingScene = false;    // 是否正在载入场景
-
-    int destinationEvent = -1;
-    int saveNum = 0;                                  // 存档号, 未使用
 
     int16_t extendedGround[64][64]{};    // 用来使场景边缘的显示效果改善
     int imageWidth = 0, imageHeight = 0;
-
-    uint32 joyReturn = 0, joyEscape = 0;
-    uint32 joyLeft = 0, joyRight = 0, joyUp = 0, joyDown = 0;
-    uint32 joyMouseLeft = 0, joyAxisDelay = 0;
-
-    int cellPhone = 0;
-    int screenRotate = 0;
-    int fingerCount = 0;      // 双指操作计数
-    uint32 fingerTick = 0;    // 双指操作间隔
-    bool freeWalking = false;
-    bool battleSelecting = false;    // 是否处于战场上选择
-
-    int showVirtualKey = 0;
-    uint32 virtualKeyValue = 0;
-    int virtualCrossX = 150, virtualCrossY = 250;
-    int virtualKeySize = 60;
-    int virtualAx = 0, virtualAy = 0;
-    int virtualBx = 0, virtualBy = 0;
-
-    int rendererDriverIndex = 0;
-    int touchWalk = 1;
-    int skipTalk = 0;
 
     uint64_t timerStart = 0;
 };

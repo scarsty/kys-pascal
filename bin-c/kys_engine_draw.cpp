@@ -1,3 +1,4 @@
+#include "kys_gui_resources.h"
 #include "kys_gui_context.h"
 #include "kys_frontend.h"
 
@@ -64,7 +65,6 @@ uint32_t getPixel(SDL_Surface* surface, int x, int y)
 
 void GuiRenderer::putPixel(SDL_Surface* surface, int x, int y, uint32_t pixel)
 {
-    auto& game = *this;
 
     if (!surface)
     {
@@ -75,26 +75,25 @@ void GuiRenderer::putPixel(SDL_Surface* surface, int x, int y, uint32_t pixel)
         return;
     }
     uint32_t* pixels = (uint32_t*)surface->pixels;
-    game.gui->presenter.pixel(surface, x, y, pixel);
+    gui->presenter.pixel(surface, x, y, pixel);
     pixels[y * (surface->pitch / 4) + x] = pixel;
 }
 
 void GuiRenderer::displayImage(const char* fileName, int x, int y)
 {
-    auto& game = *this;
 
     std::string name(fileName);
     SDL_Surface* img = nullptr;
-    if (name == game.gui->surfaces().cachedImageName && game.gui->surfaces().cachedImage)
+    if (name == gui->surfaces().cachedImageName && gui->surfaces().cachedImage)
     {
-        img = game.gui->surfaces().cachedImage;
+        img = gui->surfaces().cachedImage;
     }
     else
     {
-        std::string fullpath = checkFileName(game.view, name);
+        std::string fullpath = checkFileName(view, name);
         img = loadSurfaceFromFile(fullpath);
-        game.gui->surfaces().cachedImage = img;
-        game.gui->surfaces().cachedImageName = name;
+        gui->surfaces().cachedImage = img;
+        gui->surfaces().cachedImageName = name;
     }
     if (!img)
     {
@@ -102,40 +101,38 @@ void GuiRenderer::displayImage(const char* fileName, int x, int y)
     }
     if (x < 0)
     {
-        x = game.gui->centerX - img->w / 2;
+        x = preferences.centerX - img->w / 2;
     }
     if (y < 0)
     {
-        y = game.gui->centerY - img->h / 2;
+        y = preferences.centerY - img->h / 2;
     }
     SDL_Rect dst = { x, y, img->w, img->h };
-    game.gui->presenter.blit(img, nullptr, game.gui->surfaces().screen, &dst);
+    blit(img, nullptr, gui->surfaces().screen, &dst);
 }
 
 uint32_t GuiRenderer::colColor(uint8_t num)
 {
-    auto& game = *this;
 
     if (num * 3 + 2 >= 768)
     {
         return 0;
     }
-    return SDL_MapRGB(SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format),
-        SDL_GetSurfacePalette(game.gui->surfaces().screen),
-        game.gui->aCol[num * 3] * 4, game.gui->aCol[num * 3 + 1] * 4, game.gui->aCol[num * 3 + 2] * 4);
+    return SDL_MapRGB(SDL_GetPixelFormatDetails(gui->surfaces().screen->format),
+        SDL_GetSurfacePalette(gui->surfaces().screen),
+        gui->aCol[num * 3] * 4, gui->aCol[num * 3 + 1] * 4, gui->aCol[num * 3 + 2] * 4);
 }
 
 void GuiRenderer::drawRectangle(SDL_Surface* sur, int x, int y, int w, int h,
     int colorin, uint32_t colorframe, int alpha)
 {
-    auto& game = *this;
 
     if (!sur)
     {
         return;
     }
     SurfacePtr tempscrOwner(SDL_CreateSurface(w + 1, h + 1,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask)), SurfaceDeleter{&game.gui->presenter});
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask)), SurfaceDeleter{&gui->presenter});
     SDL_Surface* tempscr = tempscrOwner.get();
     if (!tempscr)
     {
@@ -148,7 +145,7 @@ void GuiRenderer::drawRectangle(SDL_Surface* sur, int x, int y, int w, int h,
     SDL_GetRGB(colorframe, SDL_GetPixelFormatDetails(tempscr->format),
         SDL_GetSurfacePalette(tempscr), &r1, &g1, &b1);
 
-    game.gui->presenter.fill(tempscr, nullptr,
+    gui->presenter.fill(tempscr, nullptr,
         SDL_MapSurfaceRGBA(tempscr, r, g, b, (uint8_t)(alpha * 255 / 100)));
 
     for (int i1 = 0; i1 <= w; i1++)
@@ -176,29 +173,28 @@ void GuiRenderer::drawRectangle(SDL_Surface* sur, int x, int y, int w, int h,
     }
 
     SDL_Rect dst = { x, y, 0, 0 };
-    game.gui->presenter.blit(tempscr, nullptr, sur, &dst);
+    blit(tempscr, nullptr, sur, &dst);
 }
 
 void GuiRenderer::drawRectangleWithoutFrame(SDL_Surface* sur, int x, int y, int w, int h,
     uint32_t colorin, int alpha)
 {
-    auto& game = *this;
 
     if (!sur)
     {
         return;
     }
     SurfacePtr tempOwner(SDL_CreateSurface(w, h,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask)), SurfaceDeleter{&game.gui->presenter});
+        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask)), SurfaceDeleter{&gui->presenter});
     SDL_Surface* temp = tempOwner.get();
     if (!temp)
     {
         return;
     }
-    game.gui->presenter.fill(temp, nullptr, colorin | 0xFF000000);
+    gui->presenter.fill(temp, nullptr, colorin | 0xFF000000);
     SDL_SetSurfaceAlphaMod(temp, (uint8_t)(alpha * 255 / 100));
     SDL_Rect dst = { x, y, 0, 0 };
-    game.gui->presenter.blit(temp, nullptr, sur, &dst);
+    blit(temp, nullptr, sur, &dst);
 }
 
 // ---- RLE8绘图 ----
@@ -222,7 +218,6 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
     const char* rectArea, SDL_Surface* Image,
     int widthI, int heightI, int sizeI, int shadow)
 {
-    auto& game = *this;
 
     drawRle8Pic(colorPanel, num, px, py, pictureOffsets, pictureBytes, rectArea, Image,
         widthI, heightI, sizeI, shadow, 0);
@@ -235,7 +230,6 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
     int widthI, int heightI, int sizeI,
     int shadow, int alpha)
 {
-    auto& game = *this;
 
     drawRle8Pic(colorPanel, num, px, py, pictureOffsets, pictureBytes, rectArea, Image,
         widthI, heightI, sizeI, shadow, alpha,
@@ -266,7 +260,6 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
     int widthW, int heightW, int sizeW,
     int depth, uint32_t mixColor, int mixAlpha, int totalpix)
 {
-    auto& game = *this;
 
     if (!pictureOffsets || !pictureBytes)
     {
@@ -299,7 +292,7 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
 
     if (Image == nullptr)
     {
-        Image = game.gui->surfaces().screen;
+        Image = gui->surfaces().screen;
     }
     if (!Image)
     {
@@ -329,12 +322,12 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
     }
 
     // 预解析混合色
-    bool hasMixColor = (Image == game.gui->surfaces().screen) && (mixAlpha != 0);
+    bool hasMixColor = (Image == gui->surfaces().screen) && (mixAlpha != 0);
     uint8_t mixColor1 = 0, mixColor2 = 0, mixColor3 = 0, mixColor4 = 0;
     if (hasMixColor)
     {
-        SDL_GetRGBA(mixColor, SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format),
-            SDL_GetSurfacePalette(game.gui->surfaces().screen),
+        SDL_GetRGBA(mixColor, SDL_GetPixelFormatDetails(gui->surfaces().screen->format),
+            SDL_GetSurfacePalette(gui->surfaces().screen),
             &mixColor1, &mixColor2, &mixColor3, &mixColor4);
     }
 
@@ -385,7 +378,7 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
                     uint8_t pix3 = colPanel[l1 * 3 + 2] * (4 + shadow);
                     uint8_t pix4 = 0;
 
-                    if (Image == game.gui->surfaces().screen)
+                    if (Image == gui->surfaces().screen)
                     {
                         // 画到屏幕
                         if (hasMixColor)
@@ -426,10 +419,10 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
 
                             if (isAlpha == 1 && alpha < 100)
                             {
-                                uint32_t colorin = getPixel(game.gui->surfaces().screen, x, y);
+                                uint32_t colorin = getPixel(gui->surfaces().screen, x, y);
                                 uint8_t color1, color2, color3, color4;
-                                SDL_GetRGBA(colorin, SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format),
-                                    SDL_GetSurfacePalette(game.gui->surfaces().screen),
+                                SDL_GetRGBA(colorin, SDL_GetPixelFormatDetails(gui->surfaces().screen->format),
+                                    SDL_GetSurfacePalette(gui->surfaces().screen),
                                     &color1, &color2, &color3, &color4);
                                 // BlendRGBAByPercent(pix, color, alpha)
                                 int a = alpha;
@@ -441,10 +434,10 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
 
                             if (isAlpha == 0 && alpha1 > 0 && alpha1 <= 100)
                             {
-                                uint32_t colorin = getPixel(game.gui->surfaces().screen, x, y);
+                                uint32_t colorin = getPixel(gui->surfaces().screen, x, y);
                                 uint8_t color1, color2, color3, color4;
-                                SDL_GetRGBA(colorin, SDL_GetPixelFormatDetails(game.gui->surfaces().screen->format),
-                                    SDL_GetSurfacePalette(game.gui->surfaces().screen),
+                                SDL_GetRGBA(colorin, SDL_GetPixelFormatDetails(gui->surfaces().screen->format),
+                                    SDL_GetSurfacePalette(gui->surfaces().screen),
                                     &color1, &color2, &color3, &color4);
                                 pix1 = (uint8_t)((alpha1 * color1 + (100 - alpha1) * pix1) / 100);
                                 pix2 = (uint8_t)((alpha1 * color2 + (100 - alpha1) * pix2) / 100);
@@ -453,10 +446,10 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
                             }
                         }
 
-                        uint32_t pix = SDL_MapSurfaceRGBA(game.gui->surfaces().screen, pix1, pix2, pix3, 255);
+                        uint32_t pix = SDL_MapSurfaceRGBA(gui->surfaces().screen, pix1, pix2, pix3, 255);
                         if (alpha < 100 || pixdepth <= curdepth)
                         {
-                            putPixel(game.gui->surfaces().screen, x, y, pix);
+                            putPixel(gui->surfaces().screen, x, y, pix);
                             total++;
                             if (totalpix > 0 && total >= totalpix)
                             {
@@ -473,7 +466,7 @@ void GuiRenderer::drawRle8Pic(const char* colorPanel, int num, int px, int py,
                             {
                                 *(int16_t*)(blockImageW + (x * heightI + y) * sizeI) = (int16_t)depth;
                             }
-                            uint32_t pix = SDL_MapSurfaceRGBA(game.gui->surfaces().screen, pix1, pix2, pix3, 255);
+                            uint32_t pix = SDL_MapSurfaceRGBA(gui->surfaces().screen, pix1, pix2, pix3, 255);
                             putPixel(Image, x, y, pix);
                             total++;
                             if (totalpix > 0 && total >= totalpix)
@@ -497,10 +490,9 @@ TPosition GuiRenderer::getPositionOnScreen(int x, int y, int centerX, int center
 {
     auto& gui = *this->gui;
     TPosition p;
-    p.x = -(x - centerX) * 18 + (y - centerY) * 18 + gui.centerX;
-    p.y = (x - centerX) * 9 + (y - centerY) * 9 + gui.centerY;
+    p.x = -(x - centerX) * 18 + (y - centerY) * 18 + preferences.centerX;
+    p.y = (x - centerX) * 9 + (y - centerY) * 9 + preferences.centerY;
     return p;
 }
-
 
 } // namespace kysppc

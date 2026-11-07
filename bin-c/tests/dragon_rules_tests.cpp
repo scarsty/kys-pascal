@@ -1,3 +1,6 @@
+#ifdef KYS_GUI_TESTS
+#include "kys_gui_resources.h"
+#endif
 #include "kys_backend.h"
 #include "kys_failure_reporting.h"
 #include "kys_game_impl.h"
@@ -13,9 +16,6 @@
 #ifdef KYS_GUI_TESTS
 #include "kys_gui_context.h"
 #include "kys_main.h"
-#include "kys_gui_startup.h"
-#include "kys_gui_menu.h"
-#include "kys_gui_save_dialog.h"
 #include "kys_gui_travel.h"
 #include "kys_frontend.h"
 #endif
@@ -88,49 +88,61 @@ struct FixtureState
 
 struct GameFixtureAccess
 {
-    using GameRuntime = Game::Impl;
-    static FixtureState& state(GameRuntime& game)
+    using FixtureRuntime = Game::Impl;
+#ifdef KYS_GUI_TESTS
+    using RenderData = GuiRenderer::Data;
+    static RenderData& renderData(GuiSession& game) { return *game.render.gui; }
+    static GuiInput& input(GuiSession& game) { return game.input; }
+    static GuiMenus& menus(GuiSession& game) { return game.menus; }
+    static GuiAnimationState& animation(GuiSession& game) { return game.animation; }
+    static auto& navigation(GuiSession& game) { return *game.exploration.navigation; }
+    static SceneImage sceneImage(GuiSession& game) { return game.render.sceneImage(); }
+    static void resetPresentation(GuiSession& game) { game.resetPresentation(); }
+    static ActionResult useGuiItem(GuiSession& game, int item) { return game.useGuiItem(item); }
+    static ActionResult useGuiPartySkill(GuiSession& game, PartySkill skill) { return game.useGuiPartySkill(skill); }
+#endif
+    static FixtureState& state(FixtureRuntime& game)
     {
         // Test-only borrowed projections. Rebind when a later fixture reuses a
         // destroyed Game's address; no mutable fixture API exists in production.
-        static std::map<GameRuntime*, std::unique_ptr<FixtureState>> fixtures;
+        static std::map<FixtureRuntime*, std::unique_ptr<FixtureState>> fixtures;
         auto& fixture = fixtures[&game];
         if (!fixture || &fixture->roles != &game.campaign.state_->roles ||
             &fixture->x50 != &game.scripts.data_->x50 || &fixture->sceneX != &game.exploration.data_->sceneX || &fixture->battleRoles != &game.battle.data_->battleRoles)
             fixture = std::make_unique<FixtureState>(game.control, *game.campaign.state_, *game.scripts.data_, *game.exploration.data_, *game.battle.data_, game.random.state_);
         return *fixture;
     }
-    template<class F> static auto withScript(GameRuntime& game, F fn)
+    template<class F> static auto withScript(FixtureRuntime& game, F fn)
     {
         auto input = owner(game).scriptExecution();
         if constexpr (std::is_void_v<decltype(fn(input))>) { fn(input); owner(game).applyScript(input.transfer); }
         else { auto result = fn(input); owner(game).applyScript(input.transfer); return result; }
     }
-    template<class... A> static auto instruct_21(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_21(input, std::forward<A>(args)...); }); }
-    template<class... A> static auto instruct_3(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_3(input, std::forward<A>(args)...); }); }
-    template<class... A> static auto instruct_32(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_32(input, std::forward<A>(args)...); }); }
-    template<class... A> static auto instruct_33(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_33(input, std::forward<A>(args)...); }); }
-    template<class... A> static auto instruct_41(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_41(input, std::forward<A>(args)...); }); }
-    template<class... A> static auto instruct_50e(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_50e(input, std::forward<A>(args)...); }); }
-    template<class... A> static auto instruct_27(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_27(input, std::forward<A>(args)...); }); }
-    template<class... A> static auto instruct_30(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_30(input, std::forward<A>(args)...); }); }
-    template<class... A> static auto newTalk(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::newTalk(input, std::forward<A>(args)...); }); }
-    static void restoreSnapshot(GameRuntime& game, const GameState& state) { owner(game).restoreSnapshot(state); }
-    static void loadNative(GameRuntime& game, int slot) { owner(game).loadNativeRecords(slot); }
-    static ActionResult submitBattle(GameRuntime& game, const SubmitBattleAction& action) { return owner(game).answerBattle(action); }
-    static void beginBattleControl(GameRuntime& game) { game.battle.beginBattleControl(); }
-    static auto nearestMoveByPro(GameRuntime& game, const MovementSearch& search) { auto input = owner(game).battleExecution(); auto result = game.battle.nearestMoveByPro(input, search); owner(game).applyBattle(input.transfer); return result; }
-    static auto tryMoveAttack(GameRuntime& game, const AttackSearch& search) { auto input = owner(game).battleExecution(); auto result = game.battle.tryMoveAttack(input, search); owner(game).applyBattle(input.transfer); return result; }
-    static auto executeBattleCommand(GameRuntime& game, int actor, const BattleCommand& command) { auto input = owner(game).battleExecution(); auto result = game.battle.executeBattleCommand(input, actor, command); owner(game).applyBattle(input.transfer); return result; }
-    static auto& owners() { static std::map<GameRuntime*, Game*> games; return games; }
-    static Game& owner(GameRuntime& game) { return *owners().at(&game); }
-    static StepResult step(GameRuntime& game, int direction, StepMode mode = StepMode::Keyboard) { return owner(game).stepOne(direction, mode); }
-    static bool advance(GameRuntime& game) { return owners().at(&game)->advanceOperation(); }
-    static GameRuntime& runtime(Game& game) { owners()[game.runtime_.get()] = &game; return *game.runtime_; }
-    static GameContent& content(GameRuntime& game) { return game.contentStorage_; }
+    template<class... A> static auto instruct_21(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_21(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_3(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_3(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_32(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_32(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_33(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_33(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_41(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_41(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_50e(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_50e(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_27(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_27(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_30(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_30(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto newTalk(FixtureRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::newTalk(input, std::forward<A>(args)...); }); }
+    static void restoreSnapshot(FixtureRuntime& game, const GameState& state) { owner(game).restoreSnapshot(state); }
+    static void loadNative(FixtureRuntime& game, int slot) { owner(game).loadNativeRecords(slot); }
+    static ActionResult submitBattle(FixtureRuntime& game, const SubmitBattleAction& action) { return owner(game).answerBattle(action); }
+    static void beginBattleControl(FixtureRuntime& game) { game.battle.beginBattleControl(); }
+    static auto nearestMoveByPro(FixtureRuntime& game, const MovementSearch& search) { auto input = owner(game).battleExecution(); auto result = game.battle.nearestMoveByPro(input, search); owner(game).applyBattle(input.transfer); return result; }
+    static auto tryMoveAttack(FixtureRuntime& game, const AttackSearch& search) { auto input = owner(game).battleExecution(); auto result = game.battle.tryMoveAttack(input, search); owner(game).applyBattle(input.transfer); return result; }
+    static auto executeBattleCommand(FixtureRuntime& game, int actor, const BattleCommand& command) { auto input = owner(game).battleExecution(); auto result = game.battle.executeBattleCommand(input, actor, command); owner(game).applyBattle(input.transfer); return result; }
+    static auto& owners() { static std::map<FixtureRuntime*, Game*> games; return games; }
+    static Game& owner(FixtureRuntime& game) { return *owners().at(&game); }
+    static StepResult step(FixtureRuntime& game, int direction, StepMode mode = StepMode::Keyboard) { return owner(game).stepOne(direction, mode); }
+    static bool advance(FixtureRuntime& game) { return owners().at(&game)->advanceOperation(); }
+    static FixtureRuntime& runtime(Game& game) { owners()[game.runtime_.get()] = &game; return *game.runtime_; }
+    static GameContent& content(FixtureRuntime& game) { return game.contentStorage_; }
 };
 
-using GameRuntime = GameFixtureAccess::GameRuntime;
+using FixtureRuntime = GameFixtureAccess::FixtureRuntime;
 
 namespace dos = rules::dragon_dos12;
 
@@ -147,39 +159,42 @@ void check(bool condition, const char* message)
 #ifdef KYS_GUI_TESTS
 struct GuiTestSurface
 {
-    explicit GuiTestSurface(GuiContext& game)
+    explicit GuiTestSurface(GuiSession& game)
     {
         check(SDL_Init(SDL_INIT_EVENTS), "Native input events must initialize");
-        game.gui->surfaces().screen = SDL_CreateSurface(800, 450, SDL_PIXELFORMAT_ARGB8888);
-        check(game.gui->surfaces().screen != nullptr, "GUI translation needs an offscreen surface");
+        GameFixtureAccess::renderData(game).surfaces().screen = SDL_CreateSurface(800, 450, SDL_PIXELFORMAT_ARGB8888);
+        check(GameFixtureAccess::renderData(game).surfaces().screen != nullptr, "GUI translation needs an offscreen surface");
     }
     ~GuiTestSurface() { SDL_QuitSubSystem(SDL_INIT_EVENTS); }
 };
 #endif
 
-void dialogueInputLifetime(GameRuntime&)
+void dialogueInputLifetime(FixtureRuntime&)
 {
 #ifdef KYS_GUI_TESTS
-    static_assert(!std::is_base_of_v<GameView, GuiContext>);
+    static_assert(!std::is_base_of_v<GameView, GuiSession>);
+    static_assert(!std::is_copy_constructible_v<GuiSession>);
+    static_assert(!std::is_copy_constructible_v<GuiInput>);
+    static_assert(std::is_const_v<std::remove_reference_t<decltype(std::declval<GuiInput&>().event())>>);
     Game firstGame, secondGame;
-    GuiContext first(firstGame), second(secondGame);
-    auto& a = first.dialogueAdvance;
-    auto& b = second.dialogueAdvance;
-    check(!a.held(true, 100) && !a.held(true, 749), "Dialogue repeat waits for the initial delay");
-    check(a.held(true, 750), "Dialogue repeat starts after 650 ms");
-    check(!a.held(true, 1099) && a.held(true, 1100), "Dialogue repeat uses 350 ms intervals across pages");
-    check(!b.held(true, 1100) && !b.held(true, 1749) && b.held(true, 1750), "Dialogue sessions keep independent repeat clocks");
-    check(a.release(true), "Confirm release after a repeat must be consumed");
-    check(!a.release(true), "A new confirm release must advance");
-    check(b.release(false) == false, "A non-confirm release still advances and clears the timer");
-    check(!b.held(true, 1800) && !b.held(true, 2449) && b.held(true, 2450), "Release starts a fresh initial delay");
-    b.reset();
-    check(!b.release(true), "Focus loss clears the repeated flag");
-    check(!a.held(true, 3000) && !a.held(false, 3200) && !a.held(true, 3300) && !a.held(true, 3949) && a.held(true, 3950), "No held input resets the repeat clock");
+    GuiSession first(firstGame), second(secondGame);
+    auto& a = GameFixtureAccess::input(first);
+    auto& b = GameFixtureAccess::input(second);
+    check(!a.dialogueHeld(true, 100) && !a.dialogueHeld(true, 749), "Dialogue repeat waits for the initial delay");
+    check(a.dialogueHeld(true, 750), "Dialogue repeat starts after 650 ms");
+    check(!a.dialogueHeld(true, 1099) && a.dialogueHeld(true, 1100), "Dialogue repeat uses 350 ms intervals across pages");
+    check(!b.dialogueHeld(true, 1100) && !b.dialogueHeld(true, 1749) && b.dialogueHeld(true, 1750), "Dialogue sessions keep independent repeat clocks");
+    check(a.dialogueRelease(true), "Confirm release after a repeat must be consumed");
+    check(!a.dialogueRelease(true), "A new confirm release must advance");
+    check(b.dialogueRelease(false) == false, "A non-confirm release still advances and clears the timer");
+    check(!b.dialogueHeld(true, 1800) && !b.dialogueHeld(true, 2449) && b.dialogueHeld(true, 2450), "Release starts a fresh initial delay");
+    b.resetDialogue();
+    check(!b.dialogueRelease(true), "Focus loss clears the repeated flag");
+    check(!a.dialogueHeld(true, 3000) && !a.dialogueHeld(false, 3200) && !a.dialogueHeld(true, 3300) && !a.dialogueHeld(true, 3949) && a.dialogueHeld(true, 3950), "No held input resets the repeat clock");
 #endif
 }
 
-void guiResourceOwnership(GameRuntime&)
+void guiResourceOwnership(FixtureRuntime&)
 {
     static_assert(!std::is_convertible_v<RoleId, BattleActorIndex>);
     static_assert(!std::is_convertible_v<ItemId, MagicSlot>);
@@ -187,6 +202,27 @@ void guiResourceOwnership(GameRuntime&)
 #ifdef KYS_GUI_TESTS
     static_assert(!std::is_copy_constructible_v<SurfaceHandle> && std::is_move_constructible_v<SurfaceHandle>);
     static_assert(!std::is_copy_constructible_v<AudioPlayer>);
+    {
+        check(SDL_Init(SDL_INIT_EVENTS), "Event watch lifetime fixture must initialize");
+        struct Events { ~Events() { SDL_QuitSubSystem(SDL_INIT_EVENTS); } } events;
+        Game firstGame, secondGame;
+        auto first = std::make_unique<GuiSession>(firstGame);
+        GuiSession second(secondGame);
+        auto& a = GameFixtureAccess::input(*first);
+        auto& b = GameFixtureAccess::input(second);
+        a.watchEvents();
+        a.watchEvents();
+        b.watchEvents();
+        a.setKey(SDLK_LEFT);
+        b.setKey(SDLK_RIGHT);
+        check(a.event().key.key == SDLK_LEFT && b.event().key.key == SDLK_RIGHT,
+            "Event storage must belong to each input owner");
+        first.reset();
+        SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+        SDL_Event key{}; key.type = SDL_EVENT_KEY_UP; key.key.key = SDLK_RETURN;
+        check(SDL_PushEvent(&key) && b.poll() && b.event().key.key == SDLK_RETURN,
+            "Removing a repeated event watch must leave the other session's input usable");
+    }
     auto surface = [] { return SDL_CreateSurface(8, 8, SDL_PIXELFORMAT_ARGB8888); };
     // Warm SDL's allocation bookkeeping before checking repeated lifetimes.
     SDL_DestroySurface(surface());
@@ -195,8 +231,8 @@ void guiResourceOwnership(GameRuntime&)
     {
         try
         {
-            auto first = std::make_unique<GuiResources>();
-            auto second = std::make_unique<GuiResources>();
+            auto first = std::make_unique<GameFixtureAccess::RenderData>();
+            auto second = std::make_unique<GameFixtureAccess::RenderData>();
             first->surfaces().screen = surface();
             first->surfaces().titleLabels = surface();
             first->surfaces().headSurface.push_back(surface());
@@ -205,16 +241,18 @@ void guiResourceOwnership(GameRuntime&)
             first->surfaces().glyphSurfaces.set(1, surface()); // Replacing a cache entry releases its old surface.
             first->surfaces().virtualKeyA = surface();
             first->surfaces().virtualKeyA = surface();
-            first->audio.configure(3, 2, 1);
-            first->audio.reset();
-            first->audio.reset();
-            check(first->audio.musicCount() == 3 && first->audio.soundCount() == 2,
+            AudioPlayer audio;
+            audio.configure(3, 2, 1);
+            audio.reset();
+            audio.reset();
+            check(audio.musicCount() == 3 && audio.soundCount() == 2,
                 "Resetting audio retains its configured cache sizes");
             check(first->surfaces().screen && first->surfaces().headSurface[0], "Offscreen resources must allocate");
             check(!second->surfaces().screen && second->surfaces().glyphSurfaces.empty() && second->bHead.empty(),
                 "GUI sessions must not share resources or presentation caches");
-            second->volume = 7;
-            check(first->volume == 30, "GUI settings must belong to their session");
+            GuiPreferences firstSettings, secondSettings;
+            secondSettings.volume = 7;
+            check(firstSettings.volume == 30, "GUI settings must belong to their session");
             if (attempt == 0)
             {
                 first->releaseSurfaces();
@@ -251,31 +289,31 @@ void guiResourceOwnership(GameRuntime&)
             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
         const auto music = assets.path / "music/0.mp3";
         { std::ofstream output(music, std::ios::binary); output.write(reinterpret_cast<const char*>(wave), sizeof(wave)); }
-        GuiResources resources;
+        AudioPlayer audio;
         // Exercise real tracks through the public lifecycle on a dummy device.
         SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-        resources.audio.configure(2, 2, 1);
+        audio.configure(2, 2, 1);
         const auto path = assets.path.generic_string() + "/";
-        resources.audio.initialize(path, path);
-        check(resources.audio.available(), "Dummy mixer device must initialize");
-        resources.audio.setVolume(7, 11);
-        resources.audio.playMusic(0, -1);
-        check(resources.audio.currentMusic() == 0, "Loaded music must play through the owning track");
-        resources.audio.playMusic(1, -1);
-        resources.audio.playMusic(-1, -1);
-        resources.audio.playSound(0);
-        resources.audio.playAttackSound(0, 0);
-        check(resources.audio.currentMusic() == 0, "Missing music must not replace current playback");
+        audio.initialize(path, path);
+        check(audio.available(), "Dummy mixer device must initialize");
+        audio.setVolume(7, 11);
+        audio.playMusic(0, -1);
+        check(audio.currentMusic() == 0, "Loaded music must play through the owning track");
+        audio.playMusic(1, -1);
+        audio.playMusic(-1, -1);
+        audio.playSound(0);
+        audio.playAttackSound(0, 0);
+        check(audio.currentMusic() == 0, "Missing music must not replace current playback");
         AudioPlayer second;
         second.configure(2, 2, 1);
         second.initialize(path, path);
         check(second.currentMusic() == -1, "Audio sessions keep independent playback state");
         second.playMusic(0, -1);
-        resources.audio.stopMusic();
-        resources.audio.reset();
-        resources.audio.reset();
+        audio.stopMusic();
+        audio.reset();
+        audio.reset();
         check(second.available() && second.currentMusic() == 0, "Resetting one audio session must preserve the other");
-        check(!resources.audio.available() && resources.audio.musicCount() == 2 && resources.audio.soundCount() == 2,
+        check(!audio.available() && audio.musicCount() == 2 && audio.soundCount() == 2,
             "Resetting audio releases the mixer and retains configured cache sizes");
     }
 #endif
@@ -317,17 +355,17 @@ struct TemporaryIni
         ("kys-mod-config-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".ini");
     ~TemporaryIni() { std::filesystem::remove(path); }
     void write(const std::string& text) const { std::ofstream out(path); out << text; }
-    void load(GameRuntime& game, const std::string& text) const { write(text); loadGameRules(GameFixtureAccess::content(game), path.string()); GameFixtureAccess::state(game).ruleConfig = game.content.initialRuleConfig; }
+    void load(FixtureRuntime& game, const std::string& text) const { write(text); loadGameRules(GameFixtureAccess::content(game), path.string()); GameFixtureAccess::state(game).ruleConfig = game.content.initialRuleConfig; }
 };
 
-void selectMod(GameRuntime& game, int version)
+void selectMod(FixtureRuntime& game, int version)
 {
     TemporaryIni ini;
     ini.write("[system]\nMODVersion=" + std::to_string(version) + "\n");
     mods::loadDefinition(GameFixtureAccess::content(game), ini.path.string());
 }
 
-void specialStartingStats(GameRuntime& game)
+void specialStartingStats(FixtureRuntime& game)
 {
     selectMod(game, 12);
     for (auto random : { zero, maximum })
@@ -371,7 +409,7 @@ void specialStartingStats(GameRuntime& game)
     selectMod(game, 12);
 }
 
-void startingStats(GameRuntime& game)
+void startingStats(FixtureRuntime& game)
 {
     const std::array<int, 17> bounds = { 2, 20, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 5, 10, 35 };
     for (int tier : { 0, 1, 2, 7, 8, 9 })
@@ -411,7 +449,7 @@ void startingStats(GameRuntime& game)
     check(r.MaxHP == 47 && r.MaxMP == 21, "Dragon must select DOS starting rolls");
 }
 
-void levelGrowth(GameRuntime& game)
+void levelGrowth(FixtureRuntime& game)
 {
     game.campaign.setGrowthMode(GrowthMode::FixedRandom);
     GameFixtureAccess::state(game).roles[0] = role();
@@ -469,11 +507,11 @@ template<class F> void rejects(F fn, const char* message)
     check(rejected, message);
 }
 
-void scriptMutationBounds(GameRuntime& game)
+void scriptMutationBounds(FixtureRuntime& game)
 {
     struct Restore
     {
-        GameRuntime& game;
+        FixtureRuntime& game;
         decltype(GameFixtureAccess::content(game).scriptOffsets) idx = std::move(GameFixtureAccess::content(game).scriptOffsets);
         decltype(GameFixtureAccess::content(game).scriptBytes) def = std::move(GameFixtureAccess::content(game).scriptBytes);
         int16_t value = GameFixtureAccess::state(game).x50[0];
@@ -497,7 +535,7 @@ void scriptMutationBounds(GameRuntime& game)
 }
 
 // Exercise the shared execution boundary, using native menu events for translation.
-void sharedCommands(GameRuntime& source)
+void sharedCommands(FixtureRuntime& source)
 {
     Game owned;
     auto& game = GameFixtureAccess::runtime(owned);
@@ -506,7 +544,7 @@ void sharedCommands(GameRuntime& source)
     auto original = captureGameSnapshot(game);
     struct Restore
     {
-        GameRuntime& game;
+        FixtureRuntime& game;
         const GameSavePayload& state;
         int maximumSpeed = GameFixtureAccess::content(game).maxProList[1];
         ~Restore() { GameFixtureAccess::owner(game).restoreSave(state); GameFixtureAccess::content(game).maxProList[1] = maximumSpeed; }
@@ -580,7 +618,7 @@ void sharedCommands(GameRuntime& source)
     }
 #ifdef KYS_GUI_TESTS
     {
-    GuiContext gui(owned);
+    GuiSession gui(owned);
     GuiTestSurface surface(gui);
     setup(); GameFixtureAccess::state(game).semiRealTime = 0;
     SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
@@ -594,7 +632,7 @@ void sharedCommands(GameRuntime& source)
         &GameFixtureAccess::state(game).battleField[0][0][0] + sizeof(GameFixtureAccess::state(game).battleField) / sizeof(int16_t));
     const int aimX = GameFixtureAccess::state(game).battleAimX, aimY = GameFixtureAccess::state(game).battleAimY, aimFlag = GameFixtureAccess::state(game).x50[28927];
     const auto cursorRng = GameFixtureAccess::state(game).gameRandomState;
-    auto command = selectGuiBattleCommand(gui, 0);
+    auto command = GameFixtureAccess::menus(gui).selectGuiBattleCommand(0);
     check(!std::memcmp(cursorField.data(), GameFixtureAccess::state(game).battleField, sizeof(GameFixtureAccess::state(game).battleField)) &&
             GameFixtureAccess::state(game).battleAimX == aimX && GameFixtureAccess::state(game).battleAimY == aimY && GameFixtureAccess::state(game).x50[28927] == aimFlag && GameFixtureAccess::state(game).gameRandomState == cursorRng,
         "GUI target browsing must preserve gameplay selection, coordinates, legacy flags and RNG");
@@ -644,7 +682,7 @@ void sharedCommands(GameRuntime& source)
         "State restoration must restore native records, location and deterministic RNG continuation");
 }
 
-void originalGrowth(GameRuntime& game)
+void originalGrowth(FixtureRuntime& game)
 {
     game.campaign.setGrowthMode(GrowthMode::Original);
     for (int roll : { 0, 5 })
@@ -669,7 +707,7 @@ void originalGrowth(GameRuntime& game)
     check(describeGameRules(game).batchGrowth && describeGameRules(game).growthMode == "original", "Original metadata must describe batch rolls");
 }
 
-void averageAndMaximum(GameRuntime& game)
+void averageAndMaximum(FixtureRuntime& game)
 {
     game.campaign.setGrowthMode(GrowthMode::Average);
     for (auto [aptitude, twice] : { std::pair{ 0, 3 }, { 30, 4 }, { 50, 5 }, { 70, 6 }, { 90, 7 } })
@@ -736,7 +774,7 @@ void averageAndMaximum(GameRuntime& game)
     game.campaign.setGrowthMode(GrowthMode::Original);
 }
 
-void fixedGrowth(GameRuntime& game)
+void fixedGrowth(FixtureRuntime& game)
 {
     game.campaign.setGrowthMode(GrowthMode::FixedRandom);
     auto savedHero = GameFixtureAccess::state(game).roles[0];
@@ -779,7 +817,7 @@ void fixedGrowth(GameRuntime& game)
     game.campaign.setGrowthMode(GrowthMode::Original);
 }
 
-void growthStorage(GameRuntime& game)
+void growthStorage(FixtureRuntime& game)
 {
     namespace g = rules::growth;
     std::array<TRole, 3> old{ role(), role(), role() };
@@ -832,7 +870,7 @@ void growthStorage(GameRuntime& game)
     game.campaign.setGrowthMode(GrowthMode::Original);
 }
 
-void saveRoundTrip(GameRuntime& game)
+void saveRoundTrip(FixtureRuntime& game)
 {
     namespace fs = std::filesystem;
     auto dir = fs::temp_directory_path() / ("kys-growth-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -840,7 +878,7 @@ void saveRoundTrip(GameRuntime& game)
     fs::create_directory(dir / "save");
     struct Cleanup
     {
-        GameRuntime& game;
+        FixtureRuntime& game;
         fs::path dir;
         std::string appPath = GameFixtureAccess::content(game).appPath;
         ~Cleanup()
@@ -939,7 +977,7 @@ template<class F> void rejectsWith(F fn, const std::string& expected)
     throw std::runtime_error("Expected invalid mod configuration to be rejected");
 }
 
-void modConfiguration(GameRuntime& game)
+void modConfiguration(FixtureRuntime& game)
 {
     TemporaryIni ini;
     for (const char* text : { "[system]\nMODVersion=12\n", "[system]\nMODVersion=0x0c\n", "[system]\nMODVersion=014\n", "[system]\nMODVersion=+12\n", "[rules]\nprofile=dragon_dos12\n",
@@ -976,7 +1014,7 @@ void modConfiguration(GameRuntime& game)
     ini.load(game, "[system]\nMODVersion=12\n");
 }
 
-void modCompatibility(GameRuntime& game)
+void modCompatibility(FixtureRuntime& game)
 {
     selectMod(game, 12);
     const auto defaults = mods::active(game).presentationDefaults();
@@ -1004,7 +1042,7 @@ void modCompatibility(GameRuntime& game)
     selectMod(game, 12);
 }
 
-void configOptions(GameRuntime& game)
+void configOptions(FixtureRuntime& game)
 {
     namespace fs = std::filesystem;
     auto path = fs::temp_directory_path() / ("kys-growth-config-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".ini");
@@ -1039,19 +1077,19 @@ void configOptions(GameRuntime& game)
     check(getGrowthMode(game) == GrowthMode::Original && getGrowthMaxPriority(game) == GrowthMaxPriority::Stats, "Default mode and tradeoff must be explicit and stable");
 }
 
-void nonDragonIsolation(GameRuntime& game)
+void nonDragonIsolation(FixtureRuntime& game)
 {
     namespace g = rules::growth;
     struct Restore
     {
-        GameRuntime& game;
+        FixtureRuntime& game;
         rules::Configuration config = GameFixtureAccess::state(game).ruleConfig;
         int version = GameFixtureAccess::content(game).modVersion;
         TRole hero = GameFixtureAccess::state(game).roles[0];
         decltype(GameFixtureAccess::state(game).maxAddPro) maxAdd = GameFixtureAccess::state(game).maxAddPro;
         int threshold = GameFixtureAccess::content(game).levelUpList[0];
         std::array<int, 16> caps;
-        Restore(GameRuntime& context) : game(context) { std::copy(std::begin(GameFixtureAccess::content(game).maxProList), std::end(GameFixtureAccess::content(game).maxProList), caps.begin()); }
+        Restore(FixtureRuntime& context) : game(context) { std::copy(std::begin(GameFixtureAccess::content(game).maxProList), std::end(GameFixtureAccess::content(game).maxProList), caps.begin()); }
         ~Restore()
         {
             GameFixtureAccess::state(game).ruleConfig = config;
@@ -1121,7 +1159,7 @@ void nonDragonIsolation(GameRuntime& game)
     }
 }
 
-void dosDrainBenefits(GameRuntime& game)
+void dosDrainBenefits(FixtureRuntime& game)
 {
     TMagic magic{ };
     magic.AddMP[0] = 20;
@@ -1152,7 +1190,7 @@ void dosDrainBenefits(GameRuntime& game)
 
 }
 
-void setupBattle(GameRuntime& game)
+void setupBattle(FixtureRuntime& game)
 {
     std::memset(GameFixtureAccess::state(game).battleField, 0, sizeof(GameFixtureAccess::state(game).battleField));
     GameFixtureAccess::state(game).battleRoleCount = 3;
@@ -1179,7 +1217,7 @@ void setupBattle(GameRuntime& game)
     game.random.seed(123);
 }
 
-void magicCosts(GameRuntime& game)
+void magicCosts(FixtureRuntime& game)
 {
     for (int cache : { 0, 2, 10 })
     {
@@ -1225,7 +1263,7 @@ void magicCosts(GameRuntime& game)
     check(GameFixtureAccess::state(game).roles[0].CurrentMP == 5, "HP attacks must also pay their own cost when missing");
 }
 
-void resourceBounds(GameRuntime& game)
+void resourceBounds(FixtureRuntime& game)
 {
     TemporaryIni ini;
     ini.load(game, "[system]\nMODVersion=12\n[rules]\nmax_hp=32767\nmax_mp=32767\nmax_stamina=32767\n");
@@ -1277,7 +1315,7 @@ void resourceBounds(GameRuntime& game)
     ini.load(game, "[system]\nMODVersion=12\n");
 }
 
-void hiddenPoison(GameRuntime& game)
+void hiddenPoison(FixtureRuntime& game)
 {
     TItem item{ };
     item.AddCurrentHP = -100;
@@ -1316,7 +1354,7 @@ void hiddenPoison(GameRuntime& game)
     }
 }
 
-void knockoutExperience(GameRuntime& game)
+void knockoutExperience(FixtureRuntime& game)
 {
     auto a = role();
     a.Attack = 6;
@@ -1336,7 +1374,7 @@ void knockoutExperience(GameRuntime& game)
     }
 }
 
-void roundDamage(GameRuntime& game)
+void roundDamage(FixtureRuntime& game)
 {
     for (int poison : { 9, 10, 11, 99 })
     {
@@ -1367,7 +1405,7 @@ void roundDamage(GameRuntime& game)
     GameFixtureAccess::content(game).poisonHurt = divisor;
 }
 
-void returnedCompoundScripts(GameRuntime&)
+void returnedCompoundScripts(FixtureRuntime&)
 {
     {
         Game owned;
@@ -1466,7 +1504,7 @@ void returnedCompoundScripts(GameRuntime&)
     }
 }
 
-void returnedScriptBattle(GameRuntime&)
+void returnedScriptBattle(FixtureRuntime&)
 {
     for (int scheduler : {0, 1}) for (bool victory : {false, true})
     {
@@ -1565,7 +1603,7 @@ void returnedScriptBattle(GameRuntime&)
     }
 }
 
-void returnedScriptedAttack(GameRuntime&)
+void returnedScriptedAttack(FixtureRuntime&)
 {
     Game owned;
     auto& game = GameFixtureAccess::runtime(owned);
@@ -1637,7 +1675,7 @@ void returnedScriptedAttack(GameRuntime&)
     check(resolved, "Resolved battle effects must retain before/after values independently of later live-state changes");
 }
 
-void returnedBattleControl(GameRuntime&)
+void returnedBattleControl(FixtureRuntime&)
 {
     for (int scheduler : {0, 1})
     {
@@ -1716,7 +1754,7 @@ void returnedBattleControl(GameRuntime&)
     }
 }
 
-void ownedExploration(GameRuntime&)
+void ownedExploration(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -1784,7 +1822,7 @@ void ownedExploration(GameRuntime&)
         "Leaving the landing tile must clear the jump guard through normal stepping");
 }
 
-void gameplayOperations(GameRuntime&)
+void gameplayOperations(FixtureRuntime&)
 {
     Game owned;
     auto& game = GameFixtureAccess::runtime(owned);
@@ -1849,7 +1887,7 @@ void gameplayOperations(GameRuntime&)
         "Script party removal must preserve order and remove all matching entries");
 }
 
-void completeItemPartyCommands(GameRuntime&)
+void completeItemPartyCommands(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -1906,7 +1944,7 @@ void completeItemPartyCommands(GameRuntime&)
     check(owned.restoreSave(starting).accepted, "The item translation fixture must restore its starting state");
 #ifdef KYS_GUI_TESTS
     {
-    GuiContext gui(owned);
+    GuiSession gui(owned);
     GuiTestSurface surface(gui);
     const auto inventory = state.inventory;
     auto queueKey = [&](uint32_t type, SDL_Keycode key) {
@@ -1918,7 +1956,7 @@ void completeItemPartyCommands(GameRuntime&)
     queueKey(SDL_EVENT_KEY_DOWN, SDLK_PAGEDOWN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
-    check(selectGuiItem(gui) == -1 && state.currentItem == -1 && state.gameRandomState == 42 &&
+    check(GameFixtureAccess::menus(gui).selectGuiItem() == -1 && state.currentItem == -1 && state.gameRandomState == 42 &&
             std::memcmp(state.inventory.data(), inventory.data(), inventory.size() * sizeof(TItemList)) == 0,
         "Inventory paging and cancellation must preserve current item, inventory and RNG");
     for (int index = 0; index < 6; ++index) queueKey(SDL_EVENT_KEY_DOWN, SDLK_DOWN);
@@ -1927,22 +1965,22 @@ void completeItemPartyCommands(GameRuntime&)
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     for (int index = 0; index < 3; ++index) queueKey(SDL_EVENT_KEY_DOWN, SDLK_RIGHT);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
-    check(selectGuiItem(gui) == 3 && state.currentItem == -1 && state.gameRandomState == 42 &&
+    check(GameFixtureAccess::menus(gui).selectGuiItem() == 3 && state.currentItem == -1 && state.gameRandomState == 42 &&
             std::memcmp(state.inventory.data(), inventory.data(), inventory.size() * sizeof(TItemList)) == 0,
         "Inventory sorting and selection must return the displayed item without changing gameplay records");
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
-    check(useGuiItem(gui, 0).status == ActionStatus::Canceled && state.currentItem == -1 &&
+    check(GameFixtureAccess::useGuiItem(gui, 0).status == ActionStatus::Canceled && state.currentItem == -1 &&
             ownedItemQuantity(runtime, {0}) == 3 && owned.saveAvailability().accepted && !needsGameInput(state),
         "Canceling a GUI recipient menu must send no backend command and retain the idle save boundary");
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
-    check(useGuiPartySkill(gui, PartySkill::Medicine).status == ActionStatus::Canceled && state.gameRandomState == 42 &&
+    check(GameFixtureAccess::useGuiPartySkill(gui, PartySkill::Medicine).status == ActionStatus::Canceled && state.gameRandomState == 42 &&
             state.roles[2].CurrentHP == 30 && !needsGameInput(state),
         "Canceling the second party menu must leave actor, recipient and RNG unchanged");
     queueKey(SDL_EVENT_KEY_DOWN, SDLK_DOWN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
-    check(useGuiItem(gui, 0).accepted && std::memcmp(&state.roles[2], &expectedRole, sizeof(TRole)) == 0 &&
+    check(GameFixtureAccess::useGuiItem(gui, 0).accepted && std::memcmp(&state.roles[2], &expectedRole, sizeof(TRole)) == 0 &&
             ownedItemQuantity(runtime, {0}) == 2,
         "GUI recipient translation across a party-slot gap must execute the same complete item command");
 
@@ -1974,7 +2012,7 @@ void completeItemPartyCommands(GameRuntime&)
         "Finishing the item script must restore its event context and idle save boundary");
 }
 
-void ownedFrontendCommands(GameRuntime&)
+void ownedFrontendCommands(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2011,24 +2049,24 @@ void ownedFrontendCommands(GameRuntime&)
     check(saved.save && owned.restoreSave(*saved.save).accepted && state.maxAddPro == 1,
         "Fixed growth must be owned state restored by the shared save contract");
 #ifdef KYS_GUI_TESTS
-    GuiContext gui(owned);
+    GuiSession gui(owned);
     state.sceneStep = 4;
     state.sceneEvents[0][0][5] = 10; state.sceneEvents[0][0][6] = 14; state.sceneEvents[0][0][7] = 10;
-    gui.animation.ambientFrame = 1; gui.animation.sceneIdle = true;
-    const auto rendered = gui.sceneImage();
+    GameFixtureAccess::animation(gui).ambientFrame = 1; GameFixtureAccess::animation(gui).sceneIdle = true;
+    const auto rendered = GameFixtureAccess::sceneImage(gui);
     check(rendered.objects[0][5] == 12 && rendered.step == 0 && state.sceneEvents[0][0][5] == 10 && state.sceneStep == 4 &&
             state.gameRandomState == 42,
         "Ambient and idle display frames must leave script-visible pictures, steps and RNG unchanged");
-    gui.navigation->currentStep = 9;
-    gui.resetPresentation();
-    check(gui.navigation->currentStep == 0 && gui.animation.ambientFrame == 0 && !gui.animation.sceneIdle,
+    GameFixtureAccess::navigation(gui).currentStep = 9;
+    GameFixtureAccess::resetPresentation(gui);
+    check(GameFixtureAccess::navigation(gui).currentStep == 0 && GameFixtureAccess::animation(gui).ambientFrame == 0 && !GameFixtureAccess::animation(gui).sceneIdle,
         "Loading must invalidate GUI path and animation caches independently of the backend");
 #endif
     check(owned.beginAction(ReturnToTitleAction{}).accepted && state.location == 3 && !state.campaignStarted && owned.legalActions().newGame,
         "Returning to the title must reopen character creation through the owner");
 }
 
-void backendSaveAvailability(GameRuntime&)
+void backendSaveAvailability(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2070,7 +2108,7 @@ void backendSaveAvailability(GameRuntime&)
     check(!owned.saveAvailability().accepted, "A battle must not become saveable merely because it returns for input");
 }
 
-void namedEffectsAndScriptMemory(GameRuntime&)
+void namedEffectsAndScriptMemory(FixtureRuntime&)
 {
     static_assert(sizeof(TRole) == 182 && sizeof(TItem) == 190 && sizeof(TScene) == 52 && sizeof(TBattleRole) == 38);
     static_assert(offsetof(TRole, CurrentHP) == 34 && offsetof(TItem, AddCurrentHP) == 90 &&
@@ -2126,7 +2164,7 @@ void namedEffectsAndScriptMemory(GameRuntime&)
         "Rebuilding the entrance cache must discard stale campaign data");
 }
 
-void capturedScriptPresentation(GameRuntime&)
+void capturedScriptPresentation(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2163,7 +2201,7 @@ void capturedScriptPresentation(GameRuntime&)
         "Advancing gameplay must not change captured script presentation or consume gameplay RNG");
 }
 
-void binaryFileReads(GameRuntime&)
+void binaryFileReads(FixtureRuntime&)
 {
     namespace fs = std::filesystem;
     const auto path = fs::temp_directory_path() / ("kys-binary-read-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -2186,9 +2224,9 @@ void binaryFileReads(GameRuntime&)
     check(readBinaryVector<uint16_t>(path.string()).size() == 2, "An owned typed read ignores an incomplete trailing element");
 }
 
-void contentAndCampaignInitialization(GameRuntime&)
+void contentAndCampaignInitialization(FixtureRuntime&)
 {
-    static_assert(std::is_const_v<std::remove_reference_t<decltype(std::declval<GameRuntime&>().content)>>);
+    static_assert(std::is_const_v<std::remove_reference_t<decltype(std::declval<FixtureRuntime&>().content)>>);
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
     auto& content = GameFixtureAccess::content(runtime);
@@ -2214,7 +2252,7 @@ void contentAndCampaignInitialization(GameRuntime&)
         "Campaign changes must not alter content defaults");
 }
 
-void capturedBattleMap(GameRuntime&)
+void capturedBattleMap(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2240,7 +2278,7 @@ void capturedBattleMap(GameRuntime&)
         "Restoring a campaign must invalidate its previous presentation cache");
 }
 
-void sharedGuiPersistence(GameRuntime&)
+void sharedGuiPersistence(FixtureRuntime&)
 {
     namespace fs = std::filesystem;
     const auto directory = fs::temp_directory_path() / ("kys-shared-save-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
@@ -2292,7 +2330,7 @@ void sharedGuiPersistence(GameRuntime&)
         "A malformed current save must reject without changing the live owner or falling back to legacy files");
 }
 
-void pendingDecisionQueryAndSave(GameRuntime&)
+void pendingDecisionQueryAndSave(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2359,7 +2397,7 @@ void pendingDecisionQueryAndSave(GameRuntime&)
     check(rejected, "A legacy save with two decisions must be rejected instead of silently choosing one");
 }
 
-void returnedScriptAim(GameRuntime&)
+void returnedScriptAim(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2399,7 +2437,7 @@ void returnedScriptAim(GameRuntime&)
         "Canceling aim must return at the initial cell, write its occupant and clear the legacy acceptance flag");
 }
 
-void returnedExtendedScriptInputs(GameRuntime&)
+void returnedExtendedScriptInputs(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2448,7 +2486,7 @@ void returnedExtendedScriptInputs(GameRuntime&)
         "The yes/no flag and script return must continue through the same interpreter");
 }
 
-void returnedCharacterCreation(GameRuntime&)
+void returnedCharacterCreation(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2511,7 +2549,7 @@ void returnedCharacterCreation(GameRuntime&)
         "Restoring and accepting character stats must reproduce the opening continuation without another random roll");
 }
 
-void returnedScriptContinuation(GameRuntime&)
+void returnedScriptContinuation(FixtureRuntime&)
 {
     Game owned;
     auto& runtime = GameFixtureAccess::runtime(owned);
@@ -2580,7 +2618,7 @@ void returnedScriptContinuation(GameRuntime&)
     check(owned.state().needRefreshScene == 1, "Explicit event exit must preserve native refresh cleanup");
 }
 
-void ownedGameIsolation(GameRuntime&)
+void ownedGameIsolation(FixtureRuntime&)
 {
     Game first, second;
     auto& left = GameFixtureAccess::runtime(first);
@@ -2627,7 +2665,7 @@ void ownedGameIsolation(GameRuntime&)
         "Inspecting choices must not confirm an item effect, switch scenes, or consume RNG");
 }
 
-void dosDamage(GameRuntime& game)
+void dosDamage(FixtureRuntime& game)
 {
     auto a = role(), d = role();
     a.Attack = 100;
