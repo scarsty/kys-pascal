@@ -24,7 +24,9 @@ private:
 public:
     const GameContent& content = contentStorage_;
     Campaign campaign{contentStorage_};
-    GameLiveState state{campaign.view()};
+    ScriptMachine scripts{contentStorage_};
+    Exploration exploration{contentStorage_, campaign};
+    GameLiveState state{campaign.view(), scripts.view(), exploration.view()};
     GameStateView stateView{state};
     void restoreSnapshot(const GameState& snapshot);
     ChineseConversion conversion;
@@ -34,7 +36,7 @@ public:
     GameRuntime() = default;
     GameRuntime(const GameRuntime&) = delete;
     GameRuntime& operator=(const GameRuntime&) = delete;
-    CampaignDerivedData derived;
+    CampaignDerivedData derived{exploration.entrances()};
     operator GameView() const { return {state, campaign, content, derived, legacySaveLineage}; }
 };
 

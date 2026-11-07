@@ -315,7 +315,7 @@ ActionResult restoreGameSave(GameRuntime& game, const GameSavePayload& save)
     if (!validation.accepted) return validation;
     game.restoreSnapshot(*save.state);
     game.legacySaveLineage = save.legacyLineage;
-    rebuildWorldEntrances(game);
+    game.exploration.rebuildEntrances();
     game.derived.battlePresentationMap.reset();
     game.presentationEvents.clear();
     if (game.state.location == 2 && (game.state.battleControl || game.state.battleOperation))

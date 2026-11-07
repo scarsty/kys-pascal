@@ -1,5 +1,7 @@
 #pragma once
 #include "kys_campaign_data.h"
+#include "kys_script.h"
+#include "kys_exploration.h"
 #include <cstring>
 #include <type_traits>
 
@@ -8,29 +10,29 @@ namespace kysppc
 // Transitional non-campaign storage; subsequent owner cutovers remove it.
 struct GameLiveState
 {
-    int16_t inShip = 0;
-    int16_t savedSceneIndex = 0;
-    int16_t worldX = 0;
-    int16_t worldY = 0;
-    int16_t sceneX = 0;
-    int16_t sceneY = 0;
-    int16_t worldFacing = 0;
-    int16_t shipX = 0;
-    int16_t shipY = 0;
-    int16_t shipX1 = 0;
-    int16_t shipY1 = 0;
-    int16_t shipFace = 0;
+    const decltype(GameState::inShip)& inShip;
+    const decltype(GameState::savedSceneIndex)& savedSceneIndex;
+    const decltype(GameState::worldX)& worldX;
+    const decltype(GameState::worldY)& worldY;
+    const decltype(GameState::sceneX)& sceneX;
+    const decltype(GameState::sceneY)& sceneY;
+    const decltype(GameState::worldFacing)& worldFacing;
+    const decltype(GameState::shipX)& shipX;
+    const decltype(GameState::shipY)& shipY;
+    const decltype(GameState::shipX1)& shipX1;
+    const decltype(GameState::shipY1)& shipY1;
+    const decltype(GameState::shipFace)& shipFace;
     int16_t battleField[8][64][64]{};
     TWarData battleRecord{};
-    int exitSceneMusicNum = 0;
-    int16_t x50[0x8000]{};
-    int sceneRolePic = 0;
-    int needRefreshScene = 1;
-    int cameraX = 0;
-    int cameraY = 0;
-    int sceneFacing = 0;
-    int sceneStep = 0;
-    int currentScene = 0;
+    const decltype(GameState::exitSceneMusicNum)& exitSceneMusicNum;
+    const decltype(GameState::x50)& x50;
+    const decltype(GameState::sceneRolePic)& sceneRolePic;
+    const decltype(GameState::needRefreshScene)& needRefreshScene;
+    const decltype(GameState::cameraX)& cameraX;
+    const decltype(GameState::cameraY)& cameraY;
+    const decltype(GameState::sceneFacing)& sceneFacing;
+    const decltype(GameState::sceneStep)& sceneStep;
+    const decltype(GameState::currentScene)& currentScene;
     int currentEvent = -1;
     int currentItem = -1;
     int currentBattle = 0;
@@ -44,11 +46,11 @@ struct GameLiveState
     int battleResult = 0;
     int battleRound = 0;
     uint32_t gameRandomState = 1;
-    int sceneJumpGuardX = -1;
-    int sceneJumpGuardY = -1;
-    ScriptContinuation scriptContinuation;
+    const decltype(GameState::sceneJumpGuardX)& sceneJumpGuardX;
+    const decltype(GameState::sceneJumpGuardY)& sceneJumpGuardY;
+    const ScriptContinuation& scriptContinuation;
     std::optional<CharacterCreationContinuation> characterCreation;
-    std::optional<SceneEntryContinuation> sceneEntry;
+    const decltype(GameState::sceneEntry)& sceneEntry;
     bool campaignStarted = false;
     std::optional<BattleControlContinuation> battleControl;
     std::optional<BattleOperationContinuation> battleOperation;
@@ -59,7 +61,9 @@ struct GameLiveState
 #include "kys_state_fields.inc"
 #undef KYS_CAMPAIGN_FIELD
 #undef KYS_TRANSIENT_FIELD
-    explicit GameLiveState(const CampaignData& records) :
+    explicit GameLiveState(const CampaignData& records, const ScriptData& scripts, const ExplorationData& exploration) :
+        inShip(exploration.inShip), savedSceneIndex(exploration.savedSceneIndex), worldX(exploration.worldX), worldY(exploration.worldY), sceneX(exploration.sceneX), sceneY(exploration.sceneY), worldFacing(exploration.worldFacing), shipX(exploration.shipX), shipY(exploration.shipY), shipX1(exploration.shipX1), shipY1(exploration.shipY1), shipFace(exploration.shipFace), exitSceneMusicNum(exploration.exitSceneMusicNum), sceneRolePic(exploration.sceneRolePic), needRefreshScene(exploration.needRefreshScene), cameraX(exploration.cameraX), cameraY(exploration.cameraY), sceneFacing(exploration.sceneFacing), sceneStep(exploration.sceneStep), currentScene(exploration.currentScene), sceneJumpGuardX(exploration.sceneJumpGuardX), sceneJumpGuardY(exploration.sceneJumpGuardY), sceneEntry(exploration.sceneEntry),
+        x50(scripts.x50), scriptContinuation(scripts.scriptContinuation),
         teamList(records.teamList),
         inventory(records.inventory),
         roles(records.roles),

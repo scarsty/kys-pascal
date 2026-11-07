@@ -91,7 +91,7 @@ std::unique_ptr<GameState> captureState(const GameStateView& state);
 // Rebuilt or cached from campaign state; excluded from content and saves.
 struct CampaignDerivedData
 {
-    short entrance[480][480]{};
+    const short (&entrance)[480][480];
     std::weak_ptr<const BattleMapImage> battlePresentationMap;
 };
 

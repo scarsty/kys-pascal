@@ -1,6 +1,6 @@
 #pragma once
 
-#include "kys_live_state.h"
+#include "kys_script.h"
 #include "kys_campaign_legacy.h"
 #include <cstring>
 
@@ -11,10 +11,11 @@ namespace kysppc
 class ScriptMemoryView
 {
 public:
-    ScriptMemoryView(GameLiveState& state, Campaign& campaign) : state_(state), campaign_(campaign) {}
-    int16_t& word(int index) const { return state_.x50[index]; }
+    ScriptMemoryView(ScriptMachine& scripts, Campaign& campaign, TBattleRole (&actors)[200])
+        : scripts_(*scripts.data_), campaign_(campaign), actors_(actors) {}
+    int16_t& word(int index) const { return scripts_.x50[index]; }
     char* bytes(int wordIndex) const { return reinterpret_cast<char*>(&word(wordIndex)); }
-    void clear() const { std::memset(state_.x50, 0, sizeof(state_.x50)); }
+    void clear() const { std::memset(scripts_.x50, 0, sizeof(scripts_.x50)); }
     int16_t* recordWord(int kind, int record, int byteOffset) const
     {
         switch (kind)
@@ -27,7 +28,7 @@ public:
         default: return nullptr;
         }
     }
-    int16_t& battleWord(int record, int byteOffset) const { return state_.battleRoles[record].Data[byteOffset / 2]; }
+    int16_t& battleWord(int record, int byteOffset) const { return actors_[record].Data[byteOffset / 2]; }
     const char* recordName(int kind, int record) const
     {
         switch (kind)
@@ -40,7 +41,8 @@ public:
         }
     }
 private:
-    GameLiveState& state_;
+    ScriptData& scripts_;
+    TBattleRole (&actors_)[200];
     LegacyCampaignAccess campaign_;
 };
 

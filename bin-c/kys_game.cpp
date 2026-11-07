@@ -292,7 +292,7 @@ ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleComm
     case BattleAction::Status:
         break;
     case BattleAction::Special:
-        pushScriptFrame(game, mods::active(game).battleSpecialEvent());
+        game.scripts.invoke(game, {mods::active(game).battleSpecialEvent()});
         break;
     case BattleAction::AiTurn:
         b.Auto = 1;
@@ -318,268 +318,6 @@ ActionResult executeBattleCommand(GameRuntime& game, int actor, const BattleComm
     return {true, c.action == BattleAction::Cancel || c.action == BattleAction::None ? ActionStatus::Canceled : ActionStatus::Completed, {}};
 }
 
-namespace
-{
-NavigationResult navigateScene(GameRuntime& game, int tx, int ty)
-{
-    const auto availability = evaluateExplorationAction(game);
-    if (!availability.accepted) return {false, {}, {}, {}, availability};
-    if (game.state.location != 1) return {false, {}, {}, {}, rejectAction("Scene navigation requires a scene")};
-    if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) return {false, {}, {}, {}, rejectAction("Coordinates must be 0..63")};
-    int previous[4096];
-    std::fill(std::begin(previous), std::end(previous), -1);
-    int start = game.state.sceneX * 64 + game.state.sceneY, goal = tx * 64 + ty;
-    std::queue<int> q;
-    q.push(start);
-    previous[start] = start;
-    constexpr int dx[] = {-1, 0, 0, 1}, dy[] = {0, 1, -1, 0};
-    while (!q.empty() && previous[goal] < 0)
-    {
-        int v = q.front();
-        q.pop();
-        int x = v / 64, y = v % 64;
-        for (int d = 0; d < 4; ++d)
-        {
-            int nx = x + dx[d], ny = y + dy[d];
-            if (nx < 0 || nx >= 64 || ny < 0 || ny >= 64)
-            {
-                continue;
-            }
-            int n = nx * 64 + ny;
-            if (previous[n] < 0 && canWalkInScene(game, x, y, nx, ny))
-            {
-                previous[n] = v;
-                q.push(n);
-            }
-        }
-    }
-    if (previous[goal] < 0) return {false, {}, {}, {}, rejectAction("Destination unreachable through native path/height rules")};
-    std::vector<int> path;
-    for (int v = goal; v != start; v = previous[v])
-    {
-        path.push_back(v);
-    }
-    std::reverse(path.begin(), path.end());
-    for (int v : path)
-    {
-        int nx = v / 64, ny = v % 64;
-        int direction = nx < game.state.sceneX ? 0 : ny > game.state.sceneY ? 1 : ny < game.state.sceneY ? 2 : 3;
-        auto step = executeStep(game, direction, StepMode::Path);
-        if (!step.moved || step.transition || step.event) return {false, {}, {}, "native scene path", step.outcome};
-    }
-    return {true, {}, {}, "native scene path"};
-}
-
-NavigationResult navigateWorld(GameRuntime& game, int tx, int ty, int destinationScene = -1)
-{
-    const auto availability = evaluateExplorationAction(game);
-    if (!availability.accepted) return {false, {}, {}, {}, availability};
-    if (game.state.location != 0) return {false, {}, {}, {}, rejectAction("World navigation requires the world map")};
-    if (tx < 0 || tx >= 480 || ty < 0 || ty >= 480) return {false, {}, {}, {}, rejectAction("World coordinates must be 0..479")};
-    constexpr int dx[] = {-1, 0, 0, 1}, dy[] = {0, 1, -1, 0};
-    std::vector<int> previous(480 * 480, -1);
-    std::queue<int> q;
-    int start = game.state.worldX * 480 + game.state.worldY, goal = -1, entryFace = -1;
-    previous[start] = start;
-    q.push(start);
-    while (!q.empty())
-    {
-        int v = q.front();
-        q.pop();
-        int x = v / 480, y = v % 480;
-        if (destinationScene < 0 && x == tx && y == ty)
-        {
-            goal = v;
-            break;
-        }
-        if (destinationScene >= 0)
-        {
-            for (int d = 0; d < 4; ++d)
-            {
-                int ex = x + dx[d], ey = y + dy[d];
-                if (ex >= 0 && ex < 480 && ey >= 0 && ey < 480 && game.derived.entrance[ex][ey] == destinationScene)
-                {
-                    goal = v;
-                    entryFace = d;
-                    break;
-                }
-            }
-        }
-        if (goal >= 0)
-        {
-            break;
-        }
-        for (int d = 0; d < 4; ++d)
-        {
-            int nx = x + dx[d], ny = y + dy[d];
-            if (nx < 0 || nx >= 480 || ny < 0 || ny >= 480)
-            {
-                continue;
-            }
-            int n = nx * 480 + ny;
-            // Plan around known unselected entrances, just as a player
-            // chooses a route around them. Execution still calls the
-            // native entry check after every actual keyboard step.
-            int ex = nx + dx[d], ey = ny + dy[d];
-            int other = ex >= 0 && ex < 480 && ey >= 0 && ey < 480 ? game.derived.entrance[ex][ey] : -1;
-            if (other >= 0 && other != destinationScene && checkCanEnter(game, other))
-            {
-                continue;
-            }
-            if (previous[n] < 0 && worldTilePassable(game, nx, ny))
-            {
-                previous[n] = v;
-                q.push(n);
-            }
-        }
-    }
-    if (goal < 0) return {false, {}, {}, {}, rejectAction("No reachable world approach")};
-    std::vector<int> path;
-    for (int v = goal; v != start; v = previous[v])
-    {
-        path.push_back(v);
-    }
-    std::reverse(path.begin(), path.end());
-    int steps = 0;
-    for (int v : path)
-    {
-        int x = v / 480, y = v % 480, d = x < game.state.worldX ? 0 : y > game.state.worldY ? 1 : y < game.state.worldY ? 2 : 3;
-        ++steps;
-        auto step = executeStep(game, d);
-        if (step.transition)
-        {
-            return {destinationScene >= 0 && game.state.currentScene == destinationScene, game.state.currentScene, steps, "native world approach", step.outcome};
-        }
-        if (!step.moved) return {false, {}, steps, "native world approach", step.outcome};
-    }
-    ActionResult outcome;
-    std::optional<int> enteredScene;
-    if (entryFace >= 0)
-    {
-        auto step = executeStep(game, entryFace);
-        outcome = step.outcome;
-        if (step.transition) enteredScene = game.state.currentScene;
-        ++steps;
-    }
-    return {destinationScene >= 0 ? game.state.location == 1 && game.state.currentScene == destinationScene : game.state.location == 0 && game.state.worldX == tx && game.state.worldY == ty,
-            enteredScene,
-            steps,
-            "native world approach",
-            outcome};
-}
-
-}
-
-InteractionReport interactWithEvent(GameRuntime& game, int slot, int item)
-{
-    const auto availability = evaluateInteraction(game, item);
-    if (!availability.accepted) return {false, slot, item, "approach event", availability};
-    if (game.state.location != 1) return {false, slot, item, "approach event", rejectAction("Interaction requires a scene")};
-    if (slot < -1 || slot >= 200) return {false, slot, item, "approach event", rejectAction("Invalid event slot")};
-    if (item >= 0)
-    {
-        auto eligibility = evaluateItemUse(game, UseItemAction{item});
-        if (!eligibility.accepted) return {false, slot, item, "approach event", eligibility};
-    }
-    if (slot < 0)
-    {
-        return executeInteraction(game, item);
-    }
-    // Approach the closest reachable adjacent tile, using the actual event map.
-    int best = 10000, bx = -1, by = -1, ex = -1, ey = -1;
-    constexpr int dx[] = {-1, 0, 0, 1}, dy[] = {0, 1, -1, 0};
-    // Distances come from a single BFS; no teleporting through blocked objects.
-    int dist[64][64];
-    std::fill(&dist[0][0], &dist[0][0] + 4096, -1);
-    std::queue<TPosition> q;
-    q.push({game.state.sceneX, game.state.sceneY});
-    dist[game.state.sceneX][game.state.sceneY] = 0;
-    while (!q.empty())
-    {
-        auto p = q.front();
-        q.pop();
-        for (int d = 0; d < 4; ++d)
-        {
-            int x = p.x + dx[d], y = p.y + dy[d];
-            if (x < 0 || x >= 64 || y < 0 || y >= 64)
-            {
-                continue;
-            }
-            if (dist[x][y] < 0 && canWalkInScene(game, p.x, p.y, x, y))
-            {
-                dist[x][y] = dist[p.x][p.y] + 1;
-                q.push({x, y});
-            }
-        }
-    }
-    for (int x = 0; x < 64; ++x)
-    {
-        for (int y = 0; y < 64; ++y)
-        {
-            if (game.state.sceneTiles[game.state.currentScene][3][x][y] == slot)
-            {
-                for (int d = 0; d < 4; ++d)
-                {
-                    int ax = x + dx[d], ay = y + dy[d];
-                    if (ax < 0 || ax >= 64 || ay < 0 || ay >= 64)
-                    {
-                        continue;
-                    }
-                    if (dist[ax][ay] >= 0 && dist[ax][ay] < best)
-                    {
-                        best = dist[ax][ay];
-                        bx = ax;
-                        by = ay;
-                        ex = x;
-                        ey = y;
-                    }
-                }
-            }
-        }
-    }
-    if (bx < 0) return {false, slot, item, "approach event", rejectAction("No reachable adjacent tile through native path/height rules")};
-    auto approach = navigateScene(game, bx, by);
-    if (!approach.reached)
-    {
-        return {false, slot, item, "approach event", approach.outcome};
-    }
-    executeFacing(game, ex < game.state.sceneX ? 0 : ey > game.state.sceneY ? 1 : ey < game.state.sceneY ? 2 : 3);
-    auto result = executeInteraction(game, item);
-    result.interacted_slot = slot;
-    result.mode = "approach event";
-    return result;
-}
-
-NavigationResult navigateGame(GameRuntime& game, int x, int y)
-{
-    return game.state.location == 0 ? navigateWorld(game, x, y) : navigateScene(game, x, y);
-}
-NavigationResult travelGame(GameRuntime& game, int scene)
-{
-    if (game.state.location != 0) return {false, {}, {}, {}, rejectAction("Travel starts on world map")};
-    if (scene < 0 || scene >= game.state.sceneAmount) return {false, {}, {}, {}, rejectAction("Invalid scene ID")};
-    if (!checkCanEnter(game, scene)) return {false, {}, {}, {}, rejectAction("Entry denied by the scene gate")};
-    if (game.state.scenes[scene].MainEntranceX1 <= 0 && game.state.scenes[scene].MainEntranceX2 <= 0)
-        return {false, {}, {}, {}, rejectAction("Scene has no world entrance; use its linked scene transition")};
-    return navigateWorld(game, game.state.scenes[scene].MainEntranceX1, game.state.scenes[scene].MainEntranceY1, scene);
-}
-StepReport stepGame(GameRuntime& game, int direction, int count)
-{
-    StepReport result{0, count};
-    if (count < 1 || count > 100)
-    {
-        result.outcome = rejectAction("Step count must be 1..100");
-        return result;
-    }
-    for (int index = 0; index < count; ++index)
-    {
-        auto step = executeStep(game, direction);
-        result.outcome = step.outcome;
-        result.moved += step.moved;
-        if (!step.moved || step.event || step.transition) break;
-    }
-    return result;
-}
 DismissResult dismissPartyMember(GameRuntime& game, int role)
 {
     DismissResult result{role};
@@ -594,9 +332,8 @@ DismissResult dismissPartyMember(GameRuntime& game, int role)
     if (leave == std::end(game.content.leaveList)) result.outcome = rejectAction("Role has no native leave event");
     else
     {
-        pushScriptFrame(game, game.content.beginLeaveEvent + static_cast<int>(leave - std::begin(game.content.leaveList)) * 2);
-        game.state.scriptContinuation.frames.back().returnEvent = -1;
-        game.state.scriptContinuation.frames.back().checkSceneTransition = true;
+        game.scripts.invoke(game, {game.content.beginLeaveEvent + static_cast<int>(leave - std::begin(game.content.leaveList)) * 2, -1, true});
+
     }
     return result;
 }
@@ -613,15 +350,13 @@ DebugResult executeDebugCommand(GameRuntime& game, const DebugCommand &command)
     if (!(command.field >= -1 && command.field < static_cast<int>(std::size(game.state.roles[0].Data)) && command.value >= -32768 &&
                 command.value <= 32767)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid role field/value")};
     if (!(command.script >= -1 && command.script < static_cast<int>(game.content.scriptOffsets.size()))) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid script")};
-    game.state.currentScene = scene;
+    game.exploration.setScene(scene);
     game.state.location = 1;
-    game.state.sceneX = x;
-    game.state.sceneY = y;
-    game.state.cameraX = x;
-    game.state.cameraY = y;
-    game.state.sceneJumpGuardX = game.state.sceneJumpGuardY = -1;
+    game.exploration.setScenePosition(x, y);
+    game.exploration.setCamera(x, y);
+    game.exploration.resetJumpGuard();
     if (command.field >= 0) LegacyCampaignAccess(game.campaign).role(command.role).Data[command.field] = command.value;
-    if (command.script >= 0) pushScriptFrame(game, command.script);
+    if (command.script >= 0) game.scripts.invoke(game, {command.script});
     return {};
 }
 bool validAimTarget(const GameView& game, int x, int y, int range)

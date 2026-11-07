@@ -12,6 +12,8 @@ namespace kysppc
 {
 struct GameState;
 struct GameStateView;
+struct ExplorationTransfer;
+struct ExplorationExecution;
 
 // Each instance owns its live campaign. Public state access is read-only.
 class Game
@@ -44,6 +46,19 @@ public:
     DismissResult dismiss(int role);
     DebugResult debug(const DebugCommand& command);
 private:
+    bool advanceOperation();
+    ExplorationExecution explorationExecution();
+    void applyExploration(const ExplorationTransfer& transfer);
+    bool resolveTransition();
+    void beginSceneEntry(bool opening = false);
+    StepResult stepOne(int direction, StepMode mode = StepMode::Keyboard);
+    ActionResult teleport(const TeleportAction& action);
+    InteractionReport finishInteraction(InteractionReport result, const ExplorationTransfer& transfer);
+    InteractionReport interactOne(int item);
+    void beginCreation(uint32_t seed);
+    ActionResult answerCreation(const AnswerCharacterName& answer);
+    ActionResult answerCreation(const AnswerStartingStats& answer);
+    bool advanceCreation();
     std::unique_ptr<GameRuntime> runtime_;
     friend struct GameFixtureAccess;
 };

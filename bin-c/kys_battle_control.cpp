@@ -156,9 +156,7 @@ bool advanceBattleOperation(GameRuntime& game)
     case BattleOperationStage::Finish:
         if (operation.returnToScript)
         {
-            if (!operation.scriptDepth || s.scriptContinuation.frames.size() != operation.scriptDepth)
-                throw std::runtime_error("Battle lost its waiting script frame");
-            s.scriptContinuation.frames.back().pc += s.battleResult == 1 ? operation.winJump : operation.lossJump;
+            game.scripts.resumeBattle(operation.scriptDepth, s.battleResult == 1, operation.winJump, operation.lossJump);
         }
         game.presentationEvents.emplace_back(BattleFinishedEvent{s.battleResult,
             s.currentScene >= 0 ? s.scenes[s.currentScene].EntranceMusic : -1});
@@ -270,7 +268,7 @@ bool advanceBattleControl(GameRuntime& game)
     case BattleControlStage::Actor:
     {
         if (control.actor >= s.battleRoleCount || s.battleResult != 0) { control.stage = BattleControlStage::RoundEnd; return true; }
-        s.x50[28005] = control.actor;
+        game.scripts.setBattleActor(control.actor);
         auto& actor = s.battleRoles[control.actor];
         if (control.interruptAuto) { actor.Auto = 0; control.interruptAuto = false; }
         if (actor.Dead) { actor.Acted = 1; control.stage = BattleControlStage::AfterAction; return true; }
@@ -334,7 +332,7 @@ bool advanceBattleAttack(GameRuntime& game)
         if (attack.strike >= rules.strikeCount(role)) { attack.stage = BattleAttackStage::Finish; return true; }
         {
             const int tier = game.campaign.beginStrike(game, s.battleRoles[attack.actor].rnum, attack.slot, attack.level);
-            if (s.magics[attack.magic].Unknown[4] > 0) pushScriptFrame(game, s.magics[attack.magic].Unknown[4]);
+            if (s.magics[attack.magic].Unknown[4] > 0) game.scripts.invoke(game, {s.magics[attack.magic].Unknown[4]});
             else attackAction(game, attack.actor, attack.magic, tier);
             attack.stage = BattleAttackStage::Return;
         }

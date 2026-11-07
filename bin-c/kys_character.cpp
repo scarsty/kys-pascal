@@ -1,4 +1,5 @@
 #include "kys_runtime.h"
+#include "kys_backend.h"
 #include "kys_character.h"
 #include "kys_native_save.h"
 #include "kys_script.h"
@@ -12,14 +13,15 @@
 namespace kysppc
 {
 
-void beginCharacterCreation(GameRuntime& game, uint32_t seed)
+void Game::beginCreation(uint32_t seed)
 {
+    auto& game = *runtime_;
     game.legacySaveLineage = false;
     seedGameRandom(game.state, seed);
     loadR(game, 0);
     game.state.location = 3;
     game.state.campaignStarted = false;
-    game.state.sceneEntry.reset();
+    game.exploration.resetEntry();
     game.state.characterCreation = CharacterCreationContinuation{};
     game.state.characterCreation->name = mods::active(game).defaultPlayerName(cp950toutf8(game.state.roles[0].Name, sizeof(game.state.roles[0].Name)));
 }
@@ -40,8 +42,9 @@ ActionResult validateStartingStats(const GameView& game, const AnswerStartingSta
     if (!answer.accept && creation->fixedStats) return rejectAction("This character has fixed starting stats");
     return {};
 }
-ActionResult submitCharacterName(GameRuntime& game, const AnswerCharacterName& answer)
+ActionResult Game::answerCreation(const AnswerCharacterName& answer)
 {
+    auto& game = *runtime_;
     auto validation = validateCharacterName(game, answer);
     if (!validation.accepted) return validation;
     if (answer.cancel)
@@ -58,64 +61,20 @@ ActionResult submitCharacterName(GameRuntime& game, const AnswerCharacterName& a
     creation.stage = CharacterCreationStage::Roll;
     return {};
 }
-ActionResult submitStartingStats(GameRuntime& game, const AnswerStartingStats& answer)
+ActionResult Game::answerCreation(const AnswerStartingStats& answer)
 {
+    auto& game = *runtime_;
     auto validation = validateStartingStats(game, answer);
     if (!validation.accepted) return validation;
     game.state.characterCreation->stage = answer.accept ? CharacterCreationStage::Finish : CharacterCreationStage::Roll;
     return {};
 }
 
-void beginSceneEntry(GameRuntime& game, bool opening)
+bool Game::advanceCreation()
 {
-    auto& s = game.state;
-    s.location = 1;
-    s.currentEvent = -1;
-    s.cameraX = s.sceneX; s.cameraY = s.sceneY;
-    // These animation record words are script-visible and belong to simulation.
-    game.campaign.initializeSceneAnimation(s.currentScene);
-    s.sceneEntry = SceneEntryContinuation{};
-    game.presentationEvents.emplace_back(SceneRefreshEvent{});
-    if (opening)
-    {
-        s.sceneX = game.content.beginSx; s.sceneY = game.content.beginSy;
-        s.cameraX = s.sceneX; s.cameraY = s.sceneY; s.sceneRolePic = 3445;
-        s.currentEvent = game.content.beginEvent;
-        pushScriptFrame(game, game.content.beginEvent);
-    }
-}
-bool advanceSceneEntry(GameRuntime& game)
-{
-    auto& s = game.state;
-    if (!s.sceneEntry || !s.scriptContinuation.frames.empty()) return false;
-    if (s.sceneEntry->stage == SceneEntryStage::Opening)
-    {
-        s.currentEvent = -1;
-        s.sceneStep = 0;
-        s.sceneRolePic = game.content.beginWalkPic + s.sceneFacing * 7;
-        game.presentationEvents.emplace_back(SceneEnteredEvent{s.currentScene});
-        s.sceneEntry->stage = SceneEntryStage::StandingEvent;
-    }
-    else if (s.sceneEntry->stage == SceneEntryStage::StandingEvent)
-    {
-        s.sceneEntry->stage = SceneEntryStage::Complete;
-        int event = s.sceneTiles[s.currentScene][3][s.sceneX][s.sceneY];
-        if (event >= 0 && s.sceneEvents[s.currentScene][event][4] > 0)
-        {
-            s.currentEvent = event;
-            s.cameraX = s.sceneX; s.cameraY = s.sceneY;
-            pushScriptFrame(game, s.sceneEvents[s.currentScene][event][4]);
-        }
-    }
-    else { s.currentEvent = -1; s.sceneEntry.reset(); resolveSceneTransition(game); }
-    return true;
-}
-
-bool advanceCharacterCreation(GameRuntime& game)
-{
-    auto& s = game.state;
-    if (!s.characterCreation) return false;
-    auto& creation = *s.characterCreation;
+    auto& game = *runtime_;
+    if (!game.state.characterCreation) return false;
+    auto& creation = *game.state.characterCreation;
     switch (creation.stage)
     {
     case CharacterCreationStage::Roll:
@@ -131,18 +90,18 @@ bool advanceCharacterCreation(GameRuntime& game)
         creation.stage = CharacterCreationStage::EnterScene;
         return true;
     case CharacterCreationStage::EnterScene:
-        s.currentScene = game.content.beginScene;
-        s.currentEvent = -1;
-        s.sceneJumpGuardX = s.sceneJumpGuardY = -1;
+        game.exploration.setScene(game.content.beginScene);
+        game.state.currentEvent = -1;
+        game.exploration.resetJumpGuard();
         creation.stage = CharacterCreationStage::Opening;
-        if (s.currentScene >= 0) beginSceneEntry(game, true);
-        else s.location = 0;
+        if (game.state.currentScene >= 0) beginSceneEntry(true);
+        else game.state.location = 0;
         return true;
     case CharacterCreationStage::Opening:
-        if (!s.sceneEntry && s.scriptContinuation.frames.empty())
+        if (!game.state.sceneEntry && game.state.scriptContinuation.frames.empty())
         {
-            s.campaignStarted = true;
-            s.characterCreation.reset();
+            game.state.campaignStarted = true;
+            game.state.characterCreation.reset();
             return true;
         }
         return false;
@@ -162,16 +121,6 @@ bool hasAutomaticWork(const GameStateView& state)
 {
     return !needsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation ||
         state.battleControl || state.battleOperation || state.battleAttack);
-}
-bool advanceGameOperation(GameRuntime& game)
-{
-    if (needsGameInput(game.state)) return false;
-    if (advanceScriptInstruction(game)) return true;
-    if (advanceBattleAttack(game)) return true;
-    if (advanceBattleOperation(game)) return true;
-    if (advanceBattleControl(game)) return true;
-    if (advanceSceneEntry(game)) return true;
-    return advanceCharacterCreation(game);
 }
 
 } // namespace kysppc

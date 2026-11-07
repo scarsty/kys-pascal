@@ -39,7 +39,7 @@ ItemUseChoices queryItemUse(const GameView& game, int item)
     result.availability = evaluateItemUse(game, item);
     if (!result.availability.accepted) return result;
     const auto& s = game.state;
-    const auto& record = s.items[item];
+    const auto& record = game.state.items[item];
     result.type = record.ItemType;
     if (result.type < 0 || result.type > 4)
     {
@@ -48,7 +48,7 @@ ItemUseChoices queryItemUse(const GameView& game, int item)
     }
     result.needsRecipient = result.type >= 1 && result.type <= 3;
     result.requiresReplacement = (result.type == 1 || result.type == 2) && record.User >= 0;
-    if (result.requiresReplacement && record.User >= s.roleCount)
+    if (result.requiresReplacement && record.User >= game.state.roleCount)
     {
         result.availability = rejectAction("Item has an invalid current user");
         return result;
@@ -59,27 +59,27 @@ ItemUseChoices queryItemUse(const GameView& game, int item)
             auto eligibility = result.type == 3 || canEquip(game, member.role, item)
                 ? ActionResult{} : rejectAction("Role does not meet item requirements");
             const int slot = record.EquipType == 1 ? 1 : 0;
-            if ((result.type == 1 && s.roles[member.role].Equip[slot] >= s.itemCount) ||
-                (result.type == 2 && s.roles[member.role].PracticeBook >= s.itemCount))
+            if ((result.type == 1 && game.state.roles[member.role].Equip[slot] >= game.state.itemCount) ||
+                (result.type == 2 && game.state.roles[member.role].PracticeBook >= game.state.itemCount))
                 eligibility = rejectAction("Role has an invalid assigned item");
-            const bool transformation = eligibility.accepted && result.type != 3 && (item == 78 || item == 93) && s.roles[member.role].Sexual != 2;
+            const bool transformation = eligibility.accepted && result.type != 3 && (item == 78 || item == 93) && game.state.roles[member.role].Sexual != 2;
             result.recipients.push_back({member, std::move(eligibility), transformation});
         }
     if (result.type == 0)
     {
         if (record.Unknown7 > 0) result.script = record.Unknown7;
-        else if (s.location == 1)
+        else if (game.state.location == 1)
         {
             constexpr int dx[]{-1, 0, 0, 1}, dy[]{0, 1, -1, 0};
-            if (s.sceneFacing < 0 || s.sceneFacing > 3) { result.availability = rejectAction("Invalid facing"); return result; }
-            const int x = s.sceneX + dx[s.sceneFacing], y = s.sceneY + dy[s.sceneFacing];
+            if (game.state.sceneFacing < 0 || game.state.sceneFacing > 3) { result.availability = rejectAction("Invalid facing"); return result; }
+            const int x = game.state.sceneX + dx[game.state.sceneFacing], y = game.state.sceneY + dy[game.state.sceneFacing];
             if (x >= 0 && x < 64 && y >= 0 && y < 64)
             {
-                const int event = s.sceneTiles[s.currentScene][3][x][y];
-                if (event >= 0 && event < 200 && s.sceneEvents[s.currentScene][event][3] >= 0)
+                const int event = game.state.sceneTiles[game.state.currentScene][3][x][y];
+                if (event >= 0 && event < 200 && game.state.sceneEvents[game.state.currentScene][event][3] >= 0)
                 {
                     result.event = event;
-                    result.script = s.sceneEvents[s.currentScene][event][3];
+                    result.script = game.state.sceneEvents[game.state.currentScene][event][3];
                 }
             }
         }
@@ -106,22 +106,20 @@ ActionResult executeItemUse(GameRuntime& game, const UseItemAction& action)
     auto evaluation = evaluateItemUse(game, action);
     if (!evaluation.accepted) return evaluation;
     const auto choices = queryItemUse(game, action.item);
-    auto& s = game.state;
-    auto& item = s.items[action.item];
-    s.currentItem = action.item;
+    auto& item = game.state.items[action.item];
+    game.state.currentItem = action.item;
     if (choices.type == 0)
     {
         if (choices.script >= 0)
         {
-            if (choices.event >= 0) { s.currentEvent = choices.event; s.cameraX = s.sceneX; s.cameraY = s.sceneY; }
-            pushScriptFrame(game, choices.script);
-            s.scriptContinuation.frames.back().returnEvent = -1;
-            s.scriptContinuation.frames.back().checkSceneTransition = true;
+            if (choices.event >= 0) { game.state.currentEvent = choices.event; game.exploration.setCamera(game.state.sceneX, game.state.sceneY); }
+            game.scripts.invoke(game, {choices.script, -1, true});
+
         }
         return {};
     }
     if (choices.type == 4) return {true, ActionStatus::NoEffect, "Hidden weapons require battle"};
-    auto& recipient = s.roles[action.recipient];
+    auto& recipient = game.state.roles[action.recipient];
     if (choices.type == 3)
     {
         const auto before = recipient;

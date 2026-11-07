@@ -15,10 +15,16 @@ std::unique_ptr<GameState> captureState(const GameStateView& state)
 void GameRuntime::restoreSnapshot(const GameState& snapshot)
 {
     campaign.restore(snapshot);
+    scripts.restore(snapshot);
+    exploration.restore(snapshot);
+#define KYS_EXPLORATION_FIELD(name)
+#define KYS_SCRIPT_FIELD(name)
 #define KYS_CAMPAIGN_FIELD(name)
 #define KYS_TRANSIENT_FIELD(name) copySnapshotField(state.name, snapshot.name);
 #include "kys_state_fields.inc"
 #undef KYS_CAMPAIGN_FIELD
 #undef KYS_TRANSIENT_FIELD
+#undef KYS_SCRIPT_FIELD
+#undef KYS_EXPLORATION_FIELD
 }
 } // namespace kysppc

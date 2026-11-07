@@ -827,7 +827,7 @@ void useHiddenWeapon(GameRuntime& game, int bnum, int inum, bool targeted)
     int eventnum = (inum < 0) ? -1 : game.state.items[inum].Unknown7;
     if (eventnum > 0)
     {
-        pushScriptFrame(game, eventnum);
+        game.scripts.invoke(game, {eventnum});
         return;
     }
 

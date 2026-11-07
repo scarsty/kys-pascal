@@ -35,7 +35,7 @@ namespace kysppc
 void instruct_0(GameRuntime& game)
 {
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
-    game.state.needRefreshScene = 0;
+    game.exploration.setRefresh(0);
 }
 
 std::string readTalk(const GameView& game, int talknum)
@@ -118,13 +118,13 @@ void instruct_3(GameRuntime& game, std::vector<int> list)
     legacy.sceneTiles(list[0])[3][legacy.sceneEvents(list[0])[list[1]][10]][legacy.sceneEvents(list[0])[list[1]][9]] = list[1];
     if (list[0] == game.state.currentScene && prePic != legacy.sceneEvents(list[0])[list[1]][5])
     {
-        game.state.needRefreshScene = 1;
+        game.exploration.setRefresh(1);
     }
 }
 
 int instruct_4(const GameStateView& state, int inum, int jump1, int jump2) { return (inum == state.currentItem) ? jump1 : jump2; }
 
-void instruct_8(GameRuntime& game, int musicnum) { game.state.exitSceneMusicNum = musicnum; }
+void instruct_8(GameRuntime& game, int musicnum) { game.exploration.setExitMusic(musicnum); }
 
 void instruct_10(GameRuntime& game, int rnum)
 {
@@ -152,7 +152,7 @@ void instruct_12(GameRuntime& game)
 
 void instruct_13(GameRuntime& game)
 {
-    game.state.needRefreshScene = 0;
+    game.exploration.setRefresh(0);
     game.presentationEvents.emplace_back(ScreenFadeEvent{false});
 }
 
@@ -183,7 +183,7 @@ void instruct_17(GameRuntime& game, std::vector<int> list)
     legacy.sceneTiles(list[0])[list[1]][list[3]][list[2]] = list[4];
     if (list[0] == state.currentScene)
     {
-        state.needRefreshScene = 1;
+        game.exploration.setRefresh(1);
     }
 }
 
@@ -202,9 +202,9 @@ int instruct_18(GameRuntime& game, int inum, int jump1, int jump2)
 
 void instruct_19(GameRuntime& game, int x, int y)
 {
-    game.state.sceneX = y; game.state.sceneY = x;
-    game.state.cameraX = y; game.state.cameraY = x;
-    game.state.needRefreshScene = 0;
+    game.exploration.setScenePosition(y, x);
+    game.exploration.setCamera(y, x);
+    game.exploration.setRefresh(0);
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
 }
 
@@ -245,8 +245,8 @@ void instruct_24() { }
 void instruct_25(GameRuntime& game, int x1, int y1, int x2, int y2)
 {
     game.presentationEvents.emplace_back(SceneAnimationEvent{captureSceneImage(game.state), SceneAnimationKind::Camera, y1, x1, y2, x2});
-    game.state.cameraX = y2; game.state.cameraY = x2;
-    game.state.needRefreshScene = 0;
+    game.exploration.setCamera(y2, x2);
+    game.exploration.setRefresh(0);
 }
 
 void instruct_26(GameRuntime& game, int snum, int en, int add1, int add2, int add3)
@@ -262,7 +262,7 @@ void instruct_26(GameRuntime& game, int snum, int en, int add1, int add2, int ad
     if (snum == game.state.currentScene)
     {
         game.presentationEvents.emplace_back(SceneRefreshEvent{});
-        game.state.needRefreshScene = 0;
+        game.exploration.setRefresh(0);
     }
 }
 
@@ -271,7 +271,7 @@ void instruct_27(GameRuntime& game, int en, int beginpic, int endpic)
     const LegacyCampaignAccess legacy(game.campaign);
     game.presentationEvents.emplace_back(SceneAnimationEvent{captureSceneImage(game.state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{en, beginpic, endpic, true}}});
     const int finalPicture = std::max(beginpic, endpic + 1);
-    if (en == -1) game.state.sceneRolePic = finalPicture / 2;
+    if (en == -1) game.exploration.setPicture(finalPicture / 2);
     else for (int i = 5; i <= 7; ++i) legacy.sceneEvents(game.state.currentScene)[en][i] = finalPicture;
 }
 
@@ -289,12 +289,12 @@ int instruct_29(GameRuntime& game, int rnum, int r1, int r2, int jump1, int jump
 void instruct_30(GameRuntime& game, int x1, int y1, int x2, int y2)
 {
     game.presentationEvents.emplace_back(SceneAnimationEvent{captureSceneImage(game.state), SceneAnimationKind::Walk, y1, x1, y2, x2});
-    if (x2 != x1) game.state.sceneFacing = x2 > x1 ? 1 : 2;
-    if (y2 != y1) game.state.sceneFacing = y2 > y1 ? 3 : 0;
-    game.state.sceneX = y2; game.state.sceneY = x2; game.state.sceneStep = 0;
-    game.state.cameraX = y2; game.state.cameraY = x2;
-    game.state.sceneRolePic = 2501 + game.state.sceneFacing * 7;
-    game.state.needRefreshScene = 0;
+    if (x2 != x1) game.exploration.setFacing(x2 > x1 ? 1 : 2);
+    if (y2 != y1) game.exploration.setFacing(y2 > y1 ? 3 : 0);
+    game.exploration.setScenePosition(y2, x2); game.exploration.resetStep();
+    game.exploration.setCamera(y2, x2);
+    game.exploration.setPicture(2501 + game.state.sceneFacing * 7);
+    game.exploration.setRefresh(0);
 }
 
 int instruct_31(GameRuntime& game, int moneynum, int jump1, int jump2)
@@ -398,7 +398,7 @@ void instruct_38(GameRuntime& game, int snum, int layernum, int oldpic, int newp
     if (snum == game.state.currentScene)
     {
         game.presentationEvents.emplace_back(SceneRefreshEvent{});
-        game.state.needRefreshScene = 0;
+        game.exploration.setRefresh(0);
     }
 }
 
@@ -409,8 +409,8 @@ void instruct_39(GameRuntime& game, int snum) {
 
 void instruct_40(GameRuntime& game, int director)
 {
-    game.state.sceneFacing = director;
-    game.state.sceneRolePic = 2500 + game.state.sceneFacing * 7 + 1;
+    game.exploration.setFacing(director);
+    game.exploration.setPicture(2500 + game.state.sceneFacing * 7 + 1);
     game.presentationEvents.emplace_back(SceneRefreshEvent{});
 }
 
@@ -601,7 +601,7 @@ int instruct_61(const GameStateView& state, int jump1, int jump2)
 
 void instruct_62(GameRuntime& game, int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int endpic2)
 {
-    game.state.sceneRolePic = -1;
+    game.exploration.setPicture(-1);
     instruct_44(game, enum1, beginpic1, endpic1, enum2, beginpic2, endpic2);
     game.state.location = 3;
     endAmi(game);
@@ -644,7 +644,7 @@ int cutRegion(int x)
 int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, int e5, int e6)
 {
     const LegacyCampaignAccess legacy(game.campaign);
-    ScriptMemoryView memory(game.state, game.campaign);
+    ScriptMemoryView memory(game.scripts, game.campaign, game.state.battleRoles);
     int t1, i, len, i1, i2, x, y, w, h, w1, h1;
     char *p, *p1, *p2;
     std::string str, word, word1;
@@ -881,8 +881,8 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         i = (uint16_t)e3 + (uint16_t)e4 * 0x10000;
         switch (t1)
         {
-        case legacyAddress::sceneX: game.state.sceneX = e5; break;
-        case legacyAddress::sceneY: game.state.sceneY = e5; break;
+        case legacyAddress::sceneX: game.exploration.setScenePosition(e5, game.state.sceneY); break;
+        case legacyAddress::sceneY: game.exploration.setScenePosition(game.state.sceneX, e5); break;
         }
         switch (i)
         {
@@ -900,7 +900,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
             game.presentationEvents.emplace_back(PaletteWriteEvent{e6, e5});
             break;
         case legacyAddress::scene:
-            game.state.currentScene = e5;
+            game.exploration.setScene(e5);
             break;
         }
     }
@@ -1060,8 +1060,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
     {    // Change position on world map
         e2 = scriptValue(game.state, 0, e1, e2);
         e3 = scriptValue(game.state, 0, e1, e3);
-        game.state.worldX = e3;
-        game.state.worldY = e2;
+        game.exploration.setWorldPosition(e3, e2);
     }
     break;
     case 43:
@@ -1092,7 +1091,7 @@ int instruct_50e(GameRuntime& game, int code, int e1, int e2, int e3, int e4, in
         }
         else
         {
-            pushScriptFrame(game, e2);
+            game.scripts.invoke(game, {e2});
         }
     }
     break;

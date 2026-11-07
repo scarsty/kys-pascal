@@ -101,21 +101,15 @@ struct ChangeGameSettingAction { GameSetting setting; int value; };
 struct TeleportAction { int x = -1, y = -1, scene = -1; };
 struct ReturnToTitleAction {};
 ActionResult evaluateTeleport(const GameView& game, const TeleportAction& action);
-ActionResult executeTeleport(GameRuntime& game, const TeleportAction& action);
 ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAction& action);
 ActionResult applyGameSetting(GameRuntime& game, const ChangeGameSettingAction& action);
 struct FaceAction { int direction; };
 struct InteractAction { int item = -1; };
 
-void rebuildWorldEntrances(GameRuntime& game);
-bool resolveSceneTransition(GameRuntime& game);
-bool checkEntrance(GameRuntime& game);
 ActionResult evaluateExplorationAction(const GameView& game);
 ActionResult evaluateFacing(const GameView& game, int direction);
 ActionResult evaluateStep(const GameView& game, int direction, StepMode mode);
 ActionResult evaluateInteraction(const GameView& game, int item = -1);
-StepResult executeStep(GameRuntime& game, int direction, StepMode mode = StepMode::Keyboard);
-ActionResult executeFacing(GameRuntime& game, int direction);
 bool worldTilePassable(const GameView& game, int x, int y);
 
 // Gameplay randomness is owned by the campaign. Growth retains its own
@@ -211,11 +205,6 @@ struct DebugResult
 };
 
 // Initialization and convenience commands call the same procedural game paths.
-NavigationResult navigateGame(GameRuntime& game, int x, int y);
-NavigationResult travelGame(GameRuntime& game, int scene);
-StepReport stepGame(GameRuntime& game, int direction, int count);
-InteractionReport executeInteraction(GameRuntime& game, int item = -1);
-InteractionReport interactWithEvent(GameRuntime& game, int slot, int item);
 ActionResult evaluateItemUse(const GameView& game, int item);
 DismissResult dismissPartyMember(GameRuntime& game, int role);
 DebugResult executeDebugCommand(GameRuntime& game, const DebugCommand& command);

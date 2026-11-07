@@ -362,3 +362,24 @@ Tracked temporary paths: `GameLiveState` owns the remaining systems' fields;
 combat/progression policy methods still receive `GameRuntime&`. These paths
 must be removed in phases 3–6. The read-only live projection and explicit
 snapshot field list are the migration adapters, not duplicate live storage.
+
+
+Checkpoint 3a: Game owns the advancement loop and creation orchestration.
+The priority remains script, attack, battle operation, battle control, entry,
+creation. `ScriptMachine` owns word memory, mutable frames, tournament progress,
+decisions and counters. Complete `ScriptInvocation` requests replace external
+frame edits; returning a frame or requesting battle produces a typed outcome
+that Game applies at the same instruction boundary.
+
+`Exploration` owns positions, camera/animation words, scene-entry progress and
+the derived entrance map. Its operations receive a borrowed read-only view and
+return typed mode/event/script/item handoffs for Game. Navigation and step-mode
+semantics remain in the owner. Ordinary script and item callers use named
+position, camera, picture and refresh methods. Creation now enters scenes
+through Game. Snapshot mapping covers both extracted owners.
+
+The GUI and SDL-free regressions passed sequentially; all 25 MCP responses and
+three full v7 snapshots match the baseline. Remaining phase-3 migration work:
+script instruction handlers still receive the temporary runtime collaborator,
+and battle return/actor notifications still call ScriptMachine directly.
+Those dependencies will be narrowed with the battle boundary before closure.

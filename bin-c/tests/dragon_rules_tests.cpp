@@ -59,13 +59,17 @@ struct FixtureState
 #include "kys_state_fields.inc"
 #undef KYS_CAMPAIGN_FIELD
 #undef KYS_TRANSIENT_FIELD
-    FixtureState(GameLiveState& simulation, CampaignData& records) : live(simulation)
+    FixtureState(GameLiveState& simulation, CampaignData& records, ScriptData& scripts, ExplorationData& exploration) : live(simulation)
 #define KYS_CAMPAIGN_FIELD(name) , name(records.name)
 #define KYS_TRANSIENT_FIELD(name) , name(simulation.name)
+#define KYS_SCRIPT_FIELD(name) , name(scripts.name)
+#define KYS_EXPLORATION_FIELD(name) , name(exploration.name)
 #include "kys_state_fields.inc"
 #undef KYS_CAMPAIGN_FIELD
 #undef KYS_TRANSIENT_FIELD
     {}
+#undef KYS_SCRIPT_FIELD
+#undef KYS_EXPLORATION_FIELD
     operator GameLiveState&() const { return live; }
     FixtureState& operator=(const FixtureState& source)
     {
@@ -86,11 +90,16 @@ struct GameFixtureAccess
         // destroyed Game's address; no mutable fixture API exists in production.
         static std::map<GameRuntime*, std::unique_ptr<FixtureState>> fixtures;
         auto& fixture = fixtures[&game];
-        if (!fixture || &fixture->roles != &game.campaign.state_->roles)
-            fixture = std::make_unique<FixtureState>(game.state, *game.campaign.state_);
+        if (!fixture || &fixture->roles != &game.campaign.state_->roles ||
+            &fixture->x50 != &game.scripts.data_->x50 || &fixture->sceneX != &game.exploration.data_->sceneX)
+            fixture = std::make_unique<FixtureState>(game.state, *game.campaign.state_, *game.scripts.data_, *game.exploration.data_);
         return *fixture;
     }
-    static GameRuntime& runtime(Game& game) { return *game.runtime_; }
+    static auto& owners() { static std::map<GameRuntime*, Game*> games; return games; }
+    static Game& owner(GameRuntime& game) { return *owners().at(&game); }
+    static StepResult step(GameRuntime& game, int direction, StepMode mode = StepMode::Keyboard) { return owner(game).stepOne(direction, mode); }
+    static bool advance(GameRuntime& game) { return owners().at(&game)->advanceOperation(); }
+    static GameRuntime& runtime(Game& game) { owners()[game.runtime_.get()] = &game; return *game.runtime_; }
     static GameContent& content(GameRuntime& game) { return game.contentStorage_; }
 };
 
@@ -449,8 +458,8 @@ void scriptMutationBounds(GameRuntime& game)
         GameFixtureAccess::content(game).scriptOffsets = { sizeof(script) };
         GameFixtureAccess::content(game).scriptBytes.resize(sizeof(script));
         std::memcpy(GameFixtureAccess::content(game).scriptBytes.data(), script.data(), sizeof(script));
-        pushScriptFrame(game, 0);
-        while (advanceGameOperation(game)) {}
+        game.scripts.invoke(game, {0});
+        while (GameFixtureAccess::advance(game)) {}
     };
     rejects([&] { run(100); }, "Script mutation must reject targets beyond the script");
     rejects([&] { run(1); }, "Script mutation must not write into the synthetic terminator");
@@ -522,13 +531,13 @@ void sharedCommands(GameRuntime& source)
         check(!tiles.empty() && GameFixtureAccess::state(game).gameRandomState == 123 && !std::memcmp(field.data(), GameFixtureAccess::state(game).battleField, sizeof(GameFixtureAccess::state(game).battleField)),
             "Reachability inspection must preserve scratch fields and RNG");
         beginBattleControl(GameFixtureAccess::state(game));
-        while (hasAutomaticWork(GameFixtureAccess::state(game))) advanceGameOperation(game);
+        while (hasAutomaticWork(GameFixtureAccess::state(game))) GameFixtureAccess::advance(game);
         check(GameFixtureAccess::state(game).battleControl && GameFixtureAccess::state(game).battleControl->actor == 0,
             "Both schedulers must return the ready player's turn");
         const auto turnRng = GameFixtureAccess::state(game).gameRandomState;
         auto submit = [&](BattleCommand command) {
             auto result = submitBattleCommand(game, {GameFixtureAccess::state(game).battleControl->decision, command});
-            while (hasAutomaticWork(GameFixtureAccess::state(game))) advanceGameOperation(game);
+            while (hasAutomaticWork(GameFixtureAccess::state(game))) GameFixtureAccess::advance(game);
             return result;
         };
         check(!submit({BattleAction::Move, 20, 10}).accepted && GameFixtureAccess::state(game).battleRoles[0].X == 10 &&
@@ -575,29 +584,29 @@ void sharedCommands(GameRuntime& source)
         std::fill(&GameFixtureAccess::state(game).sceneTiles[scene][3][0][0], &GameFixtureAccess::state(game).sceneTiles[scene][3][0][0] + 4096, -1);
     GameFixtureAccess::state(game).sceneX = GameFixtureAccess::state(game).sceneY = 10; GameFixtureAccess::state(game).sceneStep = 0;
     int face = GameFixtureAccess::state(game).sceneFacing;
-    check(!executeStep(game, 99).outcome.accepted && GameFixtureAccess::state(game).sceneFacing == face && GameFixtureAccess::state(game).sceneStep == 0,
+    check(!GameFixtureAccess::step(game, 99).outcome.accepted && GameFixtureAccess::state(game).sceneFacing == face && GameFixtureAccess::state(game).sceneStep == 0,
         "Invalid direction must be rejected before any movement fields change");
-    auto empty = executeInteraction(game);
+    auto empty = GameFixtureAccess::owner(game).interact();
     check(!empty.interacted && empty.outcome.accepted && empty.outcome.status == ActionStatus::NoEffect,
         "Talking to an empty tile must be an ordinary no-effect result");
-    auto unreachable = navigateGame(game, -1, 10);
+    auto unreachable = GameFixtureAccess::owner(game).navigate( -1, 10);
     check(!unreachable.outcome.accepted && GameFixtureAccess::state(game).sceneX == 10 && GameFixtureAccess::state(game).sceneY == 10,
         "Unreachable navigation must reject before moving");
     GameFixtureAccess::state(game).sceneTiles[0][4][11][10] = 20;
-    auto blocked = executeStep(game, 3, StepMode::Path);
+    auto blocked = GameFixtureAccess::step(game, 3, StepMode::Path);
     check(!blocked.moved && blocked.outcome.status == ActionStatus::Blocked && GameFixtureAccess::state(game).sceneX == 10, "Path movement must enforce native height restrictions");
-    check(executeStep(game, 3).moved && GameFixtureAccess::state(game).sceneX == 11, "Keyboard movement must retain its distinct native height semantics");
+    check(GameFixtureAccess::step(game, 3).moved && GameFixtureAccess::state(game).sceneX == 11, "Keyboard movement must retain its distinct native height semantics");
     GameFixtureAccess::state(game).sceneX = 0;
-    check(!executeStep(game, 0, StepMode::Path).moved, "Path movement at the map edge must remain in bounds");
+    check(!GameFixtureAccess::step(game, 0, StepMode::Path).moved, "Path movement at the map edge must remain in bounds");
     GameFixtureAccess::state(game).sceneX = 11; GameFixtureAccess::state(game).scenes[0].MainEntranceX1 = 1; GameFixtureAccess::state(game).scenes[0].JumpScene = 1;
     GameFixtureAccess::state(game).scenes[0].JumpX1 = 12; GameFixtureAccess::state(game).scenes[0].JumpY1 = 10;
     GameFixtureAccess::state(game).scenes[1].EntranceX = 20; GameFixtureAccess::state(game).scenes[1].EntranceY = 21;
-    auto jumped = executeStep(game, 3);
-    while (hasAutomaticWork(GameFixtureAccess::state(game))) advanceGameOperation(game);
+    auto jumped = GameFixtureAccess::step(game, 3);
+    while (hasAutomaticWork(GameFixtureAccess::state(game))) GameFixtureAccess::advance(game);
     check(jumped.transition && GameFixtureAccess::state(game).currentScene == 1 && GameFixtureAccess::state(game).sceneX == 20 && GameFixtureAccess::state(game).sceneY == 21 && GameFixtureAccess::state(game).sceneJumpGuardX == 20,
         "Shared stepping must resolve jumps and initialize the destination before returning");
     GameFixtureAccess::state(game).scenes[1].ExitX[0] = 21; GameFixtureAccess::state(game).scenes[1].ExitY[0] = 21;
-    check(executeStep(game, 3).transition && GameFixtureAccess::state(game).location == 0, "Shared stepping must resolve scene exits");
+    check(GameFixtureAccess::step(game, 3).transition && GameFixtureAccess::state(game).location == 0, "Shared stepping must resolve scene exits");
     auto checkpoint = captureGameSnapshot(game);
     auto expected = gameRandom(GameFixtureAccess::state(game));
     GameFixtureAccess::state(game).roles[0].CurrentHP = 1; GameFixtureAccess::state(game).sceneX = 1;
@@ -2079,11 +2088,11 @@ void namedEffectsAndScriptMemory(GameRuntime&)
     GameFixtureAccess::state(game).sceneAmount = 1;
     GameFixtureAccess::state(game).scenes[0].MainEntranceX1 = 4; GameFixtureAccess::state(game).scenes[0].MainEntranceY1 = 5;
     GameFixtureAccess::state(game).scenes[0].MainEntranceX2 = -1;
-    rebuildWorldEntrances(game);
+    game.exploration.rebuildEntrances();
     check(game.derived.entrance[4][5] == 0 && game.derived.entrance[5][5] == -1,
         "Entrance cache must be derived from campaign scenes");
     GameFixtureAccess::state(game).scenes[0].MainEntranceX1 = 6;
-    rebuildWorldEntrances(game);
+    game.exploration.rebuildEntrances();
     check(game.derived.entrance[4][5] == -1 && game.derived.entrance[6][5] == 0,
         "Rebuilding the entrance cache must discard stale campaign data");
 }
