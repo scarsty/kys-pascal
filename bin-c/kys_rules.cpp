@@ -1,4 +1,4 @@
-#include "kys_runtime.h"
+#include "kys_party_execution.h"
 #include "kys_rule_execution.h"
 #include "kys_character.h"
 #include "kys_rules.h"
@@ -173,7 +173,7 @@ ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAc
     if (action.value < minimum || action.value > maximum) return rejectAction("Gameplay setting value is out of range");
     return {};
 }
-ActionResult applyGameSetting(GameRuntime& game, const ChangeGameSettingAction& action)
+ActionResult applyGameSetting(PartyExecution game, const ChangeGameSettingAction& action)
 {
     const auto validation = evaluateGameSetting(game, action);
     if (!validation.accepted) return validation;

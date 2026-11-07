@@ -33,7 +33,6 @@ GameSaveCapture captureGameSave(const GameView& game, bool legacyLineage = false
 // fixtures. This does not grant a player save boundary.
 GameSavePayload captureGameSnapshot(const GameView& game, bool legacyLineage = false);
 ActionResult validateGameSave(const GameView& game, const GameSavePayload& save);
-ActionResult restoreGameSave(GameRuntime& game, const GameSavePayload& save);
 void writeGameSave(const GameSavePayload& save, const std::filesystem::path& path);
 GameSavePayload readGameSave(const std::filesystem::path& path);
 GameSavePayload readLegacyGameSave(const GameView& game, const std::filesystem::path& path,

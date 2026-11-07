@@ -1,6 +1,6 @@
 #include "kys_backend.h"
 #include "kys_failure_reporting.h"
-#include "kys_runtime.h"
+#include "kys_game_impl.h"
 #include "kys_content_io.h"
 #include "kys_queries.h"
 #include "kys_observation.h"
@@ -53,13 +53,13 @@ namespace kysppc
 // Tests construct synthetic campaigns directly; frontends have no mutable access.
 struct FixtureState
 {
-    GameLiveState& live;
+    GameControlData& live;
 #define KYS_CAMPAIGN_FIELD(name) decltype(GameState::name)& name;
 #define KYS_TRANSIENT_FIELD(name) KYS_CAMPAIGN_FIELD(name)
 #include "kys_state_fields.inc"
 #undef KYS_CAMPAIGN_FIELD
 #undef KYS_TRANSIENT_FIELD
-    FixtureState(GameLiveState& simulation, CampaignData& records, ScriptData& scripts, ExplorationData& exploration, BattleData& battle, uint32_t& randomState) : live(simulation)
+    FixtureState(GameControlData& simulation, CampaignData& records, ScriptData& scripts, ExplorationData& exploration, BattleData& battle, uint32_t& randomState) : live(simulation)
 #define KYS_CAMPAIGN_FIELD(name) , name(records.name)
 #define KYS_TRANSIENT_FIELD(name) , name(simulation.name)
 #define KYS_SCRIPT_FIELD(name) , name(scripts.name)
@@ -74,7 +74,7 @@ struct FixtureState
 #undef KYS_EXPLORATION_FIELD
 #undef KYS_BATTLE_FIELD
 #undef KYS_RANDOM_FIELD
-    operator GameLiveState&() const { return live; }
+    operator GameControlData&() const { return live; }
     FixtureState& operator=(const FixtureState& source)
     {
 #define KYS_CAMPAIGN_FIELD(name) copySnapshotField(name, source.name);
@@ -88,6 +88,7 @@ struct FixtureState
 
 struct GameFixtureAccess
 {
+    using GameRuntime = Game::Impl;
     static FixtureState& state(GameRuntime& game)
     {
         // Test-only borrowed projections. Rebind when a later fixture reuses a
@@ -96,9 +97,26 @@ struct GameFixtureAccess
         auto& fixture = fixtures[&game];
         if (!fixture || &fixture->roles != &game.campaign.state_->roles ||
             &fixture->x50 != &game.scripts.data_->x50 || &fixture->sceneX != &game.exploration.data_->sceneX || &fixture->battleRoles != &game.battle.data_->battleRoles)
-            fixture = std::make_unique<FixtureState>(game.state, *game.campaign.state_, *game.scripts.data_, *game.exploration.data_, *game.battle.data_, game.random.state_);
+            fixture = std::make_unique<FixtureState>(game.control, *game.campaign.state_, *game.scripts.data_, *game.exploration.data_, *game.battle.data_, game.random.state_);
         return *fixture;
     }
+    template<class F> static auto withScript(GameRuntime& game, F fn)
+    {
+        auto input = owner(game).scriptExecution();
+        if constexpr (std::is_void_v<decltype(fn(input))>) { fn(input); owner(game).applyScript(input.transfer); }
+        else { auto result = fn(input); owner(game).applyScript(input.transfer); return result; }
+    }
+    template<class... A> static auto instruct_21(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_21(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_3(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_3(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_32(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_32(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_33(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_33(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_41(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_41(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_50e(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_50e(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_27(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_27(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto instruct_30(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::instruct_30(input, std::forward<A>(args)...); }); }
+    template<class... A> static auto newTalk(GameRuntime& game, A&&... args) { return withScript(game, [&](auto& input) { return kysppc::newTalk(input, std::forward<A>(args)...); }); }
+    static void restoreSnapshot(GameRuntime& game, const GameState& state) { owner(game).restoreSnapshot(state); }
+    static void loadNative(GameRuntime& game, int slot) { owner(game).loadNativeRecords(slot); }
     static ActionResult submitBattle(GameRuntime& game, const SubmitBattleAction& action) { return owner(game).answerBattle(action); }
     static void beginBattleControl(GameRuntime& game) { game.battle.beginBattleControl(); }
     static auto nearestMoveByPro(GameRuntime& game, const MovementSearch& search) { auto input = owner(game).battleExecution(); auto result = game.battle.nearestMoveByPro(input, search); owner(game).applyBattle(input.transfer); return result; }
@@ -111,6 +129,8 @@ struct GameFixtureAccess
     static GameRuntime& runtime(Game& game) { owners()[game.runtime_.get()] = &game; return *game.runtime_; }
     static GameContent& content(GameRuntime& game) { return game.contentStorage_; }
 };
+
+using GameRuntime = GameFixtureAccess::GameRuntime;
 
 namespace dos = rules::dragon_dos12;
 
@@ -467,7 +487,7 @@ void scriptMutationBounds(GameRuntime& game)
         GameFixtureAccess::content(game).scriptOffsets = { sizeof(script) };
         GameFixtureAccess::content(game).scriptBytes.resize(sizeof(script));
         std::memcpy(GameFixtureAccess::content(game).scriptBytes.data(), script.data(), sizeof(script));
-        game.scripts.invoke(game, {0});
+        GameFixtureAccess::owner(game).beginAction(InvokeScriptAction{0});
         while (GameFixtureAccess::advance(game)) {}
     };
     rejects([&] { run(100); }, "Script mutation must reject targets beyond the script");
@@ -489,7 +509,7 @@ void sharedCommands(GameRuntime& source)
         GameRuntime& game;
         const GameSavePayload& state;
         int maximumSpeed = GameFixtureAccess::content(game).maxProList[1];
-        ~Restore() { restoreGameSave(game, state); GameFixtureAccess::content(game).maxProList[1] = maximumSpeed; }
+        ~Restore() { GameFixtureAccess::owner(game).restoreSave(state); GameFixtureAccess::content(game).maxProList[1] = maximumSpeed; }
     } restore{game, original};
     selectMod(game, 12);
     GameFixtureAccess::state(game).roleCount = 2; GameFixtureAccess::state(game).magicCount = 2; GameFixtureAccess::state(game).itemCount = 1; GameFixtureAccess::content(game).maxProList[1] = 200;
@@ -619,7 +639,7 @@ void sharedCommands(GameRuntime& source)
     auto checkpoint = captureGameSnapshot(game);
     auto expected = game.random.next();
     GameFixtureAccess::state(game).roles[0].CurrentHP = 1; GameFixtureAccess::state(game).sceneX = 1;
-    restoreGameSave(game, checkpoint);
+    GameFixtureAccess::owner(game).restoreSave(checkpoint);
     check(game.random.next() == expected && GameFixtureAccess::state(game).roles[0].CurrentHP == checkpoint.state->roles[0].CurrentHP && GameFixtureAccess::state(game).sceneX == checkpoint.state->sceneX,
         "State restoration must restore native records, location and deterministic RNG continuation");
 }
@@ -804,7 +824,7 @@ void growthStorage(GameRuntime& game)
     check(conflict[0].TakingItem[2] == 10 && conflict[0].TakingItemAmount[2] == 3, "A storage conflict must preserve real personal items");
     GameFixtureAccess::state(game).roles[0] = migrated[0];
     auto reserved = GameFixtureAccess::state(game).roles[0];
-    rejects([&] { instruct_41(game, 0, 5, 1); }, "Instruction 41 must reject conflicting metadata writes before mutation");
+    rejects([&] { GameFixtureAccess::instruct_41(game, 0, 5, 1); }, "Instruction 41 must reject conflicting metadata writes before mutation");
     check(std::memcmp(&reserved, &GameFixtureAccess::state(game).roles[0], sizeof(TRole)) == 0, "Rejected event writes must preserve the seed");
     g::storeHalf(migrated[1], true);
     g::startCampaign(game, migrated, 123);
@@ -851,7 +871,7 @@ void saveRoundTrip(GameRuntime& game)
         std::ofstream grp(dir / "save/r1.grp", std::ios::binary);
         grp.write(original.data(), original.size());
     }
-    loadR(game, 1);
+    GameFixtureAccess::loadNative(game, 1);
     check(rules::growth::readSeed(GameFixtureAccess::state(game).roles[0]) == 0xffffffffu && rules::growth::hasHalf(GameFixtureAccess::state(game).roles[1]), "Native LoadR must restore seed and character carry");
     saveR(game, 2);
     std::ifstream saved(dir / "save/r2.grp", std::ios::binary);
@@ -900,7 +920,7 @@ void saveRoundTrip(GameRuntime& game)
         grp.write(original.data(), original.size());
     }
     selectMod(game, 0);
-    loadR(game, 1);
+    GameFixtureAccess::loadNative(game, 1);
     saveR(game, 2);
     std::ifstream remakeSaved(dir / "save/r2.grp", std::ios::binary);
     actual.assign(std::istreambuf_iterator<char>(remakeSaved), std::istreambuf_iterator<char>());
@@ -975,7 +995,7 @@ void modCompatibility(GameRuntime& game)
             GameFixtureAccess::state(game).sceneTiles[4][3][1][1] = 77;
             std::vector<int> event(13, -2);
             event[0] = 4; event[1] = 0; event[11] = event[12] = 2;
-            instruct_3(game, event);
+            GameFixtureAccess::instruct_3(game, event);
             check(GameFixtureAccess::state(game).sceneTiles[4][3][1][1] == (current || version == 0 ? -1 : 77) && GameFixtureAccess::state(game).sceneTiles[4][3][2][2] == 0,
                 "Event compatibility must preserve remote tiles for Dragon and mod 31 while updating the new event position");
         }
@@ -1073,7 +1093,7 @@ void nonDragonIsolation(GameRuntime& game)
                     "Other profiles must never initialize, validate or reset Dragon growth metadata");
             }
             GameFixtureAccess::state(game).roles[0] = hero;
-            instruct_41(game, 0, 5, 9);
+            GameFixtureAccess::instruct_41(game, 0, 5, 9);
             check(GameFixtureAccess::state(game).roles[0].TakingItem[0] == 5 && GameFixtureAccess::state(game).roles[0].TakingItemAmount[0] == 9,
                 "Other profiles must retain role 0 personal item events even with Dragon-like quantities");
         }
@@ -1798,32 +1818,32 @@ void gameplayOperations(GameRuntime&)
         "Book transfer and reassignment must preserve both sides of the assignment");
     state.inventory = {{1, 2}, {3, 1}, {-1, 0}};
     GameFixtureAccess::content(game).maxItemAmount = static_cast<int>(state.inventory.size());
-    instruct_32(game, 1, -1);
+    GameFixtureAccess::instruct_32(game, 1, -1);
     check(state.roles[1].Equip[1] == 1 && state.items[1].User == 1,
         "Removing one of several owned copies must retain equipment links");
     game.campaign.changeItemQuantity(1, -1);
     check(state.roles[1].Equip[1] == -1 && state.items[1].User == -1,
         "Removing the last equipment copy must clear the assignment");
-    instruct_32(game, 3, -1);
+    GameFixtureAccess::instruct_32(game, 3, -1);
     check(state.roles[1].PracticeBook == 3 && state.items[3].User == 1,
         "Inventory removal must preserve legacy practice book assignments");
     game.campaign.learnMagic(0, 5);
-    instruct_33(game, 0, 5, 1);
+    GameFixtureAccess::instruct_33(game, 0, 5, 1);
     check(state.roles[0].Magic[0] == 5 && state.roles[0].MagLevel[0] == 100 && game.presentationEvents.empty(),
         "Gameplay and silent script learning must share the same magic progression");
     state.roles[0].MagLevel[0] = 950;
-    instruct_33(game, 0, 5, 0);
+    GameFixtureAccess::instruct_33(game, 0, 5, 0);
     check(state.roles[0].MagLevel[0] == 999 && game.presentationEvents.size() == 1 &&
             std::holds_alternative<ScriptNoticeEvent>(game.presentationEvents.back()),
         "Script learning must cap the level and retain its notice");
     game.campaign.changePersonalItemQuantity(0, 6, 2);
-    instruct_41(game, 0, 6, -2);
+    GameFixtureAccess::instruct_41(game, 0, 6, -2);
     check(state.roles[0].TakingItem[0] == -1 && state.roles[0].TakingItemAmount[0] == 0,
         "Gameplay and script changes must share personal-item removal");
     int16_t team[] = {0, 1, 2, 1, -1, -1};
     std::copy(std::begin(team), std::end(team), std::begin(state.teamList));
     check(instruct_16(state, 2, 7, 9) == 7 && isPartyMember(state, 1), "Party queries must agree");
-    instruct_21(game, 1);
+    GameFixtureAccess::instruct_21(game, 1);
     check(state.teamList[0] == 0 && state.teamList[1] == 2 && state.teamList[2] == -1 &&
             !isPartyMember(state, 1) && instruct_16(state, 1, 7, 9) == 9,
         "Script party removal must preserve order and remove all matching entries");
@@ -2074,23 +2094,23 @@ void namedEffectsAndScriptMemory(GameRuntime&)
     item = {}; item.ItemType = 2; item.ChangeMPType = 2; item.AddAttTwice = 1;
     check(game.campaign.applyItem(0, 0, 2) == 0, "Already-applied special effects must not consume training items");
 
-    instruct_50e(game, 16, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)) + 1, 321, 0);
-    instruct_50e(game, 17, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)), 12, 0);
+    GameFixtureAccess::instruct_50e(game, 16, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)) + 1, 321, 0);
+    GameFixtureAccess::instruct_50e(game, 17, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)), 12, 0);
     check(role.CurrentHP == 321 && GameFixtureAccess::state(game).x50[12] == 321,
         "Script record accesses must retain legacy byte offset rounding and word values");
     const unsigned char bytes[] = {0xa4, 0x40, 0};
     std::memcpy(&GameFixtureAccess::state(game).x50[20], bytes, sizeof(bytes));
-    instruct_50e(game, 10, 20, 22, 0, 0, 0, 0);
+    GameFixtureAccess::instruct_50e(game, 10, 20, 22, 0, 0, 0, 0);
     check(GameFixtureAccess::state(game).x50[22] == 2 && std::memcmp(&GameFixtureAccess::state(game).x50[20], bytes, sizeof(bytes)) == 0,
         "Script strings must measure and preserve Big5 bytes");
-    instruct_50e(game, 31, 0, 0, static_cast<int>(offsetof(TBattleRole, X)), 7, 0, 0);
-    instruct_50e(game, 30, 0, 0, static_cast<int>(offsetof(TBattleRole, X)), 13, 0, 0);
+    GameFixtureAccess::instruct_50e(game, 31, 0, 0, static_cast<int>(offsetof(TBattleRole, X)), 7, 0, 0);
+    GameFixtureAccess::instruct_50e(game, 30, 0, 0, static_cast<int>(offsetof(TBattleRole, X)), 13, 0, 0);
     check(GameFixtureAccess::state(game).battleRoles[0].X == 7 && GameFixtureAccess::state(game).x50[13] == 7,
         "Battle record reads and writes must use the serialized offsets");
 
     GameFixtureAccess::state(game).inventory.resize(200);
-    instruct_50e(game, 25, 0, 0, 0xfe2c, 0x18, 42, 2);
-    instruct_50e(game, 26, 0, 0, 0xfe2c, 0x18, 14, 2);
+    GameFixtureAccess::instruct_50e(game, 25, 0, 0, 0xfe2c, 0x18, 42, 2);
+    GameFixtureAccess::instruct_50e(game, 26, 0, 0, 0xfe2c, 0x18, 14, 2);
     check(GameFixtureAccess::state(game).inventory[0].Amount == 42 && GameFixtureAccess::state(game).x50[14] == 42,
         "Legacy inventory addresses must preserve their word mapping");
 
@@ -2117,15 +2137,15 @@ void capturedScriptPresentation(GameRuntime&)
     std::memcpy(state.roles[0].Name, "Hero", 5);
     state.sceneEvents[0][0][5] = 200;
     state.sceneEvents[0][0][9] = 11; state.sceneEvents[0][0][10] = 10;
-    instruct_27(runtime, 0, 200, 202);
+    GameFixtureAccess::instruct_27(runtime, 0, 200, 202);
     check(state.sceneEvents[0][0][5] == 203 && state.sceneEvents[0][0][6] == 203 && state.sceneEvents[0][0][7] == 203,
         "Sprite animation must apply its script-visible final fields without playback");
-    instruct_30(runtime, 11, 10, 12, 12);
+    GameFixtureAccess::instruct_30(runtime, 11, 10, 12, 12);
     check(state.sceneX == 12 && state.sceneY == 12 && state.sceneFacing == 3 && state.sceneStep == 0 && state.sceneRolePic == 2522,
         "Script walking must apply its final position and facing independently of rendering");
-    newTalk(runtime, 0, 0, -2, 1, 0, 0, 0, "&&**hello", {});
+    GameFixtureAccess::newTalk(runtime, 0, 0, -2, 1, 0, 0, 0, "&&**hello", std::string{});
     std::memcpy(&state.x50[100], "one*two", 8);
-    instruct_50e(runtime, 33, 0, 100, 20, 30, 0x1234, 0);
+    GameFixtureAccess::instruct_50e(runtime, 33, 0, 100, 20, 30, 0x1234, 0);
     check(std::strcmp(reinterpret_cast<char*>(&state.x50[100]), "one") == 0,
         "Drawing a script string must retain the historical separator mutation in x50");
     auto events = owned.advanceAutomatic({0}).events;
@@ -2184,7 +2204,7 @@ void contentAndCampaignInitialization(GameRuntime&)
     content.initialSemiRealTime = 1; content.initialExpRate = 2.5;
     auto initial = captureState(runtime.state);
     initializeCampaignState(*initial, content);
-    runtime.restoreSnapshot(*initial);
+    GameFixtureAccess::restoreSnapshot(runtime, *initial);
     check(state.maxAddPro == 1 && state.semiRealTime == 1 && state.expRate == 2.5 &&
             state.ruleConfig.growthMode == GrowthMode::Average && state.inventory.size() == 3 &&
             std::all_of(state.inventory.begin(), state.inventory.end(), [](const TItemList& item) { return item.Number == -1 && item.Amount == 0; }),

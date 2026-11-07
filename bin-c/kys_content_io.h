@@ -14,7 +14,6 @@ namespace kysppc
 struct GameView;
 struct GameContent;
 struct GameState;
-struct GameRuntime;
 
 // Missing files and unread bytes leave the destination unchanged.
 void readFileInto(std::span<std::byte> buffer, const std::string& path);

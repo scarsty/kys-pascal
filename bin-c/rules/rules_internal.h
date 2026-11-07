@@ -5,7 +5,6 @@
 namespace kysppc
 {
 struct GameView;
-struct GameRuntime;
 struct RuleExecution;
 
 namespace rules

@@ -1,7 +1,7 @@
 #include "kys_operations.h"
 #include "kys_queries.h"
 #include "kys_battle_execution.h"
-#include "kys_live_state.h"
+#include "kys_snapshot_fields.h"
 #include "kys_text.h"
 // kys_battle.cpp - 战斗系统实现
 // 对应 kys_battle.pas

@@ -1,4 +1,4 @@
-#include "kys_runtime.h"
+#include "kys_party_execution.h"
 #include "mod.h"
 #include "rules/dragon_dos12.h"
 #include "rules/growth_state.h"
@@ -55,7 +55,7 @@ public:
         return true;
     }
 
-    void finishCharacterCreation(GameRuntime& game, const std::string&) const override
+    void finishCharacterCreation(PartyExecution game, const std::string&) const override
     {
         // Growth has its own seed and does not consume battle randomness.
         uint32_t seed = game.state.gameRandomState;

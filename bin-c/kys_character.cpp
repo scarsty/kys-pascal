@@ -1,4 +1,4 @@
-#include "kys_runtime.h"
+#include "kys_game_impl.h"
 #include "kys_backend.h"
 #include "kys_character.h"
 #include "kys_native_save.h"
@@ -18,12 +18,12 @@ void Game::beginCreation(uint32_t seed)
     auto& game = *runtime_;
     game.legacySaveLineage = false;
     game.random.seed(seed);
-    loadR(game, 0);
-    game.state.location = 3;
-    game.state.campaignStarted = false;
+    loadNativeRecords(0);
+    game.control.location = 3;
+    game.control.campaignStarted = false;
     game.exploration.resetEntry();
-    game.state.characterCreation = CharacterCreationContinuation{};
-    game.state.characterCreation->name = mods::active(game).defaultPlayerName(cp950toutf8(game.state.roles[0].Name, sizeof(game.state.roles[0].Name)));
+    game.control.characterCreation = CharacterCreationContinuation{};
+    game.control.characterCreation->name = mods::active(game).defaultPlayerName(cp950toutf8(game.state.roles[0].Name, sizeof(game.state.roles[0].Name)));
 }
 
 ActionResult validateCharacterName(const GameView& game, const AnswerCharacterName& answer)
@@ -49,10 +49,10 @@ ActionResult Game::answerCreation(const AnswerCharacterName& answer)
     if (!validation.accepted) return validation;
     if (answer.cancel)
     {
-        game.state.characterCreation.reset();
+        game.control.characterCreation.reset();
         return {true, ActionStatus::Canceled, "Character creation canceled"};
     }
-    auto& creation = *game.state.characterCreation;
+    auto& creation = *game.control.characterCreation;
     if (!answer.text.empty()) creation.name = answer.text;
     creation.name = game.conversion.toTraditional(game, creation.name);
     const auto name = utf8tocp950(creation.name);
@@ -66,15 +66,15 @@ ActionResult Game::answerCreation(const AnswerStartingStats& answer)
     auto& game = *runtime_;
     auto validation = validateStartingStats(game, answer);
     if (!validation.accepted) return validation;
-    game.state.characterCreation->stage = answer.accept ? CharacterCreationStage::Finish : CharacterCreationStage::Roll;
+    game.control.characterCreation->stage = answer.accept ? CharacterCreationStage::Finish : CharacterCreationStage::Roll;
     return {};
 }
 
 bool Game::advanceCreation()
 {
     auto& game = *runtime_;
-    if (!game.state.characterCreation) return false;
-    auto& creation = *game.state.characterCreation;
+    if (!game.control.characterCreation) return false;
+    auto& creation = *game.control.characterCreation;
     switch (creation.stage)
     {
     case CharacterCreationStage::Roll:
@@ -91,17 +91,17 @@ bool Game::advanceCreation()
         return true;
     case CharacterCreationStage::EnterScene:
         game.exploration.setScene(game.content.beginScene);
-        game.state.currentEvent = -1;
+        game.control.currentEvent = -1;
         game.exploration.resetJumpGuard();
         creation.stage = CharacterCreationStage::Opening;
         if (game.state.currentScene >= 0) beginSceneEntry(true);
-        else game.state.location = 0;
+        else game.control.location = 0;
         return true;
     case CharacterCreationStage::Opening:
         if (!game.state.sceneEntry && game.state.scriptContinuation.frames.empty())
         {
-            game.state.campaignStarted = true;
-            game.state.characterCreation.reset();
+            game.control.campaignStarted = true;
+            game.control.characterCreation.reset();
             return true;
         }
         return false;

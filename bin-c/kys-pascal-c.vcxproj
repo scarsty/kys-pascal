@@ -239,7 +239,7 @@
     <ClInclude Include="kys_presentation_events.h" />
     <ClInclude Include="kys_records.h" />
     <ClInclude Include="kys_content.h" />
-    <ClInclude Include="kys_runtime.h" />
+    <ClInclude Include="kys_game_impl.h" />
     <ClInclude Include="kys_save_payload.h" />
     <ClInclude Include="kys_queries.h" />
 

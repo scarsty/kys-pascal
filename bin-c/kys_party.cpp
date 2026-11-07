@@ -1,4 +1,5 @@
-#include "kys_runtime.h"
+#include "kys_game_impl.h"
+#include "kys_backend.h"
 #include "kys_game.h"
 #include "kys_character.h"
 #include "kys_queries.h"
@@ -101,19 +102,20 @@ ActionResult evaluateItemUse(const GameView& game, const UseItemAction& action)
     if (recipient->requiresTransformation && !action.acceptTransformation) return rejectAction("Confirm the required character transformation");
     return {};
 }
-ActionResult executeItemUse(GameRuntime& game, const UseItemAction& action)
+ActionResult Game::useItem(const UseItemAction& action)
 {
+    auto& game = *runtime_;
     auto evaluation = evaluateItemUse(game, action);
     if (!evaluation.accepted) return evaluation;
     const auto choices = queryItemUse(game, action.item);
     auto& item = game.state.items[action.item];
-    game.state.currentItem = action.item;
+    game.control.currentItem = action.item;
     if (choices.type == 0)
     {
         if (choices.script >= 0)
         {
-            if (choices.event >= 0) { game.state.currentEvent = choices.event; game.exploration.setCamera(game.state.sceneX, game.state.sceneY); }
-            game.scripts.invoke(game, {choices.script, -1, true});
+            if (choices.event >= 0) { game.control.currentEvent = choices.event; game.exploration.setCamera(game.state.sceneX, game.state.sceneY); }
+            invokeScript({choices.script, -1, true});
 
         }
         return {};
@@ -148,7 +150,7 @@ ActionResult evaluatePartySkill(const GameView& game, const UsePartySkillAction&
     if (!contains(action.actor) || !contains(action.recipient)) return rejectAction("Choose party members as actor and recipient");
     return {};
 }
-ActionResult executePartySkill(GameRuntime& game, const UsePartySkillAction& action)
+ActionResult executePartySkill(PartyExecution game, const UsePartySkillAction& action)
 {
     const auto evaluation = evaluatePartySkill(game, action);
     if (!evaluation.accepted) return evaluation;

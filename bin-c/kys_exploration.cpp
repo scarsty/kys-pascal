@@ -2,7 +2,7 @@
 #include "kys_exploration.h"
 #include "kys_campaign.h"
 #include "kys_content.h"
-#include "kys_live_state.h"
+#include "kys_snapshot_fields.h"
 #include "kys_game.h"
 #include "kys_character.h"
 #include "kys_queries.h"

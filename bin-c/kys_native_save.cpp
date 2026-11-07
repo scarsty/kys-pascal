@@ -1,4 +1,4 @@
-#include "kys_runtime.h"
+#include "kys_game_impl.h"
 #include "kys_native_save.h"
 #include "kys_game.h"
 #include "kys_save_payload.h"
@@ -10,7 +10,7 @@
 namespace kysppc
 {
 
-static void decodeNativeRecords(const GameContent& content, GameState& state, int num);
+void decodeNativeRecords(const GameContent& content, GameState& state, int num);
 
 GameSavePayload readNativeGameSave(const GameView& game, int slot)
 {
@@ -63,7 +63,7 @@ std::array<int, 6> readNativeRecordLayout(const GameContent& content)
     return offsets;
 }
 
-static void decodeNativeRecords(const GameContent& content, GameState& state, int num)
+void decodeNativeRecords(const GameContent& content, GameState& state, int num)
 {
     state.scriptContinuation = {};
     state.characterCreation.reset();
@@ -151,16 +151,17 @@ static void decodeNativeRecords(const GameContent& content, GameState& state, in
     }
 }
 
-void loadR(GameRuntime& game, int num)
+void Game::loadNativeRecords(int num)
 {
+    auto& game = *runtime_;
     auto snapshot = captureState(game.state);
     decodeNativeRecords(game.content, *snapshot, num);
-    game.restoreSnapshot(*snapshot);
+    restoreSnapshot(*snapshot);
     game.exploration.rebuildEntrances();
     game.battle.resetPresentationCache();
 }
 
-void saveR(GameRuntime& game, int num)
+void saveR(const GameView& game, int num)
 {
     std::string filename = (num == 0) ? "ranger" : ("r" + std::to_string(num));
 

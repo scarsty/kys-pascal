@@ -1,5 +1,6 @@
 #include "kys_campaign.h"
-#include "kys_runtime.h"
+#include "kys_party_execution.h"
+#include "kys_snapshot_fields.h"
 #include "mods/mod.h"
 #include "rules/growth_state.h"
 #include "kys_queries.h"

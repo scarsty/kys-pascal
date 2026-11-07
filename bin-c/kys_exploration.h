@@ -90,7 +90,7 @@ private:
     NavigationResult navigateScene(ExplorationExecution& game, int x, int y);
     NavigationResult navigateWorld(ExplorationExecution& game, int x, int y, int destinationScene = -1);
     void restore(const GameState& snapshot);
-    friend struct GameRuntime;
+    friend class Game;
     friend struct GameFixtureAccess;
 };
 } // namespace kysppc

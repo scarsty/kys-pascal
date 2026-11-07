@@ -334,7 +334,7 @@
     <ClInclude Include="kys_content.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="kys_runtime.h">
+    <ClInclude Include="kys_game_impl.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_continuation.h">

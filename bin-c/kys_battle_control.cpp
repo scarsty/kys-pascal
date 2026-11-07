@@ -1,6 +1,5 @@
 #include "kys_operations.h"
 #include "kys_battle_execution.h"
-#include "kys_live_state.h"
 #include "kys_battle_control.h"
 #include "kys_battle.h"
 #include "kys_event.h"

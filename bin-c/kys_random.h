@@ -10,7 +10,7 @@ public:
     const uint32_t& state() const { return state_; }
 private:
     uint32_t state_ = 1;
-    friend struct GameRuntime;
+    friend class Game;
     friend struct GameFixtureAccess;
 };
 }

@@ -6,7 +6,6 @@
 
 namespace kysppc
 {
-struct GameRuntime;
 class Game;
 
 struct CheckpointReport

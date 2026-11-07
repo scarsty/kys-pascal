@@ -6,6 +6,11 @@
 namespace kysppc
 {
 
+struct GameControlData;
+struct CampaignData;
+struct ScriptData;
+struct ExplorationData;
+struct BattleData;
 struct GameState;
 struct GameStateView;
 struct GameContent;
@@ -20,6 +25,9 @@ struct GameStateView
 #include "kys_state_fields.inc"
 #undef KYS_CAMPAIGN_FIELD
 #undef KYS_TRANSIENT_FIELD
+    GameStateView(const GameControlData& control, const CampaignData& campaign,
+        const ScriptData& scripts, const ExplorationData& exploration,
+        const BattleData& battle, const uint32_t& random);
     template<class State> GameStateView(State& state) :
         inShip(state.inShip),
         savedSceneIndex(state.savedSceneIndex),

@@ -11,11 +11,10 @@
 namespace kysppc
 {
 struct GameView;
-struct GameRuntime;
 struct BattleCommandResolvedEvent;
 struct TRole;
 
-// Value snapshots of the procedural engine. These contain no mutable records,
+// Value observations of the live game. These contain no mutable records,
 // frontend state, or serialization-library types.
 using Coordinates = std::array<int, 2>;
 

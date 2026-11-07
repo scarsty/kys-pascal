@@ -1,4 +1,4 @@
-#include "kys_runtime.h"
+#include "kys_party_execution.h"
 #include "definitions.h"
 
 namespace kysppc
@@ -215,7 +215,7 @@ public:
         }
         return false;
     }
-    void finishCharacterCreation(GameRuntime& game, const std::string& input_name) const override
+    void finishCharacterCreation(PartyExecution game, const std::string& input_name) const override
     {
         if (input_name == "k小邪")
         {

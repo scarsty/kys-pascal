@@ -5,7 +5,6 @@
 
 namespace kysppc
 {
-struct GameRuntime;
 struct GameView;
 struct GameContent;
 struct GameState;

@@ -22,7 +22,6 @@ std::vector<int> inventorySlots(const GameStateView& state, int itemType = 100);
 std::vector<BattleAutoMode> battleAutoModeChoices(const GameStateView& state);
 std::vector<int> learnedMagicSlots(const GameStateView& state, int role);
 
-struct GameRuntime;
 struct WorldStepEvaluation { bool passable; int16_t inShip; };
 WorldStepEvaluation evaluateWorldStep(const GameView& game, int x, int y);
 bool worldPathTilePassable(const GameView& game, int x, int y);

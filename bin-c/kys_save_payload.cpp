@@ -1,4 +1,4 @@
-#include "kys_runtime.h"
+#include "kys_game_impl.h"
 #include "kys_save_payload.h"
 #include "kys_battle_control.h"
 #include "kys_character.h"
@@ -309,11 +309,12 @@ ActionResult validateGameSave(const GameView& game, const GameSavePayload& save)
     return {};
 }
 
-ActionResult restoreGameSave(GameRuntime& game, const GameSavePayload& save)
+ActionResult Game::restoreSave(const GameSavePayload& save)
 {
+    auto& game = *runtime_;
     auto validation = validateGameSave(game, save);
     if (!validation.accepted) return validation;
-    game.restoreSnapshot(*save.state);
+    restoreSnapshot(*save.state);
     game.legacySaveLineage = save.legacyLineage;
     game.exploration.rebuildEntrances();
     game.battle.resetPresentationCache();

@@ -16,6 +16,9 @@ struct ExplorationTransfer;
 struct ExplorationExecution;
 struct BattleExecution;
 struct BattleTransfer;
+struct ScriptExecution;
+struct ScriptTransfer;
+struct ScriptInvocation;
 
 // Each instance owns its live campaign. Public state access is read-only.
 class Game
@@ -48,7 +51,11 @@ public:
     DismissResult dismiss(int role);
     DebugResult debug(const DebugCommand& command);
 private:
+    ActionResult useItem(const UseItemAction& action);
     bool advanceOperation();
+    ScriptExecution scriptExecution();
+    void invokeScript(ScriptInvocation request);
+    void applyScript(const ScriptTransfer& transfer);
     BattleExecution battleExecution();
     void applyBattle(const BattleTransfer& transfer);
     void beginBattle(int battle, int getexp, bool returnToScript = false, int winJump = 0, int lossJump = 0);
@@ -66,7 +73,10 @@ private:
     ActionResult answerCreation(const AnswerCharacterName& answer);
     ActionResult answerCreation(const AnswerStartingStats& answer);
     bool advanceCreation();
-    std::unique_ptr<GameRuntime> runtime_;
+    struct Impl;
+    std::unique_ptr<Impl> runtime_;
+    void restoreSnapshot(const GameState& snapshot);
+    void loadNativeRecords(int slot);
     friend struct GameFixtureAccess;
 };
 

@@ -5,7 +5,6 @@
 #include <memory>
 namespace kysppc
 {
-struct GameRuntime;
 struct BattleExecution;
 struct SubmitBattleAction;
 struct AnswerBattleRoster;
@@ -110,7 +109,7 @@ private:
     MovementSearchResult nearestMoveByPro(BattleExecution& game, const MovementSearch& search);
     void beginBattleControl();
     ActionResult executeBattleCommand(BattleExecution& game, int actor, const BattleCommand& command);
-    friend struct GameRuntime;
+    friend class Game;
     friend struct GameFixtureAccess;
     friend class LegacyBattleAccess;
     friend class rules::RemakeCombatRules;

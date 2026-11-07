@@ -12,7 +12,6 @@ namespace kysppc
 struct GameState;
 struct GameStateView;
 struct GameView;
-struct GameRuntime;
 struct RuleExecution;
 struct BattleExecution;
 struct GameContent;

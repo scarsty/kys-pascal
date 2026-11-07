@@ -1,5 +1,5 @@
 #include "kys_backend.h"
-#include "kys_runtime.h"
+#include "kys_game_impl.h"
 #include "kys_content_io.h"
 #include "kys_script.h"
 #include "kys_save_payload.h"
@@ -11,7 +11,7 @@
 namespace kysppc
 {
 
-Game::Game() : runtime_(std::make_unique<GameRuntime>()) {}
+Game::Game() : runtime_(std::make_unique<Impl>()) {}
 Game::Game(const std::filesystem::path& contentDirectory, const std::filesystem::path& commonDirectory) : Game()
 {
     auto& content = runtime_->contentStorage_;
@@ -20,7 +20,7 @@ Game::Game(const std::filesystem::path& contentDirectory, const std::filesystem:
     readGameplayContent(content);
     auto initial = std::make_unique<GameState>();
     initializeCampaignState(*initial, content);
-    runtime_->restoreSnapshot(*initial);
+    restoreSnapshot(*initial);
 }
 Game::~Game() = default;
 const GameStateView& Game::state() const { return runtime_->stateView; }
@@ -28,9 +28,9 @@ GameView Game::view() const { return *runtime_; }
 ExplorationExecution Game::explorationExecution() { return {view(), runtime_->presentationEvents}; }
 void Game::applyExploration(const ExplorationTransfer& transfer)
 {
-    if (transfer.location) runtime_->state.location = *transfer.location;
-    if (transfer.event) runtime_->state.currentEvent = *transfer.event;
-    if (transfer.script) runtime_->scripts.invoke(*runtime_, *transfer.script);
+    if (transfer.location) runtime_->control.location = *transfer.location;
+    if (transfer.event) runtime_->control.currentEvent = *transfer.event;
+    if (transfer.script) invokeScript(*transfer.script);
 }
 bool Game::resolveTransition()
 {
@@ -86,7 +86,7 @@ InteractionReport Game::finishInteraction(InteractionReport result, const Explor
     if (!result.outcome.accepted) return result;
     if (transfer.item)
     {
-        result.outcome = executeItemUse(*runtime_, *transfer.item);
+        result.outcome = useItem(*transfer.item);
         result.interacted = result.outcome.accepted && result.outcome.status == ActionStatus::Completed;
     }
     if (!result.interacted && result.outcome.status == ActionStatus::Completed)
@@ -107,12 +107,9 @@ InteractionReport Game::interact(int slot, int item)
     auto result = runtime_->exploration.approachEvent(execution, slot, item);
     return finishInteraction(std::move(result), execution.transfer);
 }
-DismissResult Game::dismiss(int role) { return dismissPartyMember(*runtime_, role); }
-DebugResult Game::debug(const DebugCommand& command) { return executeDebugCommand(*runtime_, command); }
 StateObservation Game::observe() const { return observeGame(*runtime_, state().campaignStarted || state().characterCreation.has_value(), false, runtime_->legacySaveLineage); }
 ActionResult Game::saveAvailability() const { return evaluateGameSave(state()); }
 GameSaveCapture Game::captureSave() const { return captureGameSave(*runtime_); }
-ActionResult Game::restoreSave(const GameSavePayload& save) { return restoreGameSave(*runtime_, save); }
 std::optional<BattleRosterDecision> Game::battleRoster() const { return queryBattleRoster(*runtime_); }
 
 PendingDecision Game::pendingDecision() const
@@ -197,14 +194,19 @@ ActionResult Game::beginAction(const GameAction& action)
     auto validation = validateAction(action);
     if (!validation.accepted) return validation;
     auto explorationInput = explorationExecution();
+    auto scriptInput = scriptExecution();
     return std::visit([&](const auto& value) -> ActionResult {
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
-            return runtime_->scripts.answer(*runtime_, value);
+        {
+            auto result = runtime_->scripts.answer(scriptInput, value);
+            applyScript(scriptInput.transfer);
+            return result;
+        }
         else if constexpr (std::is_same_v<T, TeleportAction>) return teleport(value);
         else if constexpr (std::is_same_v<T, ChangeGameSettingAction>) return applyGameSetting(*runtime_, value);
-        else if constexpr (std::is_same_v<T, ReturnToTitleAction>) { runtime_->state.location = 3; runtime_->state.campaignStarted = false; return {}; }
-        else if constexpr (std::is_same_v<T, UseItemAction>) return executeItemUse(*runtime_, value);
+        else if constexpr (std::is_same_v<T, ReturnToTitleAction>) { runtime_->control.location = 3; runtime_->control.campaignStarted = false; return {}; }
+        else if constexpr (std::is_same_v<T, UseItemAction>) return useItem(value);
         else if constexpr (std::is_same_v<T, UsePartySkillAction>) return executePartySkill(*runtime_, value);
         else if constexpr (std::is_same_v<T, StepAction>) return stepOne(value.direction, value.mode).outcome;
         else if constexpr (std::is_same_v<T, FaceAction>) return runtime_->exploration.face(explorationInput, value.direction);
@@ -216,7 +218,7 @@ ActionResult Game::beginAction(const GameAction& action)
         else if constexpr (std::is_same_v<T, BeginBattleAction>) { beginBattle(value.battle, value.getexp); return {}; }
         else if constexpr (std::is_same_v<T, InterruptBattleAutoAction>) return runtime_->battle.interruptBattleAuto();
         else if constexpr (std::is_same_v<T, BeginNewGameAction>) { beginCreation(value.seed); return {}; }
-        else if constexpr (std::is_same_v<T, InvokeScriptAction>) { runtime_->scripts.invoke(*runtime_, {value.script}); return {}; }
+        else if constexpr (std::is_same_v<T, InvokeScriptAction>) { invokeScript({value.script}); return {}; }
     }, action);
 }
 BattleExecution Game::battleExecution()
@@ -225,15 +227,15 @@ BattleExecution Game::battleExecution()
 }
 void Game::applyBattle(const BattleTransfer& transfer)
 {
-    if (transfer.location) runtime_->state.location = *transfer.location;
-    if (transfer.item) runtime_->state.currentItem = *transfer.item;
+    if (transfer.location) runtime_->control.location = *transfer.location;
+    if (transfer.item) runtime_->control.currentItem = *transfer.item;
     if (transfer.actor) runtime_->scripts.setBattleActor(*transfer.actor);
     if (transfer.returned)
     {
         const auto& returned = *transfer.returned;
         runtime_->scripts.resumeBattle(returned.depth, returned.victory, returned.winJump, returned.lossJump);
     }
-    if (transfer.script) runtime_->scripts.invoke(*runtime_, *transfer.script);
+    if (transfer.script) invokeScript(*transfer.script);
 }
 void Game::beginBattle(int battle, int getexp, bool returnToScript, int winJump, int lossJump)
 {
@@ -255,6 +257,22 @@ ActionResult Game::answerBattle(const AnswerBattleRoster& action)
     applyBattle(execution.transfer);
     return result;
 }
+ScriptExecution Game::scriptExecution()
+{
+    return {view(), runtime_->campaign, runtime_->random, runtime_->presentationEvents,
+        runtime_->scripts, runtime_->exploration, runtime_->battle, runtime_->clockOrigin};
+}
+void Game::invokeScript(ScriptInvocation request)
+{
+    runtime_->scripts.invoke(request);
+    runtime_->exploration.prepareScript();
+}
+void Game::applyScript(const ScriptTransfer& transfer)
+{
+    if (transfer.location) runtime_->control.location = *transfer.location;
+    if (transfer.invocation) invokeScript(*transfer.invocation);
+}
+
 bool Game::advanceOperation()
 {
     auto& game = *runtime_;
@@ -263,7 +281,9 @@ bool Game::advanceOperation()
     const bool scriptWaiting = game.battle.blocksScript(depth);
     if (!scriptWaiting)
     {
-        auto result = game.scripts.advance(game);
+        auto scriptInput = scriptExecution();
+        auto result = game.scripts.advance(scriptInput);
+        applyScript(scriptInput.transfer);
         if (result.advanced)
         {
             std::visit([&](const auto& control) {
@@ -272,7 +292,7 @@ bool Game::advanceOperation()
                     beginBattle(control.battle, control.getexp, control.returnToScript, control.winJump, control.lossJump);
                 else if constexpr (std::is_same_v<T, ScriptReturned>)
                 {
-                    if (control.returnEvent) game.state.currentEvent = *control.returnEvent;
+                    if (control.returnEvent) game.control.currentEvent = *control.returnEvent;
                     game.exploration.setRefresh(1);
                     game.presentationEvents.emplace_back(SceneRefreshEvent{});
                     if (control.checkSceneTransition) resolveTransition();

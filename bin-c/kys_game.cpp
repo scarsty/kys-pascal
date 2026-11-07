@@ -2,8 +2,9 @@
 #include "kys_operations.h"
 #include "kys_queries.h"
 #include "kys_content_io.h"
-#include "kys_runtime.h"
+#include "kys_game_impl.h"
 #include "kys_game.h"
+#include "kys_backend.h"
 #include "kys_battle.h"
 #include "kys_battle_control.h"
 #include "kys_script.h"
@@ -160,12 +161,13 @@ BattleActionInfo evaluateBattleAction(const GameView& game, int actor, const Bat
     return info;
 }
 
-DismissResult dismissPartyMember(GameRuntime& game, int role)
+DismissResult Game::dismiss(int role)
 {
+    auto& game = *runtime_;
     DismissResult result{role};
     result.outcome = evaluateExplorationAction(game);
     if (!result.outcome.accepted) return result;
-    if ((game.state.location != 0 && game.state.location != 1) || role <= 0 || role >= game.state.roleCount || !game.campaign.isPartyMember(role))
+    if ((game.control.location != 0 && game.control.location != 1) || role <= 0 || role >= game.state.roleCount || !game.campaign.isPartyMember(role))
     {
         result.outcome = rejectAction("Choose a non-protagonist party member outside battle");
         return result;
@@ -174,13 +176,14 @@ DismissResult dismissPartyMember(GameRuntime& game, int role)
     if (leave == std::end(game.content.leaveList)) result.outcome = rejectAction("Role has no native leave event");
     else
     {
-        game.scripts.invoke(game, {game.content.beginLeaveEvent + static_cast<int>(leave - std::begin(game.content.leaveList)) * 2, -1, true});
+        invokeScript({game.content.beginLeaveEvent + static_cast<int>(leave - std::begin(game.content.leaveList)) * 2, -1, true});
 
     }
     return result;
 }
-DebugResult executeDebugCommand(GameRuntime& game, const DebugCommand &command)
+DebugResult Game::debug(const DebugCommand &command)
 {
+    auto& game = *runtime_;
     const auto availability = evaluateExplorationAction(game);
     if (!availability.accepted) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", availability};
     int scene = command.scene == -1 ? game.state.currentScene : command.scene;
@@ -193,12 +196,12 @@ DebugResult executeDebugCommand(GameRuntime& game, const DebugCommand &command)
                 command.value <= 32767)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid role field/value")};
     if (!(command.script >= -1 && command.script < static_cast<int>(game.content.scriptOffsets.size()))) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid script")};
     game.exploration.setScene(scene);
-    game.state.location = 1;
+    game.control.location = 1;
     game.exploration.setScenePosition(x, y);
     game.exploration.setCamera(x, y);
     game.exploration.resetJumpGuard();
     if (command.field >= 0) LegacyCampaignAccess(game.campaign).role(command.role).Data[command.field] = command.value;
-    if (command.script >= 0) game.scripts.invoke(game, {command.script});
+    if (command.script >= 0) invokeScript({command.script});
     return {};
 }
 bool validAimTarget(const GameView& game, int x, int y, int range)

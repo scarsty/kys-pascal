@@ -4,7 +4,6 @@
 
 namespace kysppc
 {
-struct GameRuntime;
 struct RuleExecution;
 
 // Regression tests exercise pure effects directly. Production uses the common

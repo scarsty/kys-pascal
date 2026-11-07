@@ -6,7 +6,6 @@
 
 namespace kysppc
 {
-struct GameRuntime;
 struct RuleExecution;
 class LegacyCampaignAccess;
 namespace rules { class RemakeCombatRules; class DragonCombat; }
@@ -59,7 +58,6 @@ public:
     void restoreRuleState(RuleRuntimeState rules);
 
     // The policy receives only the mutable roles involved in this operation.
-    // Runtime is a temporary migration collaborator, never retained by Campaign.
     int heal(RuleExecution game, int actor, int recipient);
     int detox(RuleExecution game, int actor, int recipient);
     int poison(RuleExecution game, int actor, int recipient);
@@ -77,7 +75,7 @@ private:
     void rearrangeInventory(int sort);
     void assignEquipment(int role, int item);
     TRole& policyRole(int role) { return state_->roles[role]; }
-    friend struct GameRuntime;
+    friend class Game;
     friend struct GameFixtureAccess;
     friend class LegacyCampaignAccess;
     friend class rules::RemakeCombatRules;

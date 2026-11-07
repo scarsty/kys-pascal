@@ -1,5 +1,5 @@
 #include "kys_operations.h"
-#include "kys_runtime.h"
+#include "kys_party_execution.h"
 #include "definitions.h"
 #include "kys_event.h"
 
@@ -24,7 +24,7 @@ public:
         return { };
     }
     bool applySpecialStartingStats(TRole& role, const std::string& name) const override { return applyBaseStartingStats(role, name); }
-    void finishCharacterCreation(GameRuntime& game, const std::string& input_name) const override { applyBaseCharacterSetup(game, input_name); }
+    void finishCharacterCreation(PartyExecution game, const std::string& input_name) const override { applyBaseCharacterSetup(game, input_name); }
 };
 }    //namespace
 
@@ -57,7 +57,7 @@ bool applyBaseStartingStats(TRole& role, const std::string& input_name)
     return false;
 }
 
-void applyBaseCharacterSetup(GameRuntime& game, const std::string& input_name)
+void applyBaseCharacterSetup(PartyExecution game, const std::string& input_name)
 {
     if (input_name == "TXDX尊使")
     {

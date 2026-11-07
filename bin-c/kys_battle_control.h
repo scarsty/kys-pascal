@@ -7,7 +7,6 @@ namespace kysppc
 {
 struct GameView;
 struct GameState;
-struct GameLiveState;
 struct GameStateView;
 
 ActionResult validateBattleCommand(const GameView& game, const SubmitBattleAction& action);

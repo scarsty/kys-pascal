@@ -399,3 +399,21 @@ v7 snapshots match the retained baseline. The comparison caught an operand
 evaluation-order change in battle tie-breaking; the two draws now explicitly
 retain baseline left-to-right order. Script handler dependencies, remaining
 Runtime helper APIs and GUI composition are still tracked migration work.
+
+
+Checkpoint 3b/6a: Script handlers now receive `ScriptExecution`, which exposes a
+read-only projection and domain operations. Mode changes and nested invocations
+are typed handoffs applied by Game. ScriptMachine loads invocation words from its
+retained content; Game coordinates exploration preparation. Item scripts, party
+dismissal, debug commands, native loading and snapshot restoration are Game
+methods. Settings and mod setup receive restricted Campaign execution inputs.
+
+The mutable `GameRuntime` helper API and `GameLiveState` are removed. Game's
+private `Impl` composes the owners and only Game's own control data; the flat
+live projection contains borrowed const references directly into owners.
+Snapshots explicitly map all fields, validate before restore, preserve owner
+identity, rebuild caches and recreate presentation output. Test-only fixtures
+retain their private friendships and have no production accessor.
+
+Both native suites passed sequentially and all 25 MCP responses plus three v7
+snapshots match. GUI ownership and final Web/browser verification remain open.

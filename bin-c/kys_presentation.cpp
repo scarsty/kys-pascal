@@ -1,14 +1,9 @@
-#include "kys_runtime.h"
+#include "kys_view.h"
 #include "kys_presentation.h"
 #include <cstring>
 
 namespace kysppc
 {
-
-void fadeScreenOut(GameRuntime& game)
-{
-    game.presentationEvents.emplace_back(ScreenFadeEvent{true});
-}
 
 std::shared_ptr<const SceneImage> captureSceneImage(const GameStateView& state)
 {

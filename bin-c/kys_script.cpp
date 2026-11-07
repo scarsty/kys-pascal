@@ -1,5 +1,6 @@
 #include "kys_campaign_legacy.h"
-#include "kys_runtime.h"
+#include "kys_script_execution.h"
+#include "kys_snapshot_fields.h"
 #include "kys_script.h"
 #include "kys_event.h"
 #include "kys_text.h"
@@ -14,7 +15,7 @@
 namespace kysppc
 {
 
-ScriptAdvanceResult ScriptMachine::advanceTournament(GameRuntime& game, ScriptFrame& frame)
+ScriptAdvanceResult ScriptMachine::advanceTournament(ScriptExecution& game, ScriptFrame& frame)
 {
     auto& tournament = *frame.tournament;
     switch (tournament.stage)
@@ -68,7 +69,7 @@ ScriptAdvanceResult ScriptMachine::advanceTournament(GameRuntime& game, ScriptFr
     return {};
 }
 
-void ScriptMachine::beginScriptShop(GameRuntime& game)
+void ScriptMachine::beginScriptShop(ScriptExecution& game)
 {
     const int shop = game.random.next() % 5;
     auto& continuation = data_->scriptContinuation;
@@ -115,7 +116,7 @@ void requireVariable(int index)
 {
     if (index < 0 || index >= 0x8000) throw std::runtime_error("Script variable is out of bounds");
 }
-bool ScriptMachine::yieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args)
+bool ScriptMachine::yieldExtendedScriptInput(ScriptExecution& game, const std::vector<int>& args)
 {
     if (mods::active(game).instruction50UsesItemCheck(args[0])) return false;
     auto& continuation = data_->scriptContinuation;
@@ -203,21 +204,20 @@ bool ScriptMachine::yieldExtendedScriptInput(GameRuntime& game, const std::vecto
     }
 }
 
-void ScriptMachine::invoke(GameRuntime& game, ScriptInvocation request)
+void ScriptMachine::invoke(ScriptInvocation request)
 {
     const int num = request.script;
-    if (num < 0 || num >= static_cast<int>(game.content.scriptOffsets.size()))
+    if (num < 0 || num >= static_cast<int>(content_.scriptOffsets.size()))
         throw std::runtime_error("Invalid event script: " + std::to_string(num));
-    const int offset = num == 0 ? 0 : game.content.scriptOffsets[num - 1];
-    const int len = game.content.scriptOffsets[num] - offset;
-    if (offset < 0 || len < 0 || len % 2 || static_cast<size_t>(offset) + len > game.content.scriptBytes.size())
+    const int offset = num == 0 ? 0 : content_.scriptOffsets[num - 1];
+    const int len = content_.scriptOffsets[num] - offset;
+    if (offset < 0 || len < 0 || len % 2 || static_cast<size_t>(offset) + len > content_.scriptBytes.size())
         throw std::runtime_error("Invalid event byte range: script " + std::to_string(num));
     ScriptFrame frame{num, 0, std::vector<int16_t>(len / 2 + 1, 0)};
     frame.returnEvent = request.returnEvent;
     frame.checkSceneTransition = request.checkSceneTransition;
-    if (len) std::memcpy(frame.words.data(), game.content.scriptBytes.data() + offset, len);
+    if (len) std::memcpy(frame.words.data(), content_.scriptBytes.data() + offset, len);
     data_->scriptContinuation.frames.push_back(std::move(frame));
-    game.exploration.prepareScript();
 }
 
 ActionResult ScriptMachine::validate(const GameView& game, const AnswerScriptChoice& reply) const
@@ -228,7 +228,7 @@ ActionResult ScriptMachine::validate(const GameView& game, const AnswerScriptCho
     if (reply.index < 0 || reply.index >= static_cast<int>(decision->options.size())) return rejectAction("Choice is outside the available options");
     return {};
 }
-ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptChoice& reply)
+ActionResult ScriptMachine::answer(ScriptExecution& game, const AnswerScriptChoice& reply)
 {
     auto validation = validate(game, reply);
     if (!validation.accepted) return validation;
@@ -290,7 +290,7 @@ ActionResult ScriptMachine::validate(const GameView& game, const AnswerScriptTex
     if (reply.text.size() > 1024) return rejectAction("Script text exceeds the input limit");
     return {};
 }
-ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptNumber& reply)
+ActionResult ScriptMachine::answer(ScriptExecution& game, const AnswerScriptNumber& reply)
 {
     auto validation = validate(game, reply);
     if (!validation.accepted) return validation;
@@ -301,7 +301,7 @@ ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptNumber& 
     data_->scriptContinuation.decision = std::monostate{};
     return {};
 }
-ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptKey& reply)
+ActionResult ScriptMachine::answer(ScriptExecution& game, const AnswerScriptKey& reply)
 {
     auto validation = validate(game, reply);
     if (!validation.accepted) return validation;
@@ -311,7 +311,7 @@ ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptKey& rep
     data_->scriptContinuation.decision = std::monostate{};
     return {};
 }
-ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptText& reply)
+ActionResult ScriptMachine::answer(ScriptExecution& game, const AnswerScriptText& reply)
 {
     auto validation = validate(game, reply);
     if (!validation.accepted) return validation;
@@ -342,7 +342,7 @@ ActionResult ScriptMachine::validate(const GameView& game, const AnswerScriptAim
         (reply.x == decision->originX && reply.y == decision->originY))) return {};
     return validScriptAimTarget(game, *decision, reply.x, reply.y) ? ActionResult{} : rejectAction("Invalid script aim target");
 }
-ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptAim& reply)
+ActionResult ScriptMachine::answer(ScriptExecution& game, const AnswerScriptAim& reply)
 {
     const auto validation = validate(game, reply);
     if (!validation.accepted) return validation;
@@ -357,7 +357,7 @@ ActionResult ScriptMachine::answer(GameRuntime& game, const AnswerScriptAim& rep
     return {true, reply.cancel ? ActionStatus::Canceled : ActionStatus::Completed, {}};
 }
 
-ScriptAdvanceResult ScriptMachine::advance(GameRuntime& game)
+ScriptAdvanceResult ScriptMachine::advance(ScriptExecution& game)
 {
     auto& continuation = data_->scriptContinuation;
     if (continuation.frames.empty() || !std::holds_alternative<std::monostate>(continuation.decision)) return {};
@@ -603,7 +603,7 @@ ScriptAdvanceResult ScriptMachine::advance(GameRuntime& game)
                 for (int arg = 0; arg < 4; ++arg)
                     data_->x50[0x7100 + arg] = scriptValue(game.state, arg + 1, list[1], list[arg + 3]);
                 i += 8;
-                invoke(game, {child});
+                game.transfer.invocation = ScriptInvocation{child};
                 break;
             }
         }

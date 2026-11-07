@@ -11,10 +11,9 @@
 namespace kysppc
 {
 struct GameState;
-struct GameLiveState;
 struct GameView;
 
-struct GameRuntime;
+struct PartyExecution;
 
 // Gameplay commands and outcomes shared by GUI input and MCP.
 enum class ActionStatus
@@ -101,7 +100,7 @@ struct TeleportAction { int x = -1, y = -1, scene = -1; };
 struct ReturnToTitleAction {};
 ActionResult evaluateTeleport(const GameView& game, const TeleportAction& action);
 ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAction& action);
-ActionResult applyGameSetting(GameRuntime& game, const ChangeGameSettingAction& action);
+ActionResult applyGameSetting(PartyExecution game, const ChangeGameSettingAction& action);
 struct FaceAction { int direction; };
 struct InteractAction { int item = -1; };
 
@@ -178,8 +177,7 @@ ItemUseChoices queryItemUse(const GameView& game, int item);
 PartySkillChoices queryPartySkill(const GameView& game, PartySkill skill);
 ActionResult evaluateItemUse(const GameView& game, const UseItemAction& action);
 ActionResult evaluatePartySkill(const GameView& game, const UsePartySkillAction& action);
-ActionResult executeItemUse(GameRuntime& game, const UseItemAction& action);
-ActionResult executePartySkill(GameRuntime& game, const UsePartySkillAction& action);
+ActionResult executePartySkill(PartyExecution game, const UsePartySkillAction& action);
 
 struct PartyActionResult
 {
@@ -201,10 +199,8 @@ struct DebugResult
     ActionResult outcome;
 };
 
-// Initialization and convenience commands call the same procedural game paths.
+// Complete commands share the same validation and owner operations.
 ActionResult evaluateItemUse(const GameView& game, int item);
-DismissResult dismissPartyMember(GameRuntime& game, int role);
-DebugResult executeDebugCommand(GameRuntime& game, const DebugCommand& command);
 bool validAimTarget(const GameView& game, int x, int y, int range);
 
 } // namespace kysppc

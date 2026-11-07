@@ -12,7 +12,7 @@ struct GameView;
 // Instruction lengths in int16 words, shared by execution and inspection.
 inline constexpr std::array eventWidths = { 1, 4, 3, 14, 4, 3, 5, 1, 2, 3, 2, 3, 1, 1, 1, 1, 4, 6, 4, 3, 3, 2, 1, 3, 1, 5, 6, 4, 6, 6, 5, 4, 3, 4, 3, 5, 4, 2, 5, 2, 2, 4, 3, 4, 7, 3, 3, 3, 3, 3, 8, 1, 1, 1, 1, 5, 2, 1, 1, 1, 6, 3, 7, 3, 1, 1, 2, 2 };
 
-struct GameRuntime;
+struct ScriptExecution;
 struct GameContent;
 struct GameState;
 class ScriptMemoryView;
@@ -46,29 +46,29 @@ public:
     explicit ScriptMachine(const GameContent& content);
     ~ScriptMachine();
     const ScriptData& view() const { return *data_; }
-    void invoke(GameRuntime& game, ScriptInvocation request);
-    ScriptAdvanceResult advance(GameRuntime& game);
+    void invoke(ScriptInvocation request);
+    ScriptAdvanceResult advance(ScriptExecution& game);
     void resumeBattle(size_t depth, bool victory, int winJump, int lossJump);
     void setBattleActor(int actor);
     ActionResult validate(const GameView& game, const AnswerScriptChoice& reply) const;
-    ActionResult answer(GameRuntime& game, const AnswerScriptChoice& reply);
+    ActionResult answer(ScriptExecution& game, const AnswerScriptChoice& reply);
     ActionResult validate(const GameView& game, const AnswerScriptNumber& reply) const;
-    ActionResult answer(GameRuntime& game, const AnswerScriptNumber& reply);
+    ActionResult answer(ScriptExecution& game, const AnswerScriptNumber& reply);
     ActionResult validate(const GameView& game, const AnswerScriptKey& reply) const;
-    ActionResult answer(GameRuntime& game, const AnswerScriptKey& reply);
+    ActionResult answer(ScriptExecution& game, const AnswerScriptKey& reply);
     ActionResult validate(const GameView& game, const AnswerScriptText& reply) const;
-    ActionResult answer(GameRuntime& game, const AnswerScriptText& reply);
+    ActionResult answer(ScriptExecution& game, const AnswerScriptText& reply);
     ActionResult validate(const GameView& game, const AnswerScriptAim& reply) const;
-    ActionResult answer(GameRuntime& game, const AnswerScriptAim& reply);
+    ActionResult answer(ScriptExecution& game, const AnswerScriptAim& reply);
 private:
     const GameContent& content_;
     std::unique_ptr<ScriptData> data_;
     void restore(const GameState& snapshot);
-    ScriptAdvanceResult advanceTournament(GameRuntime& game, ScriptFrame& frame);
-    void beginScriptShop(GameRuntime& game);
+    ScriptAdvanceResult advanceTournament(ScriptExecution& game, ScriptFrame& frame);
+    void beginScriptShop(ScriptExecution& game);
     ScriptReturned finishScriptFrame();
-    bool yieldExtendedScriptInput(GameRuntime& game, const std::vector<int>& args);
-    friend struct GameRuntime;
+    bool yieldExtendedScriptInput(ScriptExecution& game, const std::vector<int>& args);
+    friend class Game;
     friend struct GameFixtureAccess;
     friend class ScriptMemoryView;
 };
