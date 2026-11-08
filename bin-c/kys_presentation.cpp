@@ -5,10 +5,9 @@
 namespace kysppc
 {
 
-std::unique_ptr<const SceneImage> captureSceneImage(SceneStateView state)
+SceneImage captureSceneImage(SceneStateView state)
 {
-    auto result = std::make_unique<SceneImage>();
-    auto& image = *result;
+    SceneImage image;
     image.scene = state.exploration.currentScene;
     image.x = state.exploration.sceneX; image.y = state.exploration.sceneY;
     image.cameraX = state.exploration.cameraX; image.cameraY = state.exploration.cameraY;
@@ -19,7 +18,7 @@ std::unique_ptr<const SceneImage> captureSceneImage(SceneStateView state)
         std::memcpy(image.tiles, state.campaign.sceneTiles[image.scene], sizeof(image.tiles));
         std::memcpy(image.objects, state.campaign.sceneEvents[image.scene], sizeof(image.objects));
     }
-    return result;
+    return image;
 }
 
 } // namespace kysppc

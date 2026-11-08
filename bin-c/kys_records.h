@@ -186,7 +186,7 @@ struct TWarData
 
 #pragma pack(pop)
 
-// Item effect order is the legacy on-disk order, but consumers use named fields.
+// Item effects retain their packed record order; consumers use named fields.
 enum class ItemEffect { CurrentHP, MaxHP, Poison, PhysicalPower, MPType, CurrentMP, MaxMP,
     Attack, Speed, Defence, Medicine, UsePoison, Detox, PoisonResistance, Fist, Sword,
     Knife, Unusual, HiddenWeapon, Knowledge, Ethics, DoubleAttack, AttackPoison, Injury };

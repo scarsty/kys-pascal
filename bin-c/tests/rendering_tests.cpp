@@ -44,7 +44,7 @@ SurfaceHandle surface(int w, int h)
     check(bool(s), "Surface allocation");
     return s;
 }
-// Test oracle retained from the legacy decoder's byte-by-byte state machine.
+// Test oracle retained from the Pascal decoder's byte-by-byte state machine.
 // This does not call decodeSprites or executeSprite.
 void reference(std::span<const uint8_t> bytes, SDL_Surface* target, const SpriteDraw& draw)
 {
@@ -133,7 +133,7 @@ void equal(SDL_Surface* a, SDL_Surface* b)
     {
         for (int x = 0; x < a->w; ++x)
         {
-            check(pixel(a, x, y) == pixel(b, x, y), "Sprite pixels differ from the legacy reference");
+            check(pixel(a, x, y) == pixel(b, x, y), "Sprite pixels differ from the Pascal reference");
         }
     }
 }
@@ -299,7 +299,6 @@ void terrainInvalidationTests()
     cache.palette = SDL_CreatePalette(256);
     cache.surfaces().screen = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_ARGB8888);
     cache.surfaces().mapGround = SDL_CreateSurface(512, 512, SDL_PIXELFORMAT_ARGB8888);
-    cache.surfaces().mapBuildings = SDL_CreateSurface(512, 512, SDL_PIXELFORMAT_ARGB8888);
     cache.sSprites.resize(1);
     cache.wSprites.resize(1);
     render.refreshPalette();
@@ -325,11 +324,16 @@ void terrainInvalidationTests()
         "A combined palette and animation draw must complete a single full rebuild");
     BattleSceneImage snapshot;
     snapshot.terrain = std::make_unique<BattleMapImage>();
+    check(!cache.surfaces().mapBuildings, "Scene rendering must not allocate the battle building surface");
     render.beginBattlePresentation();
     render.prepareBattleMap(snapshot);
+    auto* buildings = cache.surfaces().mapBuildings.get();
+    check(buildings && buildings->w == 512 && buildings->h == 512,
+        "The first battle map must allocate its building surface at the terrain dimensions");
     cache.blockImg[0] = 123;
     render.prepareBattleMap(snapshot);
-    check(cache.blockImg[0] == 123, "Repeated frames of a snapshot presentation must reuse terrain");
+    check(cache.blockImg[0] == 123 && cache.surfaces().mapBuildings.get() == buildings,
+        "Repeated frames of a snapshot presentation must reuse terrain and its building surface");
     cache.aCol[0] = 2;
     render.refreshPalette();
     render.prepareBattleMap(snapshot);
@@ -414,7 +418,7 @@ void assetTests(const std::filesystem::path& data)
             ++count;
         }
     }
-    std::cout << "Verified " << count << " supplied RLE sprites against legacy pixels and " << rasterCount << " PNG records against their image decoder\n";
+    std::cout << "Verified " << count << " supplied RLE sprites against Pascal pixels and " << rasterCount << " PNG records against their image decoder\n";
 }
 void smoke(const std::filesystem::path& data, const std::filesystem::path& checkpoint, const std::filesystem::path& out)
 {

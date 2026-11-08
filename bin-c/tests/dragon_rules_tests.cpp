@@ -92,7 +92,6 @@ struct FixtureState
     decltype(ExplorationData::exitSceneMusicNum)& exitSceneMusicNum;
     decltype(ScriptData::x50)& x50;
     decltype(ExplorationData::sceneRolePic)& sceneRolePic;
-    decltype(ExplorationData::needRefreshScene)& needRefreshScene;
     decltype(CampaignData::semiRealTime)& semiRealTime;
     decltype(ExplorationData::cameraX)& cameraX;
     decltype(ExplorationData::cameraY)& cameraY;
@@ -155,7 +154,6 @@ struct FixtureState
         exitSceneMusicNum(exploration.exitSceneMusicNum),
         x50(scripts.x50),
         sceneRolePic(exploration.sceneRolePic),
-        needRefreshScene(exploration.needRefreshScene),
         semiRealTime(records.semiRealTime),
         cameraX(exploration.cameraX),
         cameraY(exploration.cameraY),
@@ -224,7 +222,6 @@ struct FixtureState
         copyFixtureField(exitSceneMusicNum, source.exitSceneMusicNum);
         copyFixtureField(x50, source.x50);
         copyFixtureField(sceneRolePic, source.sceneRolePic);
-        copyFixtureField(needRefreshScene, source.needRefreshScene);
         copyFixtureField(semiRealTime, source.semiRealTime);
         copyFixtureField(cameraX, source.cameraX);
         copyFixtureField(cameraY, source.cameraY);
@@ -496,7 +493,7 @@ void guiResourceOwnership(FixtureRuntime&)
             ~TemporaryAudio() { std::filesystem::remove_all(path); }
         } assets;
         std::filesystem::create_directories(assets.path / "music");
-        // SDL detects the WAV header even with the legacy music filename.
+        // SDL detects the WAV header even with the numbered music filename.
         const unsigned char wave[] = {
             'R','I','F','F',52,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,
             1,0,1,0,34,86,0,0,68,172,0,0,2,0,16,0,'d','a','t','a',16,0,0,0,
@@ -849,7 +846,7 @@ void sharedCommands(FixtureRuntime& source)
     auto command = GameFixtureAccess::menus(gui).selectGuiBattleCommand(0);
     check(!std::memcmp(cursorField.data(), GameFixtureAccess::state(game).battleField, sizeof(GameFixtureAccess::state(game).battleField)) &&
             GameFixtureAccess::state(game).battleAimX == aimX && GameFixtureAccess::state(game).battleAimY == aimY && GameFixtureAccess::state(game).x50[28927] == aimFlag && GameFixtureAccess::state(game).gameRandomState == cursorRng,
-        "GUI target browsing must preserve gameplay selection, coordinates, legacy flags and RNG");
+        "GUI target browsing must preserve gameplay selection, coordinates, script flags and RNG");
     check(command.action == BattleAction::Move && command.x == 11 && command.y == 10,
         "GUI menu and target translation must produce the same shared move command");
     GameFixtureAccess::executeBattleCommand(game, 0, command);
@@ -1045,7 +1042,7 @@ void growthStorage(FixtureRuntime& game)
     for (int i = 0; i < 50; ++i) game.random.next();
     g::prepareLoadedRoles(game, again);
     check(std::memcmp(migrated.data(), again.data(), sizeof(old)) == 0, "Importing the same old save must deterministically reproduce the seed");
-    check(g::hasSeed(migrated[0]) && !g::hasHalf(migrated[0]) && !g::hasHalf(migrated[1]), "Unmarked legacy fields must not be mistaken for metadata");
+    check(g::hasSeed(migrated[0]) && !g::hasHalf(migrated[0]) && !g::hasHalf(migrated[1]), "Untagged packed fields must not be mistaken for metadata");
     auto once = migrated;
     g::prepareLoadedRoles(game, migrated);
     check(std::memcmp(migrated.data(), once.data(), sizeof(old)) == 0, "Loading recognized metadata must be idempotent");
@@ -1112,6 +1109,7 @@ void saveRoundTrip(FixtureRuntime&)
     state.inventory = {{1, 23}, {-1, 0}};
     state.worldX = 13; state.worldY = 14; state.worldFacing = 3;
     state.sceneX = 22; state.sceneY = 33; state.location = 1; state.currentScene = 1;
+    state.scenes[1].ExitMusic = 17;
     state.shipX = 2; state.shipY = 3; state.shipX1 = 4; state.shipY1 = 5; state.shipFace = 2;
     state.campaignStarted = true;
     for (int scene=0; scene<2; ++scene)
@@ -1140,6 +1138,7 @@ void saveRoundTrip(FixtureRuntime&)
     state.roles[0].CurrentHP = 1; state.sceneTiles[1][5][63][63] = -1;
     state.sceneEvents[1][199][10] = -1; state.x50[123] = 456; runtime.random.seed(12345);
     state.currentItem = 1; state.battleRoles[0].X = 42;
+    state.exitSceneMusicNum = 99;
     check(protocol.checkpoint(owned, 1, true).outcome.accepted && state.roles[0].CurrentHP == 100 &&
         state.x50[123] == 0 && state.currentItem == -1 && state.currentEvent == -1 &&
         state.battleRoleCount == 0 && state.battleRoles[0].X == 0 && state.sceneX == 22 && state.sceneY == 33 && state.currentScene == 1 &&
@@ -1147,6 +1146,7 @@ void saveRoundTrip(FixtureRuntime&)
         rules::growth::readSeed(state.roles[0]) == 0xffffffffu && rules::growth::hasHalf(state.roles[1]) &&
         state.roles[2].TakingItem[0] == 1 && state.roles[2].TakingItemAmount[0] == 7,
         "MCP loads must reset runtime state and RNG while retaining packed growth and real inventory");
+    check(state.exitSceneMusicNum == 17, "Loading a scene must initialize its active exit music from the restored record");
     check(protocol.checkpoint(owned, 2, false).outcome.accepted, "MCP must save a slot loadable by the GUI");
     const auto paths2=packedSlotPaths(directory / "save",2);
     for(size_t i=0;i<3;++i) check(bytes(paths2[i])==original[i], "Complete r/s/d round trip must preserve every packed byte");
@@ -1252,8 +1252,11 @@ void modConfiguration(FixtureRuntime& game)
             "MODVersion alone must select all DOS defaults");
     }
     for (const char* key : { "profile", "progression", "combat" })
-        for (const char* value : { "remake", "legacy" })
-            rejectsWith([&] { ini.load(game, std::string("[system]\nMODVersion=12\n[rules]\n") + key + "=" + value + "\n"); }, "DOS 1.2 rules only");
+    {
+        rejectsWith([&] { ini.load(game, std::string("[system]\nMODVersion=12\n[rules]\n") + key + "=remake\n"); }, "DOS 1.2 rules only");
+        for (const char* prefix : { "", "[system]\nMODVersion=12\n" })
+            rejectsWith([&] { ini.load(game, std::string(prefix) + "[rules]\n" + key + "=legacy\n"); }, std::string("Unknown [rules] ") + key);
+    }
     for (int version : { 0, 11, 31 })
         rejectsWith([&] { ini.load(game, "[system]\nMODVersion=" + std::to_string(version) + "\n[rules]\nprofile=dragon_dos12\n"); }, "conflicting MODVersion");
     rejectsWith([&] { ini.load(game, "[rules]\nprofile=dragon_dos12\ncombat=remake\n"); }, "combat=remake");
@@ -1262,8 +1265,8 @@ void modConfiguration(FixtureRuntime& game)
         rejectsWith([&] { ini.load(game, std::string("[rules]\n") + key + "=typo\n"); }, "Unknown [rules]");
     for (const char* value : { "", "typo", "12oops", "-1" })
         rejectsWith([&] { ini.load(game, std::string("[system]\nMODVersion=") + value + "\n"); }, "Invalid [system] MODVersion");
-    for (const char* text : { "", "[rules]\nprofile=remake\n", "[rules]\nprofile=legacy\n",
-             "[system]\nMODVersion=31\n[rules]\nprofile=remake\nprogression=legacy\ncombat=remake\n" })
+    for (const char* text : { "", "[rules]\nprofile=remake\n",
+             "[system]\nMODVersion=31\n[rules]\nprofile=remake\nprogression=remake\ncombat=remake\n" })
     {
         ini.load(game, text);
         auto info = describeGameRules(game);
@@ -1320,7 +1323,7 @@ void configOptions(FixtureRuntime& game)
     }
     rejects([&] { load("growth_mode=typo\n"); }, "Unknown growth mode must not silently select a default");
     rejects([&] { load("growth_max_priority=typo\n"); }, "Unknown maximum priority must be rejected");
-    for (const char* profiles : { "", "profile=remake\n", "profile=legacy\n" })
+    for (const char* profiles : { "", "profile=remake\n" })
         for (const char* options : { "growth_mode=average\ngrowth_max_priority=mp\n",
                  "growth_mode=unrelated\ngrowth_max_priority=unrelated\n" })
         {
@@ -2073,6 +2076,70 @@ void ownedExploration(FixtureRuntime&)
         "Leaving the landing tile must clear the jump guard through normal stepping");
 }
 
+void sceneExitMusic(FixtureRuntime&)
+{
+    Game owned;
+    auto& runtime = GameFixtureAccess::runtime(owned);
+    auto& state = GameFixtureAccess::state(runtime);
+    state.location = 0; state.sceneAmount = 2; state.campaignStarted = true;
+    for (int scene = 0; scene < 2; ++scene)
+    {
+        auto& record = state.scenes[scene];
+        record.EnCondition = 0;
+        record.MainEntranceX1 = record.MainEntranceY1 = 5 + scene;
+        record.EntranceX = record.EntranceY = 10;
+        record.ExitMusic = 7 + scene;
+        std::fill(std::begin(record.ExitX), std::end(record.ExitX), -1);
+        std::fill(std::begin(record.ExitY), std::end(record.ExitY), -1);
+        record.ExitX[0] = 11; record.ExitY[0] = 10;
+        record.JumpScene = record.JumpX1 = record.JumpY1 = -1;
+        std::fill(&state.sceneTiles[scene][3][0][0], &state.sceneTiles[scene][3][0][0] + 4096, -1);
+    }
+    const std::vector<int16_t> words{7, 8, 42, 7, 8, 0, 7, 8, -1, 7};
+    auto& content = GameFixtureAccess::content(runtime);
+    content.scriptOffsets = {2, 8, 14, 20};
+    content.scriptBytes.resize(words.size() * 2);
+    std::memcpy(content.scriptBytes.data(), words.data(), words.size() * 2);
+    auto enter = [&](int scene)
+    {
+        check(owned.submitAndDrain(TeleportAction{-1, -1, scene}).accepted && state.location == 1 && !state.sceneEntry,
+            "Teleport must finish native scene entry");
+        owned.advanceAutomatic({0});
+    };
+    auto leave = [&](std::vector<int> expected)
+    {
+        check(owned.beginAction(StepAction{3}).accepted && state.location == 0, "Stepping on the exit must return to the world");
+        auto result = owned.advanceAutomatic({0});
+        std::vector<int> tracks;
+        for (const auto& event : result.events)
+            if (const auto* music = std::get_if<MusicEvent>(&event)) tracks.push_back(music->track);
+        check(tracks == expected, "Scene exit must emit exactly the active positive music track");
+    };
+    for (int script : {-1, 1, 2, 3})
+    {
+        enter(0);
+        check(state.exitSceneMusicNum == 7, "Each entry must reset the previous visit's exit-music override");
+        if (script >= 0)
+        {
+            check(owned.submitAndDrain(InvokeScriptAction{script}).accepted, "Opcode 8 must execute through the interpreter");
+            owned.advanceAutomatic({0});
+        }
+        check(state.scenes[0].ExitMusic == 7, "Opcode 8 must preserve the scene record's default exit music");
+        leave(script < 0 ? std::vector<int>{7} : script == 1 ? std::vector<int>{42} : std::vector<int>{});
+    }
+    // Entry scripts run after the destination's default is initialized.
+    state.sceneTiles[0][3][10][10] = 0; state.sceneEvents[0][0][4] = 1;
+    enter(0);
+    check(state.exitSceneMusicNum == 42, "A standing entry event's opcode 8 must survive the remaining entry stages");
+    state.scenes[0].JumpScene = 1; state.scenes[0].JumpX1 = 12; state.scenes[0].JumpY1 = 10;
+    state.scenes[0].ExitX[0] = -1;
+    check(owned.submitAndDrain(StepAction{3}).accepted && owned.submitAndDrain(StepAction{3}).accepted && state.currentScene == 1,
+        "Walking onto a scene link must enter the destination scene");
+    owned.advanceAutomatic({0});
+    check(state.exitSceneMusicNum == 8, "A linked scene must replace the source scene's music override with its own default");
+    leave({8});
+}
+
 void gameplayOperations(FixtureRuntime&)
 {
     Game owned;
@@ -2115,7 +2182,7 @@ void gameplayOperations(FixtureRuntime&)
         "Removing the last equipment copy must clear the assignment");
     GameFixtureAccess::instruct_32(game, 3, -1);
     check(state.roles[1].PracticeBook == 3 && state.items[3].User == 1,
-        "Inventory removal must preserve legacy practice book assignments");
+        "Inventory removal must preserve existing practice book assignments");
     game.campaign.learnMagic(0, 5);
     GameFixtureAccess::instruct_33(game, 0, 5, 1);
     check(state.roles[0].Magic[0] == 5 && state.roles[0].MagLevel[0] == 100 && game.presentationEvents.empty(),
@@ -2346,7 +2413,7 @@ void namedEffectsAndScriptMemory(FixtureRuntime&)
     GameFixtureAccess::instruct_50e(game, 16, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)) + 1, 321, 0);
     GameFixtureAccess::instruct_50e(game, 17, 0, 0, 0, static_cast<int>(offsetof(TRole, CurrentHP)), 12, 0);
     check(role.CurrentHP == 321 && GameFixtureAccess::state(game).x50[12] == 321,
-        "Script record accesses must retain legacy byte offset rounding and word values");
+        "Script record accesses must retain script byte offset rounding and word values");
     const unsigned char bytes[] = {0xa4, 0x40, 0};
     std::memcpy(&GameFixtureAccess::state(game).x50[20], bytes, sizeof(bytes));
     GameFixtureAccess::instruct_50e(game, 10, 20, 22, 0, 0, 0, 0);
@@ -2361,7 +2428,7 @@ void namedEffectsAndScriptMemory(FixtureRuntime&)
     GameFixtureAccess::instruct_50e(game, 25, 0, 0, 0xfe2c, 0x18, 42, 2);
     GameFixtureAccess::instruct_50e(game, 26, 0, 0, 0xfe2c, 0x18, 14, 2);
     check(GameFixtureAccess::state(game).inventory[0].Amount == 42 && GameFixtureAccess::state(game).x50[14] == 42,
-        "Legacy inventory addresses must preserve their word mapping");
+        "Packed inventory addresses must preserve their word mapping");
 
     GameFixtureAccess::state(game).sceneAmount = 1;
     GameFixtureAccess::state(game).scenes[0].MainEntranceX1 = 4; GameFixtureAccess::state(game).scenes[0].MainEntranceY1 = 5;
@@ -2609,13 +2676,13 @@ void returnedScriptAim(FixtureRuntime&)
 
     check(GameFixtureAccess::restore(owned, save).accepted && owned.submitAndDrain(AnswerScriptAim{aim.id, 11, 10}).accepted &&
             state.x50[90] == 1 && state.x50[28927] == 1 && state.battleAimX == 11 && state.battleField[4][11][10] > 0,
-        "An in-memory aim reply must retain the selected actor, legacy flag, coordinates and effect mask");
+        "An in-memory aim reply must retain the selected actor, script flag, coordinates and effect mask");
     const auto second = *std::get_if<ScriptAimDecision>(&state.scriptContinuation.decision);
     check(second.id != aim.id && !owned.beginAction(AnswerScriptAim{aim.id, 11, 10}).accepted,
         "An aim reply from an earlier instruction must not answer a later aim request");
     check(owned.submitAndDrain(AnswerScriptAim{second.id, -1, -1, true}).accepted && state.x50[28927] == 0 &&
             state.x50[91] == 0 && state.battleAimX == 10 && state.battleAimY == 10 && state.scriptContinuation.frames.empty(),
-        "Canceling aim must return at the initial cell, write its occupant and clear the legacy acceptance flag");
+        "Canceling aim must return at the initial cell, write its occupant and clear the script acceptance flag");
 }
 
 void returnedExtendedScriptInputs(FixtureRuntime&)
@@ -2637,7 +2704,7 @@ void returnedExtendedScriptInputs(FixtureRuntime&)
     std::memcpy(&GameFixtureAccess::state(runtime).x50[105], "Two", 4);
     std::memcpy(&GameFixtureAccess::state(runtime).x50[120], "A*B", 4);
     check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision)->options.size() == 8,
-        "Legacy key reads must return a typed key choice without waiting for SDL");
+        "Script key reads must return a typed key choice without waiting for SDL");
     auto decision = std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision)->id;
     check(owned.submitAndDrain(AnswerScriptChoice{decision, 2}).accepted && owned.state().scripts.x50[4] == 154 && owned.legalActions().answerNumber,
         "An arrow key reply must write its Pascal key value and return at number input");
@@ -2658,7 +2725,7 @@ void returnedExtendedScriptInputs(FixtureRuntime&)
         "Script menus must expose their actual x50 strings and reject an invalid option");
     auto menuSave = GameFixtureAccess::capture(runtime);
     check(GameFixtureAccess::restore(owned, menuSave).accepted && owned.submitAndDrain(AnswerScriptChoice{menu.id, 1}).accepted && owned.state().scripts.x50[6] == 2,
-        "A restored menu reply must preserve one-based legacy option storage");
+        "A restored menu reply must preserve one-based script option storage");
     const auto& yesNo = *std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision);
     check(reinterpret_cast<const char*>(&owned.state().scripts.x50[120])[1] == 0,
         "The script-visible NUL written by string drawing must remain a backend mutation");
@@ -2759,7 +2826,7 @@ void returnedScriptContinuation(FixtureRuntime&)
     check(continuation.frames.back().words[11] == 7 && GameFixtureAccess::content(runtime).scriptBytes[parent.size() * 2 + 22] == 65,
         "Opcode 50 must retain modified frame words without modifying baseline content");
     check(owned.state().scripts.x50[0x7100] == 11 && owned.state().scripts.x50[0x7103] == 44,
-        "Nested dispatch must preserve legacy x50 argument writes");
+        "Nested dispatch must preserve x50 argument writes");
     const auto decision = *std::get_if<ScriptChoiceDecision>(&continuation.decision);
     const auto pc = continuation.frames.back().pc;
     const auto rng = owned.state().random;
@@ -2790,7 +2857,6 @@ void returnedScriptContinuation(FixtureRuntime&)
         "The displayed choice must validate and resume through shared advancement");
     check(owned.state().scripts.scriptContinuation.frames.empty() && owned.state().scripts.x50[3] == 99 && owned.state().scripts.x50[4] == 0,
         "Modified child return must resume the parent's next instruction exactly once");
-    check(owned.state().exploration.needRefreshScene == 1, "Explicit event exit must preserve native refresh cleanup");
 }
 
 void ownedGameIsolation(FixtureRuntime&)
@@ -2867,7 +2933,7 @@ int main(int argc, char** argv)
     {
         check(argc == 2, "Pass a dragon_dos12 INI path");
         loadGameRules(GameFixtureAccess::content(game), argv[1]); GameFixtureAccess::state(game).ruleConfig = game.content.initialRuleConfig;
-        for (auto [name, test] : { std::pair{ "dialogue input lifetime", dialogueInputLifetime }, std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "binary file reads", binaryFileReads }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "pending decision query", pendingDecisionQuery }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
+        for (auto [name, test] : { std::pair{ "dialogue input lifetime", dialogueInputLifetime }, std::pair{ "GUI resource ownership", guiResourceOwnership }, std::pair{ "returned compound scripts", returnedCompoundScripts }, std::pair{ "returned script battle", returnedScriptBattle }, std::pair{ "returned scripted attack", returnedScriptedAttack }, std::pair{ "returned battle control", returnedBattleControl }, std::pair{ "gameplay operations", gameplayOperations }, std::pair{ "complete item and party commands", completeItemPartyCommands }, std::pair{ "owned exploration", ownedExploration }, std::pair{ "scene exit music", sceneExitMusic }, std::pair{ "binary file reads", binaryFileReads }, std::pair{ "content and campaign initialization", contentAndCampaignInitialization }, std::pair{ "captured battle map", capturedBattleMap }, std::pair{ "named effects and script memory", namedEffectsAndScriptMemory }, std::pair{ "captured script presentation", capturedScriptPresentation }, std::pair{ "owned frontend commands", ownedFrontendCommands }, std::pair{ "pending decision query", pendingDecisionQuery }, std::pair{ "returned script aim", returnedScriptAim }, std::pair{ "returned extended script inputs", returnedExtendedScriptInputs }, std::pair{ "returned character creation", returnedCharacterCreation }, std::pair{ "returned nested script continuation", returnedScriptContinuation }, std::pair{ "owned game isolation and pure queries", ownedGameIsolation }, std::pair{ "mod configuration", modConfiguration }, { "mod compatibility", modCompatibility },
                  { "special starting stats", specialStartingStats }, { "DOS starting stats", startingStats }, { "original DOS batch growth", originalGrowth },
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },

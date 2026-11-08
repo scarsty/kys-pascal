@@ -24,6 +24,7 @@
 #include <cstring>
 #include <format>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace kysppc
@@ -1208,19 +1209,20 @@ void GuiRenderer::initialBFieldImage()
 
 void GuiRenderer::initialBFieldImage(const BattleMapImage& map)
 {
-    gui->activeScene = -1;
-    gui->mapDirty = false;
-    gui->battleSnapshotPrepared = false;
-
     if (!gui->surfaces().mapGround)
     {
         return;
     }
-    gui->presenter.fill(gui->surfaces().mapGround, nullptr, 0);
-    if (gui->surfaces().mapBuildings)
+    if (!gui->surfaces().mapBuildings)
     {
-        gui->presenter.fill(gui->surfaces().mapBuildings, nullptr, SDL_MapSurfaceRGBA(gui->surfaces().mapBuildings, 0, 0, 0, 1));
+        gui->surfaces().mapBuildings = SDL_CreateSurface(gui->imageWidth, gui->imageHeight, SDL_PIXELFORMAT_ARGB8888);
+        if (!gui->surfaces().mapBuildings) throw std::runtime_error(SDL_GetError());
     }
+    gui->activeScene = -1;
+    gui->mapDirty = false;
+    gui->battleSnapshotPrepared = false;
+    gui->presenter.fill(gui->surfaces().mapGround, nullptr, 0);
+    gui->presenter.fill(gui->surfaces().mapBuildings, nullptr, SDL_MapSurfaceRGBA(gui->surfaces().mapBuildings, 0, 0, 0, 1));
     if (!gui->blockImg.empty())
     {
         // Pascal: FillChar($FF) → 每个 int16_t = -1, 表示"无建筑"(最小深度)
@@ -1480,7 +1482,7 @@ void GuiRenderer::drawProgress(std::span<const TBattleRole> actors, bool progres
 
 void GuiRenderer::drawVirtualKey()
 {
-    // The legacy virtual-key renderer is disabled.
+    // Virtual-key drawing is disabled.
 }
 
 } // namespace kysppc

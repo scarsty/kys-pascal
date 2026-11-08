@@ -91,7 +91,7 @@ SpriteGroup decodeSprites(std::span<const int> offsets, std::span<const uint8_t>
             while (cursor < next)
             {
                 x += bytes[cursor++];
-                // Some legacy rows finish with a transparent skip.
+                // Some RLE rows finish with a transparent skip.
                 if (cursor == next)
                 {
                     break;

@@ -589,10 +589,10 @@ int GuiExplorationInput::walkInScene()
                     speed = 0;
                     if (view.state.control.location == 0)
                     {
-                        if (view.state.exploration.currentScene >= 0 && view.state.campaign.scenes[view.state.exploration.currentScene].ExitMusic >= 0)
+                        if (view.state.exploration.currentScene >= 0 && view.state.exploration.exitSceneMusicNum >= 0)
                         {
                             audio.stopMusic();
-                            audio.playMusic(view.state.campaign.scenes[view.state.exploration.currentScene].ExitMusic, -1);
+                            audio.playMusic(view.state.exploration.exitSceneMusicNum, -1);
                         }
                         render.redraw();
                         render.updateAllScreen();

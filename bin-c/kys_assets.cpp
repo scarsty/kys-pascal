@@ -413,13 +413,6 @@ void GuiRenderer::initializeWindow()
     {
         throw std::runtime_error(SDL_GetError());
     }
-    gui->surfaces().mapBuildings = SDL_CreateSurface(gui->imageWidth, gui->imageHeight,
-        SDL_GetPixelFormatForMasks(32, rMask, gMask, bMask, aMask));
-    if (!gui->surfaces().mapBuildings)
-    {
-        throw std::runtime_error(SDL_GetError());
-    }
-
     gui->blockImg.resize(gui->imageWidth * gui->imageHeight, 0);
 
 }

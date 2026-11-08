@@ -174,7 +174,7 @@ void Game::restorePackedCampaign(PackedCampaign loaded, bool started)
     e.worldX = p.worldX; e.worldY = p.worldY; e.sceneX = p.sceneX; e.sceneY = p.sceneY;
     e.worldFacing = p.worldFacing; e.shipX = p.shipX; e.shipY = p.shipY;
     e.shipX1 = p.shipX1; e.shipY1 = p.shipY1; e.shipFace = p.shipFace;
-    e.currentScene = p.savedSceneIndex - 1;
+    runtime.exploration.setScene(p.savedSceneIndex - 1);
     e.cameraX = p.sceneX; e.cameraY = p.sceneY; e.sceneRolePic = runtime.content.beginWalkPic;
     *runtime.scripts.data_ = {};
     runtime.scripts.transfer_ = {};

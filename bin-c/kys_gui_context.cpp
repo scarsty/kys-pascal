@@ -23,7 +23,7 @@ GuiSession::GuiSession(Game& game) : view(game.view()), owner(game)
 
 SceneImage GuiRenderer::sceneImage() const
 {
-    auto image = *captureSceneImage(view.state);
+    auto image = captureSceneImage(view.state);
     if (image.event >= 0) return image;
     if (animation.sceneIdle) image.step = 0;
     // Ambient animation is a display clock. The script-defined current/start/end

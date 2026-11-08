@@ -32,7 +32,6 @@ struct ExplorationData
     int16_t shipFace = 0;
     int exitSceneMusicNum = 0;
     int sceneRolePic = 0;
-    int needRefreshScene = 1;
     int cameraX = 0;
     int cameraY = 0;
     int sceneFacing = 0;
@@ -68,7 +67,6 @@ public:
     void setCamera(int x, int y);
     void setFacing(int facing);
     void setPicture(int picture);
-    void setRefresh(int refresh);
     void setScene(int scene);
     void setExitMusic(int music);
     void resetStep();

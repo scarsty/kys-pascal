@@ -3,7 +3,7 @@
 
 namespace kysppc
 {
-// Privileged packed-record compatibility, used only by legacy script handlers.
+// Privileged packed-record compatibility, used only by numeric script handlers.
 // Each accessor names the affected record family. Growth protections remain at
 // the historical write sites; this adapter never normalizes existing records.
 class ScriptCampaignAccess

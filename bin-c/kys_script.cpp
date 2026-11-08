@@ -280,7 +280,7 @@ ActionResult ScriptMachine::validate(const AnswerScriptKey& reply) const
     const auto* decision = std::get_if<ScriptChoiceDecision>(&data_->scriptContinuation.decision);
     if (!decision || decision->id != reply.decision || decision->effect != ScriptChoiceEffect::StoreKey)
         return rejectAction("No matching script key decision");
-    if (reply.value < -32768 || reply.value > 32767) return rejectAction("Script key is outside the legacy key range");
+    if (reply.value < -32768 || reply.value > 32767) return rejectAction("Script key is outside the signed 16-bit range");
     return {};
 }
 ActionResult ScriptMachine::validate(const AnswerScriptText& reply) const

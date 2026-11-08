@@ -75,6 +75,10 @@ or access mutable sibling resource containers.
 current/deferred playback and applied gain. It receives resource paths and
 volume preferences explicitly. Native and Web playback use the same owner.
 
+Scene entry initializes the active exit track from the scene record. Opcode 8
+overrides it for that visit; leaving emits the active track. Loading a scene
+initializes the track from the restored record, since overrides are runtime state.
+
 `GuiSession` owns the visible display stack, script overlays and animation clock.
 Scoped menu, dialogue and input models register painters for their current values;
 closing a scope removes its layer. Animation playback registers its captured scene
@@ -97,6 +101,10 @@ are rasterized at the output font size. There is no retained frame history or
 screen snapshot. The GPU texture is derived from the composed frame on demand.
 Asset replacement clears pending commands first. Declaration order keeps SDL
 subsystems alive until all dependent resources are released.
+
+Live scene capture returns a value; animation events retain their own exclusive
+snapshot. The battle building surface is allocated on the first battle-map render
+and reused by later battles.
 
 Static battle terrain remains in `GameContent`; presentation events carry its map
 ID. A modified map or scene animation uses an exclusive, movable snapshot. The
@@ -128,7 +136,7 @@ An outstanding script or battle decision does not permit a player save.
 - Compile definitions and preprocessor macros retain uppercase names.
 
 Compatibility vocabulary is deliberate. Packed native records retain their
-legacy type and member names (`TRole::Data`, `TRole::CurrentHP` and others),
+original type and member names (`TRole::Data`, `TRole::CurrentHP` and others),
 word positions, sizes and binary representation. Script handlers retain
 `instruct_50` and the other numeric opcode names. Public MCP structures retain
 their existing reflected JSON field names, including snake_case fields.

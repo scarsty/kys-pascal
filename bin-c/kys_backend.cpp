@@ -267,7 +267,6 @@ bool Game::advanceOperation()
                 else if constexpr (std::is_same_v<T, ScriptReturned>)
                 {
                     if (control.returnEvent) runtime.control.currentEvent = *control.returnEvent;
-                    runtime.exploration.setRefresh(1);
                     runtime.presentationEvents.emplace_back(SceneRefreshEvent{});
                     if (control.checkSceneTransition) resolveTransition();
                 }

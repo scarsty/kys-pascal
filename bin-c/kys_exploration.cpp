@@ -125,7 +125,7 @@ bool Exploration::resolveTransition()
         {
             events_->emplace_back(ScreenFadeEvent{true});
             transfer_.location = 0;
-            if (scene.ExitMusic > 0) events_->emplace_back(MusicEvent{scene.ExitMusic});
+            if (data_->exitSceneMusicNum > 0) events_->emplace_back(MusicEvent{data_->exitSceneMusicNum});
             return true;
         }
     }
@@ -257,6 +257,7 @@ ActionResult Exploration::teleport(const TeleportAction& action)
 
 void Exploration::beginEntry(bool opening)
 {
+    setScene(data_->currentScene);
     transfer_.location = 1;
     transfer_.event = -1;
     data_->cameraX = data_->sceneX; data_->cameraY = data_->sceneY;
@@ -571,8 +572,11 @@ void Exploration::setWorldPosition(int x, int y) { data_->worldX = x; data_->wor
 void Exploration::setCamera(int x, int y) { data_->cameraX = x; data_->cameraY = y; }
 void Exploration::setFacing(int facing) { data_->sceneFacing = facing; }
 void Exploration::setPicture(int picture) { data_->sceneRolePic = picture; }
-void Exploration::setRefresh(int refresh) { data_->needRefreshScene = refresh; }
-void Exploration::setScene(int scene) { data_->currentScene = scene; }
+void Exploration::setScene(int scene)
+{
+    data_->currentScene = scene;
+    data_->exitSceneMusicNum = scene >= 0 && scene < campaign_.view().sceneAmount ? campaign_.view().scenes[scene].ExitMusic : 0;
+}
 void Exploration::setExitMusic(int music) { data_->exitSceneMusicNum = music; }
 void Exploration::resetStep() { data_->sceneStep = 0; }
 void Exploration::resetEntry() { data_->sceneEntry.reset(); }
@@ -581,7 +585,6 @@ void Exploration::prepareScript()
 {
     data_->sceneStep = 0;
     data_->sceneRolePic = content_.beginWalkPic + data_->sceneFacing * 7;
-    data_->needRefreshScene = 0;
 }
 
 } // namespace kysppc

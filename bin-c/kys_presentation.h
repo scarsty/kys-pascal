@@ -6,6 +6,6 @@ namespace kysppc
 {
 struct SceneStateView;
 
-std::unique_ptr<const SceneImage> captureSceneImage(SceneStateView state);
+SceneImage captureSceneImage(SceneStateView state);
 
 } // namespace kysppc

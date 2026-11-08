@@ -36,7 +36,6 @@ namespace kysppc
 void ScriptMachine::instruct_0()
 {
     events_->emplace_back(SceneRefreshEvent{});
-    exploration_->setRefresh(0);
 }
 
 std::string readTalk(const ScriptView& game, int talknum)
@@ -104,7 +103,6 @@ void ScriptMachine::instruct_3(std::vector<int> list)
     {
         list[12] = records.sceneEvents(list[0])[list[1]][10];
     }
-    int prePic = records.sceneEvents(list[0])[list[1]][5];
     if (mods::active(inputs()).clearPreviousEventTile(list[0], inputs().state.exploration.currentScene))
     {
         records.sceneTiles(list[0])[3][records.sceneEvents(list[0])[list[1]][10]][records.sceneEvents(list[0])[list[1]][9]] = -1;
@@ -117,10 +115,6 @@ void ScriptMachine::instruct_3(std::vector<int> list)
         }
     }
     records.sceneTiles(list[0])[3][records.sceneEvents(list[0])[list[1]][10]][records.sceneEvents(list[0])[list[1]][9]] = list[1];
-    if (list[0] == inputs().state.exploration.currentScene && prePic != records.sceneEvents(list[0])[list[1]][5])
-    {
-        exploration_->setRefresh(1);
-    }
 }
 
 int instruct_4(ScriptStateView state, int inum, int jump1, int jump2) { return (inum == state.control.currentItem) ? jump1 : jump2; }
@@ -152,7 +146,6 @@ void ScriptMachine::instruct_12()
 
 void ScriptMachine::instruct_13()
 {
-    exploration_->setRefresh(0);
     events_->emplace_back(ScreenFadeEvent{false});
 }
 
@@ -181,10 +174,6 @@ void ScriptMachine::instruct_17(std::vector<int> list)
         list[0] = state.exploration.currentScene;
     }
     records.sceneTiles(list[0])[list[1]][list[3]][list[2]] = list[4];
-    if (list[0] == state.exploration.currentScene)
-    {
-        exploration_->setRefresh(1);
-    }
 }
 
 int ScriptMachine::instruct_18(int inum, int jump1, int jump2)
@@ -203,7 +192,6 @@ void ScriptMachine::instruct_19(int x, int y)
 {
     exploration_->setScenePosition(y, x);
     exploration_->setCamera(y, x);
-    exploration_->setRefresh(0);
     events_->emplace_back(SceneRefreshEvent{});
 }
 
@@ -242,9 +230,8 @@ void instruct_24() { }
 
 void ScriptMachine::instruct_25(int x1, int y1, int x2, int y2)
 {
-    events_->emplace_back(SceneAnimationEvent{captureSceneImage(inputs().state), SceneAnimationKind::Camera, y1, x1, y2, x2});
+    events_->emplace_back(SceneAnimationEvent{std::make_unique<SceneImage>(captureSceneImage(inputs().state)), SceneAnimationKind::Camera, y1, x1, y2, x2});
     exploration_->setCamera(y2, x2);
-    exploration_->setRefresh(0);
 }
 
 void ScriptMachine::instruct_26(int snum, int en, int add1, int add2, int add3)
@@ -260,14 +247,13 @@ void ScriptMachine::instruct_26(int snum, int en, int add1, int add2, int add3)
     if (snum == inputs().state.exploration.currentScene)
     {
         events_->emplace_back(SceneRefreshEvent{});
-        exploration_->setRefresh(0);
     }
 }
 
 void ScriptMachine::instruct_27(int en, int beginpic, int endpic)
 {
     const ScriptCampaignAccess records((*campaign_));
-    events_->emplace_back(SceneAnimationEvent{captureSceneImage(inputs().state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{en, beginpic, endpic, true}}});
+    events_->emplace_back(SceneAnimationEvent{std::make_unique<SceneImage>(captureSceneImage(inputs().state)), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{en, beginpic, endpic, true}}});
     const int finalPicture = std::max(beginpic, endpic + 1);
     if (en == -1) exploration_->setPicture(finalPicture / 2);
     else for (int i = 5; i <= 7; ++i) records.sceneEvents(inputs().state.exploration.currentScene)[en][i] = finalPicture;
@@ -285,13 +271,12 @@ int ScriptMachine::instruct_29(int rnum, int r1, int r2, int jump1, int jump2)
 
 void ScriptMachine::instruct_30(int x1, int y1, int x2, int y2)
 {
-    events_->emplace_back(SceneAnimationEvent{captureSceneImage(inputs().state), SceneAnimationKind::Walk, y1, x1, y2, x2});
+    events_->emplace_back(SceneAnimationEvent{std::make_unique<SceneImage>(captureSceneImage(inputs().state)), SceneAnimationKind::Walk, y1, x1, y2, x2});
     if (x2 != x1) exploration_->setFacing(x2 > x1 ? 1 : 2);
     if (y2 != y1) exploration_->setFacing(y2 > y1 ? 3 : 0);
     exploration_->setScenePosition(y2, x2); exploration_->resetStep();
     exploration_->setCamera(y2, x2);
     exploration_->setPicture(2501 + inputs().state.exploration.sceneFacing * 7);
-    exploration_->setRefresh(0);
 }
 
 int ScriptMachine::instruct_31(int moneynum, int jump1, int jump2)
@@ -388,7 +373,6 @@ void ScriptMachine::instruct_38(int snum, int layernum, int oldpic, int newpic)
     if (snum == inputs().state.exploration.currentScene)
     {
         events_->emplace_back(SceneRefreshEvent{});
-        exploration_->setRefresh(0);
     }
 }
 
@@ -433,7 +417,7 @@ void ScriptMachine::instruct_44(int enum1, int beginpic1, int endpic1, int enum2
     }
     records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum1][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum1][9]] = enum1;
     records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum2][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum2][9]] = enum2;
-    events_->emplace_back(SceneAnimationEvent{captureSceneImage(inputs().state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}}});
+    events_->emplace_back(SceneAnimationEvent{std::make_unique<SceneImage>(captureSceneImage(inputs().state)), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}}});
     int count = std::max(0, endpic1 - beginpic1 + 1);
     records.sceneEvents(inputs().state.exploration.currentScene)[enum1][5] = beginpic1 + count;
     records.sceneEvents(inputs().state.exploration.currentScene)[enum2][5] = beginpic2 + count;
@@ -445,7 +429,7 @@ void ScriptMachine::instruct_44e(int enum1, int beginpic1, int endpic1, int enum
     records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum1][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum1][9]] = enum1;
     records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum2][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum2][9]] = enum2;
     records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum3][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum3][9]] = enum3;
-    events_->emplace_back(SceneAnimationEvent{captureSceneImage(inputs().state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}, {enum3, beginpic3, endpic1 - beginpic1 + beginpic3}}});
+    events_->emplace_back(SceneAnimationEvent{std::make_unique<SceneImage>(captureSceneImage(inputs().state)), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}, {enum3, beginpic3, endpic1 - beginpic1 + beginpic3}}});
     int count = std::max(0, endpic1 - beginpic1 + 1);
     records.sceneEvents(inputs().state.exploration.currentScene)[enum1][5] = beginpic1 + count;
     records.sceneEvents(inputs().state.exploration.currentScene)[enum2][5] = beginpic2 + count;

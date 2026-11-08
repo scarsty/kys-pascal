@@ -75,7 +75,6 @@ void loadDefinition(GameContent& content, const std::string& iniPath)
     {
         if (!ini.hasKey("rules", keys[i])) continue;
         auto value = ini.getString("rules", keys[i]);
-        if (value == "legacy") value = "remake";
         if (value != "remake" && value != dragon().ruleProfile())
             throw std::runtime_error(std::string("Unknown [rules] ") + keys[i] + ": " + value);
         requestsDragon |= value == dragon().ruleProfile();
