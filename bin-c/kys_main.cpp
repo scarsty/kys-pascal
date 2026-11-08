@@ -291,16 +291,29 @@ UiTask<bool> GuiSession::acceptStartingStats(bool fixed)
     const int width = 170, height = 30, gap = 16;
     const int y = render.screenHeight() - height - 10;
     const int left = (render.screenWidth() - (fixed ? width : 2 * width + gap)) / 2;
-    auto button = [&](int x, const std::string& label)
+    auto hit = [&](float px, float py)
     {
-        render.drawRectangle(render.surfaces().screen, x, y, width, height, 0, render.colColor(0xFF), 50);
-        render.drawShadowText(label, x + 10, y + 5, render.colColor(0x64), render.colColor(0x66));
+        if (py < y || py >= y + height) return -1;
+        if (px >= left && px < left + width) return fixed ? 1 : 0;
+        if (!fixed && px >= left + width + gap && px < left + 2 * width + gap) return 1;
+        return -1;
+    };
+    int mouseX, mouseY;
+    input.getMouseState(mouseX, mouseY);
+    int hovered = hit(mouseX, mouseY);
+    auto button = [&](int x, int index, const std::string& label)
+    {
+        const bool active = hovered == index;
+        render.drawRectangle(render.surfaces().screen, x, y, width, height, 0,
+            render.colColor(active ? 0x64 : 0xFF), 50);
+        render.drawShadowText(label, x + 10, y + 5,
+            render.colColor(active ? 0x64 : 0x05), render.colColor(active ? 0x66 : 0x07));
     };
     auto buttonLayer = render.layer([&]
         {
             if (!fixed)
-                button(left, "重抽（空格）");
-            button(fixed ? left : left + width + gap, "確定（回車）");
+                button(left, 0, "重抽（空格）");
+            button(fixed ? left : left + width + gap, 1, "確定（回車）");
         });
     render.requestFrame();
     const UiBindings controls{.space = UiActionKind::Reroll, .secondary = UiActionKind::None};
@@ -314,12 +327,18 @@ UiTask<bool> GuiSession::acceptStartingStats(bool fixed)
             break;
         case UiActionKind::Confirm:
             if (!action->fromPointer()) co_return true;
-            if (action->y >= y && action->y < y + height)
+            if (int index = hit(action->x, action->y); index >= 0) co_return index == 1;
+            break;
+        case UiActionKind::PointerMove:
+        {
+            int index = hit(action->x, action->y);
+            if (index != hovered)
             {
-                if (action->x >= left && action->x < left + width) co_return fixed;
-                if (!fixed && action->x >= left + width + gap && action->x < left + 2 * width + gap) co_return true;
+                hovered = index;
+                render.requestFrame();
             }
             break;
+        }
         default: break;
         }
     }
