@@ -1,6 +1,6 @@
-#include "kys_save_payload.h"
 #include "kys_queries.h"
-#include "kys_party_execution.h"
+#include "kys_save_slots.h"
+#include "kys_rule_execution.h"
 #include "kys_observation.h"
 #include "kys_text.h"
 #include "kys_event.h"
@@ -406,13 +406,12 @@ BattleTurnDecision inspectBattleTurn(const GameView& game, int actor)
     return result;
 }
 
-StateObservation observeGame(const GameView& game, bool loaded, bool debug, bool legacyLineage)
+StateObservation observeGame(const GameView& game, bool loaded, bool debug)
 {
     StateObservation result;
     result.loaded = loaded;
     result.save_availability = evaluateGameSave(game.state);
     result.debug_enabled = debug;
-    result.legacy_checkpoint_lineage = legacyLineage;
     if (!result.loaded) return result;
     result.where = game.state.location;
     result.scene = game.state.currentScene;

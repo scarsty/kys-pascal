@@ -1,4 +1,5 @@
-#include "kys_party_execution.h"
+#include "kys_campaign.h"
+#include "kys_content.h"
 #include "definitions.h"
 
 namespace kysppc
@@ -167,30 +168,30 @@ public:
         }
         return false;
     }
-    void finishCharacterCreation(PartyExecution game, const std::string& input_name) const override
+    void finishCharacterCreation(Campaign& campaign, const GameContent& content, const std::string& input_name, uint32_t seed) const override
     {
         if (input_name == "鳳凰")
         {
             for (int i = 1; i <= 14; i++)
             {
-                game.campaign.setRoleStat(i, RoleStat::MaxHP, 500);
-                game.campaign.setRoleStat(i, RoleStat::CurrentHP, 500);
-                game.campaign.setRoleStat(i, RoleStat::MaxMP, 500);
-                game.campaign.setRoleStat(i, RoleStat::CurrentMP, 500);
-                game.campaign.setRoleStat(i, RoleStat::MPType, 2);
-                game.campaign.setRoleStat(i, RoleStat::IncLife, 30);
-                game.campaign.setRoleStat(i, RoleStat::Attack, 300);
-                game.campaign.setRoleStat(i, RoleStat::Speed, 100);
-                game.campaign.setRoleStat(i, RoleStat::Defence, 130);
-                game.campaign.setRoleStat(i, RoleStat::Medicine, 130);
-                game.campaign.setRoleStat(i, RoleStat::UsePoi, 130);
-                game.campaign.setRoleStat(i, RoleStat::MedPoi, 130);
-                game.campaign.setRoleStat(i, RoleStat::Fist, 130);
-                game.campaign.setRoleStat(i, RoleStat::Sword, 130);
-                game.campaign.setRoleStat(i, RoleStat::Knife, 130);
-                game.campaign.setRoleStat(i, RoleStat::Unusual, 130);
-                game.campaign.setRoleStat(i, RoleStat::HidWeapon, 130);
-                game.campaign.setRoleStat(i, RoleStat::Aptitude, 100);
+                campaign.setRoleStat(i, RoleStat::MaxHP, 500);
+                campaign.setRoleStat(i, RoleStat::CurrentHP, 500);
+                campaign.setRoleStat(i, RoleStat::MaxMP, 500);
+                campaign.setRoleStat(i, RoleStat::CurrentMP, 500);
+                campaign.setRoleStat(i, RoleStat::MPType, 2);
+                campaign.setRoleStat(i, RoleStat::IncLife, 30);
+                campaign.setRoleStat(i, RoleStat::Attack, 300);
+                campaign.setRoleStat(i, RoleStat::Speed, 100);
+                campaign.setRoleStat(i, RoleStat::Defence, 130);
+                campaign.setRoleStat(i, RoleStat::Medicine, 130);
+                campaign.setRoleStat(i, RoleStat::UsePoi, 130);
+                campaign.setRoleStat(i, RoleStat::MedPoi, 130);
+                campaign.setRoleStat(i, RoleStat::Fist, 130);
+                campaign.setRoleStat(i, RoleStat::Sword, 130);
+                campaign.setRoleStat(i, RoleStat::Knife, 130);
+                campaign.setRoleStat(i, RoleStat::Unusual, 130);
+                campaign.setRoleStat(i, RoleStat::HidWeapon, 130);
+                campaign.setRoleStat(i, RoleStat::Aptitude, 100);
             }
         }
     }

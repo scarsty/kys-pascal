@@ -1,8 +1,8 @@
 #pragma once
 
 #include "kys_script.h"
-#include "kys_battle_legacy.h"
-#include "kys_campaign_legacy.h"
+#include "kys_script_battle.h"
+#include "kys_script_campaign.h"
 #include <cstring>
 
 namespace kysppc
@@ -43,11 +43,11 @@ public:
     }
 private:
     ScriptData& scripts_;
-    LegacyBattleAccess battle_;
-    LegacyCampaignAccess campaign_;
+    ScriptBattleAccess battle_;
+    ScriptCampaignAccess campaign_;
 };
 
-namespace legacyAddress
+namespace scriptAddress
 {
 inline constexpr int inventory = 0x18FE2C, palette = 0x051C83;
 inline constexpr int sceneX = 0x1D295A, sceneY = 0x1D295C, scene = 0x1D295E;

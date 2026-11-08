@@ -1,4 +1,4 @@
-#include "kys_party_execution.h"
+#include "kys_rule_execution.h"
 #include "mods/mod.h"
 #include "growth_state.h"
 #include <algorithm>
@@ -67,13 +67,13 @@ void writeSeed(TRole& hero, uint32_t seed)
     for (int i = 0; i < 4; ++i) hero.TakingItemAmount[i] = int16_t((value >> (15 * i)) & 0x7fff);
 }
 
-void prepareLoadedRoles(const GameContent& content, const GameStateView& state, std::span<TRole> roles)
+void prepareLoadedRoles(const GameContent& content, GrowthMode mode, std::span<TRole> roles)
 {
     if (!mods::find(content.modVersion).configurableGrowth() || roles.empty() || hasSeed(roles[0])) return;
     if (tagged(roles[0])) throw std::runtime_error("Damaged or unsupported growth RNG metadata; restore an unmodified save");
     if (!emptyInventory(roles[0]))
     {
-        if (state.ruleConfig.growthMode == GrowthMode::FixedRandom)
+        if (mode == GrowthMode::FixedRandom)
             throw std::runtime_error("Role 0 personal inventory conflicts with fixed growth RNG storage");
         return;
     }
@@ -86,7 +86,7 @@ void prepareLoadedRoles(const GameContent& content, const GameStateView& state, 
 
 void prepareLoadedRoles(const GameView& game, std::span<TRole> roles)
 {
-    prepareLoadedRoles(game.content, game.state, roles);
+    prepareLoadedRoles(game.content, game.state.ruleConfig.growthMode, roles);
 }
 
 void startCampaign(const GameView& game, std::span<TRole> roles, uint32_t seed)

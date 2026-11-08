@@ -40,7 +40,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_campaign.cpp" />
-    <ClCompile Include="kys_snapshot.cpp" />
     <ClCompile Include="kys_operations.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -179,16 +178,13 @@
     <ClCompile Include="C:\project\mlcc\strfunc.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="kys_view.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="kys_backend.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_queries.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_save_payload.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_legacy_save.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_battle_control.cpp">
@@ -197,7 +193,7 @@
     <ClCompile Include="kys_character.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="kys_native_save.cpp">
+    <ClCompile Include="kys_packed_save.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_text.cpp">
@@ -232,9 +228,6 @@
     <ClInclude Include="kys_game.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="kys_state.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="kys_frontend.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -242,9 +235,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_battle.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="kys_effects.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_battle_gui.h">
@@ -316,13 +306,13 @@
     <ClInclude Include="C:\project\mlcc\strfunc.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="kys_control.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="kys_backend.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_queries.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="kys_save_payload.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_records.h">
@@ -352,7 +342,7 @@
     <ClInclude Include="kys_character.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="kys_native_save.h">
+    <ClInclude Include="kys_packed_save.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_text.h">
@@ -361,10 +351,7 @@
     <ClInclude Include="kys_content_io.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="kys_battle_execution.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="kys_battle_legacy.h">
+    <ClInclude Include="kys_script_battle.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_campaign.h">
@@ -373,7 +360,7 @@
     <ClInclude Include="kys_campaign_data.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="kys_campaign_legacy.h">
+    <ClInclude Include="kys_script_campaign.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_exploration.h">
@@ -406,9 +393,6 @@
     <ClInclude Include="kys_observation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="kys_party_execution.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="kys_presentation.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -430,13 +414,7 @@
     <ClInclude Include="kys_save_slots.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="kys_script_execution.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="kys_script_memory.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="kys_snapshot_fields.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_types.h">

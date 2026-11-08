@@ -1,4 +1,5 @@
-#include "kys_party_execution.h"
+#include "kys_campaign.h"
+#include "kys_content.h"
 #include "definitions.h"
 
 namespace kysppc
@@ -215,56 +216,56 @@ public:
         }
         return false;
     }
-    void finishCharacterCreation(PartyExecution game, const std::string& input_name) const override
+    void finishCharacterCreation(Campaign& campaign, const GameContent& content, const std::string& input_name, uint32_t seed) const override
     {
         if (input_name == "k小邪")
         {
             for (int i = 0; i <= 9; i++)
             {
-                game.campaign.setMagicAttack(15, i, 1400);
-                game.campaign.setMagicAttack(16, i, 1400);
-                game.campaign.setMagicAttack(17, i, 1000);
-                game.campaign.setMagicAttackDistance(15, i, 6);
-                game.campaign.setMagicAttackDistance(16, i, 4);
-                game.campaign.setMagicAttackDistance(17, i, 8);
+                campaign.setMagicAttack(15, i, 1400);
+                campaign.setMagicAttack(16, i, 1400);
+                campaign.setMagicAttack(17, i, 1000);
+                campaign.setMagicAttackDistance(15, i, 6);
+                campaign.setMagicAttackDistance(16, i, 4);
+                campaign.setMagicAttackDistance(17, i, 8);
             }
         }
         if (input_name == "南宮夢")
         {
-            game.campaign.setMagicArea(37, 3);
-            game.campaign.setMagicMoveDistance(37, 9, 4);
-            game.campaign.setMagicAttackDistance(37, 9, 4);
+            campaign.setMagicArea(37, 3);
+            campaign.setMagicMoveDistance(37, 9, 4);
+            campaign.setMagicAttackDistance(37, 9, 4);
         }
 
         if (input_name == "9523")
         {
             for (int i = 0; i <= 9; i++)
             {
-                game.campaign.setMagicAttack(15, i, 1400);
-                game.campaign.setMagicAttack(16, i, 1400);
-                game.campaign.setMagicAttack(17, i, 1000);
-                game.campaign.setMagicAttackDistance(15, i, 6);
-                game.campaign.setMagicAttackDistance(16, i, 4);
-                game.campaign.setMagicAttackDistance(17, i, 8);
+                campaign.setMagicAttack(15, i, 1400);
+                campaign.setMagicAttack(16, i, 1400);
+                campaign.setMagicAttack(17, i, 1000);
+                campaign.setMagicAttackDistance(15, i, 6);
+                campaign.setMagicAttackDistance(16, i, 4);
+                campaign.setMagicAttackDistance(17, i, 8);
             }
         }
         if (input_name == "鳳凰ice")
         {
             for (int i = 0; i < 100; i++)
             {
-                if (game.content.leaveList[i] > 0)
+                if (content.leaveList[i] > 0)
                 {
-                    game.campaign.setRoleStat(game.content.leaveList[i], RoleStat::IncLife, 30);
-                    game.campaign.setRoleStat(game.content.leaveList[i], RoleStat::MPType, 2);
-                    game.campaign.setRoleStat(game.content.leaveList[i], RoleStat::Attack, 90);
-                    game.campaign.setRoleStat(game.content.leaveList[i], RoleStat::Aptitude, 95);
+                    campaign.setRoleStat(content.leaveList[i], RoleStat::IncLife, 30);
+                    campaign.setRoleStat(content.leaveList[i], RoleStat::MPType, 2);
+                    campaign.setRoleStat(content.leaveList[i], RoleStat::Attack, 90);
+                    campaign.setRoleStat(content.leaveList[i], RoleStat::Aptitude, 95);
                 }
             }
         }
-        game.campaign.copyRole(401, 0);
-        game.campaign.copyRole(402, 0);
-        game.campaign.copyRole(403, 0);
-        game.campaign.copyRole(404, 0);
+        campaign.copyRole(401, 0);
+        campaign.copyRole(402, 0);
+        campaign.copyRole(403, 0);
+        campaign.copyRole(404, 0);
     }
 };
 }    //namespace

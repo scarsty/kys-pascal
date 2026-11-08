@@ -1,4 +1,5 @@
-#include "kys_party_execution.h"
+#include "kys_view.h"
+#include "kys_content.h"
 #include "definitions.h"
 #include "INIReader.h"
 #include "rules/rules_internal.h"

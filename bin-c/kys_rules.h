@@ -9,11 +9,10 @@
 
 namespace kysppc
 {
-struct GameState;
 struct GameStateView;
 struct GameView;
+class BattleSystem;
 struct RuleExecution;
-struct BattleExecution;
 struct GameContent;
 
 // The active mod owns these interfaces and its mechanics, costs and experience.
@@ -45,24 +44,23 @@ public:
     virtual const char* name() const = 0;
     virtual CombatDefaults defaults(const GameContent& content) const = 0;
     virtual int strikeCount(const TRole&) const = 0;
-    virtual int beginStrike(RuleExecution game, TRole&, int slot, int selectedLevel) const = 0;
-    virtual void finishStrike(RuleExecution game, TRole&, int slot) const = 0;
+    virtual int beginStrike(RuleExecution inputs, TRole&, int slot, int selectedLevel) const = 0;
+    virtual void finishStrike(RuleExecution inputs, TRole&, int slot) const = 0;
     virtual void finishAttack(TRole&) const = 0;
-    virtual void resolveMagic(BattleExecution game, int actor, int magic, int trainedLevel) const = 0;
-    virtual int hpDamage(BattleExecution game, int attacker, int defender, int magic, int trainedLevel) const = 0;
-    virtual void roundEnd(BattleExecution game, int actor) const = 0;
-    virtual void paySkillCost(RuleExecution game, TRole&, BattleSkill) const = 0;
-    virtual void awardSkillExperience(BattleExecution game, int actor, int target, int amount) const = 0;
-    virtual int poison(RuleExecution game, TRole& actor, TRole& target) const = 0;
-    virtual int heal(RuleExecution game, TRole& actor, TRole& target) const = 0;
-    virtual int detox(RuleExecution game, TRole& actor, TRole& target) const = 0;
-    virtual int hiddenWeapon(BattleExecution game, int actor, int target, const TItem&) const = 0;
-    virtual void rest(BattleExecution game, int actor) const = 0;
+    virtual void resolveMagic(BattleSystem& battle, int actor, int magic, int trainedLevel) const = 0;
+    virtual int hpDamage(BattleSystem& battle, int attacker, int defender, int magic, int trainedLevel) const = 0;
+    virtual void roundEnd(BattleSystem& battle, int actor) const = 0;
+    virtual void paySkillCost(RuleExecution inputs, TRole&, BattleSkill) const = 0;
+    virtual void awardSkillExperience(BattleSystem& battle, int actor, int target, int amount) const = 0;
+    virtual int poison(RuleExecution inputs, TRole& actor, TRole& target) const = 0;
+    virtual int heal(RuleExecution inputs, TRole& actor, TRole& target) const = 0;
+    virtual int detox(RuleExecution inputs, TRole& actor, TRole& target) const = 0;
+    virtual int hiddenWeapon(BattleSystem& battle, int actor, int target, const TItem&) const = 0;
+    virtual void rest(BattleSystem& battle, int actor) const = 0;
     virtual MagicRuleInfo inspectMagic(const TRole*, const TMagic&, int trainedLevel) const = 0;
-    virtual int minimumCheckpointVersion() const = 0;
 };
 
-const CombatRules& battleRules(const GameView& game);
+const CombatRules& battleRules(const GameView& inputs);
 
 struct LevelGrowth
 {
@@ -72,9 +70,9 @@ struct LevelGrowth
 enum class GrowthMode { Original, FixedRandom, Average, Maximum };
 enum class GrowthMaxPriority { Stats, Mp };
 
-bool hasConfigurableGrowth(const GameView& game);
-GrowthMode getGrowthMode(const GameView& game);
-GrowthMaxPriority getGrowthMaxPriority(const GameView& game);
+bool hasConfigurableGrowth(const GameView& inputs);
+GrowthMode getGrowthMode(const GameView& inputs);
+GrowthMaxPriority getGrowthMaxPriority(const GameView& inputs);
 const char* growthModeName(GrowthMode mode);
 const char* growthMaxPriorityName(GrowthMaxPriority priority);
 
@@ -88,20 +86,12 @@ struct GameRuleDescription
     std::optional<std::string> levelStatCaps;
 };
 
-// Reserved historical state. The MP-cost cache no longer affects gameplay;
-// keep the binary layout and value range compatible with V4 checkpoints.
-struct RuleRuntimeState
-{
-    int32_t magicCostTier = 0;
-};
-
-RuleRuntimeState captureRuleState(const GameStateView& state);
-GameRuleDescription describeGameRules(const GameView& game);
+GameRuleDescription describeGameRules(const GameView& inputs);
 void loadGameRules(GameContent& content, const std::string& iniPath);
-int nextLevelExperience(const GameView& game, const TRole& role);    // -1 at cap
-int advanceRoleLevels(RuleExecution game, TRole& role);            // one settlement; zero when no level is due
+int nextLevelExperience(const GameView& inputs, const TRole& role);    // -1 at cap
+int advanceRoleLevels(RuleExecution inputs, TRole& role);            // one settlement; zero when no level is due
 
 using RulesRandom = std::function<int(int)>;
-int rulesRandomDraw(RuleExecution game, int bound);
+int rulesRandomDraw(RuleExecution inputs, int bound);
 
 } // namespace kysppc

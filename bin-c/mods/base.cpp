@@ -1,5 +1,6 @@
+#include "kys_campaign.h"
 #include "kys_operations.h"
-#include "kys_party_execution.h"
+#include "kys_content.h"
 #include "definitions.h"
 #include "kys_event.h"
 
@@ -24,7 +25,7 @@ public:
         return { };
     }
     bool applySpecialStartingStats(TRole& role, const std::string& name) const override { return applyBaseStartingStats(role, name); }
-    void finishCharacterCreation(PartyExecution game, const std::string& input_name) const override { applyBaseCharacterSetup(game, input_name); }
+    void finishCharacterCreation(Campaign& campaign, const GameContent& content, const std::string& input_name, uint32_t seed) const override { applyBaseCharacterSetup(campaign, input_name, seed); }
 };
 }    //namespace
 
@@ -57,18 +58,18 @@ bool applyBaseStartingStats(TRole& role, const std::string& input_name)
     return false;
 }
 
-void applyBaseCharacterSetup(PartyExecution game, const std::string& input_name)
+void applyBaseCharacterSetup(Campaign& campaign, const std::string& input_name, uint32_t seed)
 {
     if (input_name == "TXDX尊使")
     {
-        game.campaign.setMagicAttack(62, 9, 2000);
-        game.campaign.setItemMagic(93, 26);
-        game.campaign.setItemPracticeRole(66, -1);
-        game.campaign.setItemPracticeRole(79, -1);
-        game.campaign.changeItemQuantity(82, 1);
-        game.campaign.changeItemQuantity(74, 1);
+        campaign.setMagicAttack(62, 9, 2000);
+        campaign.setItemMagic(93, 26);
+        campaign.setItemPracticeRole(66, -1);
+        campaign.setItemPracticeRole(79, -1);
+        campaign.changeItemQuantity(82, 1);
+        campaign.changeItemQuantity(74, 1);
     }
-    game.campaign.setMagicSlot(13, 1, 91, game.state.roles[13].MagLevel[1]);
+    campaign.setMagicSlot(13, 1, 91, campaign.view().roles[13].MagLevel[1]);
 }
 
 const Definition& base()

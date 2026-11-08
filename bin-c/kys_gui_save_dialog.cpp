@@ -114,13 +114,13 @@ void GuiMenus::menuLoad()
     std::string menuStr[11];
     for (int i = 0; i < 11; i++)
     {
-        const auto filename = guiGameSlotDisplayPath(view, i + 1).string();
+        const auto filename = gameSlotPath(view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
     int sel = commonMenu(133, 30, 267, menuStr);
     if (sel >= 0)
     {
-        const auto outcome = loadGuiGameSlot(owner, sel + 1);
+        const auto outcome = loadGameSlot(owner, sel + 1);
         if (!outcome.accepted) { showSaveFailure(outcome); return; }
         session.resetPresentation();
         session.playGuiGameEvents();
@@ -142,13 +142,13 @@ int GuiMenus::menuLoadAtBeginning()
     std::string menuStr[11];
     for (int i = 0; i < 11; i++)
     {
-        const auto filename = guiGameSlotDisplayPath(view, i + 1).string();
+        const auto filename = gameSlotPath(view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
     int sel = commonMenu(preferences.centerX - 150, preferences.centerY - 100, 307, menuStr);
     if (sel >= 0)
     {
-        const auto outcome = loadGuiGameSlot(owner, sel + 1);
+        const auto outcome = loadGameSlot(owner, sel + 1);
         if (!outcome.accepted) { showSaveFailure(outcome); return -1; }
         session.resetPresentation();
         session.playGuiGameEvents();
@@ -175,13 +175,13 @@ void GuiMenus::menuSave()
     std::string menuStr[10];
     for (int i = 0; i < 10; i++)
     {
-        const auto filename = guiGameSlotDisplayPath(view, i + 1).string();
+        const auto filename = gameSlotPath(view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
     int sel = commonMenu(133, 30, 267, menuStr);
     if (sel >= 0)
     {
-        showSaveFailure(saveGuiGameSlot(owner, sel + 1));
+        showSaveFailure(saveGameSlot(owner, sel + 1));
     }
 }
 

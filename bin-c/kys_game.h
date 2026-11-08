@@ -10,10 +10,8 @@
 
 namespace kysppc
 {
-struct GameState;
 struct GameView;
 
-struct PartyExecution;
 
 // Gameplay commands and outcomes shared by GUI input and MCP.
 enum class ActionStatus
@@ -100,7 +98,6 @@ struct TeleportAction { int x = -1, y = -1, scene = -1; };
 struct ReturnToTitleAction {};
 ActionResult evaluateTeleport(const GameView& game, const TeleportAction& action);
 ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAction& action);
-ActionResult applyGameSetting(PartyExecution game, const ChangeGameSettingAction& action);
 struct FaceAction { int direction; };
 struct InteractAction { int item = -1; };
 
@@ -177,7 +174,6 @@ ItemUseChoices queryItemUse(const GameView& game, int item);
 PartySkillChoices queryPartySkill(const GameView& game, PartySkill skill);
 ActionResult evaluateItemUse(const GameView& game, const UseItemAction& action);
 ActionResult evaluatePartySkill(const GameView& game, const UsePartySkillAction& action);
-ActionResult executePartySkill(PartyExecution game, const UsePartySkillAction& action);
 
 struct PartyActionResult
 {

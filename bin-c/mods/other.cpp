@@ -1,4 +1,5 @@
-#include "kys_party_execution.h"
+#include "kys_campaign.h"
+#include "kys_content.h"
 #include "definitions.h"
 #include <map>
 
@@ -16,7 +17,7 @@ public:
     const char* name() const override { return "其他"; }
     PresentationDefaults presentationDefaults() const override { return {{}, {}, 270, {}, 200}; }
     bool applySpecialStartingStats(TRole& role, const std::string& name) const override { return applyBaseStartingStats(role, name); }
-    void finishCharacterCreation(PartyExecution game, const std::string& name) const override { applyBaseCharacterSetup(game, name); }
+    void finishCharacterCreation(Campaign& campaign, const GameContent& content, const std::string& name, uint32_t seed) const override { applyBaseCharacterSetup(campaign, name, seed); }
 };
 
 class UnspecifiedMod final : public Definition

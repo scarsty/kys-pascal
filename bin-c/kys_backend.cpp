@@ -1,8 +1,8 @@
 #include "kys_backend.h"
 #include "kys_game_impl.h"
 #include "kys_content_io.h"
+#include "kys_save_slots.h"
 #include "kys_script.h"
-#include "kys_save_payload.h"
 #include "kys_character.h"
 #include "kys_battle_control.h"
 #include "kys_battle.h"
@@ -18,14 +18,12 @@ Game::Game(const std::filesystem::path& contentDirectory, const std::filesystem:
     content.appPath = std::filesystem::absolute(contentDirectory).generic_string() + "/";
     content.appPathCommon = commonDirectory.empty() ? content.appPath : std::filesystem::absolute(commonDirectory).generic_string() + "/";
     readGameplayContent(content);
-    auto initial = std::make_unique<GameState>();
-    initializeCampaignState(*initial, content);
-    restoreSnapshot(*initial);
+    runtime_->campaign.initialize();
 }
 Game::~Game() = default;
-const GameStateView& Game::state() const { return runtime_->stateView; }
+const GameStateView& Game::state() const { return runtime_->state; }
 GameView Game::view() const { return *runtime_; }
-ExplorationExecution Game::explorationExecution() { return {view(), runtime_->presentationEvents}; }
+
 void Game::applyExploration(const ExplorationTransfer& transfer)
 {
     if (transfer.location) runtime_->control.location = *transfer.location;
@@ -34,50 +32,43 @@ void Game::applyExploration(const ExplorationTransfer& transfer)
 }
 bool Game::resolveTransition()
 {
-    auto execution = explorationExecution();
-    const bool result = runtime_->exploration.resolveTransition(execution);
-    applyExploration(execution.transfer);
+    const bool result = runtime_->exploration.resolveTransition();
+    applyExploration(runtime_->exploration.takeTransfer());
     return result;
 }
 void Game::beginSceneEntry(bool opening)
 {
-    auto execution = explorationExecution();
-    runtime_->exploration.beginEntry(execution, opening);
-    applyExploration(execution.transfer);
+    runtime_->exploration.beginEntry(opening);
+    applyExploration(runtime_->exploration.takeTransfer());
 }
 NavigationResult Game::navigate(int x, int y)
 {
-    auto execution = explorationExecution();
-    auto result = runtime_->exploration.navigate(execution, x, y);
-    applyExploration(execution.transfer);
+    auto result = runtime_->exploration.navigate(x, y);
+    applyExploration(runtime_->exploration.takeTransfer());
     return result;
 }
 NavigationResult Game::travel(int scene)
 {
-    auto execution = explorationExecution();
-    auto result = runtime_->exploration.travel(execution, scene);
-    applyExploration(execution.transfer);
+    auto result = runtime_->exploration.travel(scene);
+    applyExploration(runtime_->exploration.takeTransfer());
     return result;
 }
 StepReport Game::step(int direction, int count)
 {
-    auto execution = explorationExecution();
-    auto result = runtime_->exploration.steps(execution, direction, count);
-    applyExploration(execution.transfer);
+    auto result = runtime_->exploration.steps(direction, count);
+    applyExploration(runtime_->exploration.takeTransfer());
     return result;
 }
 StepResult Game::stepOne(int direction, StepMode mode)
 {
-    auto execution = explorationExecution();
-    auto result = runtime_->exploration.step(execution, direction, mode);
-    applyExploration(execution.transfer);
+    auto result = runtime_->exploration.step(direction, mode);
+    applyExploration(runtime_->exploration.takeTransfer());
     return result;
 }
 ActionResult Game::teleport(const TeleportAction& action)
 {
-    auto execution = explorationExecution();
-    auto result = runtime_->exploration.teleport(execution, action);
-    applyExploration(execution.transfer);
+    auto result = runtime_->exploration.teleport(action);
+    applyExploration(runtime_->exploration.takeTransfer());
     return result;
 }
 InteractionReport Game::finishInteraction(InteractionReport result, const ExplorationTransfer& transfer)
@@ -97,19 +88,16 @@ InteractionReport Game::finishInteraction(InteractionReport result, const Explor
 }
 InteractionReport Game::interactOne(int item)
 {
-    auto execution = explorationExecution();
-    auto result = runtime_->exploration.interact(execution, item);
-    return finishInteraction(std::move(result), execution.transfer);
+    auto result = runtime_->exploration.interact(item);
+    return finishInteraction(std::move(result), runtime_->exploration.takeTransfer());
 }
 InteractionReport Game::interact(int slot, int item)
 {
-    auto execution = explorationExecution();
-    auto result = runtime_->exploration.approachEvent(execution, slot, item);
-    return finishInteraction(std::move(result), execution.transfer);
+    auto result = runtime_->exploration.approachEvent(slot, item);
+    return finishInteraction(std::move(result), runtime_->exploration.takeTransfer());
 }
-StateObservation Game::observe() const { return observeGame(*runtime_, state().campaignStarted || state().characterCreation.has_value(), false, runtime_->legacySaveLineage); }
+StateObservation Game::observe() const { return observeGame(*runtime_, state().campaignStarted || state().characterCreation.has_value(), false); }
 ActionResult Game::saveAvailability() const { return evaluateGameSave(state()); }
-GameSaveCapture Game::captureSave() const { return captureGameSave(*runtime_); }
 std::optional<BattleRosterDecision> Game::battleRoster() const { return queryBattleRoster(*runtime_); }
 
 PendingDecision Game::pendingDecision() const
@@ -160,7 +148,7 @@ ActionResult Game::validateAction(const GameAction& action) const
     return std::visit([&](const auto& value) -> ActionResult {
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
-            return runtime_->scripts.validate(*runtime_, value);
+            return runtime_->scripts.validate(value);
         else if constexpr (std::is_same_v<T, TeleportAction>) return evaluateTeleport(*runtime_, value);
         else if constexpr (std::is_same_v<T, ChangeGameSettingAction>) return evaluateGameSetting(*runtime_, value);
         else if constexpr (std::is_same_v<T, ReturnToTitleAction>)
@@ -193,23 +181,21 @@ ActionResult Game::beginAction(const GameAction& action)
 {
     auto validation = validateAction(action);
     if (!validation.accepted) return validation;
-    auto explorationInput = explorationExecution();
-    auto scriptInput = scriptExecution();
     return std::visit([&](const auto& value) -> ActionResult {
         using T = std::decay_t<decltype(value)>;
         if constexpr (std::is_same_v<T, AnswerScriptChoice> || std::is_same_v<T, AnswerScriptNumber> || std::is_same_v<T, AnswerScriptKey> || std::is_same_v<T, AnswerScriptText> || std::is_same_v<T, AnswerScriptAim>)
         {
-            auto result = runtime_->scripts.answer(scriptInput, value);
-            applyScript(scriptInput.transfer);
+            auto result = runtime_->scripts.answer(value);
+            applyScript(runtime_->scripts.takeTransfer());
             return result;
         }
         else if constexpr (std::is_same_v<T, TeleportAction>) return teleport(value);
-        else if constexpr (std::is_same_v<T, ChangeGameSettingAction>) return applyGameSetting(*runtime_, value);
+        else if constexpr (std::is_same_v<T, ChangeGameSettingAction>) return runtime_->campaign.changeSetting(value);
         else if constexpr (std::is_same_v<T, ReturnToTitleAction>) { runtime_->control.location = 3; runtime_->control.campaignStarted = false; return {}; }
         else if constexpr (std::is_same_v<T, UseItemAction>) return useItem(value);
-        else if constexpr (std::is_same_v<T, UsePartySkillAction>) return executePartySkill(*runtime_, value);
+        else if constexpr (std::is_same_v<T, UsePartySkillAction>) return runtime_->campaign.usePartySkill(value);
         else if constexpr (std::is_same_v<T, StepAction>) return stepOne(value.direction, value.mode).outcome;
-        else if constexpr (std::is_same_v<T, FaceAction>) return runtime_->exploration.face(explorationInput, value.direction);
+        else if constexpr (std::is_same_v<T, FaceAction>) return runtime_->exploration.face(value.direction);
         else if constexpr (std::is_same_v<T, InteractAction>) return interactOne(value.item).outcome;
         else if constexpr (std::is_same_v<T, AnswerCharacterName>) return answerCreation(value);
         else if constexpr (std::is_same_v<T, AnswerStartingStats>) return answerCreation(value);
@@ -220,10 +206,6 @@ ActionResult Game::beginAction(const GameAction& action)
         else if constexpr (std::is_same_v<T, BeginNewGameAction>) { beginCreation(value.seed); return {}; }
         else if constexpr (std::is_same_v<T, InvokeScriptAction>) { invokeScript({value.script}); return {}; }
     }, action);
-}
-BattleExecution Game::battleExecution()
-{
-    return runtime_->battle.execution(view(), runtime_->scripts.view().scriptContinuation.frames.size());
 }
 void Game::applyBattle(const BattleTransfer& transfer)
 {
@@ -239,29 +221,22 @@ void Game::applyBattle(const BattleTransfer& transfer)
 }
 void Game::beginBattle(int battle, int getexp, bool returnToScript, int winJump, int lossJump)
 {
-    auto execution = battleExecution();
-    runtime_->battle.beginBattleOperation(execution, battle, getexp, returnToScript, winJump, lossJump);
-    applyBattle(execution.transfer);
+    runtime_->battle.beginBattleOperation(battle, getexp, returnToScript, winJump, lossJump);
+    applyBattle(runtime_->battle.takeTransfer());
 }
 ActionResult Game::answerBattle(const SubmitBattleAction& action)
 {
-    auto execution = battleExecution();
-    auto result = runtime_->battle.submitBattleCommand(execution, action);
-    applyBattle(execution.transfer);
+    auto result = runtime_->battle.submitBattleCommand(action);
+    applyBattle(runtime_->battle.takeTransfer());
     return result;
 }
 ActionResult Game::answerBattle(const AnswerBattleRoster& action)
 {
-    auto execution = battleExecution();
-    auto result = runtime_->battle.submitBattleRoster(execution, action);
-    applyBattle(execution.transfer);
+    auto result = runtime_->battle.submitBattleRoster(action);
+    applyBattle(runtime_->battle.takeTransfer());
     return result;
 }
-ScriptExecution Game::scriptExecution()
-{
-    return {view(), runtime_->campaign, runtime_->random, runtime_->presentationEvents,
-        runtime_->scripts, runtime_->exploration, runtime_->battle, runtime_->clockOrigin};
-}
+
 void Game::invokeScript(ScriptInvocation request)
 {
     runtime_->scripts.invoke(request);
@@ -281,9 +256,8 @@ bool Game::advanceOperation()
     const bool scriptWaiting = game.battle.blocksScript(depth);
     if (!scriptWaiting)
     {
-        auto scriptInput = scriptExecution();
-        auto result = game.scripts.advance(scriptInput);
-        applyScript(scriptInput.transfer);
+        auto result = game.scripts.advance();
+        applyScript(runtime_->scripts.takeTransfer());
         if (result.advanced)
         {
             std::visit([&](const auto& control) {
@@ -301,22 +275,14 @@ bool Game::advanceOperation()
             return true;
         }
     }
+    if (game.battle.advanceBattleAttack() || game.battle.advanceBattleOperation() || game.battle.advanceBattleControl())
     {
-        auto execution = battleExecution();
-        if (game.battle.advanceBattleAttack(execution)) { applyBattle(execution.transfer); return true; }
+        applyBattle(game.battle.takeTransfer());
+        return true;
     }
+    if (game.exploration.advanceEntry(!game.scripts.view().scriptContinuation.frames.empty()))
     {
-        auto execution = battleExecution();
-        if (game.battle.advanceBattleOperation(execution)) { applyBattle(execution.transfer); return true; }
-    }
-    {
-        auto execution = battleExecution();
-        if (game.battle.advanceBattleControl(execution)) { applyBattle(execution.transfer); return true; }
-    }
-    auto explorationInput = explorationExecution();
-    if (game.exploration.advanceEntry(explorationInput, !game.scripts.view().scriptContinuation.frames.empty()))
-    {
-        applyExploration(explorationInput.transfer);
+        applyExploration(runtime_->exploration.takeTransfer());
         return true;
     }
     return advanceCreation();

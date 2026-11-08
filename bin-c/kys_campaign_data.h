@@ -1,5 +1,6 @@
 #pragma once
-#include "kys_state.h"
+#include "kys_records.h"
+#include "rules/rules_internal.h"
 
 namespace kysppc
 {
@@ -21,7 +22,6 @@ struct CampaignData
     int semiRealTime = 0;
     int maxAddPro = 0;
     double expRate = 1.0;
-    RuleRuntimeState ruleRuntime;
     rules::Configuration ruleConfig;
 };
 } // namespace kysppc

@@ -86,9 +86,15 @@ MCP 通过 `--mod` 选择模组，`--save-dir` 指定独立存档目录；工具
 苍龙逐日由 `[system] MODVersion=12` 选择，统一使用 DOS 1.2 战斗、成长和初始属性，保留原版武功伤害公式及[已核验的程序修复](docs/苍龙逐日.md)。`[rules]` 只需配置成长随机模式和数值；旧的 `profile=dragon_dos12` 仍可识别为苍龙。苍龙不再提供复刻或混搭规则；其他 MOD 保持原有复刻规则。
 
 
+GUI、浏览器与 MCP 共用原版完整 packed 存档：槽位 `1..11` 各包含 `rN.grp`、`sN.grp`、`dN.grp`，其中 GUI 的槽位 11 为自动档。原生默认目录为资源目录的 `save/`，MCP 可用 `--save-dir` 指定独立目录。MCP 保存／载入参数为 `checkpoint {"action":"save","slot":1}` 或 `{"action":"load","slot":1}`；载入可直接开始会话。
+
+只有大地图／场景空闲时可保存，剧情输入、场景进入、角色创建及战斗中拒绝保存。载入前统一校验三个文件及成长元数据；校验失败保留当前游戏。运行随机数在启动和每次载入时重新初始化，不在存档中延续；`new_game` 显式传入 `seed` 仍可复现新游戏。固定成长种子与半点记录保留在原版 packed 字段中，不覆盖实际物品。已删除 `.kys-save`、旧 MCP 二进制存档及迁移入口。
+
 ### 网页版本
 
 安装 Emscripten、vcpkg、CMake、Ninja 和 Python，在仓库的 `mlcc` 目录放置 [mlcc](https://github.com/scarsty/mlcc)，并设置 `EMSDK` 和 `VCPKG_ROOT`。准备完整游戏资源后，运行 `./web/build.ps1 -GameData <资源目录>`，输出位于 `web/dist`。Python 依赖可通过 `python -m pip install -r web/requirements.txt` 安装；工具链路径可通过构建脚本参数指定。
+
+网页存档持久化到浏览器本地 IndexedDB；“存档管理”导出／导入完整 packed 文件组。下载的 JSON 仅以 base64 搬运原始文件字节，不另定义游戏状态格式；每组必须包含三个文件且长度与当前资源一致。原有浏览器数据会保留，但 `.kys-save` 文件不再可载入或导出。
 
 更新部署时沿用现有的 `web/dist`，打包会保留旧版本资源包，供仍在运行的网页继续按需加载；清空输出目录后重新部署会使这些网页需要刷新。
 

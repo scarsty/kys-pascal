@@ -166,7 +166,7 @@ int GuiMenus::teleport()
                         session.driveGuiGameOperation();
                         if (view.state.location == 1)
                         {
-                            saveGuiGameSlot(owner, 11);
+                            saveGameSlot(owner, 11);
                             session.walkInScene();
                         }
                         input.setKey(0);
@@ -291,7 +291,7 @@ int GuiMenus::teleportByList()
     const auto result = owner.beginAction(TeleportAction{-1, -1, scene});
     if (!result.accepted) { showSaveFailure(result); return 0; }
     session.driveGuiGameOperation();
-    saveGuiGameSlot(owner, 11);
+    saveGameSlot(owner, 11);
     session.walkInScene();
     return 1;
 }

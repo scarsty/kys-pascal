@@ -1,6 +1,5 @@
 #include "kys_campaign.h"
-#include "kys_party_execution.h"
-#include "kys_snapshot_fields.h"
+#include "kys_rule_execution.h"
 #include "mods/mod.h"
 #include "rules/growth_state.h"
 #include "kys_queries.h"
@@ -12,14 +11,20 @@ namespace kysppc
 {
 Campaign::Campaign(const GameContent& content) : content_(content), state_(std::make_unique<CampaignData>()) {}
 Campaign::~Campaign() = default;
-void Campaign::restore(const GameState& snapshot)
+void Campaign::bind(GameView view, GameplayRandom& random, std::vector<PresentationEvent>& events)
 {
-#define KYS_CAMPAIGN_FIELD(name) copySnapshotField(state_->name, snapshot.name);
-#define KYS_TRANSIENT_FIELD(name)
-#include "kys_state_fields.inc"
-#undef KYS_CAMPAIGN_FIELD
-#undef KYS_TRANSIENT_FIELD
+    view_ = std::make_unique<GameView>(view); random_ = &random; events_ = &events;
 }
+RuleExecution Campaign::policy() const { return {inputs(), *random_}; }
+void Campaign::initialize()
+{
+    state_->maxAddPro = content_.initialMaxAddPro;
+    state_->semiRealTime = content_.initialSemiRealTime;
+    state_->expRate = content_.initialExpRate;
+    state_->ruleConfig = content_.initialRuleConfig;
+    state_->inventory.assign(content_.maxItemAmount, TItemList{-1, 0});
+}
+
 int Campaign::itemQuantity(int item) const
 {
     for (int slot = 0; slot < static_cast<int>(state_->inventory.size()); ++slot)
@@ -49,31 +54,52 @@ ActionResult Campaign::equip(const UseItemAction& action)
     return {};
 }
 
-// Explicit scalar operations cannot edit assignment links or packed raw words.
-#define KYS_ROLE_STATS(X) \
-    X(IncLife) X(Sexual) X(Level) X(Exp) X(CurrentHP) X(MaxHP) X(Hurt) X(Poison) X(PhyPower) \
-    X(ExpForMakeItem) X(MPType) X(CurrentMP) X(MaxMP) X(Attack) X(Speed) X(Defence) X(Medicine) \
-    X(UsePoi) X(MedPoi) X(DefPoi) X(Fist) X(Sword) X(Knife) X(Unusual) X(HidWeapon) X(Knowledge) \
-    X(Ethics) X(AttPoi) X(AttTwice) X(Repute) X(Aptitude) X(ExpForBook)
+namespace
+{
+constexpr std::variant<int16_t TRole::*, uint16_t TRole::*> roleStats[]{
+    &TRole::IncLife,
+    &TRole::Sexual,
+    &TRole::Level,
+    &TRole::Exp,
+    &TRole::CurrentHP,
+    &TRole::MaxHP,
+    &TRole::Hurt,
+    &TRole::Poison,
+    &TRole::PhyPower,
+    &TRole::ExpForMakeItem,
+    &TRole::MPType,
+    &TRole::CurrentMP,
+    &TRole::MaxMP,
+    &TRole::Attack,
+    &TRole::Speed,
+    &TRole::Defence,
+    &TRole::Medicine,
+    &TRole::UsePoi,
+    &TRole::MedPoi,
+    &TRole::DefPoi,
+    &TRole::Fist,
+    &TRole::Sword,
+    &TRole::Knife,
+    &TRole::Unusual,
+    &TRole::HidWeapon,
+    &TRole::Knowledge,
+    &TRole::Ethics,
+    &TRole::AttPoi,
+    &TRole::AttTwice,
+    &TRole::Repute,
+    &TRole::Aptitude,
+    &TRole::ExpForBook,
+};
+static_assert(std::size(roleStats) == static_cast<size_t>(RoleStat::ExpForBook) + 1);
+}
 void Campaign::setRoleStat(int role, RoleStat stat, int value)
 {
-    switch (stat)
-    {
-#define KYS_SET_STAT(name) case RoleStat::name: state_->roles[role].name = value; break;
-        KYS_ROLE_STATS(KYS_SET_STAT)
-#undef KYS_SET_STAT
-    }
+    std::visit([&](auto field) { state_->roles[role].*field = value; }, roleStats[static_cast<size_t>(stat)]);
 }
 void Campaign::changeRoleStat(int role, RoleStat stat, int amount)
 {
-    switch (stat)
-    {
-#define KYS_ADD_STAT(name) case RoleStat::name: state_->roles[role].name += amount; break;
-        KYS_ROLE_STATS(KYS_ADD_STAT)
-#undef KYS_ADD_STAT
-    }
+    std::visit([&](auto field) { state_->roles[role].*field += amount; }, roleStats[static_cast<size_t>(stat)]);
 }
-#undef KYS_ROLE_STATS
 void Campaign::setMagicSlot(int role, int slot, int magic, int level)
 {
     state_->roles[role].Magic[slot] = magic;
@@ -109,26 +135,25 @@ void Campaign::setProgressBattle(int value) { state_->semiRealTime = value; }
 void Campaign::setMaximumGrowth(int value) { state_->maxAddPro = value; }
 void Campaign::setGrowthMode(GrowthMode mode) { growthModeName(mode); state_->ruleConfig.growthMode = mode; }
 void Campaign::setGrowthMaxPriority(GrowthMaxPriority priority) { growthMaxPriorityName(priority); state_->ruleConfig.growthMaxPriority = priority; }
-void Campaign::restoreRuleState(RuleRuntimeState rules)
+int Campaign::heal(int actor, int recipient) { return battleRules(policy()).heal(policy(), state_->roles[actor], state_->roles[recipient]); }
+int Campaign::detox(int actor, int recipient) { return battleRules(policy()).detox(policy(), state_->roles[actor], state_->roles[recipient]); }
+int Campaign::poison(int actor, int recipient) { return battleRules(policy()).poison(policy(), state_->roles[actor], state_->roles[recipient]); }
+void Campaign::paySkillCost(int role, BattleSkill skill) { battleRules(policy()).paySkillCost(policy(), state_->roles[role], skill); }
+int Campaign::beginStrike(int role, int slot, int level) { return battleRules(policy()).beginStrike(policy(), state_->roles[role], slot, level); }
+void Campaign::finishStrike(int role, int slot) { battleRules(policy()).finishStrike(policy(), state_->roles[role], slot); }
+void Campaign::finishAttack(int role) { battleRules(policy()).finishAttack(state_->roles[role]); }
+int Campaign::advanceRoleLevels(int role) { return kysppc::advanceRoleLevels(policy(), state_->roles[role]); }
+bool Campaign::rollStartingStats(const std::string& name)
 {
-    if (rules.magicCostTier < 0 || rules.magicCostTier > 10) throw std::runtime_error("Invalid rule runtime state");
-    state_->ruleRuntime = rules;
+    auto stats = mods::active(policy()).createStartingStats(state_->roles[0], name,
+        [this](int bound) { return rulesRandomDraw(policy(), bound); });
+    return mods::active(policy()).applySpecialStartingStats(state_->roles[0], name) || stats.fixed;
 }
-int Campaign::heal(RuleExecution game, int actor, int recipient) { return battleRules(game).heal(game, state_->roles[actor], state_->roles[recipient]); }
-int Campaign::detox(RuleExecution game, int actor, int recipient) { return battleRules(game).detox(game, state_->roles[actor], state_->roles[recipient]); }
-int Campaign::poison(RuleExecution game, int actor, int recipient) { return battleRules(game).poison(game, state_->roles[actor], state_->roles[recipient]); }
-void Campaign::paySkillCost(RuleExecution game, int role, BattleSkill skill) { battleRules(game).paySkillCost(game, state_->roles[role], skill); }
-int Campaign::beginStrike(RuleExecution game, int role, int slot, int level) { return battleRules(game).beginStrike(game, state_->roles[role], slot, level); }
-void Campaign::finishStrike(RuleExecution game, int role, int slot) { battleRules(game).finishStrike(game, state_->roles[role], slot); }
-void Campaign::finishAttack(RuleExecution game, int role) { battleRules(game).finishAttack(state_->roles[role]); }
-int Campaign::advanceRoleLevels(RuleExecution game, int role) { return kysppc::advanceRoleLevels(game, state_->roles[role]); }
-bool Campaign::rollStartingStats(RuleExecution game, const std::string& name)
+void Campaign::startGrowthCampaign(uint32_t seed) { rules::growth::startCampaign(policy(), state_->roles, seed); }
+void Campaign::finishCharacterCreation(const std::string& name)
 {
-    auto stats = mods::active(game).createStartingStats(state_->roles[0], name,
-        [&game](int bound) { return rulesRandomDraw(game, bound); });
-    return mods::active(game).applySpecialStartingStats(state_->roles[0], name) || stats.fixed;
+    mods::active(inputs()).finishCharacterCreation(*this, content_, name, random_->state());
 }
-void Campaign::startGrowthCampaign(const GameView& game, uint32_t seed) { rules::growth::startCampaign(game, state_->roles, seed); }
 bool Campaign::canEquip(int rnum, int inum) const
 {
     const auto signof = [](int value) { return (value > 0) - (value < 0); };

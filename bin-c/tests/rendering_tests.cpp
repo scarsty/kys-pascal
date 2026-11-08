@@ -1,7 +1,8 @@
+#include "kys_campaign.h"
+#include "kys_packed_save.h"
 #include "kys_content_io.h"
 #include "kys_gui_context.h"
 #include "kys_gui_resources.h"
-#include "kys_save_payload.h"
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -21,6 +22,7 @@ namespace kysppc
 {
 struct GameFixtureAccess
 {
+    static void restoreWorld(Game& game, PackedCampaign packed) { game.restorePackedCampaign(std::move(packed), true); }
     static GuiRenderer& renderer(GuiSession& session) { return session.render; }
     static GuiMenus& menus(GuiSession& session) { return session.menus; }
     static auto& data(GuiSession& session) { return *session.render.gui; }
@@ -357,7 +359,7 @@ void assetTests(const std::filesystem::path& data)
 void smoke(const std::filesystem::path& data, const std::filesystem::path& checkpoint, const std::filesystem::path& out)
 {
     Game game(data);
-    check(game.restoreSave(readGameSave(checkpoint)).accepted, "Smoke checkpoint must load");
+    check(game.loadSlot(checkpoint.parent_path(), std::stoi(checkpoint.stem().string().substr(1))).accepted, "Smoke checkpoint must load");
     GuiSession session(game);
     auto& menus = GameFixtureAccess::menus(session);
     auto& render = GameFixtureAccess::renderer(session);
@@ -453,9 +455,9 @@ void smoke(const std::filesystem::path& data, const std::filesystem::path& check
         std::cout << "120 full " << name << " redraws: median_ms=" << frames[60] << " p95_ms=" << frames[114] << " wall_s=" << elapsed << " cpu_s=" << double(std::clock() - cpu) / CLOCKS_PER_SEC << " output_texture_bytes=" << 1280 * 720 * 4 << "\n";
     };
     benchmark("scene");
-    auto world = readGameSave(checkpoint);
-    world.state->location = 0;
-    check(game.restoreSave(world).accepted, "World benchmark fixture must restore");
+    auto world = readPackedCampaign(game.view().content, game.view().campaign.view(), checkpoint.parent_path(), std::stoi(checkpoint.stem().string().substr(1)));
+    world.position.savedSceneIndex = 0;
+    GameFixtureAccess::restoreWorld(game, std::move(world));
     render.invalidateMap();
     render.repaint();
     presenter.execute(output);

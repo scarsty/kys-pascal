@@ -1,7 +1,6 @@
 #include "kys_operations.h"
 #include "kys_queries.h"
-#include "kys_battle_execution.h"
-#include "kys_snapshot_fields.h"
+#include "kys_rule_execution.h"
 #include "kys_text.h"
 // kys_battle.cpp - 战斗系统实现
 // 对应 kys_battle.pas
@@ -10,7 +9,6 @@
 #include "kys_battle_control.h"
 #include "kys_script.h"
 #include "kys_event.h"
-#include "kys_effects.h"
 #include "kys_rules.h"
 #include "mods/mod.h"
 
@@ -27,14 +25,14 @@
 namespace kysppc
 {
 
-bool BattleSystem::initialBField(BattleExecution& game)
+bool BattleSystem::initialBField()
 {
-    const auto validation = validateBattleEntry(game, data_->currentBattle);
+    const auto validation = validateBattleEntry(policy(), data_->currentBattle);
     if (!validation.accepted) throw std::runtime_error(validation.reason);
-    data_->battleRecord = game.content.battles[data_->currentBattle];
+    data_->battleRecord = inputs().content.battles[data_->currentBattle];
     const int field = data_->battleRecord.BFieldNum;
-    const int offset = field ? game.content.battleFieldOffsets[field - 1] / 2 : 0;
-    std::memcpy(data_->battleField[0], game.content.battleFields.data() + offset, 64 * 64 * 2 * sizeof(int16_t));
+    const int offset = field ? inputs().content.battleFieldOffsets[field - 1] / 2 : 0;
+    std::memcpy(data_->battleField[0], inputs().content.battleFields.data() + offset, 64 * 64 * 2 * sizeof(int16_t));
 
     for (int i1 = 0; i1 < 64; i1++)
     {
@@ -51,7 +49,7 @@ bool BattleSystem::initialBField(BattleExecution& game)
         int x = data_->battleRecord.TeamX[i], y = data_->battleRecord.TeamY[i];
         if (data_->battleRecord.AutoTeamMate[i] >= 0)
         {
-            initialBRole(game, {data_->battleRoleCount}, {data_->battleRecord.AutoTeamMate[i]}, 0, {x, y});
+            initialBRole({data_->battleRoleCount}, {data_->battleRecord.AutoTeamMate[i]}, 0, {x, y});
             data_->battleRoleCount++;
         }
     }
@@ -65,14 +63,14 @@ bool BattleSystem::initialBField(BattleExecution& game)
         int x = data_->battleRecord.EnemyX[i], y = data_->battleRecord.EnemyY[i];
         if (data_->battleRecord.Enemy[i] >= 0)
         {
-            initialBRole(game, {data_->battleRoleCount}, {data_->battleRecord.Enemy[i]}, 1, {x, y});
+            initialBRole({data_->battleRoleCount}, {data_->battleRecord.Enemy[i]}, 1, {x, y});
             data_->battleRoleCount++;
         }
     }
     return result;
 }
 
-void BattleSystem::initialBRole(BattleExecution& game, BattleActorIndex actor, RoleId role, int team, BattlePosition position)
+void BattleSystem::initialBRole(BattleActorIndex actor, RoleId role, int team, BattlePosition position)
 {
     const int i = actor.value, rnum = role.value, x = position.x, y = position.y;
     if (i < 0 || i >= 200)
@@ -90,31 +88,31 @@ void BattleSystem::initialBRole(BattleExecution& game, BattleActorIndex actor, R
     data_->battleRoles[i].ExpGot = 0;
     data_->battleRoles[i].Auto = 0;
     data_->battleRoles[i].RealSpeed = 0;
-    data_->battleRoles[i].RealProgress = game.random.next() % 7000;
+    data_->battleRoles[i].RealProgress = random_.next() % 7000;
 }
 
-void BattleSystem::calMoveAbility(BattleExecution& game)
+void BattleSystem::calMoveAbility()
 {
     for (int i = 0; i < data_->battleRoleCount; i++)
     {
         int rnum = data_->battleRoles[i].rnum;
         int addspeed = 0;
-        if (game.state.roles[rnum].Equip[0] >= 0)
+        if (inputs().state.roles[rnum].Equip[0] >= 0)
         {
-            addspeed += game.state.items[game.state.roles[rnum].Equip[0]].AddSpeed;
+            addspeed += inputs().state.items[inputs().state.roles[rnum].Equip[0]].AddSpeed;
         }
-        if (game.state.roles[rnum].Equip[1] >= 0)
+        if (inputs().state.roles[rnum].Equip[1] >= 0)
         {
-            addspeed += game.state.items[game.state.roles[rnum].Equip[1]].AddSpeed;
+            addspeed += inputs().state.items[inputs().state.roles[rnum].Equip[1]].AddSpeed;
         }
-        data_->battleRoles[i].Step = (game.state.roles[rnum].Speed + addspeed) / 15;
+        data_->battleRoles[i].Step = (inputs().state.roles[rnum].Speed + addspeed) / 15;
         if (data_->battleRoles[i].Step > 15)
         {
             data_->battleRoles[i].Step = 15;
         }
-        if (game.state.semiRealTime == 1)
+        if (inputs().state.semiRealTime == 1)
         {
-            data_->battleRoles[i].RealSpeed = (int)((game.state.roles[rnum].Speed + addspeed) / (log10((double)game.content.maxProList[44 - 43]) - 1)) - game.state.roles[rnum].Hurt / 10 - game.state.roles[rnum].Poison / 30;
+            data_->battleRoles[i].RealSpeed = (int)((inputs().state.roles[rnum].Speed + addspeed) / (log10((double)inputs().content.maxProList[44 - 43]) - 1)) - inputs().state.roles[rnum].Hurt / 10 - inputs().state.roles[rnum].Poison / 30;
             if (data_->battleRoles[i].RealSpeed > 200)
             {
                 data_->battleRoles[i].RealSpeed = 200 + (data_->battleRoles[i].RealSpeed - 200) / 3;
@@ -127,16 +125,16 @@ void BattleSystem::calMoveAbility(BattleExecution& game)
     }
 }
 
-void BattleSystem::reArrangeBRole(BattleExecution& game)
+void BattleSystem::reArrangeBRole()
 {
     for (int i1 = 0; i1 < data_->battleRoleCount - 1; i1++)
     {
         for (int i2 = i1 + 1; i2 < data_->battleRoleCount; i2++)
         {
             // Keep the baseline tie-break draw order explicit across owner changes.
-            const int leftTie = game.random.next() % 10;
-            const int rightTie = game.random.next() % 10;
-            if (game.state.roles[data_->battleRoles[i1].rnum].Speed * 10 + leftTie < game.state.roles[data_->battleRoles[i2].rnum].Speed * 10 + rightTie)
+            const int leftTie = random_.next() % 10;
+            const int rightTie = random_.next() % 10;
+            if (inputs().state.roles[data_->battleRoles[i1].rnum].Speed * 10 + leftTie < inputs().state.roles[data_->battleRoles[i2].rnum].Speed * 10 + rightTie)
             {
                 std::swap(data_->battleRoles[i1], data_->battleRoles[i2]);
             }
@@ -180,7 +178,7 @@ int BattleSystem::battleStatus()
     return 2;
 }
 
-bool BattleSystem::moveBattleActor(BattleExecution& game, int bnum)
+bool BattleSystem::moveBattleActor(int bnum)
 {
     bool result = abs(data_->battleAimX - data_->battleCursorX) + abs(data_->battleAimY - data_->battleCursorY) > 0;
     if (data_->battleField[3][data_->battleAimX][data_->battleAimY] > 0)
@@ -218,7 +216,7 @@ bool BattleSystem::moveBattleActor(BattleExecution& game, int bnum)
             }
             a--;
         }
-        BattleMovementEvent movement{bnum, {{data_->battleCursorX, data_->battleCursorY}}, captureBattleScene(game)};
+        BattleMovementEvent movement{bnum, {{data_->battleCursorX, data_->battleCursorY}}, captureBattleScene()};
         int j = 1;
         while (true)
         {
@@ -260,14 +258,14 @@ bool BattleSystem::moveBattleActor(BattleExecution& game, int bnum)
         data_->battleRoles[bnum].Y = data_->battleCursorY;
         data_->battleField[2][data_->battleCursorX][data_->battleCursorY] = bnum;
         data_->battleRoles[bnum].Acted = 2;
-        game.presentationEvents.emplace_back(std::move(movement));
+        events_.emplace_back(std::move(movement));
     }
     return result;
 }
 
-void BattleSystem::calCanSelect(const GameStateView& state, int bnum, BattleSelectionMode mode, int step)
+void BattleSystem::calCanSelect(int bnum, BattleSelectionMode mode, int step)
 {
-    auto selection = buildBattleSelection(state, bnum, mode, step);
+    auto selection = buildBattleSelection(inputs().state, bnum, mode, step);
     std::memcpy(data_->battleField[3], selection.distance, sizeof(selection.distance));
     if (mode == BattleSelectionMode::Movement)
     {
@@ -288,100 +286,100 @@ void BattleSystem::beginBattleAttack(size_t scriptDepth, int bnum, int i, int mn
         scriptDepth, BattleAttackStage::Strike};
 }
 
-void BattleSystem::attackAction(BattleExecution& game, int bnum, int mnum, int level)
+void BattleSystem::attackAction(int bnum, int mnum, int level)
 {
-    emitBattleCaption(game, mnum);
-    prepareBattleActionAnimation(game, bnum, game.state.magics[mnum].MagicType, mnum);
-    emitBattleEffect(game, bnum, game.state.magics[mnum].AmiNum);
-    calHurtRole(game, bnum, mnum, level);
-    emitBattleNumbers(game, game.state.magics[mnum].HurtType);
+    emitBattleCaption(mnum);
+    prepareBattleActionAnimation(bnum, inputs().state.magics[mnum].MagicType, mnum);
+    emitBattleEffect(bnum, inputs().state.magics[mnum].AmiNum);
+    calHurtRole(bnum, mnum, level);
+    emitBattleNumbers(inputs().state.magics[mnum].HurtType);
 }
 
-void BattleSystem::emitBattleCaption(BattleExecution& game, int record, int mode)
+void BattleSystem::emitBattleCaption(int record, int mode)
 {
-    const auto text = mode == 1 ? cp950toutf8(game.state.items[record].Name, sizeof(game.state.items[record].Name))
-        : cp950toutf8(game.state.magics[record].Name, sizeof(game.state.magics[record].Name));
-    game.presentationEvents.emplace_back(BattleCaptionEvent{captureBattleScene(game), text});
+    const auto text = mode == 1 ? cp950toutf8(inputs().state.items[record].Name, sizeof(inputs().state.items[record].Name))
+        : cp950toutf8(inputs().state.magics[record].Name, sizeof(inputs().state.magics[record].Name));
+    events_.emplace_back(BattleCaptionEvent{captureBattleScene(), text});
 }
 
-void BattleSystem::setAnimationPosition(BattleExecution& game, int mode, int step, int range)
+void BattleSystem::setAnimationPosition(int mode, int step, int range)
 {
-    setAnimationPosition2(game.state, data_->battleCursorX, data_->battleCursorY, data_->battleAimX, data_->battleAimY, mode, step, range);
+    setAnimationPosition2(data_->battleCursorX, data_->battleCursorY, data_->battleAimX, data_->battleAimY, mode, step, range);
 }
 
-void BattleSystem::setAnimationPosition2(const GameStateView& state, int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
+void BattleSystem::setAnimationPosition2(int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
 {
-    const auto mask = buildBattleEffectMask(state, bx1, by1, ax1, ay1, mode, step, range);
+    const auto mask = buildBattleEffectMask(inputs().state, bx1, by1, ax1, ay1, mode, step, range);
     std::memcpy(data_->battleField[4], mask.cells, sizeof(mask.cells));
 }
 
-void BattleSystem::emitBattleEffect(BattleExecution& game, int actor, int effect, int forTeam)
+void BattleSystem::emitBattleEffect(int actor, int effect, int forTeam)
 {
     data_->battleRoles[actor].Pic = 0;
-    if (effect < 0 || effect >= std::size(game.content.effectList)) return;
-    BattleEffectEvent event{captureBattleScene(game), actor, effect, forTeam};
+    if (effect < 0 || effect >= std::size(inputs().content.effectList)) return;
+    BattleEffectEvent event{captureBattleScene(), actor, effect, forTeam};
     for (int x = 0; x < 64; ++x)
         for (int y = 0; y < 64; ++y)
             if (data_->battleField[4][x][y] > 0) event.cells.push_back({x, y, data_->battleField[4][x][y]});
-    game.presentationEvents.emplace_back(std::move(event));
+    events_.emplace_back(std::move(event));
 }
 
-void BattleSystem::calHurtRole(BattleExecution& game, int bnum, int mnum, int level)
+void BattleSystem::calHurtRole(int bnum, int mnum, int level)
 {
-    battleRules(game).resolveMagic(game, bnum, mnum, level);
+    battleRules(policy()).resolveMagic(*this, bnum, mnum, level);
 }
 
-int BattleSystem::calHurtValue(BattleExecution& game, int bnum1, int bnum2, int mnum, int level)
+int BattleSystem::calHurtValue(int bnum1, int bnum2, int mnum, int level)
 {
-    return battleRules(game).hpDamage(game, bnum1, bnum2, mnum, level);
+    return battleRules(policy()).hpDamage(*this, bnum1, bnum2, mnum, level);
 }
 
-int BattleSystem::calHurtValue2(BattleExecution& game, int bnum1, int bnum2, int mnum, int level)
+int BattleSystem::calHurtValue2(int bnum1, int bnum2, int mnum, int level)
 {
-    int result = calHurtValue(game, bnum1, bnum2, mnum, level);
-    if (result >= game.state.roles[data_->battleRoles[bnum2].rnum].CurrentHP)
+    int result = calHurtValue(bnum1, bnum2, mnum, level);
+    if (result >= inputs().state.roles[data_->battleRoles[bnum2].rnum].CurrentHP)
     {
         result = result * 3 / 2;
     }
-    if (game.state.magics[mnum].HurtType == 1)
+    if (inputs().state.magics[mnum].HurtType == 1)
     {
-        result = game.state.magics[mnum].HurtMP[level - 1] * 3 / 2;
+        result = inputs().state.magics[mnum].HurtMP[level - 1] * 3 / 2;
     }
     return result;
 }
 
-void BattleSystem::emitBattleNumbers(BattleExecution& game, int mode)
+void BattleSystem::emitBattleNumbers(int mode)
 {
-    game.presentationEvents.emplace_back(BattleNumbersEvent{captureBattleScene(game), mode});
+    events_.emplace_back(BattleNumbersEvent{captureBattleScene(), mode});
     for (int actor = 0; actor < data_->battleRoleCount; ++actor) data_->battleRoles[actor].ShowNumber = -1;
 }
 
-void BattleSystem::calPoiHurtLife(BattleExecution& game)
+void BattleSystem::calPoiHurtLife()
 {
     for (int i = 0; i < data_->battleRoleCount; ++i)
     {
         data_->battleRoles[i].ShowNumber = -1;
-        battleRules(game).roundEnd(game, i);
+        battleRules(policy()).roundEnd(*this, i);
     }
 }
 
-void BattleSystem::clearDeadRolePic(BattleExecution& game)
+void BattleSystem::clearDeadRolePic()
 {
     // Pascal: 先检查是否有HP<=0的存活角色需要播放撤退效果
     bool needeffect = false;
     for (int i = 0; i < data_->battleRoleCount; i++)
     {
-        if (game.state.roles[data_->battleRoles[i].rnum].CurrentHP <= 0 && data_->battleRoles[i].Dead == 0)
+        if (inputs().state.roles[data_->battleRoles[i].rnum].CurrentHP <= 0 && data_->battleRoles[i].Dead == 0)
         {
             needeffect = true;
             break;
         }
     }
-    if (needeffect) game.presentationEvents.emplace_back(BattleDeathsEvent{captureBattleScene(game)});
+    if (needeffect) events_.emplace_back(BattleDeathsEvent{captureBattleScene()});
     // 设置Dead并清除位置
     for (int i = 0; i < data_->battleRoleCount; i++)
     {
-        if (game.state.roles[data_->battleRoles[i].rnum].CurrentHP <= 0)
+        if (inputs().state.roles[data_->battleRoles[i].rnum].CurrentHP <= 0)
         {
             data_->battleRoles[i].Dead = 1;
             data_->battleField[2][data_->battleRoles[i].X][data_->battleRoles[i].Y] = -1;
@@ -420,7 +418,7 @@ void BattleSystem::wait(int bnum)
     }
 }
 
-void BattleSystem::restoreRoleStatus(BattleExecution& game)
+void BattleSystem::restoreRoleStatus()
 {
     for (int i = 0; i < data_->battleRoleCount; i++)
     {
@@ -428,49 +426,49 @@ void BattleSystem::restoreRoleStatus(BattleExecution& game)
         // 我方恢复部分生命、内力；敌方恢复全部
         if (data_->battleRoles[i].Team == 0)
         {
-            game.campaign.setRoleStat(rnum, RoleStat::CurrentHP, game.state.roles[rnum].CurrentHP + game.state.roles[rnum].MaxHP / 2);
-            if (game.state.roles[rnum].CurrentHP <= 0)
+            campaign_.setRoleStat(rnum, RoleStat::CurrentHP, inputs().state.roles[rnum].CurrentHP + inputs().state.roles[rnum].MaxHP / 2);
+            if (inputs().state.roles[rnum].CurrentHP <= 0)
             {
-                game.campaign.setRoleStat(rnum, RoleStat::CurrentHP, 1);
+                campaign_.setRoleStat(rnum, RoleStat::CurrentHP, 1);
             }
-            if (game.state.roles[rnum].CurrentHP > game.state.roles[rnum].MaxHP)
+            if (inputs().state.roles[rnum].CurrentHP > inputs().state.roles[rnum].MaxHP)
             {
-                game.campaign.setRoleStat(rnum, RoleStat::CurrentHP, game.state.roles[rnum].MaxHP);
+                campaign_.setRoleStat(rnum, RoleStat::CurrentHP, inputs().state.roles[rnum].MaxHP);
             }
-            game.campaign.setRoleStat(rnum, RoleStat::CurrentMP, game.state.roles[rnum].CurrentMP + game.state.roles[rnum].MaxMP / 20);
-            if (game.state.roles[rnum].CurrentMP > game.state.roles[rnum].MaxMP)
+            campaign_.setRoleStat(rnum, RoleStat::CurrentMP, inputs().state.roles[rnum].CurrentMP + inputs().state.roles[rnum].MaxMP / 20);
+            if (inputs().state.roles[rnum].CurrentMP > inputs().state.roles[rnum].MaxMP)
             {
-                game.campaign.setRoleStat(rnum, RoleStat::CurrentMP, game.state.roles[rnum].MaxMP);
+                campaign_.setRoleStat(rnum, RoleStat::CurrentMP, inputs().state.roles[rnum].MaxMP);
             }
-            game.campaign.setRoleStat(rnum, RoleStat::PhyPower, game.state.roles[rnum].PhyPower + game.content.maxPhysicalPower / 10);
-            if (game.state.roles[rnum].PhyPower > game.content.maxPhysicalPower)
+            campaign_.setRoleStat(rnum, RoleStat::PhyPower, inputs().state.roles[rnum].PhyPower + inputs().content.maxPhysicalPower / 10);
+            if (inputs().state.roles[rnum].PhyPower > inputs().content.maxPhysicalPower)
             {
-                game.campaign.setRoleStat(rnum, RoleStat::PhyPower, game.content.maxPhysicalPower);
+                campaign_.setRoleStat(rnum, RoleStat::PhyPower, inputs().content.maxPhysicalPower);
             }
         }
         else
         {
-            game.campaign.setRoleStat(rnum, RoleStat::Hurt, 0);
-            game.campaign.setRoleStat(rnum, RoleStat::Poison, 0);
-            game.campaign.setRoleStat(rnum, RoleStat::CurrentHP, game.state.roles[rnum].MaxHP);
-            game.campaign.setRoleStat(rnum, RoleStat::CurrentMP, game.state.roles[rnum].MaxMP);
-            game.campaign.setRoleStat(rnum, RoleStat::PhyPower, game.content.maxPhysicalPower * 9 / 10);
+            campaign_.setRoleStat(rnum, RoleStat::Hurt, 0);
+            campaign_.setRoleStat(rnum, RoleStat::Poison, 0);
+            campaign_.setRoleStat(rnum, RoleStat::CurrentHP, inputs().state.roles[rnum].MaxHP);
+            campaign_.setRoleStat(rnum, RoleStat::CurrentMP, inputs().state.roles[rnum].MaxMP);
+            campaign_.setRoleStat(rnum, RoleStat::PhyPower, inputs().content.maxPhysicalPower * 9 / 10);
         }
     }
 }
 
-void BattleSystem::awardBattleExperience(BattleExecution& game, int i)
+void BattleSystem::awardBattleExperience(int i)
 {
     const int pmax = 65535;
-    const int amount = calRNum(game.state, 0);
+    const int amount = calRNum(inputs().state, 0);
     int rnum = data_->battleRoles[i].rnum;
     int basicvalue = data_->battleRoles[i].ExpGot;
-    int p = std::min(game.state.roles[rnum].Exp + basicvalue, pmax);
-    game.campaign.setRoleStat(rnum, RoleStat::Exp, p);
-    p = std::min(game.state.roles[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
-    game.campaign.setRoleStat(rnum, RoleStat::ExpForBook, p);
-    p = std::min(game.state.roles[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
-    game.campaign.setRoleStat(rnum, RoleStat::ExpForMakeItem, p);
+    int p = std::min(inputs().state.roles[rnum].Exp + basicvalue, pmax);
+    campaign_.setRoleStat(rnum, RoleStat::Exp, p);
+    p = std::min(inputs().state.roles[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
+    campaign_.setRoleStat(rnum, RoleStat::ExpForBook, p);
+    p = std::min(inputs().state.roles[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
+    campaign_.setRoleStat(rnum, RoleStat::ExpForMakeItem, p);
 
     if (amount > 0)
     {
@@ -480,51 +478,51 @@ void BattleSystem::awardBattleExperience(BattleExecution& game, int i)
     {
         basicvalue = 0;
     }
-    basicvalue = (int)(basicvalue * game.state.expRate);
+    basicvalue = (int)(basicvalue * inputs().state.expRate);
     if (data_->battleRoles[i].Team == 0 && data_->battleRoles[i].Dead == 0)
     {
-        p = std::min(game.state.roles[rnum].Exp + basicvalue, pmax);
-        game.campaign.setRoleStat(rnum, RoleStat::Exp, p);
-        p = std::min(game.state.roles[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
-        game.campaign.setRoleStat(rnum, RoleStat::ExpForBook, p);
-        p = std::min(game.state.roles[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
-        game.campaign.setRoleStat(rnum, RoleStat::ExpForMakeItem, p);
-        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Experience, rnum,
-            game.state.roles[rnum], data_->battleRoles[i].ExpGot + basicvalue});
+        p = std::min(inputs().state.roles[rnum].Exp + basicvalue, pmax);
+        campaign_.setRoleStat(rnum, RoleStat::Exp, p);
+        p = std::min(inputs().state.roles[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
+        campaign_.setRoleStat(rnum, RoleStat::ExpForBook, p);
+        p = std::min(inputs().state.roles[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
+        campaign_.setRoleStat(rnum, RoleStat::ExpForMakeItem, p);
+        events_.emplace_back(RoleProgressEvent{RoleProgressKind::Experience, rnum,
+            inputs().state.roles[rnum], data_->battleRoles[i].ExpGot + basicvalue});
     }
 }
 
-bool BattleSystem::advanceBattleLevel(BattleExecution& game, int actor)
+bool BattleSystem::advanceBattleLevel(int actor)
 {
     const int role = data_->battleRoles[actor].rnum;
-    const int levels = game.campaign.advanceRoleLevels(game, role);
+    const int levels = campaign_.advanceRoleLevels(role);
     if (levels > 0 && data_->battleRoles[actor].Team == 0)
-        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Level, role, game.state.roles[role], levels});
+        events_.emplace_back(RoleProgressEvent{RoleProgressKind::Level, role, inputs().state.roles[role], levels});
     return levels > 0;
 }
 
-void BattleSystem::advanceBattleBook(BattleExecution& game, int i)
+void BattleSystem::advanceBattleBook(int i)
 {
     int rnum = data_->battleRoles[i].rnum;
-    int inum = game.state.roles[rnum].PracticeBook;
+    int inum = inputs().state.roles[rnum].PracticeBook;
     if (inum < 0)
     {
         return;
     }
-    int mnum = game.state.items[inum].Magic;
+    int mnum = inputs().state.items[inum].Magic;
     int mlevel = 0;
     if (mnum > 0)
     {
         for (int m = 0; m < 10; m++)
         {
-            if (game.state.roles[rnum].Magic[m] == mnum)
+            if (inputs().state.roles[rnum].Magic[m] == mnum)
             {
-                mlevel = game.state.roles[rnum].MagLevel[m] / 100 + 1;
+                mlevel = inputs().state.roles[rnum].MagLevel[m] / 100 + 1;
                 break;
             }
         }
     }
-    int ap = 7 - game.state.roles[rnum].Aptitude / 15;
+    int ap = 7 - inputs().state.roles[rnum].Aptitude / 15;
     int times = 0;
     // 如果可以练出武功则计算次数
     if (mnum > 0)
@@ -532,15 +530,15 @@ void BattleSystem::advanceBattleBook(BattleExecution& game, int i)
         int p = 0;
         while (mlevel < 10)
         {
-            int needexp = mlevel * game.state.items[inum].NeedExp * ap;
+            int needexp = mlevel * inputs().state.items[inum].NeedExp * ap;
             if (mlevel == 0)
             {
-                needexp = game.state.items[inum].NeedExp * ap;
+                needexp = inputs().state.items[inum].NeedExp * ap;
             }
-            if (game.state.roles[rnum].ExpForBook >= needexp && mlevel < 10)
+            if (inputs().state.roles[rnum].ExpForBook >= needexp && mlevel < 10)
             {
-                game.campaign.changeRoleStat(rnum, RoleStat::ExpForBook, -(needexp));
-                game.campaign.learnMagic(rnum, mnum);
+                campaign_.changeRoleStat(rnum, RoleStat::ExpForBook, -(needexp));
+                campaign_.learnMagic(rnum, mnum);
                 mlevel++;
                 times++;
             }
@@ -556,62 +554,62 @@ void BattleSystem::advanceBattleBook(BattleExecution& game, int i)
         }
         if (times > 0)
         {
-            const auto before = game.state.roles[rnum];
-            game.campaign.applyItem(rnum, inum, times);
-            game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
-                game.state.roles[rnum], times, cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), before});
+            const auto before = inputs().state.roles[rnum];
+            campaign_.applyItem(rnum, inum, times);
+            events_.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
+                inputs().state.roles[rnum], times, cp950toutf8(inputs().state.items[inum].Name, sizeof(inputs().state.items[inum].Name)), before});
         }
     }
     else
     {
         // 无武功的书：直接消耗经验吃
-        int needexp_val = std::max(1, game.state.items[inum].NeedExp * ap);
-        times = game.state.roles[rnum].ExpForBook / needexp_val;
+        int needexp_val = std::max(1, inputs().state.items[inum].NeedExp * ap);
+        times = inputs().state.roles[rnum].ExpForBook / needexp_val;
         if (times > 0)
         {
-            const auto before = game.state.roles[rnum];
-            int actual = game.campaign.applyItem(rnum, inum, times);
-            game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
-                game.state.roles[rnum], actual, cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), before});
-            game.campaign.changeRoleStat(rnum, RoleStat::ExpForBook, -(game.state.items[inum].NeedExp * ap * actual));
+            const auto before = inputs().state.roles[rnum];
+            int actual = campaign_.applyItem(rnum, inum, times);
+            events_.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
+                inputs().state.roles[rnum], actual, cp950toutf8(inputs().state.items[inum].Name, sizeof(inputs().state.items[inum].Name)), before});
+            campaign_.changeRoleStat(rnum, RoleStat::ExpForBook, -(inputs().state.items[inum].NeedExp * ap * actual));
         }
     }
     // 是否能够炼出物品
-    if (game.state.roles[rnum].ExpForMakeItem >= game.state.items[inum].NeedExpForItem
-        && game.state.items[inum].NeedExpForItem > 0
+    if (inputs().state.roles[rnum].ExpForMakeItem >= inputs().state.items[inum].NeedExpForItem
+        && inputs().state.items[inum].NeedExpForItem > 0
         && data_->battleRoles[i].Team == 0)
     {
         int p2 = 0;
         for (int i2 = 0; i2 < 5; i2++)
         {
-            if (game.state.items[inum].GetItem[i2] >= 0)
+            if (inputs().state.items[inum].GetItem[i2] >= 0)
             {
                 p2++;
             }
         }
-        p2 = game.random.next() % std::max(1, p2);
-        int needitem = game.state.items[inum].NeedMaterial;
-        if (game.state.items[inum].GetItem[p2] >= 0)
+        p2 = random_.next() % std::max(1, p2);
+        int needitem = inputs().state.items[inum].NeedMaterial;
+        if (inputs().state.items[inum].GetItem[p2] >= 0)
         {
-            int needitemamount = game.state.items[inum].NeedMatAmount[p2];
+            int needitemamount = inputs().state.items[inum].NeedMatAmount[p2];
             int itemamount = 0;
-            for (int i2 = 0; i2 < game.content.maxItemAmount; i2++)
+            for (int i2 = 0; i2 < inputs().content.maxItemAmount; i2++)
             {
-                if (game.state.inventory[i2].Number == needitem)
+                if (inputs().state.inventory[i2].Number == needitem)
                 {
-                    itemamount = game.state.inventory[i2].Amount;
+                    itemamount = inputs().state.inventory[i2].Amount;
                     break;
                 }
             }
             if (needitemamount <= itemamount)
             {
-                const int item = game.state.items[inum].GetItem[p2];
-                const int quantity = 1 + game.random.next() % 5;
-                game.campaign.changeItemQuantity(item, quantity);
-                game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Crafted, rnum,
-                    game.state.roles[rnum], quantity, cp950toutf8(game.state.items[item].Name, sizeof(game.state.items[item].Name))});
-                game.campaign.changeItemQuantity(needitem, -needitemamount);
-                game.campaign.setRoleStat(rnum, RoleStat::ExpForMakeItem, 0);
+                const int item = inputs().state.items[inum].GetItem[p2];
+                const int quantity = 1 + random_.next() % 5;
+                campaign_.changeItemQuantity(item, quantity);
+                events_.emplace_back(RoleProgressEvent{RoleProgressKind::Crafted, rnum,
+                    inputs().state.roles[rnum], quantity, cp950toutf8(inputs().state.items[item].Name, sizeof(inputs().state.items[item].Name))});
+                campaign_.changeItemQuantity(needitem, -needitemamount);
+                campaign_.setRoleStat(rnum, RoleStat::ExpForMakeItem, 0);
             }
         }
     }
@@ -630,7 +628,7 @@ int calRNum(const GameStateView& state, int team)
     return cnt;
 }
 
-void BattleSystem::prepareBattleActionAnimation(BattleExecution& game, int bnum, int mode, int mnum)
+void BattleSystem::prepareBattleActionAnimation(int bnum, int mode, int mnum)
 {
     if (mode < 0 || mode >= 5) throw std::runtime_error("Invalid battle animation mode");
     int rnum = data_->battleRoles[bnum].rnum;
@@ -674,7 +672,7 @@ void BattleSystem::prepareBattleActionAnimation(BattleExecution& game, int bnum,
         }
     }
 
-    if (game.state.roles[rnum].AmiFrameNum[mode] > 0)
+    if (inputs().state.roles[rnum].AmiFrameNum[mode] > 0)
     {
         int beginPic = 0;
         for (int i = 0; i < 5; i++)
@@ -683,10 +681,10 @@ void BattleSystem::prepareBattleActionAnimation(BattleExecution& game, int bnum,
             {
                 break;
             }
-            beginPic += game.state.roles[rnum].AmiFrameNum[i] * 4;
+            beginPic += inputs().state.roles[rnum].AmiFrameNum[i] * 4;
         }
-        beginPic += data_->battleRoles[bnum].Face * game.state.roles[rnum].AmiFrameNum[mode];
-        int endPic = beginPic + game.state.roles[rnum].AmiFrameNum[mode] - 1;
+        beginPic += data_->battleRoles[bnum].Face * inputs().state.roles[rnum].AmiFrameNum[mode];
+        int endPic = beginPic + inputs().state.roles[rnum].AmiFrameNum[mode] - 1;
         if (beginPic < 0 || beginPic > endPic)
         {
             beginPic = 0;
@@ -694,21 +692,21 @@ void BattleSystem::prepareBattleActionAnimation(BattleExecution& game, int bnum,
         }
 
         data_->battleRoles[bnum].Pic = endPic;
-        game.presentationEvents.emplace_back(BattleActionAnimationEvent{captureBattleScene(game), bnum, beginPic, endPic,
-            beginPic + game.state.roles[rnum].SoundDelay[mode] - 1, mnum >= 0 ? game.state.magics[mnum].SoundNum : -1});
+        events_.emplace_back(BattleActionAnimationEvent{captureBattleScene(), bnum, beginPic, endPic,
+            beginPic + inputs().state.roles[rnum].SoundDelay[mode] - 1, mnum >= 0 ? inputs().state.magics[mnum].SoundNum : -1});
     }
 }
 
-void BattleSystem::usePoison(BattleExecution& game, int bnum, bool targeted)
+void BattleSystem::usePoison(int bnum, bool targeted)
 {
     int rnum = data_->battleRoles[bnum].rnum;
-    int poi = game.state.roles[rnum].UsePoi;
+    int poi = inputs().state.roles[rnum].UsePoi;
     int step = poi / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    calCanSelect(game.state, bnum, BattleSelectionMode::TargetInRange, step);
+    calCanSelect(bnum, BattleSelectionMode::TargetInRange, step);
     bool select = targeted;
     if (!targeted)
     {
@@ -718,9 +716,9 @@ void BattleSystem::usePoison(BattleExecution& game, int bnum, bool targeted)
         {
             if (data_->battleRoles[i].Dead == 0 && data_->battleRoles[i].Team != data_->battleRoles[bnum].Team)
             {
-                if (game.state.roles[data_->battleRoles[i].rnum].DefPoi <= minDefPoi && game.state.roles[data_->battleRoles[i].rnum].Poison < 99 && data_->battleField[3][data_->battleRoles[i].X][data_->battleRoles[i].Y] >= 0)
+                if (inputs().state.roles[data_->battleRoles[i].rnum].DefPoi <= minDefPoi && inputs().state.roles[data_->battleRoles[i].rnum].Poison < 99 && data_->battleField[3][data_->battleRoles[i].X][data_->battleRoles[i].Y] >= 0)
                 {
-                    minDefPoi = game.state.roles[data_->battleRoles[i].rnum].DefPoi;
+                    minDefPoi = inputs().state.roles[data_->battleRoles[i].rnum].DefPoi;
                     select = true;
                     data_->battleAimX = data_->battleRoles[i].X;
                     data_->battleAimY = data_->battleRoles[i].Y;
@@ -731,32 +729,32 @@ void BattleSystem::usePoison(BattleExecution& game, int bnum, bool targeted)
     if (data_->battleField[2][data_->battleAimX][data_->battleAimY] >= 0 && select)
     {
         data_->battleRoles[bnum].Acted = 1;
-        game.campaign.paySkillCost(game, rnum, BattleSkill::Poison);
+        campaign_.paySkillCost(rnum, BattleSkill::Poison);
         int bnum1 = data_->battleField[2][data_->battleAimX][data_->battleAimY];
         if (data_->battleRoles[bnum1].Team != data_->battleRoles[bnum].Team)
         {
             int rnum1 = data_->battleRoles[bnum1].rnum;
-            int addpoi = game.campaign.poison(game, rnum, rnum1);
-            battleRules(game).awardSkillExperience(game, bnum, bnum1, addpoi);
+            int addpoi = campaign_.poison(rnum, rnum1);
+            battleRules(policy()).awardSkillExperience(*this, bnum, bnum1, addpoi);
             data_->battleRoles[bnum1].ShowNumber = addpoi;
-            setAnimationPosition(game, 0, 0);
-            prepareBattleActionAnimation(game, bnum, 0);
-            emitBattleEffect(game, bnum, 30, 0);
-            emitBattleNumbers(game, 2);
+            setAnimationPosition(0, 0);
+            prepareBattleActionAnimation(bnum, 0);
+            emitBattleEffect(bnum, 30, 0);
+            emitBattleNumbers(2);
         }
     }
 }
 
-void BattleSystem::medicine(BattleExecution& game, int bnum, bool targeted)
+void BattleSystem::medicine(int bnum, bool targeted)
 {
     int rnum = data_->battleRoles[bnum].rnum;
-    int med = game.state.roles[rnum].Medicine;
+    int med = inputs().state.roles[rnum].Medicine;
     int step = med / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    calCanSelect(game.state, bnum, BattleSelectionMode::TargetInRange, step);
+    calCanSelect(bnum, BattleSelectionMode::TargetInRange, step);
     bool select = targeted;
     if (!targeted)
     {
@@ -768,32 +766,32 @@ void BattleSystem::medicine(BattleExecution& game, int bnum, bool targeted)
     if (data_->battleField[2][data_->battleAimX][data_->battleAimY] >= 0 && select)
     {
         data_->battleRoles[bnum].Acted = 1;
-        game.campaign.paySkillCost(game, rnum, BattleSkill::Medicine);
+        campaign_.paySkillCost(rnum, BattleSkill::Medicine);
         int bnum1 = data_->battleField[2][data_->battleAimX][data_->battleAimY];
         if (data_->battleRoles[bnum1].Team == data_->battleRoles[bnum].Team)
         {
             int rnum1 = data_->battleRoles[bnum1].rnum;
-            int addlife = effectMedcine(game, rnum, rnum1);
+            int addlife = campaign_.healPartyMember(rnum, rnum1);
             data_->battleRoles[bnum1].ShowNumber = addlife;
-            battleRules(game).awardSkillExperience(game, bnum, bnum1, addlife);
-            setAnimationPosition(game, 0, 0);
-            prepareBattleActionAnimation(game, bnum, 0);
-            emitBattleEffect(game, bnum, 0, 1);
-            emitBattleNumbers(game, 3);
+            battleRules(policy()).awardSkillExperience(*this, bnum, bnum1, addlife);
+            setAnimationPosition(0, 0);
+            prepareBattleActionAnimation(bnum, 0);
+            emitBattleEffect(bnum, 0, 1);
+            emitBattleNumbers(3);
         }
     }
 }
 
-void BattleSystem::medPoison(BattleExecution& game, int bnum, bool targeted)
+void BattleSystem::medPoison(int bnum, bool targeted)
 {
     int rnum = data_->battleRoles[bnum].rnum;
-    int medpoi = game.state.roles[rnum].MedPoi;
+    int medpoi = inputs().state.roles[rnum].MedPoi;
     int step = medpoi / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    calCanSelect(game.state, bnum, BattleSelectionMode::TargetInRange, step);
+    calCanSelect(bnum, BattleSelectionMode::TargetInRange, step);
     bool select = targeted;
     if (!targeted)
     {
@@ -805,33 +803,33 @@ void BattleSystem::medPoison(BattleExecution& game, int bnum, bool targeted)
     if (data_->battleField[2][data_->battleAimX][data_->battleAimY] >= 0 && select)
     {
         data_->battleRoles[bnum].Acted = 1;
-        game.campaign.paySkillCost(game, rnum, BattleSkill::Detox);
+        campaign_.paySkillCost(rnum, BattleSkill::Detox);
         int bnum1 = data_->battleField[2][data_->battleAimX][data_->battleAimY];
         if (data_->battleRoles[bnum1].Team == data_->battleRoles[bnum].Team)
         {
             int rnum1 = data_->battleRoles[bnum1].rnum;
-            int minuspoi = effectMedPoison(game, rnum, rnum1);
+            int minuspoi = campaign_.detoxPartyMember(rnum, rnum1);
             data_->battleRoles[bnum1].ShowNumber = minuspoi;
-            battleRules(game).awardSkillExperience(game, bnum, bnum1, minuspoi);
-            setAnimationPosition(game, 0, 0);
-            prepareBattleActionAnimation(game, bnum, 0);
-            emitBattleEffect(game, bnum, 36, 1);
-            emitBattleNumbers(game, 4);
+            battleRules(policy()).awardSkillExperience(*this, bnum, bnum1, minuspoi);
+            setAnimationPosition(0, 0);
+            prepareBattleActionAnimation(bnum, 0);
+            emitBattleEffect(bnum, 36, 1);
+            emitBattleNumbers(4);
         }
     }
 }
 
-void BattleSystem::useHiddenWeapon(BattleExecution& game, int bnum, int inum, bool targeted)
+void BattleSystem::useHiddenWeapon(int bnum, int inum, bool targeted)
 {
     int rnum = data_->battleRoles[bnum].rnum;
-    int hidden = game.state.roles[rnum].HidWeapon;
+    int hidden = inputs().state.roles[rnum].HidWeapon;
     int step = hidden / 15 + 1;
-    calCanSelect(game.state, bnum, BattleSelectionMode::TargetInRange, step);
+    calCanSelect(bnum, BattleSelectionMode::TargetInRange, step);
     bool select = targeted;
-    int eventnum = (inum < 0) ? -1 : game.state.items[inum].Unknown7;
+    int eventnum = (inum < 0) ? -1 : inputs().state.items[inum].Unknown7;
     if (eventnum > 0)
     {
-        game.transfer.script = ScriptInvocation{eventnum};
+        transfer_.script = ScriptInvocation{eventnum};
         return;
     }
 
@@ -846,14 +844,14 @@ void BattleSystem::useHiddenWeapon(BattleExecution& game, int bnum, int inum, bo
         {
             inum = -1;
             int maxhurt = 0;
-            for (int i = 0; i < game.content.maxItemAmount; i++)
+            for (int i = 0; i < inputs().content.maxItemAmount; i++)
             {
-                if (game.state.inventory[i].Amount > 0 && game.state.inventory[i].Number >= 0)
+                if (inputs().state.inventory[i].Amount > 0 && inputs().state.inventory[i].Number >= 0)
                 {
-                    if (game.state.items[game.state.inventory[i].Number].ItemType == 4 && game.state.items[game.state.inventory[i].Number].AddCurrentHP < maxhurt)
+                    if (inputs().state.items[inputs().state.inventory[i].Number].ItemType == 4 && inputs().state.items[inputs().state.inventory[i].Number].AddCurrentHP < maxhurt)
                     {
-                        maxhurt = game.state.items[game.state.inventory[i].Number].AddCurrentHP;
-                        inum = game.state.inventory[i].Number;
+                        maxhurt = inputs().state.items[inputs().state.inventory[i].Number].AddCurrentHP;
+                        inum = inputs().state.inventory[i].Number;
                     }
                 }
             }
@@ -864,12 +862,12 @@ void BattleSystem::useHiddenWeapon(BattleExecution& game, int bnum, int inum, bo
             int maxhurt = 0;
             for (int i = 0; i < 4; i++)
             {
-                if (game.state.roles[rnum].TakingItemAmount[i] > 0 && game.state.roles[rnum].TakingItem[i] >= 0)
+                if (inputs().state.roles[rnum].TakingItemAmount[i] > 0 && inputs().state.roles[rnum].TakingItem[i] >= 0)
                 {
-                    int itemNum = game.state.roles[rnum].TakingItem[i];
-                    if (game.state.items[itemNum].ItemType == 4 && game.state.items[itemNum].AddCurrentHP < maxhurt)
+                    int itemNum = inputs().state.roles[rnum].TakingItem[i];
+                    if (inputs().state.items[itemNum].ItemType == 4 && inputs().state.items[itemNum].AddCurrentHP < maxhurt)
                     {
-                        maxhurt = game.state.items[itemNum].AddCurrentHP;
+                        maxhurt = inputs().state.items[itemNum].AddCurrentHP;
                         inum = itemNum;
                     }
                 }
@@ -881,71 +879,71 @@ void BattleSystem::useHiddenWeapon(BattleExecution& game, int bnum, int inum, bo
             data_->battleRoles[bnum].Acted = 1;
             if (data_->battleRoles[bnum].Team == 0)
             {
-                game.campaign.changeItemQuantity(inum, -1);
+                campaign_.changeItemQuantity(inum, -1);
             }
             else
             {
-                game.campaign.changePersonalItemQuantity(rnum, inum, -1);
+                campaign_.changePersonalItemQuantity(rnum, inum, -1);
             }
 
             int bnum1 = data_->battleField[2][data_->battleAimX][data_->battleAimY];
             if (data_->battleRoles[bnum1].Team != data_->battleRoles[bnum].Team)
             {
-                int hurt = battleRules(game).hiddenWeapon(game, bnum, bnum1, game.state.items[inum]);
+                int hurt = battleRules(policy()).hiddenWeapon(*this, bnum, bnum1, inputs().state.items[inum]);
                 data_->battleRoles[bnum1].ShowNumber = hurt;
-                setAnimationPosition(game, 0, 0);
-                emitBattleCaption(game, inum, 1);
-                prepareBattleActionAnimation(game, bnum, 0);
-                emitBattleEffect(game, bnum, game.state.items[inum].AmiNum);
-                emitBattleNumbers(game, 0);
+                setAnimationPosition(0, 0);
+                emitBattleCaption(inum, 1);
+                prepareBattleActionAnimation(bnum, 0);
+                emitBattleEffect(bnum, inputs().state.items[inum].AmiNum);
+                emitBattleNumbers(0);
             }
         }
     }
 }
 
-void BattleSystem::rest(BattleExecution& game, int bnum)
+void BattleSystem::rest(int bnum)
 {
     data_->battleRoles[bnum].Acted = 1;
-    battleRules(game).rest(game, bnum);
+    battleRules(policy()).rest(*this, bnum);
 }
 
 // ---- AI ----
 
-void BattleSystem::autoBattle(BattleExecution& game, int bnum)
+void BattleSystem::autoBattle(int bnum)
 {
     int rnum = data_->battleRoles[bnum].rnum;
-    game.presentationEvents.emplace_back(BattleActorReadyEvent{captureBattleScene(game), bnum});
+    events_.emplace_back(BattleActorReadyEvent{captureBattleScene(), bnum});
 
     if (((data_->battleRoles[bnum].Team == 0) && (data_->battleRoles[bnum].AutoMode == 2)) || (data_->battleRoles[bnum].Team != 0))
     {
-        if (data_->battleRoles[bnum].Acted != 1 && game.state.roles[rnum].CurrentHP < game.state.roles[rnum].MaxHP / 5)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.roles[rnum].CurrentHP < inputs().state.roles[rnum].MaxHP / 5)
         {
-            if (game.random.next() % 100 < 70)
+            if (random_.next() % 100 < 70)
             {
-                if (game.state.roles[rnum].Medicine >= 50 && game.state.roles[rnum].PhyPower >= 50 && game.random.next() % 100 < 50)
+                if (inputs().state.roles[rnum].Medicine >= 50 && inputs().state.roles[rnum].PhyPower >= 50 && random_.next() % 100 < 50)
                 {
-                    medicine(game, bnum);
+                    medicine(bnum);
                 }
                 else
                 {
-                    autoUseItem(game, bnum, &TItem::AddCurrentHP);
+                    autoUseItem(bnum, &TItem::AddCurrentHP);
                 }
             }
         }
 
-        if (data_->battleRoles[bnum].Acted != 1 && game.state.roles[rnum].CurrentMP < game.state.roles[rnum].MaxMP / 5)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.roles[rnum].CurrentMP < inputs().state.roles[rnum].MaxMP / 5)
         {
-            if (game.random.next() % 100 < 60)
+            if (random_.next() % 100 < 60)
             {
-                autoUseItem(game, bnum, &TItem::AddCurrentMP);
+                autoUseItem(bnum, &TItem::AddCurrentMP);
             }
         }
 
-        if (data_->battleRoles[bnum].Acted != 1 && game.state.roles[rnum].PhyPower < 20)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.roles[rnum].PhyPower < 20)
         {
-            if (game.random.next() % 100 < 80)
+            if (random_.next() % 100 < 80)
             {
-                autoUseItem(game, bnum, &TItem::AddPhyPower);
+                autoUseItem(bnum, &TItem::AddPhyPower);
             }
         }
     }
@@ -957,11 +955,11 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
         int targetX = -1;
         int targetY = -1;
 
-        if (data_->battleRoles[bnum].Acted != 1 && game.state.roles[rnum].Medicine > 50 && game.state.roles[rnum].PhyPower >= 70)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.roles[rnum].Medicine > 50 && inputs().state.roles[rnum].PhyPower >= 70)
         {
-            if (game.random.next() % 100 < 50)
+            if (random_.next() % 100 < 50)
             {
-                const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Ally, 0, 17, PropertyPreference::Lowest, TargetCondition::NeedsHealing});
+                const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Ally, 0, 17, PropertyPreference::Lowest, TargetCondition::NeedsHealing});
                 moveX = choice.move.x;
                 moveY = choice.move.y;
                 targetX = choice.target.x;
@@ -970,19 +968,19 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
                 {
                     data_->battleAimX = moveX;
                     data_->battleAimY = moveY;
-                    moveBattleActor(game, bnum);
+                    moveBattleActor(bnum);
                     data_->battleAimX = targetX;
                     data_->battleAimY = targetY;
-                    medicine(game, bnum);
+                    medicine(bnum);
                 }
             }
         }
 
-        if (data_->battleRoles[bnum].Acted != 1 && game.state.roles[rnum].MedPoi > 50 && game.state.roles[rnum].PhyPower >= 70)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.roles[rnum].MedPoi > 50 && inputs().state.roles[rnum].PhyPower >= 70)
         {
-            if (game.random.next() % 100 < 50)
+            if (random_.next() % 100 < 50)
             {
-                const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Ally, 0, 20, PropertyPreference::Highest, TargetCondition::NeedsDetox});
+                const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Ally, 0, 20, PropertyPreference::Highest, TargetCondition::NeedsDetox});
                 moveX = choice.move.x;
                 moveY = choice.move.y;
                 targetX = choice.target.x;
@@ -991,19 +989,19 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
                 {
                     data_->battleAimX = moveX;
                     data_->battleAimY = moveY;
-                    moveBattleActor(game, bnum);
+                    moveBattleActor(bnum);
                     data_->battleAimX = targetX;
                     data_->battleAimY = targetY;
-                    medPoison(game, bnum);
+                    medPoison(bnum);
                 }
             }
         }
 
-        if (data_->battleRoles[bnum].Acted != 1 && game.state.roles[rnum].UsePoi > game.state.roles[rnum].Attack && game.state.roles[rnum].PhyPower >= 60)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.roles[rnum].UsePoi > inputs().state.roles[rnum].Attack && inputs().state.roles[rnum].PhyPower >= 60)
         {
-            if (game.random.next() % 100 < 50)
+            if (random_.next() % 100 < 50)
             {
-                const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Enemy, std::min(game.state.roles[rnum].UsePoi / 15 + 1, 15), 49, PropertyPreference::Lowest, TargetCondition::Any});
+                const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Enemy, std::min(inputs().state.roles[rnum].UsePoi / 15 + 1, 15), 49, PropertyPreference::Lowest, TargetCondition::Any});
                 moveX = choice.move.x;
                 moveY = choice.move.y;
                 targetX = choice.target.x;
@@ -1012,10 +1010,10 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
                 {
                     data_->battleAimX = moveX;
                     data_->battleAimY = moveY;
-                    moveBattleActor(game, bnum);
+                    moveBattleActor(bnum);
                     data_->battleAimX = targetX;
                     data_->battleAimY = targetY;
-                    usePoison(game, bnum);
+                    usePoison(bnum);
                 }
             }
         }
@@ -1024,21 +1022,21 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
     // 暗器：HidWeapon > Attack 或没有攻击武功时使用暗器
     // 适用于策略型(AutoMode==2)、全攻型(AutoMode==1)及敌方
     if ((((data_->battleRoles[bnum].Team == 0) && ((data_->battleRoles[bnum].AutoMode == 1) || (data_->battleRoles[bnum].AutoMode == 2))) || (data_->battleRoles[bnum].Team != 0))
-        && data_->battleRoles[bnum].Acted != 1 && game.state.roles[rnum].HidWeapon > 0 && game.state.roles[rnum].PhyPower >= 30)
+        && data_->battleRoles[bnum].Acted != 1 && inputs().state.roles[rnum].HidWeapon > 0 && inputs().state.roles[rnum].PhyPower >= 30)
     {
         bool hasNoMagic = true;
         for (int i = 0; i < 10; i++)
         {
-            if (game.state.roles[rnum].Magic[i] > 0)
+            if (inputs().state.roles[rnum].Magic[i] > 0)
             {
                 hasNoMagic = false;
                 break;
             }
         }
-        if (game.state.roles[rnum].HidWeapon > game.state.roles[rnum].Attack || hasNoMagic)
+        if (inputs().state.roles[rnum].HidWeapon > inputs().state.roles[rnum].Attack || hasNoMagic)
         {
             int moveX = data_->battleAimX, moveY = data_->battleAimY, targetX = -1, targetY = -1;
-            const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Enemy, 1, 17, PropertyPreference::Lowest, TargetCondition::Any});
+            const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Enemy, 1, 17, PropertyPreference::Lowest, TargetCondition::Any});
             moveX = choice.move.x;
             moveY = choice.move.y;
             targetX = choice.target.x;
@@ -1047,29 +1045,29 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
             {
                 data_->battleAimX = moveX;
                 data_->battleAimY = moveY;
-                moveBattleActor(game, bnum);
+                moveBattleActor(bnum);
                 data_->battleAimX = targetX;
                 data_->battleAimY = targetY;
-                useHiddenWeapon(game, bnum, -1);
+                useHiddenWeapon(bnum, -1);
             }
         }
     }
 
     if ((((data_->battleRoles[bnum].Team == 0) && ((data_->battleRoles[bnum].AutoMode == 1) || (data_->battleRoles[bnum].AutoMode == 2))) || (data_->battleRoles[bnum].Team != 0))
-        && data_->battleRoles[bnum].Acted != 1 && game.state.roles[rnum].PhyPower >= 10)
+        && data_->battleRoles[bnum].Acted != 1 && inputs().state.roles[rnum].PhyPower >= 10)
     {
-        calCanSelect(game.state, bnum, BattleSelectionMode::Movement, data_->battleRoles[bnum].Step);
+        calCanSelect(bnum, BattleSelectionMode::Movement, data_->battleRoles[bnum].Step);
         int curBx1 = -1, curBy1 = -1, curAx1 = -1, curAy1 = -1;
         int curMnum = -1, curMaxHurt = 0, curlevel = 0, chosenMagicIndex = -1;
         for (int magicIndex = 0; magicIndex < 10; magicIndex++)
         {
-            int mnum = game.state.roles[rnum].Magic[magicIndex];
+            int mnum = inputs().state.roles[rnum].Magic[magicIndex];
             if (mnum > 0)
             {
-                int level = game.state.roles[rnum].MagLevel[magicIndex] / 100 + 1;
-                if (game.state.roles[rnum].CurrentMP < game.state.magics[mnum].NeedMP * ((level + 1) / 2))
+                int level = inputs().state.roles[rnum].MagLevel[magicIndex] / 100 + 1;
+                if (inputs().state.roles[rnum].CurrentMP < inputs().state.magics[mnum].NeedMP * ((level + 1) / 2))
                 {
-                    level = (game.state.roles[rnum].CurrentMP / game.state.magics[mnum].NeedMP) * 2;
+                    level = (inputs().state.roles[rnum].CurrentMP / inputs().state.magics[mnum].NeedMP) * 2;
                 }
                 if (level > 10)
                 {
@@ -1079,7 +1077,7 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
                 {
                     level = 1;
                 }
-                const auto choice = tryMoveAttack(game, {{bnum}, mnum, level});
+                const auto choice = tryMoveAttack({{bnum}, mnum, level});
                 if (choice.damage > curMaxHurt)
                 {
                     curBx1 = choice.move.x;
@@ -1098,12 +1096,12 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
         {
             data_->battleAimX = curBx1;
             data_->battleAimY = curBy1;
-            moveBattleActor(game, bnum);
+            moveBattleActor(bnum);
             data_->battleAimX = curAx1;
             data_->battleAimY = curAy1;
-            setAnimationPosition(game, game.state.magics[curMnum].AttAreaType, game.state.magics[curMnum].MoveDistance[curlevel - 1], game.state.magics[curMnum].AttDistance[curlevel - 1]);
+            setAnimationPosition(inputs().state.magics[curMnum].AttAreaType, inputs().state.magics[curMnum].MoveDistance[curlevel - 1], inputs().state.magics[curMnum].AttDistance[curlevel - 1]);
             data_->battleRoles[bnum].Acted = 1;
-            beginBattleAttack(game.scriptDepth, bnum, chosenMagicIndex, curMnum, curlevel);
+            beginBattleAttack(scriptDepth(), bnum, chosenMagicIndex, curMnum, curlevel);
         }
     }
 
@@ -1111,16 +1109,16 @@ void BattleSystem::autoBattle(BattleExecution& game, int bnum)
     {
         if (((data_->battleRoles[bnum].Team == 0) && ((data_->battleRoles[bnum].AutoMode == 1) || (data_->battleRoles[bnum].AutoMode == 2))) || (data_->battleRoles[bnum].Team != 0))
         {
-            const auto choice = nearestMoveByPro(game, {{bnum}, TargetTeam::Enemy, 1, 0, PropertyPreference::Nearest, TargetCondition::Any});
+            const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Enemy, 1, 0, PropertyPreference::Nearest, TargetCondition::Any});
             data_->battleAimX = choice.move.x;
             data_->battleAimY = choice.move.y;
-            moveBattleActor(game, bnum);
+            moveBattleActor(bnum);
         }
-        rest(game, bnum);
+        rest(bnum);
     }
 }
 
-void BattleSystem::autoUseItem(BattleExecution& game, int bnum, int16_t TItem::*field)
+void BattleSystem::autoUseItem(int bnum, int16_t TItem::*field)
 {
     int rnum = data_->battleRoles[bnum].rnum;
     int p = -1;
@@ -1130,11 +1128,11 @@ void BattleSystem::autoUseItem(BattleExecution& game, int bnum, int16_t TItem::*
     {
         for (int i = 0; i < 4; i++)
         {
-            if (game.state.roles[rnum].TakingItem[i] >= 0)
+            if (inputs().state.roles[rnum].TakingItem[i] >= 0)
             {
-                if (game.state.items[game.state.roles[rnum].TakingItem[i]].*field > temp)
+                if (inputs().state.items[inputs().state.roles[rnum].TakingItem[i]].*field > temp)
                 {
-                    temp = game.state.items[game.state.roles[rnum].TakingItem[i]].*field;
+                    temp = inputs().state.items[inputs().state.roles[rnum].TakingItem[i]].*field;
                     p = i;
                 }
             }
@@ -1142,13 +1140,13 @@ void BattleSystem::autoUseItem(BattleExecution& game, int bnum, int16_t TItem::*
     }
     else
     {
-        for (int i = 0; i < game.content.maxItemAmount; i++)
+        for (int i = 0; i < inputs().content.maxItemAmount; i++)
         {
-            if (game.state.inventory[i].Amount > 0 && game.state.items[game.state.inventory[i].Number].ItemType == 3)
+            if (inputs().state.inventory[i].Amount > 0 && inputs().state.items[inputs().state.inventory[i].Number].ItemType == 3)
             {
-                if (game.state.items[game.state.inventory[i].Number].*field > temp)
+                if (inputs().state.items[inputs().state.inventory[i].Number].*field > temp)
                 {
-                    temp = game.state.items[game.state.inventory[i].Number].*field;
+                    temp = inputs().state.items[inputs().state.inventory[i].Number].*field;
                     p = i;
                 }
             }
@@ -1157,24 +1155,24 @@ void BattleSystem::autoUseItem(BattleExecution& game, int bnum, int16_t TItem::*
 
     if (p >= 0)
     {
-        int inum = (data_->battleRoles[bnum].Team != 0) ? game.state.roles[rnum].TakingItem[p] : game.state.inventory[p].Number;
-        const auto before = game.state.roles[rnum];
-        game.campaign.applyItem(rnum, inum, 1);
-        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, rnum, game.state.roles[rnum], 1,
-            cp950toutf8(game.state.items[inum].Name, sizeof(game.state.items[inum].Name)), before, false});
+        int inum = (data_->battleRoles[bnum].Team != 0) ? inputs().state.roles[rnum].TakingItem[p] : inputs().state.inventory[p].Number;
+        const auto before = inputs().state.roles[rnum];
+        campaign_.applyItem(rnum, inum, 1);
+        events_.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, rnum, inputs().state.roles[rnum], 1,
+            cp950toutf8(inputs().state.items[inum].Name, sizeof(inputs().state.items[inum].Name)), before, false});
         if (data_->battleRoles[bnum].Team != 0)
         {
-            game.campaign.changePersonalItemQuantity(rnum, game.state.roles[rnum].TakingItem[p], -1);
+            campaign_.changePersonalItemQuantity(rnum, inputs().state.roles[rnum].TakingItem[p], -1);
         }
         else
         {
-            game.campaign.changeItemQuantity(game.state.inventory[p].Number, -1);
+            campaign_.changeItemQuantity(inputs().state.inventory[p].Number, -1);
         }
         data_->battleRoles[bnum].Acted = 1;
     }
 }
 
-AttackSearchResult BattleSystem::tryMoveAttack(BattleExecution& game, const AttackSearch& search)
+AttackSearchResult BattleSystem::tryMoveAttack(const AttackSearch& search)
 {
     const int bnum = search.actor.value, mnum = search.magicId, level = search.level;
     AttackSearchResult result;
@@ -1183,9 +1181,9 @@ AttackSearchResult BattleSystem::tryMoveAttack(BattleExecution& game, const Atta
     int aimHurt[64][64];
     memset(aimHurt, 0xFF, sizeof(aimHurt));
 
-    int areaType = game.state.magics[mnum].AttAreaType;
-    int distance = game.state.magics[mnum].MoveDistance[level - 1];
-    int range = game.state.magics[mnum].AttDistance[level - 1];
+    int areaType = inputs().state.magics[mnum].AttAreaType;
+    int distance = inputs().state.magics[mnum].MoveDistance[level - 1];
+    int range = inputs().state.magics[mnum].AttDistance[level - 1];
     int myteam = data_->battleRoles[bnum].Team;
 
     for (int curX = 0; curX < 64; curX++)
@@ -1218,7 +1216,7 @@ AttackSearchResult BattleSystem::tryMoveAttack(BattleExecution& game, const Atta
                     {
                         if (areaType != 3)
                         {
-                            setAnimationPosition2(game.state, curX, curY, i1, i2, areaType, distance, range);
+                            setAnimationPosition2(curX, curY, i1, i2, areaType, distance, range);
                         }
 
                         int temphurt = 0;
@@ -1226,7 +1224,7 @@ AttackSearchResult BattleSystem::tryMoveAttack(BattleExecution& game, const Atta
                         {
                             if (aimHurt[i1][i2] > 0)
                             {
-                                temphurt = aimHurt[i1][i2] + game.random.next() % 5 - game.random.next() % 5;
+                                temphurt = aimHurt[i1][i2] + random_.next() % 5 - random_.next() % 5;
                             }
                         }
                         else
@@ -1237,7 +1235,7 @@ AttackSearchResult BattleSystem::tryMoveAttack(BattleExecution& game, const Atta
                                     && (((areaType != 3) && (data_->battleField[static_cast<int>(BattleLayer::Effect)][data_->battleRoles[i].X][data_->battleRoles[i].Y] > 0))
                                         || ((areaType == 3) && (abs(i1 - data_->battleRoles[i].X) <= range) && (abs(i2 - data_->battleRoles[i].Y) <= range))))
                                 {
-                                    temphurt += calHurtValue2(game, bnum, i, mnum, level);
+                                    temphurt += calHurtValue2(bnum, i, mnum, level);
                                 }
                             }
                             aimHurt[i1][i2] = temphurt;
@@ -1259,14 +1257,14 @@ AttackSearchResult BattleSystem::tryMoveAttack(BattleExecution& game, const Atta
     return result;
 }
 
-MovementSearchResult BattleSystem::nearestMoveByPro(BattleExecution& game, const MovementSearch& search)
+MovementSearchResult BattleSystem::nearestMoveByPro(const MovementSearch& search)
 {
     const int bnum = search.actor.value;
     const int prolist = search.property;
     int keepDis = search.distance;
     const auto preference = search.preference;
     MovementSearchResult result;
-    calCanSelect(game.state, bnum, BattleSelectionMode::Movement, data_->battleRoles[bnum].Step);
+    calCanSelect(bnum, BattleSelectionMode::Movement, data_->battleRoles[bnum].Step);
     int myteam = data_->battleRoles[bnum].Team;
     int mindis = 9999;
     int tempPro = (preference == PropertyPreference::Lowest) ? 10000 : 0;
@@ -1281,13 +1279,13 @@ MovementSearchResult BattleSystem::nearestMoveByPro(BattleExecution& game, const
     int aimX = -1;
     int aimY = -1;
 
-    if (preference != PropertyPreference::Nearest && prolist >= 0 && prolist < (int)(sizeof(game.state.roles[0].Data) / sizeof(game.state.roles[0].Data[0])))
+    if (preference != PropertyPreference::Nearest && prolist >= 0 && prolist < (int)(sizeof(inputs().state.roles[0].Data) / sizeof(inputs().state.roles[0].Data[0])))
     {
         for (int i = 0; i < data_->battleRoleCount; i++)
         {
             int rnum = data_->battleRoles[i].rnum;
             bool teamMatch = (search.team == TargetTeam::Enemy) ? myteam != data_->battleRoles[i].Team : myteam == data_->battleRoles[i].Team;
-            if (teamMatch && data_->battleRoles[i].Dead == 0 && game.state.roles[rnum].Data[prolist] * (preference == PropertyPreference::Highest ? 1 : -1) > tempPro * (preference == PropertyPreference::Highest ? 1 : -1))
+            if (teamMatch && data_->battleRoles[i].Dead == 0 && inputs().state.roles[rnum].Data[prolist] * (preference == PropertyPreference::Highest ? 1 : -1) > tempPro * (preference == PropertyPreference::Highest ? 1 : -1))
             {
                 if (abs(data_->battleRoles[i].X - data_->battleCursorX) + abs(data_->battleRoles[i].Y - data_->battleCursorY) <= keepDis + data_->battleRoles[bnum].Step)
                 {
@@ -1298,17 +1296,17 @@ MovementSearchResult BattleSystem::nearestMoveByPro(BattleExecution& game, const
                         check = true;
                         break;
                     case TargetCondition::NeedsHealing:
-                        check = (game.state.roles[rnum].CurrentHP < game.state.roles[rnum].MaxHP * 2 / 3);
+                        check = (inputs().state.roles[rnum].CurrentHP < inputs().state.roles[rnum].MaxHP * 2 / 3);
                         break;
                     case TargetCondition::NeedsDetox:
-                        check = (game.state.roles[rnum].Poison > 33);
+                        check = (inputs().state.roles[rnum].Poison > 33);
                         break;
                     }
                     if (check)
                     {
                         aimX = data_->battleRoles[i].X;
                         aimY = data_->battleRoles[i].Y;
-                        tempPro = game.state.roles[rnum].Data[prolist];
+                        tempPro = inputs().state.roles[rnum].Data[prolist];
                         select = true;
                     }
                 }
@@ -1435,9 +1433,9 @@ BattleAction commandAction(const TypedBattleCommand& command)
 }
 } // namespace
 
-ActionResult BattleSystem::executeBattleCommand(BattleExecution& game, int actor, const BattleCommand &c)
+ActionResult BattleSystem::executeBattleCommand(int actor, const BattleCommand &c)
 {
-    auto info = evaluateBattleAction(game, actor, c);
+    auto info = evaluateBattleAction(policy(), actor, c);
     if (!info.available) return rejectAction(info.reason);
     if (c.action == BattleAction::Status || c.action == BattleAction::None)
         return {true, c.action == BattleAction::None ? ActionStatus::Canceled : ActionStatus::Completed, {}};
@@ -1456,54 +1454,54 @@ ActionResult BattleSystem::executeBattleCommand(BattleExecution& game, int actor
     switch (commandAction(command))
     {
     case BattleAction::Move:
-        calCanSelect(game.state, actor, BattleSelectionMode::Movement, b.Step);
-        moveBattleActor(game, actor);
+        calCanSelect(actor, BattleSelectionMode::Movement, b.Step);
+        moveBattleActor(actor);
         break;
     case BattleAction::Attack: {
-        setAnimationPosition(game, info.area, info.range, info.radius);
+        setAnimationPosition(info.area, info.range, info.radius);
         b.Acted = 1;
         const auto slot = std::get<AttackCommand>(command).slot.value;
-        beginBattleAttack(game.scriptDepth, actor, slot, game.state.roles[role].Magic[slot], game.state.roles[role].MagLevel[slot] / 100 + 1);
+        beginBattleAttack(scriptDepth(), actor, slot, inputs().state.roles[role].Magic[slot], inputs().state.roles[role].MagLevel[slot] / 100 + 1);
         break;
     }
     case BattleAction::Poison:
-        usePoison(game, actor, true);
+        usePoison(actor, true);
         break;
     case BattleAction::Detox:
-        medPoison(game, actor, true);
+        medPoison(actor, true);
         break;
     case BattleAction::Medicine:
-        medicine(game, actor, true);
+        medicine(actor, true);
         break;
     case BattleAction::Item: {
         const auto item = std::get<UseBattleItemCommand>(command).item.value;
-        game.transfer.item = item;
-        if (game.state.items[item].ItemType == static_cast<int>(BattleItemCategory::MedicineOrFood))
+        transfer_.item = item;
+        if (inputs().state.items[item].ItemType == static_cast<int>(BattleItemCategory::MedicineOrFood))
         {
-            const auto before = game.state.roles[role];
-            game.campaign.applyItem(role, item, 1);
-            game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, game.state.roles[role], 1,
-                cp950toutf8(game.state.items[item].Name, sizeof(game.state.items[item].Name)), before});
-            game.campaign.changeItemQuantity(item, -1);
+            const auto before = inputs().state.roles[role];
+            campaign_.applyItem(role, item, 1);
+            events_.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, inputs().state.roles[role], 1,
+                cp950toutf8(inputs().state.items[item].Name, sizeof(inputs().state.items[item].Name)), before});
+            campaign_.changeItemQuantity(item, -1);
             b.Acted = 1;
         }
-        else useHiddenWeapon(game, actor, item, true);
+        else useHiddenWeapon(actor, item, true);
         break;
     }
     case BattleAction::Wait:
         wait(actor);
         break;
     case BattleAction::Rest:
-        rest(game, actor);
+        rest(actor);
         break;
     case BattleAction::Status:
         break;
     case BattleAction::Special:
-        game.transfer.script = ScriptInvocation{mods::active(game).battleSpecialEvent()};
+        transfer_.script = ScriptInvocation{mods::active(policy()).battleSpecialEvent()};
         break;
     case BattleAction::AiTurn:
         b.Auto = 1;
-        autoBattle(game, actor);
+        autoBattle(actor);
         if (data_->battleControl) data_->battleControl->restoreAutoAfterAction = true;
         else b.Auto = 0;
         b.Acted = 1;
@@ -1528,25 +1526,23 @@ ActionResult BattleSystem::executeBattleCommand(BattleExecution& game, int actor
 
 BattleSystem::BattleSystem(Campaign& campaign, GameplayRandom& random, std::vector<PresentationEvent>& events)
     : campaign_(campaign), random_(random), events_(events), data_(std::make_unique<BattleData>()) {}
-BattleExecution BattleSystem::execution(GameView view, size_t scriptDepth)
+void BattleSystem::bind(GameView view, ScriptMachine& scripts)
 {
-    return {view, campaign_, *this, random_, events_, scriptDepth};
+    view_ = std::make_unique<GameView>(view); scripts_ = &scripts;
 }
+RuleExecution BattleSystem::policy() const { return {inputs(), random_}; }
+size_t BattleSystem::scriptDepth() const { return scripts_->view().scriptContinuation.frames.size(); }
 bool BattleSystem::blocksScript(size_t depth) const
 {
     return (data_->battleOperation && depth <= data_->battleOperation->scriptDepth) ||
         (data_->battleAttack && depth <= data_->battleAttack->scriptDepth);
 }
 BattleSystem::~BattleSystem() = default;
-void BattleSystem::setScriptAim(int x, int y) { data_->battleAimX = x; data_->battleAimY = y; }
-void BattleSystem::restore(const GameState& snapshot)
+void BattleSystem::reset()
 {
-#define KYS_CAMPAIGN_FIELD(name)
-#define KYS_TRANSIENT_FIELD(name)
-#define KYS_BATTLE_FIELD(name) copySnapshotField(data_->name, snapshot.name);
-#include "kys_state_fields.inc"
-#undef KYS_CAMPAIGN_FIELD
-#undef KYS_TRANSIENT_FIELD
-#undef KYS_BATTLE_FIELD
+    *data_ = {};
+    transfer_ = {};
 }
+void BattleSystem::setScriptAim(int x, int y) { data_->battleAimX = x; data_->battleAimY = y; }
+
 } // namespace kysppc

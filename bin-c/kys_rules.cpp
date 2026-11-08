@@ -1,4 +1,4 @@
-#include "kys_party_execution.h"
+#include "kys_campaign.h"
 #include "kys_rule_execution.h"
 #include "kys_character.h"
 #include "kys_rules.h"
@@ -102,18 +102,18 @@ void loadGameRules(GameContent& content, const std::string& iniPath)
     }
 }
 
-const CombatRules& battleRules(const GameView& game) { return mods::active(game).combat(); }
+const CombatRules& battleRules(const GameView& inputs) { return mods::active(inputs).combat(); }
 
-int nextLevelExperience(const GameView& game, const TRole& role)
+int nextLevelExperience(const GameView& inputs, const TRole& role)
 {
-    return role.Level < 1 || role.Level >= game.content.maxLevel ? -1 : mods::active(game).progression().nextExperience(game, role);
+    return role.Level < 1 || role.Level >= inputs.content.maxLevel ? -1 : mods::active(inputs).progression().nextExperience(inputs, role);
 }
 
-int advanceRoleLevels(RuleExecution game, TRole& role) { return mods::active(game).progression().advance(game, role); }
+int advanceRoleLevels(RuleExecution inputs, TRole& role) { return mods::active(inputs).progression().advance(inputs, role); }
 
-bool hasConfigurableGrowth(const GameView& game) { return mods::active(game).configurableGrowth(); }
-GrowthMode getGrowthMode(const GameView& game) { return game.state.ruleConfig.growthMode; }
-GrowthMaxPriority getGrowthMaxPriority(const GameView& game) { return game.state.ruleConfig.growthMaxPriority; }
+bool hasConfigurableGrowth(const GameView& inputs) { return mods::active(inputs).configurableGrowth(); }
+GrowthMode getGrowthMode(const GameView& inputs) { return inputs.state.ruleConfig.growthMode; }
+GrowthMaxPriority getGrowthMaxPriority(const GameView& inputs) { return inputs.state.ruleConfig.growthMaxPriority; }
 
 const char* growthModeName(GrowthMode mode)
 {
@@ -137,26 +137,25 @@ const char* growthMaxPriorityName(GrowthMaxPriority priority)
     throw std::runtime_error("Invalid growth maximum priority");
 }
 
-GameRuleDescription describeGameRules(const GameView& game)
+GameRuleDescription describeGameRules(const GameView& inputs)
 {
     GameRuleDescription out;
-    out.profile = mods::active(game).ruleProfile();
-    out.progression = mods::active(game).progression().name();
-    out.combat = battleRules(game).name();
-    mods::active(game).progression().describe(game, out);
+    out.profile = mods::active(inputs).ruleProfile();
+    out.progression = mods::active(inputs).progression().name();
+    out.combat = battleRules(inputs).name();
+    mods::active(inputs).progression().describe(inputs, out);
     return out;
 }
 
-RuleRuntimeState captureRuleState(const GameStateView& state) { return state.ruleRuntime; }
 
-int rulesRandomDraw(RuleExecution game, int bound) { return bound <= 1 || bound > 30000 ? 0 : game.random.next() % bound; }
+int rulesRandomDraw(RuleExecution inputs, int bound) { return bound <= 1 || bound > 30000 ? 0 : inputs.random.next() % bound; }
 
-ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAction& action)
+ActionResult evaluateGameSetting(const GameView& inputs, const ChangeGameSettingAction& action)
 {
     // Scheduler and growth choices are campaign settings, changed only between
     // operations. A pending battle/script cannot change rules underneath itself.
-    if (game.state.location == 2 || hasAutomaticWork(game.state) || needsGameInput(game.state))
-        return rejectAction("Finish the active game operation before changing gameplay settings");
+    if (inputs.state.location == 2 || hasAutomaticWork(inputs.state) || needsGameInput(inputs.state))
+        return rejectAction("Finish the active inputs operation before changing gameplay settings");
     int maximum = 1, minimum = 0;
     switch (action.setting)
     {
@@ -165,7 +164,7 @@ ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAc
     case GameSetting::MaximumGrowth: break;
     case GameSetting::GrowthMode:
     case GameSetting::GrowthPriority:
-        if (!hasConfigurableGrowth(game)) return rejectAction("This mod does not offer configurable growth");
+        if (!hasConfigurableGrowth(inputs)) return rejectAction("This mod does not offer configurable growth");
         maximum = action.setting == GameSetting::GrowthMode ? 3 : 1;
         break;
     default: return rejectAction("Unknown gameplay setting");
@@ -173,17 +172,17 @@ ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAc
     if (action.value < minimum || action.value > maximum) return rejectAction("Gameplay setting value is out of range");
     return {};
 }
-ActionResult applyGameSetting(PartyExecution game, const ChangeGameSettingAction& action)
+ActionResult Campaign::changeSetting(const ChangeGameSettingAction& action)
 {
-    const auto validation = evaluateGameSetting(game, action);
+    const auto validation = evaluateGameSetting(policy(), action);
     if (!validation.accepted) return validation;
     switch (action.setting)
     {
-    case GameSetting::ExperienceRate: game.campaign.setExperienceRate(action.value); break;
-    case GameSetting::ProgressBattle: game.campaign.setProgressBattle(action.value); break;
-    case GameSetting::MaximumGrowth: game.campaign.setMaximumGrowth(action.value); break;
-    case GameSetting::GrowthMode: game.campaign.setGrowthMode(static_cast<GrowthMode>(action.value)); break;
-    case GameSetting::GrowthPriority: game.campaign.setGrowthMaxPriority(static_cast<GrowthMaxPriority>(action.value)); break;
+    case GameSetting::ExperienceRate: setExperienceRate(action.value); break;
+    case GameSetting::ProgressBattle: setProgressBattle(action.value); break;
+    case GameSetting::MaximumGrowth: setMaximumGrowth(action.value); break;
+    case GameSetting::GrowthMode: setGrowthMode(static_cast<GrowthMode>(action.value)); break;
+    case GameSetting::GrowthPriority: setGrowthMaxPriority(static_cast<GrowthMaxPriority>(action.value)); break;
     }
     return {};
 }

@@ -1,4 +1,5 @@
-#include "kys_party_execution.h"
+#include "kys_campaign.h"
+#include "kys_content.h"
 #include "mod.h"
 #include "rules/dragon_dos12.h"
 #include "rules/growth_state.h"
@@ -55,11 +56,10 @@ public:
         return true;
     }
 
-    void finishCharacterCreation(PartyExecution game, const std::string&) const override
+    void finishCharacterCreation(Campaign& campaign, const GameContent& content, const std::string& name, uint32_t seed) const override
     {
         // Growth has its own seed and does not consume battle randomness.
-        uint32_t seed = game.state.gameRandomState;
-        game.campaign.startGrowthCampaign(game, seed);
+        campaign.startGrowthCampaign(seed);
     }
 };
 }    //namespace

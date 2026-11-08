@@ -7,7 +7,6 @@
 namespace kysppc
 {
 struct GameView;
-struct GameState;
 
 ActionResult validateCharacterName(const GameView& game, const AnswerCharacterName& answer);
 ActionResult validateStartingStats(const GameView& game, const AnswerStartingStats& answer);

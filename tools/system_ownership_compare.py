@@ -1,13 +1,16 @@
-"""Compare deterministic MCP boundaries against a retained native executable.
+"""Check seeded MCP behavior and complete packed-slot persistence.
 
-Run from the repository root. Each executable gets its own save directory; no
-files in the supplied game data are changed. Full v7 snapshots are compared as
-decoded JSON, including inactive battle data, records, RNG and continuations.
+Both executables must implement the current numeric checkpoint API. Only the
+explicitly seeded transcript before the first load is deterministic. After a
+load this checks packed bytes, idle boundaries and fresh runtime RNG instead of
+promising continuation or random-stream replay. Game data is never modified.
 """
 import argparse
 import json
 import os
 from pathlib import Path
+import shutil
+import struct
 import subprocess
 
 
@@ -39,6 +42,9 @@ def run(executable, mod, directory):
         transcript.append({"tool": name, "arguments": arguments, "response": value})
         return value
 
+    def files(slot):
+        return [(directory / f"{prefix}{slot}.grp").read_bytes() for prefix in "rsd"]
+
     try:
         call("new_game", seed=42)
         call("choose", text="Test")
@@ -48,19 +54,11 @@ def run(executable, mod, directory):
                 break
             result = call("choose", index=0)
         assert not result["state"]["pending"]
-        call("checkpoint", action="save", label="opening")
-        source = json.loads((directory / "opening.kys-save").read_text(encoding="utf-8"))
-        slot = next(v for v in source["state"]["RItemList"] if v["Number"] < 0)
-        slot.update(Number=0, Amount=2)
-        (directory / "stocked.kys-save").write_text(json.dumps(source), encoding="utf-8")
-        call("checkpoint", action="load", label="stocked")
-        choices = call("item_choices", item=0)
-        recipient = choices["recipients"][0]["member"]["role"]
-        call("use_item", item=0)
-        call("use_item", item=0, recipient=recipient)
-        call("party_action", action="medicine", actor=0, recipient=recipient)
-        call("face", direction=0)
-        call("checkpoint", action="save", label="items")
+        call("search", kind="role", id=0)
+        call("search", kind="item", id=0)
+        opening = call("checkpoint", action="save", slot=1)
+        assert opening["outcome"]["accepted"]
+        original = files(1)
         for field in (17, 18, 41, 42, 44):
             call("debug", role=0, field=field, value=999)
         result = call("debug", script=20)
@@ -76,9 +74,38 @@ def run(executable, mod, directory):
         call("battle_action", action="move", x=tile[0], y=tile[1])
         call("battle_action", action="cancel")
         call("battle_action", action="rest")
-        call("checkpoint", action="save", label="blocked")
-        call("checkpoint", action="load", label="items")
-        call("checkpoint", action="save", label="restored")
+        blocked = call("checkpoint", action="save", slot=1)
+        assert not blocked["outcome"]["accepted"] and files(1) == original
+        seeded = list(transcript)
+        # Patch one actual packed inventory record, leaving all other bytes alone.
+        stocked = bytearray(original[0])
+        inventory_end = struct.unpack("<6i", (mod / "save/ranger.idx").read_bytes())[0]
+        offset = next(i for i in range(36, inventory_end, 4) if struct.unpack_from("<h", stocked, i)[0] < 0)
+        struct.pack_into("<hh", stocked, offset, 0, 2)
+        for prefix in "rsd":
+            shutil.copyfile(directory / f"{prefix}1.grp", directory / f"{prefix}2.grp")
+        (directory / "r2.grp").write_bytes(stocked)
+        loaded = call("checkpoint", action="load", slot=2)
+        assert loaded["outcome"]["accepted"] and loaded["state"]["rng_state"] != opening["state"]["rng_state"]
+        choices = call("item_choices", item=0)
+        assert choices["recipients"]
+        call("use_item", item=0)  # Incomplete command refuses without consuming.
+        saved = call("checkpoint", action="save", slot=3)
+        assert saved["outcome"]["accepted"] and files(3) == files(2)
+        loaded_again = call("checkpoint", action="load", slot=3)
+        assert loaded_again["outcome"]["accepted"] and loaded_again["state"]["save_availability"]["accepted"]
+        assert loaded_again["state"]["rng_state"] != loaded["state"]["rng_state"]
+        assert call("checkpoint", action="save", slot=4)["outcome"]["accepted"]
+        assert files(4) == files(3)
+        # Each missing/truncated member rejects and preserves the active game.
+        for prefix in "rsd":
+            path = directory / f"{prefix}4.grp"
+            data = path.read_bytes()
+            path.write_bytes(data[:-1])
+            refused = call("checkpoint", action="load", slot=4)
+            assert not refused["outcome"]["accepted"]
+            assert refused["state"]["rng_state"] == loaded_again["state"]["rng_state"]
+            path.write_bytes(data)
     finally:
         process.stdin.close()
         try:
@@ -86,8 +113,17 @@ def run(executable, mod, directory):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+    # Loading is a valid first command in a fresh process.
+    first_command = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                     "params": {"name": "checkpoint", "arguments": {"action": "load", "slot": 1}}}
+    fresh = subprocess.run([str(executable.resolve()), "--mod", str(mod.resolve()),
+        "--save-dir", str(directory.resolve())], input=json.dumps(first_command) + "\n",
+        capture_output=True, text=True, encoding="utf-8", timeout=30, check=True)
+    first_load = json.loads(json.loads(fresh.stdout.splitlines()[0])["result"]["content"][0]["text"])
+    assert first_load["outcome"]["accepted"] and first_load["state"]["loaded"]
+    assert first_load["state"]["rng_state"] != opening["state"]["rng_state"]
     (directory / "transcript.json").write_text(json.dumps(transcript, ensure_ascii=False, indent=2), encoding="utf-8")
-    return transcript
+    return seeded
 
 
 def main():
@@ -95,22 +131,22 @@ def main():
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path, nargs="?")
     parser.add_argument("--mod", type=Path, default=Path("work/kys-dragon"))
-    parser.add_argument("--output", type=Path, default=Path("tmp/system-ownership-comparison"))
+    parser.add_argument("--output", type=Path, default=Path("tmp/packed-save-comparison"))
     args = parser.parse_args()
-    # The local native builds link the same vcpkg runtime dependencies.
-    dlls = Path("build/windows-msvc/vcpkg_installed/x64-windows/bin").resolve()
-    os.environ["PATH"] = str(dlls) + os.pathsep + os.environ["PATH"]
+    for suffix in ("bin", "debug/bin"):
+        dlls = Path("build/windows-msvc/vcpkg_installed/x64-windows", suffix).resolve()
+        os.environ["PATH"] = str(dlls) + os.pathsep + os.environ["PATH"]
     reference = run(args.baseline, args.mod, args.output / "baseline")
     if args.candidate:
         candidate = run(args.candidate, args.mod, args.output / "candidate")
-        assert reference == candidate, "MCP boundary mismatch; inspect transcript.json in the output directories"
-        for name in ("opening", "items", "restored"):
-            baseline = json.loads((args.output / "baseline" / f"{name}.kys-save").read_text(encoding="utf-8"))
-            current = json.loads((args.output / "candidate" / f"{name}.kys-save").read_text(encoding="utf-8"))
-            assert baseline == current, f"v7 snapshot mismatch at {name}"
-        print(f"PASS: {len(reference)} complete MCP responses and three full v7 snapshots match")
+        assert reference == candidate, "Seeded MCP boundary mismatch; inspect transcript.json"
+        for slot in (1, 3, 4):
+            for prefix in "rsd":
+                name = f"{prefix}{slot}.grp"
+                assert (args.output / "baseline" / name).read_bytes() == (args.output / "candidate" / name).read_bytes(), name
+        print(f"PASS {len(reference)} seeded responses and three complete packed slots match; both post-load contracts pass")
     else:
-        print(f"Captured {len(reference)} reference MCP responses and v7 saves")
+        print(f"PASS {len(reference)} seeded responses captured; packed-slot and fresh RNG contracts pass")
 
 
 if __name__ == "__main__":

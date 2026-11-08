@@ -1,18 +1,20 @@
 #pragma once
-#include "kys_state.h"
+#include "kys_records.h"
+#include "kys_continuation.h"
 #include "kys_game.h"
+#include "kys_script.h"
 #include "kys_presentation_events.h"
 #include <memory>
 namespace kysppc
 {
-struct BattleExecution;
 struct SubmitBattleAction;
 struct AnswerBattleRoster;
+struct RuleExecution;
 class Campaign;
 class GameplayRandom;
 struct GameContent;
 
-class LegacyBattleAccess;
+class ScriptBattleAccess;
 namespace rules { class RemakeCombatRules; class DragonCombat; }
 struct AttackSearch { BattleActorIndex actor; int magicId; int level; };
 struct AttackSearchResult { BattlePosition move, target; int damage = -1; };
@@ -47,69 +49,83 @@ struct BattleData
     std::optional<BattleAttackContinuation> battleAttack;
     uint64_t nextBattleDecision = 1;
 };
+struct BattleScriptReturn { size_t depth; bool victory; int winJump, lossJump; };
+struct BattleTransfer
+{
+    std::optional<int> location, item, actor;
+    std::optional<ScriptInvocation> script;
+    std::optional<BattleScriptReturn> returned;
+};
 class BattleSystem
 {
 public:
     BattleSystem(Campaign& campaign, GameplayRandom& random, std::vector<PresentationEvent>& events);
-    BattleExecution execution(GameView view, size_t scriptDepth);
+    BattleTransfer takeTransfer() { return std::exchange(transfer_, {}); }
     bool blocksScript(size_t scriptDepth) const;
     ~BattleSystem();
     const BattleData& view() const { return *data_; }
+    void reset();
     void setScriptAim(int x, int y);
-    void setAnimationPosition(BattleExecution& game, int mode, int step, int range = 0);
-    void emitBattleEffect(BattleExecution& game, int bnum, int enumv, int forTeam = 0);
-    void emitBattleNumbers(BattleExecution& game, int mode);
-    void prepareBattleActionAnimation(BattleExecution& game, int bnum, int mode, int mnum = -1);
-    bool advanceBattleControl(BattleExecution& game);
-    bool advanceBattleAttack(BattleExecution& game);
-    ActionResult submitBattleCommand(BattleExecution& game, const SubmitBattleAction& action);
+    void setAnimationPosition(int mode, int step, int range = 0);
+    void emitBattleEffect(int bnum, int enumv, int forTeam = 0);
+    void emitBattleNumbers(int mode);
+    void prepareBattleActionAnimation(int bnum, int mode, int mnum = -1);
+    bool advanceBattleControl();
+    bool advanceBattleAttack();
+    ActionResult submitBattleCommand(const SubmitBattleAction& action);
     ActionResult interruptBattleAuto();
-    BattleSceneImage captureBattleScene(const GameView& game);
-    void beginBattleOperation(BattleExecution& game, int battle, int getexp, bool returnToScript = false, int winJump = 0, int lossJump = 0);
-    bool advanceBattleOperation(BattleExecution& game);
-    ActionResult submitBattleRoster(BattleExecution& game, const AnswerBattleRoster& answer);
+    BattleSceneImage captureBattleScene();
+    void beginBattleOperation(int battle, int getexp, bool returnToScript = false, int winJump = 0, int lossJump = 0);
+    bool advanceBattleOperation();
+    ActionResult submitBattleRoster(const AnswerBattleRoster& answer);
 private:
+    std::unique_ptr<GameView> view_;
+    const GameView& inputs() const { return *view_; }
+    RuleExecution policy() const;
+    void bind(GameView view, ScriptMachine& scripts);
+    size_t scriptDepth() const;
+    ScriptMachine* scripts_ = nullptr;
+    BattleTransfer transfer_;
     Campaign& campaign_;
     GameplayRandom& random_;
     std::vector<PresentationEvent>& events_;
     std::unique_ptr<BattleData> data_;
-    void restore(const GameState& snapshot);
     TBattleRole& policyActor(int index) { return data_->battleRoles[index]; }
-    bool initialBField(BattleExecution& game);
-    void initialBRole(BattleExecution& game, BattleActorIndex actor, RoleId role, int team, BattlePosition position);
-    void calMoveAbility(BattleExecution& game);
-    void reArrangeBRole(BattleExecution& game);
+    bool initialBField();
+    void initialBRole(BattleActorIndex actor, RoleId role, int team, BattlePosition position);
+    void calMoveAbility();
+    void reArrangeBRole();
     int battleStatus();
-    bool moveBattleActor(BattleExecution& game, int bnum);
-    void calCanSelect(const GameStateView& state, int bnum, BattleSelectionMode mode, int step);
+    bool moveBattleActor(int bnum);
+    void calCanSelect(int bnum, BattleSelectionMode mode, int step);
     void beginBattleAttack(size_t scriptDepth, int bnum, int i, int mnum, int level);
-    void attackAction(BattleExecution& game, int bnum, int mnum, int level);
-    void emitBattleCaption(BattleExecution& game, int mnum, int mode = 0);
-    void setAnimationPosition2(const GameStateView& state, int bx1, int by1, int ax1, int ay1, int mode, int step, int range = 0);
-    void calHurtRole(BattleExecution& game, int bnum, int mnum, int level);
-    int calHurtValue(BattleExecution& game, int bnum1, int bnum2, int mnum, int level);
-    int calHurtValue2(BattleExecution& game, int bnum1, int bnum2, int mnum, int level);
-    void calPoiHurtLife(BattleExecution& game);
-    void clearDeadRolePic(BattleExecution& game);
+    void attackAction(int bnum, int mnum, int level);
+    void emitBattleCaption(int mnum, int mode = 0);
+    void setAnimationPosition2(int bx1, int by1, int ax1, int ay1, int mode, int step, int range = 0);
+    void calHurtRole(int bnum, int mnum, int level);
+    int calHurtValue(int bnum1, int bnum2, int mnum, int level);
+    int calHurtValue2(int bnum1, int bnum2, int mnum, int level);
+    void calPoiHurtLife();
+    void clearDeadRolePic();
     void wait(int bnum);
-    void restoreRoleStatus(BattleExecution& game);
-    void awardBattleExperience(BattleExecution& game, int actor);
-    bool advanceBattleLevel(BattleExecution& game, int actor);
-    void advanceBattleBook(BattleExecution& game, int actor);
-    void usePoison(BattleExecution& game, int bnum, bool targeted = false);
-    void medicine(BattleExecution& game, int bnum, bool targeted = false);
-    void medPoison(BattleExecution& game, int bnum, bool targeted = false);
-    void useHiddenWeapon(BattleExecution& game, int bnum, int inum, bool targeted = false);
-    void rest(BattleExecution& game, int bnum);
-    void autoBattle(BattleExecution& game, int bnum);
-    void autoUseItem(BattleExecution& game, int bnum, int16_t TItem::*field);
-    AttackSearchResult tryMoveAttack(BattleExecution& game, const AttackSearch& search);
-    MovementSearchResult nearestMoveByPro(BattleExecution& game, const MovementSearch& search);
+    void restoreRoleStatus();
+    void awardBattleExperience(int actor);
+    bool advanceBattleLevel(int actor);
+    void advanceBattleBook(int actor);
+    void usePoison(int bnum, bool targeted = false);
+    void medicine(int bnum, bool targeted = false);
+    void medPoison(int bnum, bool targeted = false);
+    void useHiddenWeapon(int bnum, int inum, bool targeted = false);
+    void rest(int bnum);
+    void autoBattle(int bnum);
+    void autoUseItem(int bnum, int16_t TItem::*field);
+    AttackSearchResult tryMoveAttack(const AttackSearch& search);
+    MovementSearchResult nearestMoveByPro(const MovementSearch& search);
     void beginBattleControl();
-    ActionResult executeBattleCommand(BattleExecution& game, int actor, const BattleCommand& command);
+    ActionResult executeBattleCommand(int actor, const BattleCommand& command);
     friend class Game;
     friend struct GameFixtureAccess;
-    friend class LegacyBattleAccess;
+    friend class ScriptBattleAccess;
     friend class rules::RemakeCombatRules;
     friend class rules::DragonCombat;
 };

@@ -6,7 +6,6 @@ GameStateView::GameStateView(const GameControlData& control, const CampaignData&
     const ScriptData& scripts, const ExplorationData& exploration,
     const BattleData& battle, const uint32_t& random) :
     inShip(exploration.inShip),
-    savedSceneIndex(exploration.savedSceneIndex),
     worldX(exploration.worldX),
     worldY(exploration.worldY),
     sceneX(exploration.sceneX),
@@ -67,39 +66,6 @@ GameStateView::GameStateView(const GameControlData& control, const CampaignData&
     battleOperation(battle.battleOperation),
     battleAttack(battle.battleAttack),
     nextBattleDecision(battle.nextBattleDecision),
-    ruleRuntime(campaign.ruleRuntime),
     ruleConfig(campaign.ruleConfig) {}
 
-std::unique_ptr<GameState> captureState(const GameStateView& state)
-{
-    auto snapshot = std::make_unique<GameState>();
-#define KYS_CAMPAIGN_FIELD(name) copySnapshotField(snapshot->name, state.name);
-#define KYS_TRANSIENT_FIELD(name) KYS_CAMPAIGN_FIELD(name)
-#include "kys_state_fields.inc"
-#undef KYS_CAMPAIGN_FIELD
-#undef KYS_TRANSIENT_FIELD
-    return snapshot;
-}
-void Game::restoreSnapshot(const GameState& snapshot)
-{
-    auto& game = *runtime_;
-    game.campaign.restore(snapshot);
-    game.scripts.restore(snapshot);
-    game.exploration.restore(snapshot);
-    game.battle.restore(snapshot);
-    game.random.seed(snapshot.gameRandomState);
-#define KYS_RANDOM_FIELD(name)
-#define KYS_BATTLE_FIELD(name)
-#define KYS_EXPLORATION_FIELD(name)
-#define KYS_SCRIPT_FIELD(name)
-#define KYS_CAMPAIGN_FIELD(name)
-#define KYS_TRANSIENT_FIELD(name) copySnapshotField(game.control.name, snapshot.name);
-#include "kys_state_fields.inc"
-#undef KYS_CAMPAIGN_FIELD
-#undef KYS_TRANSIENT_FIELD
-#undef KYS_SCRIPT_FIELD
-#undef KYS_EXPLORATION_FIELD
-#undef KYS_BATTLE_FIELD
-#undef KYS_RANDOM_FIELD
-}
 } // namespace kysppc

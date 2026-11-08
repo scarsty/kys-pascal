@@ -1,7 +1,11 @@
 #pragma once
 
 #include <memory>
-#include "kys_state.h"
+#include "kys_campaign_data.h"
+#include "kys_script.h"
+#include "kys_exploration.h"
+#include "kys_battle.h"
+#include "kys_control.h"
 
 namespace kysppc
 {
@@ -11,7 +15,6 @@ struct CampaignData;
 struct ScriptData;
 struct ExplorationData;
 struct BattleData;
-struct GameState;
 struct GameStateView;
 struct GameContent;
 class Campaign;
@@ -20,81 +23,73 @@ struct BattleMapImage;
 // References to live fields. Constructing a view never copies records or frames.
 struct GameStateView
 {
-#define KYS_CAMPAIGN_FIELD(name) const decltype(GameState::name)& name;
-#define KYS_TRANSIENT_FIELD(name) KYS_CAMPAIGN_FIELD(name)
-#include "kys_state_fields.inc"
-#undef KYS_CAMPAIGN_FIELD
-#undef KYS_TRANSIENT_FIELD
+    const decltype(ExplorationData::inShip)& inShip;
+    const decltype(ExplorationData::worldX)& worldX;
+    const decltype(ExplorationData::worldY)& worldY;
+    const decltype(ExplorationData::sceneX)& sceneX;
+    const decltype(ExplorationData::sceneY)& sceneY;
+    const decltype(ExplorationData::worldFacing)& worldFacing;
+    const decltype(ExplorationData::shipX)& shipX;
+    const decltype(ExplorationData::shipY)& shipY;
+    const decltype(ExplorationData::shipX1)& shipX1;
+    const decltype(ExplorationData::shipY1)& shipY1;
+    const decltype(ExplorationData::shipFace)& shipFace;
+    const decltype(CampaignData::teamList)& teamList;
+    const decltype(CampaignData::inventory)& inventory;
+    const decltype(CampaignData::roles)& roles;
+    const decltype(CampaignData::items)& items;
+    const decltype(CampaignData::scenes)& scenes;
+    const decltype(CampaignData::magics)& magics;
+    const decltype(CampaignData::shops)& shops;
+    const decltype(CampaignData::sceneAmount)& sceneAmount;
+    const decltype(CampaignData::roleCount)& roleCount;
+    const decltype(CampaignData::itemCount)& itemCount;
+    const decltype(CampaignData::magicCount)& magicCount;
+    const decltype(CampaignData::sceneTiles)& sceneTiles;
+    const decltype(CampaignData::sceneEvents)& sceneEvents;
+    const decltype(BattleData::battleField)& battleField;
+    const decltype(BattleData::battleRecord)& battleRecord;
+    const decltype(ExplorationData::exitSceneMusicNum)& exitSceneMusicNum;
+    const decltype(ScriptData::x50)& x50;
+    const decltype(ExplorationData::sceneRolePic)& sceneRolePic;
+    const decltype(ExplorationData::needRefreshScene)& needRefreshScene;
+    const decltype(CampaignData::semiRealTime)& semiRealTime;
+    const decltype(ExplorationData::cameraX)& cameraX;
+    const decltype(ExplorationData::cameraY)& cameraY;
+    const decltype(ExplorationData::sceneFacing)& sceneFacing;
+    const decltype(ExplorationData::sceneStep)& sceneStep;
+    const decltype(ExplorationData::currentScene)& currentScene;
+    const decltype(GameControlData::currentEvent)& currentEvent;
+    const decltype(GameControlData::currentItem)& currentItem;
+    const decltype(BattleData::currentBattle)& currentBattle;
+    const decltype(GameControlData::location)& location;
+    const decltype(BattleData::battleRoles)& battleRoles;
+    const decltype(BattleData::battleRoleCount)& battleRoleCount;
+    const decltype(BattleData::battleCursorX)& battleCursorX;
+    const decltype(BattleData::battleCursorY)& battleCursorY;
+    const decltype(BattleData::battleAimX)& battleAimX;
+    const decltype(BattleData::battleAimY)& battleAimY;
+    const decltype(BattleData::battleResult)& battleResult;
+    const decltype(BattleData::battleRound)& battleRound;
+    const decltype(CampaignData::maxAddPro)& maxAddPro;
+    const uint32_t& gameRandomState;
+    const decltype(ExplorationData::sceneJumpGuardX)& sceneJumpGuardX;
+    const decltype(ExplorationData::sceneJumpGuardY)& sceneJumpGuardY;
+    const decltype(CampaignData::expRate)& expRate;
+    const decltype(ScriptData::scriptContinuation)& scriptContinuation;
+    const decltype(GameControlData::characterCreation)& characterCreation;
+    const decltype(ExplorationData::sceneEntry)& sceneEntry;
+    const decltype(GameControlData::campaignStarted)& campaignStarted;
+    const decltype(BattleData::battleControl)& battleControl;
+    const decltype(BattleData::battleOperation)& battleOperation;
+    const decltype(BattleData::battleAttack)& battleAttack;
+    const decltype(BattleData::nextBattleDecision)& nextBattleDecision;
+    const decltype(CampaignData::ruleConfig)& ruleConfig;
     GameStateView(const GameControlData& control, const CampaignData& campaign,
         const ScriptData& scripts, const ExplorationData& exploration,
         const BattleData& battle, const uint32_t& random);
-    template<class State> GameStateView(State& state) :
-        inShip(state.inShip),
-        savedSceneIndex(state.savedSceneIndex),
-        worldX(state.worldX),
-        worldY(state.worldY),
-        sceneX(state.sceneX),
-        sceneY(state.sceneY),
-        worldFacing(state.worldFacing),
-        shipX(state.shipX),
-        shipY(state.shipY),
-        shipX1(state.shipX1),
-        shipY1(state.shipY1),
-        shipFace(state.shipFace),
-        teamList(state.teamList),
-        inventory(state.inventory),
-        roles(state.roles),
-        items(state.items),
-        scenes(state.scenes),
-        magics(state.magics),
-        shops(state.shops),
-        sceneAmount(state.sceneAmount),
-        roleCount(state.roleCount),
-        itemCount(state.itemCount),
-        magicCount(state.magicCount),
-        sceneTiles(state.sceneTiles),
-        sceneEvents(state.sceneEvents),
-        battleField(state.battleField),
-        battleRecord(state.battleRecord),
-        exitSceneMusicNum(state.exitSceneMusicNum),
-        x50(state.x50),
-        sceneRolePic(state.sceneRolePic),
-        needRefreshScene(state.needRefreshScene),
-        semiRealTime(state.semiRealTime),
-        cameraX(state.cameraX),
-        cameraY(state.cameraY),
-        sceneFacing(state.sceneFacing),
-        sceneStep(state.sceneStep),
-        currentScene(state.currentScene),
-        currentEvent(state.currentEvent),
-        currentItem(state.currentItem),
-        currentBattle(state.currentBattle),
-        location(state.location),
-        battleRoles(state.battleRoles),
-        battleRoleCount(state.battleRoleCount),
-        battleCursorX(state.battleCursorX),
-        battleCursorY(state.battleCursorY),
-        battleAimX(state.battleAimX),
-        battleAimY(state.battleAimY),
-        battleResult(state.battleResult),
-        battleRound(state.battleRound),
-        maxAddPro(state.maxAddPro),
-        gameRandomState(state.gameRandomState),
-        sceneJumpGuardX(state.sceneJumpGuardX),
-        sceneJumpGuardY(state.sceneJumpGuardY),
-        expRate(state.expRate),
-        scriptContinuation(state.scriptContinuation),
-        characterCreation(state.characterCreation),
-        sceneEntry(state.sceneEntry),
-        campaignStarted(state.campaignStarted),
-        battleControl(state.battleControl),
-        battleOperation(state.battleOperation),
-        battleAttack(state.battleAttack),
-        nextBattleDecision(state.nextBattleDecision),
-        ruleRuntime(state.ruleRuntime),
-        ruleConfig(state.ruleConfig) {}
+
 };
-std::unique_ptr<GameState> captureState(const GameStateView& state);
 
 // Rebuilt or cached from campaign state; excluded from content and saves.
 struct CampaignDerivedData
@@ -110,7 +105,6 @@ struct GameView
     const Campaign& campaign;
     const GameContent& content;
     const CampaignDerivedData& derived;
-    const bool& legacySaveLineage;
 };
 
 } // namespace kysppc

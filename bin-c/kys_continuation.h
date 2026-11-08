@@ -109,7 +109,6 @@ struct StartingStatsDecision { uint64_t id; bool fixedStats; };
 struct BattleCommandDecision { uint64_t id; int actor; };
 using PendingDecision = std::variant<std::monostate, ScriptChoiceDecision, ScriptNumberDecision, ScriptTextDecision,
     ScriptAimDecision, CharacterNameDecision, StartingStatsDecision, BattleRosterDecision, BattleCommandDecision>;
-struct GameState;
 struct GameStateView;
 bool hasAutomaticWork(const GameStateView& state);
 bool needsGameInput(const GameStateView& state);

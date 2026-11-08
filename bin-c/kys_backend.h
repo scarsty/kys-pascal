@@ -1,22 +1,20 @@
 #pragma once
 
-#include "kys_state.h"
+#include "kys_records.h"
+#include "kys_continuation.h"
+#include "rules/rules_internal.h"
 #include "kys_actions.h"
 #include "kys_game.h"
 #include "kys_observation.h"
 #include "kys_view.h"
 #include <memory>
-#include "kys_save_payload.h"
 
 namespace kysppc
 {
-struct GameState;
 struct GameStateView;
+struct PackedCampaign;
 struct ExplorationTransfer;
-struct ExplorationExecution;
-struct BattleExecution;
 struct BattleTransfer;
-struct ScriptExecution;
 struct ScriptTransfer;
 struct ScriptInvocation;
 
@@ -42,8 +40,8 @@ public:
     AdvanceResult advanceAutomatic(WorkBudget budget = {});
     ActionResult submitAndDrain(const GameAction& action);
     ActionResult saveAvailability() const;
-    GameSaveCapture captureSave() const;
-    ActionResult restoreSave(const GameSavePayload& save);
+    ActionResult saveSlot(const std::filesystem::path& directory, int slot) const;
+    ActionResult loadSlot(const std::filesystem::path& directory, int slot);
     NavigationResult navigate(int x, int y);
     NavigationResult travel(int scene);
     StepReport step(int direction, int count = 1);
@@ -53,15 +51,12 @@ public:
 private:
     ActionResult useItem(const UseItemAction& action);
     bool advanceOperation();
-    ScriptExecution scriptExecution();
     void invokeScript(ScriptInvocation request);
     void applyScript(const ScriptTransfer& transfer);
-    BattleExecution battleExecution();
     void applyBattle(const BattleTransfer& transfer);
     void beginBattle(int battle, int getexp, bool returnToScript = false, int winJump = 0, int lossJump = 0);
     ActionResult answerBattle(const SubmitBattleAction& action);
     ActionResult answerBattle(const AnswerBattleRoster& action);
-    ExplorationExecution explorationExecution();
     void applyExploration(const ExplorationTransfer& transfer);
     bool resolveTransition();
     void beginSceneEntry(bool opening = false);
@@ -69,14 +64,14 @@ private:
     ActionResult teleport(const TeleportAction& action);
     InteractionReport finishInteraction(InteractionReport result, const ExplorationTransfer& transfer);
     InteractionReport interactOne(int item);
-    void beginCreation(uint32_t seed);
+    void beginCreation(std::optional<uint32_t> seed);
     ActionResult answerCreation(const AnswerCharacterName& answer);
     ActionResult answerCreation(const AnswerStartingStats& answer);
     bool advanceCreation();
     struct Impl;
     std::unique_ptr<Impl> runtime_;
-    void restoreSnapshot(const GameState& snapshot);
-    void loadNativeRecords(int slot);
+    void loadInitialCampaign();
+    void restorePackedCampaign(PackedCampaign loaded, bool started);
     friend struct GameFixtureAccess;
 };
 

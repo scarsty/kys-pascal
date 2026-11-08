@@ -1,5 +1,5 @@
-#include "kys_party_execution.h"
-#include "kys_effects.h"
+#include "kys_campaign.h"
+#include "kys_rule_execution.h"
 #include "kys_rules.h"
 #include <algorithm>
 #include <cmath>
@@ -7,20 +7,20 @@
 namespace kysppc
 {
 
-int effectMedcine(PartyExecution game, int actor, int recipient)
+int Campaign::healPartyMember(int actor, int recipient)
 {
-    const int injury = game.state.roles[recipient].Hurt;
-    const int amount = game.campaign.heal(game, actor, recipient);
-    if (game.state.location != 2)
-        game.presentationEvents.emplace_back(PartySkillEffectEvent{PartySkill::Medicine, recipient, game.state.roles[recipient],
-            amount, injury - game.state.roles[recipient].Hurt});
+    const int injury = inputs().state.roles[recipient].Hurt;
+    const int amount = heal(actor, recipient);
+    if (inputs().state.location != 2)
+        events_->emplace_back(PartySkillEffectEvent{PartySkill::Medicine, recipient, inputs().state.roles[recipient],
+            amount, injury - inputs().state.roles[recipient].Hurt});
     return amount;
 }
-int effectMedPoison(PartyExecution game, int actor, int recipient)
+int Campaign::detoxPartyMember(int actor, int recipient)
 {
-    const int amount = game.campaign.detox(game, actor, recipient);
-    if (game.state.location != 2)
-        game.presentationEvents.emplace_back(PartySkillEffectEvent{PartySkill::Detox, recipient, game.state.roles[recipient], amount, 0});
+    const int amount = detox(actor, recipient);
+    if (inputs().state.location != 2)
+        events_->emplace_back(PartySkillEffectEvent{PartySkill::Detox, recipient, inputs().state.roles[recipient], amount, 0});
     return amount;
 }
 

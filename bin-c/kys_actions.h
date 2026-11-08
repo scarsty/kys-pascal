@@ -14,7 +14,7 @@ struct AnswerScriptNumber { uint64_t decision; int value; };
 struct AnswerScriptKey { uint64_t decision; int value; };
 struct AnswerScriptText { uint64_t decision; std::string text; bool cancel = false; };
 struct AnswerScriptAim { uint64_t decision; int x = -1, y = -1; bool cancel = false; };
-struct BeginNewGameAction { uint32_t seed = 1; };
+struct BeginNewGameAction { std::optional<uint32_t> seed; };
 struct AnswerCharacterName { uint64_t decision; std::string text; bool cancel = false; };
 struct AnswerStartingStats { uint64_t decision; bool accept = true; };
 struct SubmitBattleAction { uint64_t decision; BattleCommand command; };

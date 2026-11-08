@@ -38,7 +38,7 @@ add_library(kys_backend STATIC
     kys_game.cpp
     kys_party.cpp
     kys_campaign.cpp
-    kys_snapshot.cpp
+    kys_view.cpp
     kys_operations.cpp
     kys_exploration.cpp
     kys_effects.cpp
@@ -46,9 +46,7 @@ add_library(kys_backend STATIC
     kys_observation.cpp
     kys_save.cpp
     kys_save_slots.cpp
-    kys_save_payload.cpp
-    kys_legacy_save.cpp
-    kys_native_save.cpp
+    kys_packed_save.cpp
     kys_text.cpp
     kys_content_io.cpp
     kys_script.cpp
@@ -91,7 +89,6 @@ if(EMSCRIPTEN)
     set(Iconv_LIBRARY "${WASM_ICONV_DIR}/lib/libiconv.a" CACHE FILEPATH "GNU libiconv" FORCE)
 endif()
 find_package(Iconv REQUIRED)
-find_package(glaze CONFIG REQUIRED)
 
 target_include_directories(kys_backend PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -100,7 +97,6 @@ target_include_directories(kys_backend PUBLIC
 
 target_link_libraries(kys_backend PUBLIC
     Iconv::Iconv
-    glaze::glaze
 )
 
 if(MSVC)
@@ -141,6 +137,7 @@ if(KYS_BUILD_GUI)
     endif()
 endif()
 if(KYS_BUILD_MCP)
+    find_package(glaze CONFIG REQUIRED)
     add_executable(kys_mcp kys_mcp.cpp)
     target_link_libraries(kys_mcp PRIVATE kys_backend glaze::glaze)
     if(MSVC)

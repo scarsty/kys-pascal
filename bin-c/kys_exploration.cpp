@@ -1,8 +1,8 @@
 #include "kys_presentation.h"
 #include "kys_exploration.h"
+#include "kys_rule_execution.h"
 #include "kys_campaign.h"
 #include "kys_content.h"
-#include "kys_snapshot_fields.h"
 #include "kys_game.h"
 #include "kys_character.h"
 #include "kys_queries.h"
@@ -15,14 +15,14 @@
 namespace kysppc
 {
 
-bool Exploration::beginEvent(ExplorationExecution& game, int event, int column, bool allowZero)
+bool Exploration::beginEvent(int event, int column, bool allowZero)
 {
     if (event < 0 || event >= 200) return false;
-    const int script = game.state.sceneEvents[data_->currentScene][event][column];
+    const int script = inputs().state.sceneEvents[data_->currentScene][event][column];
     if (script < 0 || (!allowZero && script == 0)) return false;
-    game.transfer.script = ScriptInvocation{script, -1, true};
+    transfer_.script = ScriptInvocation{script, -1, true};
 
-    game.transfer.event = event;
+    transfer_.event = event;
     data_->cameraX = data_->sceneX; data_->cameraY = data_->sceneY;
     return true;
 }
@@ -80,7 +80,7 @@ void Exploration::rebuildEntrances()
 
 }
 
-bool Exploration::checkEntrance(ExplorationExecution& game)
+bool Exploration::checkEntrance()
 {
     int x = data_->worldX, y = data_->worldY;
     switch (data_->worldFacing)
@@ -94,38 +94,38 @@ bool Exploration::checkEntrance(ExplorationExecution& game)
     {
         return false;
     }
-    if (data_->entrance[x][y] >= 0 && data_->entrance[x][y] < game.state.sceneAmount)
+    if (data_->entrance[x][y] >= 0 && data_->entrance[x][y] < inputs().state.sceneAmount)
     {
         int snum = data_->entrance[x][y];
-        if (!checkCanEnter(game, snum))
+        if (!checkCanEnter(inputs(), snum))
         {
             return false;
         }
-        game.presentationEvents.emplace_back(ScreenFadeEvent{true});
+        events_->emplace_back(ScreenFadeEvent{true});
         data_->currentScene = data_->entrance[x][y];
         data_->sceneFacing = data_->worldFacing;
         data_->worldFacing = 3 - data_->worldFacing;
         data_->sceneStep = 0;
-        data_->sceneX = game.state.scenes[data_->currentScene].EntranceX;
-        data_->sceneY = game.state.scenes[data_->currentScene].EntranceY;
+        data_->sceneX = inputs().state.scenes[data_->currentScene].EntranceX;
+        data_->sceneY = inputs().state.scenes[data_->currentScene].EntranceY;
         data_->sceneJumpGuardX = data_->sceneJumpGuardY = -1;
-        beginEntry(game);
+        beginEntry();
         return true;
     }
     return false;
 }
 
-bool Exploration::resolveTransition(ExplorationExecution& game)
+bool Exploration::resolveTransition()
 {
-    if (game.state.location != 1) return false;
-    const auto& scene = game.state.scenes[data_->currentScene];
+    if (inputs().state.location != 1) return false;
+    const auto& scene = inputs().state.scenes[data_->currentScene];
     for (int i = 0; i < 3; ++i)
     {
         if (data_->sceneX == scene.ExitX[i] && data_->sceneY == scene.ExitY[i])
         {
-            game.presentationEvents.emplace_back(ScreenFadeEvent{true});
-            game.transfer.location = 0;
-            if (scene.ExitMusic > 0) game.presentationEvents.emplace_back(MusicEvent{scene.ExitMusic});
+            events_->emplace_back(ScreenFadeEvent{true});
+            transfer_.location = 0;
+            if (scene.ExitMusic > 0) events_->emplace_back(MusicEvent{scene.ExitMusic});
             return true;
         }
     }
@@ -133,24 +133,24 @@ bool Exploration::resolveTransition(ExplorationExecution& game)
         data_->sceneJumpGuardX = data_->sceneJumpGuardY = -1;
     if (data_->sceneJumpGuardX >= 0 || data_->sceneX != scene.JumpX1 || data_->sceneY != scene.JumpY1 || scene.JumpScene < 0)
         return false;
-    if (scene.JumpScene >= game.state.sceneAmount) throw std::runtime_error("Invalid jump scene");
-    game.presentationEvents.emplace_back(ScreenFadeEvent{true});
+    if (scene.JumpScene >= inputs().state.sceneAmount) throw std::runtime_error("Invalid jump scene");
+    events_->emplace_back(ScreenFadeEvent{true});
     bool worldEntrance = scene.MainEntranceX1 != 0;
     data_->currentScene = scene.JumpScene;
-    const auto& to = game.state.scenes[data_->currentScene];
+    const auto& to = inputs().state.scenes[data_->currentScene];
     data_->sceneX = worldEntrance ? to.EntranceX : to.JumpX2;
     data_->sceneY = worldEntrance ? to.EntranceY : to.JumpY2;
     data_->sceneJumpGuardX = data_->sceneX;
     data_->sceneJumpGuardY = data_->sceneY;
-    beginEntry(game);
+    beginEntry();
     return true;
 }
 
-ActionResult Exploration::face(ExplorationExecution& game, int direction)
+ActionResult Exploration::face(int direction)
 {
-    const auto evaluation = evaluateFacing(game, direction);
+    const auto evaluation = evaluateFacing(inputs(), direction);
     if (!evaluation.accepted) return evaluation;
-    if (game.state.location == 0) data_->worldFacing = direction;
+    if (inputs().state.location == 0) data_->worldFacing = direction;
     else data_->sceneFacing = direction;
     return {};
 }
@@ -160,58 +160,58 @@ bool worldTilePassable(const GameView& game, int x, int y)
     return evaluateWorldStep(game, x, y).passable;
 }
 
-StepResult Exploration::step(ExplorationExecution& game, int direction, StepMode mode)
+StepResult Exploration::step(int direction, StepMode mode)
 {
-    const auto validation = evaluateStep(game, direction, mode);
+    const auto validation = evaluateStep(inputs(), direction, mode);
     if (!validation.accepted) return {false, false, false, validation};
-    auto facing = face(game, direction);
+    auto facing = face(direction);
     if (!facing.accepted) return {false, false, false, facing};
     constexpr int dx[] = { -1, 0, 0, 1 }, dy[] = { 0, 1, -1, 0 };
     StepResult result;
-    if (game.state.location == 0)
+    if (inputs().state.location == 0)
     {
         int x = data_->worldX + dx[direction], y = data_->worldY + dy[direction];
-        const auto tile = evaluateWorldStep(game, x, y);
+        const auto tile = evaluateWorldStep(inputs(), x, y);
         data_->inShip = tile.inShip;
         result.moved = tile.passable;
         if (result.moved) { data_->worldX = x; data_->worldY = y; }
-        result.transition = checkEntrance(game);
+        result.transition = checkEntrance();
         if (result.transition) result.outcome.status = ActionStatus::Interrupted;
         else if (!result.moved) result.outcome.status = ActionStatus::Blocked;
         return result;
     }
     if (++data_->sceneStep >= 7) data_->sceneStep = 1;
     int x = data_->sceneX + dx[direction], y = data_->sceneY + dy[direction];
-    result.moved = mode == StepMode::Path ? canWalkInScene(game, data_->sceneX, data_->sceneY, x, y) : canWalkInScene(game, x, y);
+    result.moved = mode == StepMode::Path ? canWalkInScene(inputs(), data_->sceneX, data_->sceneY, x, y) : canWalkInScene(inputs(), x, y);
     if (result.moved) { data_->sceneX = x; data_->sceneY = y; }
     data_->cameraX = data_->sceneX;
     data_->cameraY = data_->sceneY;
-    if (game.state.currentEvent < 0) data_->sceneRolePic = game.content.beginWalkPic + data_->sceneFacing * 7 + data_->sceneStep;
-    int event = game.state.sceneTiles[data_->currentScene][3][data_->sceneX][data_->sceneY];
-    result.event = beginEvent(game, event, 4, false);
-    if (!result.event) result.transition = resolveTransition(game);
+    if (inputs().state.currentEvent < 0) data_->sceneRolePic = inputs().content.beginWalkPic + data_->sceneFacing * 7 + data_->sceneStep;
+    int event = inputs().state.sceneTiles[data_->currentScene][3][data_->sceneX][data_->sceneY];
+    result.event = beginEvent(event, 4, false);
+    if (!result.event) result.transition = resolveTransition();
     if (result.event || result.transition) result.outcome.status = ActionStatus::Interrupted;
     else if (!result.moved) result.outcome.status = ActionStatus::Blocked;
     return result;
 }
 
-InteractionReport Exploration::interact(ExplorationExecution& game, int item)
+InteractionReport Exploration::interact(int item)
 {
     InteractionReport result;
     result.item = item;
-    result.outcome = evaluateInteraction(game, item);
+    result.outcome = evaluateInteraction(inputs(), item);
     if (!result.outcome.accepted) return result;
-    if (game.state.currentEvent < 0) data_->sceneRolePic = game.content.beginWalkPic + data_->sceneFacing * 7 + data_->sceneStep;
+    if (inputs().state.currentEvent < 0) data_->sceneRolePic = inputs().content.beginWalkPic + data_->sceneFacing * 7 + data_->sceneStep;
     if (item >= 0)
     {
-        game.transfer.item = UseItemAction{item};
+        transfer_.item = UseItemAction{item};
     }
     else
     {
         constexpr int dx[]{-1, 0, 0, 1}, dy[]{0, 1, -1, 0};
         const int x = data_->sceneX + dx[data_->sceneFacing], y = data_->sceneY + dy[data_->sceneFacing];
         if (x >= 0 && x < 64 && y >= 0 && y < 64)
-            result.interacted = beginEvent(game, game.state.sceneTiles[data_->currentScene][3][x][y], 2, true);
+            result.interacted = beginEvent(inputs().state.sceneTiles[data_->currentScene][3][x][y], 2, true);
     }
     return result;
 }
@@ -235,75 +235,75 @@ ActionResult evaluateTeleport(const GameView& game, const TeleportAction& action
         return rejectAction("Teleport coordinates must be 0..479");
     return {};
 }
-ActionResult Exploration::teleport(ExplorationExecution& game, const TeleportAction& action)
+ActionResult Exploration::teleport(const TeleportAction& action)
 {
-    const auto validation = evaluateTeleport(game, action);
+    const auto validation = evaluateTeleport(inputs(), action);
     if (!validation.accepted) return validation;
     if (action.scene < 0)
     {
         data_->worldX = action.x; data_->worldY = action.y;
         return {};
     }
-    const auto& scene = game.state.scenes[action.scene];
+    const auto& scene = inputs().state.scenes[action.scene];
     data_->worldX = scene.MainEntranceX1; data_->worldY = scene.MainEntranceY1;
     data_->currentScene = action.scene;
     data_->sceneStep = 0;
     data_->sceneX = scene.EntranceX; data_->sceneY = scene.EntranceY;
     data_->sceneJumpGuardX = data_->sceneJumpGuardY = -1;
-    game.presentationEvents.emplace_back(ScreenFadeEvent{true});
-    beginEntry(game);
+    events_->emplace_back(ScreenFadeEvent{true});
+    beginEntry();
     return {};
 }
 
-void Exploration::beginEntry(ExplorationExecution& game, bool opening)
+void Exploration::beginEntry(bool opening)
 {
-    game.transfer.location = 1;
-    game.transfer.event = -1;
+    transfer_.location = 1;
+    transfer_.event = -1;
     data_->cameraX = data_->sceneX; data_->cameraY = data_->sceneY;
     // These animation record words are script-visible and belong to simulation.
     campaign_.initializeSceneAnimation(data_->currentScene);
     data_->sceneEntry = SceneEntryContinuation{};
-    game.presentationEvents.emplace_back(SceneRefreshEvent{});
+    events_->emplace_back(SceneRefreshEvent{});
     if (opening)
     {
-        data_->sceneX = game.content.beginSx; data_->sceneY = game.content.beginSy;
+        data_->sceneX = inputs().content.beginSx; data_->sceneY = inputs().content.beginSy;
         data_->cameraX = data_->sceneX; data_->cameraY = data_->sceneY; data_->sceneRolePic = 3445;
-        game.transfer.event = game.content.beginEvent;
-        game.transfer.script = ScriptInvocation{game.content.beginEvent};
+        transfer_.event = inputs().content.beginEvent;
+        transfer_.script = ScriptInvocation{inputs().content.beginEvent};
     }
 }
-bool Exploration::advanceEntry(ExplorationExecution& game, bool scriptsActive)
+bool Exploration::advanceEntry(bool scriptsActive)
 {
     if (!data_->sceneEntry || scriptsActive) return false;
     if (data_->sceneEntry->stage == SceneEntryStage::Opening)
     {
-        game.transfer.event = -1;
+        transfer_.event = -1;
         data_->sceneStep = 0;
-        data_->sceneRolePic = game.content.beginWalkPic + data_->sceneFacing * 7;
-        game.presentationEvents.emplace_back(SceneEnteredEvent{data_->currentScene});
+        data_->sceneRolePic = inputs().content.beginWalkPic + data_->sceneFacing * 7;
+        events_->emplace_back(SceneEnteredEvent{data_->currentScene});
         data_->sceneEntry->stage = SceneEntryStage::StandingEvent;
     }
     else if (data_->sceneEntry->stage == SceneEntryStage::StandingEvent)
     {
         data_->sceneEntry->stage = SceneEntryStage::Complete;
-        int event = game.state.sceneTiles[data_->currentScene][3][data_->sceneX][data_->sceneY];
-        if (event >= 0 && game.state.sceneEvents[data_->currentScene][event][4] > 0)
+        int event = inputs().state.sceneTiles[data_->currentScene][3][data_->sceneX][data_->sceneY];
+        if (event >= 0 && inputs().state.sceneEvents[data_->currentScene][event][4] > 0)
         {
-            game.transfer.event = event;
+            transfer_.event = event;
             data_->cameraX = data_->sceneX; data_->cameraY = data_->sceneY;
-            game.transfer.script = ScriptInvocation{game.state.sceneEvents[data_->currentScene][event][4]};
+            transfer_.script = ScriptInvocation{inputs().state.sceneEvents[data_->currentScene][event][4]};
         }
     }
-    else { game.transfer.event = -1; data_->sceneEntry.reset(); resolveTransition(game); }
+    else { transfer_.event = -1; data_->sceneEntry.reset(); resolveTransition(); }
     return true;
 }
 
 
-NavigationResult Exploration::navigateScene(ExplorationExecution& game, int tx, int ty)
+NavigationResult Exploration::navigateScene(int tx, int ty)
 {
-    const auto availability = evaluateExplorationAction(game);
+    const auto availability = evaluateExplorationAction(inputs());
     if (!availability.accepted) return {false, {}, {}, {}, availability};
-    if (game.state.location != 1) return {false, {}, {}, {}, rejectAction("Scene navigation requires a scene")};
+    if (inputs().state.location != 1) return {false, {}, {}, {}, rejectAction("Scene navigation requires a scene")};
     if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) return {false, {}, {}, {}, rejectAction("Coordinates must be 0..63")};
     int previous[4096];
     std::fill(std::begin(previous), std::end(previous), -1);
@@ -325,7 +325,7 @@ NavigationResult Exploration::navigateScene(ExplorationExecution& game, int tx, 
                 continue;
             }
             int n = nx * 64 + ny;
-            if (previous[n] < 0 && canWalkInScene(game, x, y, nx, ny))
+            if (previous[n] < 0 && canWalkInScene(inputs(), x, y, nx, ny))
             {
                 previous[n] = v;
                 q.push(n);
@@ -343,17 +343,17 @@ NavigationResult Exploration::navigateScene(ExplorationExecution& game, int tx, 
     {
         int nx = v / 64, ny = v % 64;
         int direction = nx < data_->sceneX ? 0 : ny > data_->sceneY ? 1 : ny < data_->sceneY ? 2 : 3;
-        auto step = this->step(game, direction, StepMode::Path);
+        auto step = this->step(direction, StepMode::Path);
         if (!step.moved || step.transition || step.event) return {false, {}, {}, "native scene path", step.outcome};
     }
     return {true, {}, {}, "native scene path"};
 }
 
-NavigationResult Exploration::navigateWorld(ExplorationExecution& game, int tx, int ty, int destinationScene)
+NavigationResult Exploration::navigateWorld(int tx, int ty, int destinationScene)
 {
-    const auto availability = evaluateExplorationAction(game);
+    const auto availability = evaluateExplorationAction(inputs());
     if (!availability.accepted) return {false, {}, {}, {}, availability};
-    if (game.state.location != 0) return {false, {}, {}, {}, rejectAction("World navigation requires the world map")};
+    if (inputs().state.location != 0) return {false, {}, {}, {}, rejectAction("World navigation requires the world map")};
     if (tx < 0 || tx >= 480 || ty < 0 || ty >= 480) return {false, {}, {}, {}, rejectAction("World coordinates must be 0..479")};
     constexpr int dx[] = {-1, 0, 0, 1}, dy[] = {0, 1, -1, 0};
     std::vector<int> previous(480 * 480, -1);
@@ -401,11 +401,11 @@ NavigationResult Exploration::navigateWorld(ExplorationExecution& game, int tx, 
             // native entry check after every actual keyboard step.
             int ex = nx + dx[d], ey = ny + dy[d];
             int other = ex >= 0 && ex < 480 && ey >= 0 && ey < 480 ? data_->entrance[ex][ey] : -1;
-            if (other >= 0 && other != destinationScene && checkCanEnter(game, other))
+            if (other >= 0 && other != destinationScene && checkCanEnter(inputs(), other))
             {
                 continue;
             }
-            if (previous[n] < 0 && worldTilePassable(game, nx, ny))
+            if (previous[n] < 0 && worldTilePassable(inputs(), nx, ny))
             {
                 previous[n] = v;
                 q.push(n);
@@ -424,7 +424,7 @@ NavigationResult Exploration::navigateWorld(ExplorationExecution& game, int tx, 
     {
         int x = v / 480, y = v % 480, d = x < data_->worldX ? 0 : y > data_->worldY ? 1 : y < data_->worldY ? 2 : 3;
         ++steps;
-        auto step = this->step(game, d);
+        auto step = this->step(d);
         if (step.transition)
         {
             return {destinationScene >= 0 && data_->currentScene == destinationScene, data_->currentScene, steps, "native world approach", step.outcome};
@@ -435,32 +435,32 @@ NavigationResult Exploration::navigateWorld(ExplorationExecution& game, int tx, 
     std::optional<int> enteredScene;
     if (entryFace >= 0)
     {
-        auto step = this->step(game, entryFace);
+        auto step = this->step(entryFace);
         outcome = step.outcome;
         if (step.transition) enteredScene = data_->currentScene;
         ++steps;
     }
-    return {destinationScene >= 0 ? game.transfer.location.value_or(game.state.location) == 1 && data_->currentScene == destinationScene : game.state.location == 0 && data_->worldX == tx && data_->worldY == ty,
+    return {destinationScene >= 0 ? transfer_.location.value_or(inputs().state.location) == 1 && data_->currentScene == destinationScene : inputs().state.location == 0 && data_->worldX == tx && data_->worldY == ty,
             enteredScene,
             steps,
             "native world approach",
             outcome};
 }
 
-InteractionReport Exploration::approachEvent(ExplorationExecution& game, int slot, int item)
+InteractionReport Exploration::approachEvent(int slot, int item)
 {
-    const auto availability = evaluateInteraction(game, item);
+    const auto availability = evaluateInteraction(inputs(), item);
     if (!availability.accepted) return {false, slot, item, "approach event", availability};
-    if (game.state.location != 1) return {false, slot, item, "approach event", rejectAction("Interaction requires a scene")};
+    if (inputs().state.location != 1) return {false, slot, item, "approach event", rejectAction("Interaction requires a scene")};
     if (slot < -1 || slot >= 200) return {false, slot, item, "approach event", rejectAction("Invalid event slot")};
     if (item >= 0)
     {
-        auto eligibility = evaluateItemUse(game, UseItemAction{item});
+        auto eligibility = evaluateItemUse(inputs(), UseItemAction{item});
         if (!eligibility.accepted) return {false, slot, item, "approach event", eligibility};
     }
     if (slot < 0)
     {
-        return interact(game, item);
+        return interact(item);
     }
     // Approach the closest reachable adjacent tile, using the actual event map.
     int best = 10000, bx = -1, by = -1, ex = -1, ey = -1;
@@ -482,7 +482,7 @@ InteractionReport Exploration::approachEvent(ExplorationExecution& game, int slo
             {
                 continue;
             }
-            if (dist[x][y] < 0 && canWalkInScene(game, p.x, p.y, x, y))
+            if (dist[x][y] < 0 && canWalkInScene(inputs(), p.x, p.y, x, y))
             {
                 dist[x][y] = dist[p.x][p.y] + 1;
                 q.push({x, y});
@@ -493,7 +493,7 @@ InteractionReport Exploration::approachEvent(ExplorationExecution& game, int slo
     {
         for (int y = 0; y < 64; ++y)
         {
-            if (game.state.sceneTiles[data_->currentScene][3][x][y] == slot)
+            if (inputs().state.sceneTiles[data_->currentScene][3][x][y] == slot)
             {
                 for (int d = 0; d < 4; ++d)
                 {
@@ -515,32 +515,32 @@ InteractionReport Exploration::approachEvent(ExplorationExecution& game, int slo
         }
     }
     if (bx < 0) return {false, slot, item, "approach event", rejectAction("No reachable adjacent tile through native path/height rules")};
-    auto approach = navigateScene(game, bx, by);
+    auto approach = navigateScene(bx, by);
     if (!approach.reached)
     {
         return {false, slot, item, "approach event", approach.outcome};
     }
-    face(game, ex < data_->sceneX ? 0 : ey > data_->sceneY ? 1 : ey < data_->sceneY ? 2 : 3);
-    auto result = interact(game, item);
+    face(ex < data_->sceneX ? 0 : ey > data_->sceneY ? 1 : ey < data_->sceneY ? 2 : 3);
+    auto result = interact(item);
     result.interacted_slot = slot;
     result.mode = "approach event";
     return result;
 }
 
-NavigationResult Exploration::navigate(ExplorationExecution& game, int x, int y)
+NavigationResult Exploration::navigate(int x, int y)
 {
-    return game.state.location == 0 ? navigateWorld(game, x, y) : navigateScene(game, x, y);
+    return inputs().state.location == 0 ? navigateWorld(x, y) : navigateScene(x, y);
 }
-NavigationResult Exploration::travel(ExplorationExecution& game, int scene)
+NavigationResult Exploration::travel(int scene)
 {
-    if (game.state.location != 0) return {false, {}, {}, {}, rejectAction("Travel starts on world map")};
-    if (scene < 0 || scene >= game.state.sceneAmount) return {false, {}, {}, {}, rejectAction("Invalid scene ID")};
-    if (!checkCanEnter(game, scene)) return {false, {}, {}, {}, rejectAction("Entry denied by the scene gate")};
-    if (game.state.scenes[scene].MainEntranceX1 <= 0 && game.state.scenes[scene].MainEntranceX2 <= 0)
+    if (inputs().state.location != 0) return {false, {}, {}, {}, rejectAction("Travel starts on world map")};
+    if (scene < 0 || scene >= inputs().state.sceneAmount) return {false, {}, {}, {}, rejectAction("Invalid scene ID")};
+    if (!checkCanEnter(inputs(), scene)) return {false, {}, {}, {}, rejectAction("Entry denied by the scene gate")};
+    if (inputs().state.scenes[scene].MainEntranceX1 <= 0 && inputs().state.scenes[scene].MainEntranceX2 <= 0)
         return {false, {}, {}, {}, rejectAction("Scene has no world entrance; use its linked scene transition")};
-    return navigateWorld(game, game.state.scenes[scene].MainEntranceX1, game.state.scenes[scene].MainEntranceY1, scene);
+    return navigateWorld(inputs().state.scenes[scene].MainEntranceX1, inputs().state.scenes[scene].MainEntranceY1, scene);
 }
-StepReport Exploration::steps(ExplorationExecution& game, int direction, int count)
+StepReport Exploration::steps(int direction, int count)
 {
     StepReport result{0, count};
     if (count < 1 || count > 100)
@@ -550,7 +550,7 @@ StepReport Exploration::steps(ExplorationExecution& game, int direction, int cou
     }
     for (int index = 0; index < count; ++index)
     {
-        auto step = this->step(game, direction);
+        auto step = this->step(direction);
         result.outcome = step.outcome;
         result.moved += step.moved;
         if (!step.moved || step.event || step.transition) break;
@@ -561,16 +561,11 @@ StepReport Exploration::steps(ExplorationExecution& game, int direction, int cou
 Exploration::Exploration(const GameContent& content, Campaign& campaign)
     : content_(content), campaign_(campaign), data_(std::make_unique<ExplorationData>()) {}
 Exploration::~Exploration() = default;
-void Exploration::restore(const GameState& snapshot)
+void Exploration::bind(GameView view, std::vector<PresentationEvent>& events)
 {
-#define KYS_CAMPAIGN_FIELD(name)
-#define KYS_TRANSIENT_FIELD(name)
-#define KYS_EXPLORATION_FIELD(name) copySnapshotField(data_->name, snapshot.name);
-#include "kys_state_fields.inc"
-#undef KYS_CAMPAIGN_FIELD
-#undef KYS_TRANSIENT_FIELD
-#undef KYS_EXPLORATION_FIELD
+    view_ = std::make_unique<GameView>(view); events_ = &events;
 }
+
 void Exploration::setScenePosition(int x, int y) { data_->sceneX = x; data_->sceneY = y; }
 void Exploration::setWorldPosition(int x, int y) { data_->worldX = x; data_->worldY = y; }
 void Exploration::setCamera(int x, int y) { data_->cameraX = x; data_->cameraY = y; }

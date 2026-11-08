@@ -1,8 +1,7 @@
 # C++ ownership and naming
 
-The [system ownership and methods refactor](system-ownership-plan.md) records
-field assignments, compatibility requirements, checkpoints and verification.
-This document describes the resulting ownership graph and method conventions.
+This document describes the current ownership graph, method conventions and
+verification requirements.
 
 The C++ implementation lives in `namespace kysppc`, including its `mods` and
 `rules` namespaces. System and third-party headers stay outside that namespace.
@@ -40,17 +39,25 @@ script, attack, battle operation, battle control, scene entry, then creation.
 A handoff does not add a work unit.
 
 `GameView` and `GameStateView` borrow const references directly into live owners.
-Rendering and queries do not capture full snapshots. The flat `GameState` is a
-serialization and internal snapshot contract, with explicit mapping in
-`kys_snapshot_fields.h` and `kys_state_fields.inc`. Restore validates the decoded
-snapshot before updating the existing owners, then rebuilds derived caches and
-recreates pending presentation output. Never retain element references or spans
-across a restore or container replacement.
+Rendering and queries do not capture full snapshots. These views borrow fields
+from ordinary owner data types; there is no flat serializable state mirror or
+field-list macro. Never retain element references or spans across a load or
+container replacement.
 
-Legacy script writes use `ScriptMemoryView`, `LegacyCampaignAccess` and
-`LegacyBattleAccess`. These are privileged packed-word compatibility adapters;
-ordinary gameplay uses owner methods. They retain byte offsets, Big5 strings,
-word widths, historical write semantics and growth metadata protections.
+Player persistence is the original packed `r/s/d` trio. The codec validates all
+members and growth metadata in isolated campaign data before restoring owners.
+Loading resets scripts, battle, control and exploration scratch, rebuilds
+entrances and presentation caches, and initializes a fresh runtime RNG. Only
+idle world/scene states can be saved. Pending operations remain explicit in
+memory; they have no file serialization contract. Test-only fixture snapshots
+exercise continuation behavior without exposing production capture/restore.
+
+Script word writes use `ScriptMemoryView`, `ScriptCampaignAccess` and
+`ScriptBattleAccess`. These privileged adapters retain byte offsets, Big5
+strings, word widths, historical write semantics and growth metadata protections.
+Ordinary operations live on the owners; stable collaborators are bound once,
+and methods receive changing action inputs. Scalar policies retain narrow free
+functions or read-only rule inputs plus the required random stream.
 Production code has no mutable runtime accessor. Test fixtures have private
 friendship for synthetic records and pending states without a production
 mutation backdoor.
@@ -107,12 +114,12 @@ animation caches without changing gameplay state.
 Use methods for domain operations, state transitions, stable collaboration and
 resource lifecycle. Keep scalar policies, geometry and small algorithms as free
 functions when they have no natural owner. Pending gameplay progress stays
-explicit and serializable; executors must not hide it in a native call stack.
+explicit in memory; executors must not hide it in a native call stack.
 An outstanding script or battle decision does not permit a player save.
 
 ## Names
 
-- Types and enum values use `UpperCamelCase`: `GameState`, `BattleAction::Wait`.
+- Types and enum values use `UpperCamelCase`: `CampaignData`, `BattleAction::Wait`.
 - Functions, parameters, local variables and ordinary members use
   `lowerCamelCase`: `beginAction`, `sceneX`, `currentScene`, `gameRandomState`.
 - Private owning implementation members may have a trailing underscore:
@@ -127,10 +134,11 @@ word positions, sizes and binary representation. Script handlers retain
 their existing reflected JSON field names, including snake_case fields.
 Third-party and platform APIs retain their own spelling.
 
-Save schema 7 keeps the original JSON keys through explicit Glaze metadata:
-for example, the C++ `worldX`, `roles`, `sceneTiles` and `gameRandomState` members
-still serialize as `Mx`, `Rrole`, `SData` and `GameRandomState`. Renaming C++
-members is not a reason to change a wire format or bump the save version.
+MCP DTOs use Glaze aggregate reflection. Explicit metadata is reserved for
+external enum spellings such as `ActionStatus`. Heterogeneous record observations
+have explicitly deleted ordering, avoiding unconstrained `std::variant` comparison
+instantiation during MSVC reflection. Role stat dispatch uses a typed `constexpr`
+member-pointer table, preserving signed and unsigned packed fields.
 
 ## Verification
 
@@ -142,7 +150,6 @@ tests retain process-local stderr failure reporting without Windows dialogs.
 The interactive game retains its normal process behavior. Web builds use the
 same game library and include a browser smoke of loading, menus and gameplay.
 
-Verification for this migration is recorded at checkpoints 5 and 6 in the
-[implementation plan](system-ownership-plan.md). The retained native reference
-and `tools/system_ownership_compare.py` compare complete MCP responses and
-schema-7 snapshots, including random state and pending operation data.
+`tools/system_ownership_compare.py` compares the explicitly seeded
+pre-load MCP transcript and complete packed files. Post-load checks validate fresh
+runtime RNG and byte preservation independently of random-stream replay.

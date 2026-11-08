@@ -1,8 +1,9 @@
 #pragma once
-#include "kys_state.h"
+#include "kys_records.h"
+#include "kys_continuation.h"
 #include "kys_game.h"
 #include "kys_script.h"
-#include "kys_view.h"
+
 #include "kys_presentation_events.h"
 #include <memory>
 namespace kysppc
@@ -16,17 +17,9 @@ struct ExplorationTransfer
     std::optional<ScriptInvocation> script;
     std::optional<UseItemAction> item;
 };
-struct ExplorationExecution : GameView
-{
-    std::vector<PresentationEvent>& presentationEvents;
-    ExplorationTransfer transfer;
-    ExplorationExecution(GameView view, std::vector<PresentationEvent>& events)
-        : GameView(view), presentationEvents(events) {}
-};
 struct ExplorationData
 {
     int16_t inShip = 0;
-    int16_t savedSceneIndex = 0;
     int16_t worldX = 0;
     int16_t worldY = 0;
     int16_t sceneX = 0;
@@ -57,18 +50,19 @@ public:
     ~Exploration();
     const ExplorationData& view() const { return *data_; }
     const auto& entrances() const { return data_->entrance; }
+    ExplorationTransfer takeTransfer() { return std::exchange(transfer_, {}); }
     void rebuildEntrances();
-    bool resolveTransition(ExplorationExecution& game);
-    void beginEntry(ExplorationExecution& game, bool opening = false);
-    bool advanceEntry(ExplorationExecution& game, bool scriptsActive);
-    ActionResult face(ExplorationExecution& game, int direction);
-    StepResult step(ExplorationExecution& game, int direction, StepMode mode = StepMode::Keyboard);
-    InteractionReport interact(ExplorationExecution& game, int item = -1);
-    ActionResult teleport(ExplorationExecution& game, const TeleportAction& action);
-    NavigationResult navigate(ExplorationExecution& game, int x, int y);
-    NavigationResult travel(ExplorationExecution& game, int scene);
-    StepReport steps(ExplorationExecution& game, int direction, int count);
-    InteractionReport approachEvent(ExplorationExecution& game, int slot, int item);
+    bool resolveTransition();
+    void beginEntry(bool opening = false);
+    bool advanceEntry(bool scriptsActive);
+    ActionResult face(int direction);
+    StepResult step(int direction, StepMode mode = StepMode::Keyboard);
+    InteractionReport interact(int item = -1);
+    ActionResult teleport(const TeleportAction& action);
+    NavigationResult navigate(int x, int y);
+    NavigationResult travel(int scene);
+    StepReport steps(int direction, int count);
+    InteractionReport approachEvent(int slot, int item);
     void setScenePosition(int x, int y);
     void setWorldPosition(int x, int y);
     void setCamera(int x, int y);
@@ -82,14 +76,18 @@ public:
     void resetJumpGuard();
     void prepareScript();
 private:
+    std::unique_ptr<GameView> view_;
+    const GameView& inputs() const { return *view_; }
+    void bind(GameView view, std::vector<PresentationEvent>& events);
+    std::vector<PresentationEvent>* events_ = nullptr;
+    ExplorationTransfer transfer_;
     const GameContent& content_;
     Campaign& campaign_;
     std::unique_ptr<ExplorationData> data_;
-    bool beginEvent(ExplorationExecution& game, int event, int column, bool allowZero);
-    bool checkEntrance(ExplorationExecution& game);
-    NavigationResult navigateScene(ExplorationExecution& game, int x, int y);
-    NavigationResult navigateWorld(ExplorationExecution& game, int x, int y, int destinationScene = -1);
-    void restore(const GameState& snapshot);
+    bool beginEvent(int event, int column, bool allowZero);
+    bool checkEntrance();
+    NavigationResult navigateScene(int x, int y);
+    NavigationResult navigateWorld(int x, int y, int destinationScene = -1);
     friend class Game;
     friend struct GameFixtureAccess;
 };

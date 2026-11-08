@@ -1,54 +1,32 @@
 #include "kys_backend.h"
 #include "kys_content.h"
 #include "kys_save_slots.h"
-#include "kys_save.h"
-#include "kys_native_save.h"
-#include <stdexcept>
-
+#include "kys_packed_save.h"
+#include "kys_character.h"
 namespace kysppc
 {
-
-std::filesystem::path guiGameSlotPath(const GameView& game, int slot)
+ActionResult evaluateGameSave(const GameStateView& state)
+{
+    if (!state.campaignStarted) return rejectAction("Start a campaign before saving");
+    if (state.location != 0 && state.location != 1) return rejectAction("Saving requires an idle world or scene");
+    if (state.location == 1 && (state.currentScene < 0 || state.currentScene >= state.sceneAmount))
+        return rejectAction("Invalid current scene");
+    if (state.currentEvent >= 0 || hasAutomaticWork(state) || needsGameInput(state))
+        return rejectAction("Finish the active event or game operation before saving");
+    return {};
+}
+std::filesystem::path gameSlotDirectory(const GameView& game)
 {
 #ifdef __EMSCRIPTEN__
-    const std::filesystem::path directory = "/persist";
+    return "/persist";
 #else
-    const auto directory = std::filesystem::path(game.content.appPath) / "save";
+    return std::filesystem::path(game.content.appPath) / "save";
 #endif
-    return directory / ("r" + std::to_string(slot) + ".kys-save");
 }
-std::filesystem::path guiGameSlotDisplayPath(const GameView& game, int slot)
+std::filesystem::path gameSlotPath(const GameView& game, int slot)
 {
-    const auto current = guiGameSlotPath(game, slot);
-    return std::filesystem::exists(current) ? current : std::filesystem::path(game.content.appPath) / "save" / ("r" + std::to_string(slot) + ".grp");
+    return packedSlotPaths(gameSlotDirectory(game), slot)[0];
 }
-ActionResult saveGuiGameSlot(Game& owner, int slot)
-{
-    const auto game = owner.view();
-    if (slot < 1 || slot > 11) return rejectAction("Invalid save slot");
-    try
-    {
-        GameSaveStore store(guiGameSlotPath(game, slot).parent_path(), false);
-        return store.checkpoint(owner, "r" + std::to_string(slot), false).outcome;
-    }
-    catch (const std::runtime_error& error) { return rejectAction(error.what()); }
-}
-ActionResult loadGuiGameSlot(Game& owner, int slot)
-{
-    const auto game = owner.view();
-    if (slot < 1 || slot > 11) return rejectAction("Invalid save slot");
-    try
-    {
-        const auto path = guiGameSlotPath(game, slot);
-        if (!std::filesystem::exists(path))
-        {
-            const auto imported = readNativeGameSave(game, slot);
-            return owner.restoreSave(imported);
-        }
-        GameSaveStore store(path.parent_path(), false);
-        return store.checkpoint(owner, "r" + std::to_string(slot), true).outcome;
-    }
-    catch (const std::runtime_error& error) { return rejectAction(error.what()); }
-}
-
+ActionResult saveGameSlot(Game& game, int slot) { return game.saveSlot(gameSlotDirectory(game.view()), slot); }
+ActionResult loadGameSlot(Game& game, int slot) { return game.loadSlot(gameSlotDirectory(game.view()), slot); }
 } // namespace kysppc

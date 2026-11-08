@@ -18,14 +18,6 @@ template <> struct glz::meta<kysppc::ActionStatus>
         "interrupted", kysppc::ActionStatus::Interrupted, "no_effect", kysppc::ActionStatus::NoEffect);
 };
 
-// Explicit metadata avoids MSVC instantiating comparisons for vector<variant>
-// during aggregate reflection. Glaze still owns the complete JSON encoding.
-template <> struct glz::meta<kysppc::SearchObservation>
-{
-    static constexpr auto value =
-        glz::object(&kysppc::SearchObservation::results, &kysppc::SearchObservation::total, &kysppc::SearchObservation::offset, &kysppc::SearchObservation::limit);
-};
-
 namespace kysppc
 {
 
@@ -277,8 +269,8 @@ class Session final
     }
 
   public:
-    Session(const fs::path& modPath, bool allowDebug, const fs::path& savePath, bool allowLegacy)
-        : ownedGame(modPath), saves(savePath, allowLegacy), mod(modPath), debug(allowDebug)
+    Session(const fs::path& modPath, bool allowDebug, const fs::path& savePath)
+        : ownedGame(modPath), saves(savePath), mod(modPath), debug(allowDebug)
     {}
     void text(const std::string& value, int head = -1) { messages.push_back({head, value}); }
     void instruction(int script, int pc, int opcode)
@@ -291,13 +283,13 @@ class Session final
         if (method == "state") return state();
         if (method == "new_game")
         {
-            const auto seed = static_cast<uint32_t>(integer(args, "seed", 1));
+            const auto seed = args.contains("seed") ? std::optional<uint32_t>(static_cast<uint32_t>(integer(args, "seed"))) : std::nullopt;
             if (ownedGame.state().campaignStarted || hasAutomaticWork(ownedGame.state()) || needsGameInput(ownedGame.state()))
                 return refuse("A game is already loaded; load a save or restart the process");
             contentLoaded = true;
             return submit(BeginNewGameAction{seed});
         }
-        if (!contentLoaded) return refuse("Call new_game first");
+        if (!contentLoaded && method != "checkpoint") return refuse("Call new_game or load a checkpoint first");
         if (method == "choose") return resume(args);
         if (method == "rules") return toJson(inspectRules(game));
         if (method == "search")
@@ -329,12 +321,11 @@ class Session final
             const auto action = string(args, "action");
             require(action == "save" || action == "load", "action must be save/load");
             if (executionFailed && action != "load") return refuse("Native execution failed; load an explicit save or restart");
-            if (action == "save" && !ownedGame.saveAvailability().accepted) return refuse(ownedGame.saveAvailability().reason);
-            auto checkpoint = saves.checkpoint(ownedGame, string(args, "label"), action == "load");
+            auto checkpoint = saves.checkpoint(ownedGame, integer(args, "slot"), action == "load");
             checkpoint.state.debug_enabled = debug;
             if (action == "load" && checkpoint.outcome.accepted)
             {
-                executionFailed = false; error.clear();
+                contentLoaded = true; executionFailed = false; error.clear();
                 collect(ownedGame.advanceAutomatic({0}).events);
                 before = observeChangeBaseline(game);
             }
@@ -424,7 +415,7 @@ JsonValue tools()
     auto add = [&](const char *n, const char *d, JsonValue s) {
         out.push_back(obj({{"name", n}, {"description", d}, {"inputSchema", s}}));
     };
-    add("new_game", "Start native character generation and opening event. Deterministic seed; mod directory is supplied on command line.",
+    add("new_game", "Start native character generation and opening event. Optional seed reproduces a new game; omission uses system entropy. Mod directory is supplied on command line.",
         schema({{"seed", num}}));
     add("state", "Compact native state, party stats, inventory, pending decision and battle roster.", schema({}));
     add("advance", "Advance bounded automatic backend work without choosing an answer. Use when state.automatic_work is true.", schema({{"instructions", num}}));
@@ -483,11 +474,8 @@ JsonValue tools()
     add("party_action", "Submit a complete medicine/detox command with actor and recipient role IDs from party_choices.",
         schema({{"action", str}, {"actor", num}, {"recipient", num}}));
     add("dismiss", "Dismiss a party member through the native mod leave event.", schema({{"role", num}}));
-    add("checkpoint",
-        "Save/load all mutations and RNG. Backend-approved idle world/scene only; an active event or pending answer blocks saving. Cache holds12 labels; --save-dir retains unlimited "
-        "labels. Current saves retain owned state and RNG; V1/V2 imports require --allow-legacy-checkpoints. "
-        "Label uses ASCII letters/digits/underscore/hyphen.",
-        schema({{"action", str}, {"label", str}}));
+    add("checkpoint", "Save/load a complete original packed r/s/d slot (1..11), shared with GUI and browser. Saving requires idle world/scene; active scripts, battles and decisions block saving. Loading initializes a fresh runtime RNG; fixed growth metadata remains in role records. --save-dir overrides the mod save directory.",
+        schema({{"action", str}, {"slot", num}}));
     add("audit",
         "Read-only current-data audit for control characters in item names, blocked/invalid entry candidates and invalid event script "
         "references. Candidates need investigation.",
@@ -503,7 +491,7 @@ JsonValue tools()
     const std::map<std::string, std::vector<std::string>> required = {
         {"battle_action", {"action"}}, {"party_action", {"action", "actor", "recipient"}}, {"navigate", {"x", "y"}},
         {"step", {"direction"}},       {"face", {"direction"}},      {"travel", {"scene"}},
-        {"item_choices", {"item"}}, {"party_choices", {"action"}}, {"use_item", {"item"}},        {"dismiss", {"role"}},        {"checkpoint", {"action", "label"}},
+        {"item_choices", {"item"}}, {"party_choices", {"action"}}, {"use_item", {"item"}},        {"dismiss", {"role"}},        {"checkpoint", {"action", "slot"}},
         {"inspect_script", {"id"}}};
     for (auto &tool : out)
     {
@@ -523,7 +511,7 @@ int main(int argc, char **argv)
     configureNativeFailureReporting();
     try
     {
-        bool debug = false, allowLegacy = false;
+        bool debug = false;
         fs::path mod = fs::current_path(), saves;
         for (int i = 1; i < argc; ++i)
         {
@@ -531,10 +519,6 @@ int main(int argc, char **argv)
             if (a == "--debug")
             {
                 debug = true;
-            }
-            else if (a == "--allow-legacy-checkpoints")
-            {
-                allowLegacy = true;
             }
             else if (a == "--mod" && i + 1 < argc)
             {
@@ -546,10 +530,10 @@ int main(int argc, char **argv)
             }
             else
             {
-                throw std::runtime_error("Usage: kys_mcp [--mod DIRECTORY] [--save-dir DIRECTORY] [--debug] [--allow-legacy-checkpoints]");
+                throw std::runtime_error("Usage: kys_mcp [--mod DIRECTORY] [--save-dir DIRECTORY] [--debug]");
             }
         }
-        Session session(mod, debug, saves, allowLegacy);
+        Session session(mod, debug, saves);
         std::string line;
         while (std::getline(std::cin, line))
         {
@@ -589,12 +573,12 @@ int main(int argc, char **argv)
                                   {"capabilities", obj({{"tools", obj({})}})},
                                   {"serverInfo", obj({{"name", "kys-pascal-c"}, {"version", "0.3.0"}})},
                                   {"instructions",
-                                   "Use new_game first; complete world/list gameplay files are required. Coordinates use native x/y; "
+                                   "Use new_game or load a checkpoint first; complete world/list gameplay files are required. Coordinates use native x/y; "
                                    "data_xy swaps to guide/editor. Decisions suspend native stacks; choose explicitly. Save before "
                                    "one-shot choices. travel uses native world approach and entrance; check reached for interruptions. "
                                    "step/face and interact without slot expose direct controls. inspect_battle exposes terrain/reachable "
-                                   "tiles and skills for manual tactics. party_action exposes native out-of-battle medicine/detox. V1/V2 "
-                                   "checkpoints require explicit legacy import; lineage remains visible. No graphics are initialized."}});
+                                   "tiles and skills for manual tactics. party_action exposes native out-of-battle medicine/detox. "
+                                   "Checkpoints use original packed slots and initialize fresh runtime RNG on load. No graphics are initialized."}});
                 }
                 else if (method == "ping")
                 {

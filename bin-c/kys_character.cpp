@@ -1,7 +1,7 @@
 #include "kys_game_impl.h"
 #include "kys_backend.h"
 #include "kys_character.h"
-#include "kys_native_save.h"
+#include "kys_packed_save.h"
 #include "kys_script.h"
 #include "kys_battle_control.h"
 #include "kys_text.h"
@@ -13,12 +13,11 @@
 namespace kysppc
 {
 
-void Game::beginCreation(uint32_t seed)
+void Game::beginCreation(std::optional<uint32_t> seed)
 {
     auto& game = *runtime_;
-    game.legacySaveLineage = false;
-    game.random.seed(seed);
-    loadNativeRecords(0);
+    loadInitialCampaign();
+    game.random.seed(seed.value_or(systemRandomSeed()));
     game.control.location = 3;
     game.control.campaignStarted = false;
     game.exploration.resetEntry();
@@ -79,13 +78,13 @@ bool Game::advanceCreation()
     {
     case CharacterCreationStage::Roll:
     {
-        creation.fixedStats = game.campaign.rollStartingStats(game, creation.name);
+        creation.fixedStats = game.campaign.rollStartingStats(creation.name);
         creation.decision = creation.nextDecision++;
         creation.stage = CharacterCreationStage::Stats;
         return true;
     }
     case CharacterCreationStage::Finish:
-        mods::active(game).finishCharacterCreation(game, creation.name);
+        game.campaign.finishCharacterCreation(creation.name);
         game.presentationEvents.emplace_back(IntroductionEvent{filefunc::readFileToString(game.content.appPath + "list/start.txt")});
         creation.stage = CharacterCreationStage::EnterScene;
         return true;

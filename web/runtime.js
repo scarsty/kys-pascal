@@ -87,7 +87,7 @@ Module.preRun.push(function () {
         FS.mkdirTree('/persist');
         FS.mount(IDBFS, {autoPersist: true}, '/persist');
         await new Promise((resolve, reject) => FS.syncfs(true, error => error ? reject(error) : resolve()));
-        for (let slot = 1; slot <= 20; ++slot) {
+        for (let slot = 1; slot <= 11; ++slot) {
             for (const prefix of ['r', 's', 'd']) {
                 const name = prefix + slot + '.grp';
                 FS.symlink('/persist/' + name, '/game/save/' + name);

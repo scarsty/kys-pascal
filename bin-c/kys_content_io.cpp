@@ -1,6 +1,6 @@
-#include "kys_party_execution.h"
+#include "kys_rule_execution.h"
 #include "kys_content_io.h"
-#include "kys_native_save.h"
+#include "kys_packed_save.h"
 #include "kys_rules.h"
 #include "INIReader.h"
 #include <cstdio>
@@ -135,17 +135,6 @@ void readGameplayContent(GameContent& content)
     content.battleFields = readBinaryVector<int16_t>(content.appPath + "resource/warfld.grp");
     if (content.battles.empty() || content.battleFields.empty())
         throw std::runtime_error("Missing battle data");
-    content.identity = fingerprintGameContent(content).current;
-}
-
-void initializeCampaignState(GameState& state, const GameContent& content)
-{
-    state.maxAddPro = content.initialMaxAddPro;
-    state.semiRealTime = content.initialSemiRealTime;
-    state.expRate = content.initialExpRate;
-    state.ruleConfig = content.initialRuleConfig;
-    state.ruleRuntime = {};
-    state.inventory.assign(content.maxItemAmount, TItemList{-1, 0});
 }
 
 namespace
@@ -155,59 +144,4 @@ void require(bool condition, const std::string& reason)
     if (!condition) throw std::runtime_error(reason);
 }
 }
-ContentFingerprint fingerprintGameContent(const GameContent& content)
-{
-    ContentFingerprint result;
-        auto offsets = readNativeRecordLayout(content);
-        int scenes = (offsets[3] - offsets[2]) / sizeof(TScene);
-        for (auto [file, expected] :
-             std::initializer_list<std::pair<const char *, uintmax_t>>{{"save/ranger.grp", static_cast<uintmax_t>(offsets[5])},
-                                                                       {"save/allsin.grp", static_cast<uintmax_t>(scenes) * 49152},
-                                                                       {"save/alldef.grp", static_cast<uintmax_t>(scenes) * 4400}})
-        {
-            require(fs::file_size(fs::path(content.appPath) / file) == expected, std::string("Unexpected size: ") + file);
-        }
-        result.current = 14695981039346656037ull;
-        for (const char *file : {"kysmod.ini", "save/ranger.idx", "save/ranger.grp", "save/allsin.grp", "save/alldef.grp",
-                                 "resource/kdef.idx", "resource/kdef.grp", "resource/talk.idx", "resource/talk.grp", "resource/war.sta",
-                                 "resource/warfld.idx", "resource/warfld.grp"})
-        {
-            std::ifstream input(fs::path(content.appPath) / file, std::ios::binary);
-            require(input.good(), "Cannot fingerprint mod files");
-            char buffer[16384];
-            while (input.read(buffer, sizeof(buffer)) || input.gcount())
-            {
-                for (int i = 0; i < input.gcount(); ++i)
-                {
-                    result.current ^= static_cast<unsigned char>(buffer[i]);
-                    result.current *= 1099511628211ull;
-                }
-            }
-        }
-        result.legacy = result.current;
-        for (const char *file : {"list/leave.bin", "list/effect.bin", "list/levelup.bin", "list/match.bin", "resource/earth.002",
-                                 "resource/surface.002", "resource/building.002", "resource/buildx.002", "resource/buildy.002"})
-        {
-            for (const char *p = file; *p; ++p)
-            {
-                result.current ^= static_cast<unsigned char>(*p);
-                result.current *= 1099511628211ull;
-            }
-            result.current ^= fs::file_size(fs::path(content.appPath) / file);
-            result.current *= 1099511628211ull;
-            std::ifstream input(fs::path(content.appPath) / file, std::ios::binary);
-            require(input.good(), std::string("Cannot fingerprint gameplay file: ") + file);
-            char buffer[16384];
-            while (input.read(buffer, sizeof(buffer)) || input.gcount())
-            {
-                for (int i = 0; i < input.gcount(); ++i)
-                {
-                    result.current ^= static_cast<unsigned char>(buffer[i]);
-                    result.current *= 1099511628211ull;
-                }
-            }
-        }
-    return result;
-}
-
 } // namespace kysppc

@@ -6,11 +6,11 @@ namespace kysppc
 // Privileged packed-record compatibility, used only by legacy script handlers.
 // Each accessor names the affected record family. Growth protections remain at
 // the historical write sites; this adapter never normalizes existing records.
-class LegacyCampaignAccess
+class ScriptCampaignAccess
 {
     Campaign& campaign_;
 public:
-    explicit LegacyCampaignAccess(Campaign& campaign) : campaign_(campaign) {}
+    explicit ScriptCampaignAccess(Campaign& campaign) : campaign_(campaign) {}
     TRole& role(int index) const { return campaign_.state_->roles[index]; }
     TItem& item(int index) const { return campaign_.state_->items[index]; }
     TScene& scene(int index) const { return campaign_.state_->scenes[index]; }

@@ -1,12 +1,11 @@
 #pragma once
 
-#include "kys_state.h"
 #include "kys_types.h"
+#include "kys_game.h"
 #include <vector>
 
 namespace kysppc
 {
-struct GameState;
 struct GameStateView;
 struct GameView;
 

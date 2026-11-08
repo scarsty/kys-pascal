@@ -9,10 +9,9 @@ namespace kysppc
 {
 
 // Baseline maps, script bytecode and resolved content configuration.
-// Scripts mutate the campaign copies in GameState.
+// Scripts mutate records owned by Campaign.
 struct GameContent
 {
-    uint64_t identity = 0;
     std::string appPath, appPathCommon{};
     int modVersion = 0;
     int itemBeginPic = 3501;

@@ -30,9 +30,9 @@ public:
     virtual ~ProgressionRules() = default;
     virtual const char* name() const = 0;
     virtual ProgressionDefaults defaults(const GameContent& content) const = 0;
-    virtual int nextExperience(const GameView& game, const TRole&) const = 0;
-    virtual int advance(RuleExecution game, TRole&) const = 0;
-    virtual void describe(const GameView& game, GameRuleDescription&) const = 0;
+    virtual int nextExperience(const GameView& inputs, const TRole&) const = 0;
+    virtual int advance(RuleExecution inputs, TRole&) const = 0;
+    virtual void describe(const GameView& inputs, GameRuleDescription&) const = 0;
 };
 
 const ProgressionRules& remakeProgression();

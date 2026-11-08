@@ -13,17 +13,12 @@ namespace kysppc
 {
 struct GameView;
 struct GameContent;
-struct GameState;
 
 // Missing files and unread bytes leave the destination unchanged.
 void readFileInto(std::span<std::byte> buffer, const std::string& path);
 int loadIdxGrp(const std::string& indexPath, const std::string& dataPath,
     std::vector<int>& indices, std::vector<uint8_t>& data);
 void readGameplayContent(GameContent& content);
-void initializeCampaignState(GameState& state, const GameContent& content);
-struct ContentFingerprint { uint64_t current = 0, legacy = 0; };
-ContentFingerprint fingerprintGameContent(const GameContent& content);
-
 template <class T>
 std::vector<T> readBinaryVector(const std::string& path)
 {

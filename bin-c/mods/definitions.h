@@ -4,7 +4,6 @@
 
 namespace kysppc
 {
-struct PartyExecution;
 
 namespace mods
 {
@@ -26,7 +25,7 @@ const Definition& unspecified(int version);
 
 // The base game and MODVersion=100 share these character setup bonuses.
 bool applyBaseStartingStats(TRole& role, const std::string& name);
-void applyBaseCharacterSetup(PartyExecution game, const std::string& name);
+void applyBaseCharacterSetup(Campaign& campaign, const std::string& name, uint32_t seed);
 }    //namespace mods
 
 } // namespace kysppc

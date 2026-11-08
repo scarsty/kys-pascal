@@ -473,7 +473,7 @@ void GuiExplorationInput::walk()
 
 bool GuiSession::startNewGame()
 {
-    owner.beginAction(BeginNewGameAction{static_cast<uint32_t>(time(nullptr))});
+    owner.beginAction(BeginNewGameAction{});
     driveGuiGameOperation();
     return view.state.campaignStarted;
 }

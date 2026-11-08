@@ -4,7 +4,6 @@
 #include "kys_character.h"
 #include "kys_queries.h"
 #include "kys_script.h"
-#include "kys_effects.h"
 #include "kys_operations.h"
 #include "kys_text.h"
 #include <algorithm>
@@ -150,12 +149,12 @@ ActionResult evaluatePartySkill(const GameView& game, const UsePartySkillAction&
     if (!contains(action.actor) || !contains(action.recipient)) return rejectAction("Choose party members as actor and recipient");
     return {};
 }
-ActionResult executePartySkill(PartyExecution game, const UsePartySkillAction& action)
+ActionResult Campaign::usePartySkill(const UsePartySkillAction& action)
 {
-    const auto evaluation = evaluatePartySkill(game, action);
+    const auto evaluation = evaluatePartySkill(policy(), action);
     if (!evaluation.accepted) return evaluation;
-    const int amount = action.skill == PartySkill::Medicine ? effectMedcine(game, action.actor, action.recipient)
-        : effectMedPoison(game, action.actor, action.recipient);
+    const int amount = action.skill == PartySkill::Medicine ? healPartyMember(action.actor, action.recipient)
+        : detoxPartyMember(action.actor, action.recipient);
     return {true, amount > 0 ? ActionStatus::Completed : ActionStatus::NoEffect, {}};
 }
 

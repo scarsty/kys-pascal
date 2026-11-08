@@ -230,14 +230,14 @@
     canvas.addEventListener('pointerdown',()=>canvas.focus());
 
     const sync = () => new Promise((resolve,reject)=>Module.FS.syncfs(false,error=>error?reject(error):resolve()));
-    async function legacySaveSizes() {
+    async function packedSaveSizes() {
       const manifest = await Module.assetManifest;
       return Object.fromEntries([['r','ranger'],['s','allsin'],['d','alldef']].map(([prefix,name])=>[prefix,manifest.files['/game/save/'+name+'.grp'][1]]));
     }
     document.getElementById('export').onclick = async () => {
       try {
         await sync();
-        const backup = DragonSaveBackup.encode(Module.FS, await legacySaveSizes());
+        const backup = DragonSaveBackup.encode(Module.FS, await packedSaveSizes());
         const url = URL.createObjectURL(new Blob([backup],{type:'application/json'}));
         const link = document.createElement('a'); link.href=url; link.download='苍龙逐日存档.json'; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
       } catch (error) { document.getElementById('message').textContent = error.message; }
@@ -247,7 +247,7 @@
       try {
         const file = event.target.files[0]; if (!file) return;
         if (file.size > DragonSaveBackup.maxBackupBytes) throw new Error('存档文件过大。');
-        const files = DragonSaveBackup.decode(await file.text(), await legacySaveSizes());
+        const files = DragonSaveBackup.decode(await file.text(), await packedSaveSizes());
         for (const [name,bytes] of files) Module.FS.writeFile('/persist/'+name,bytes);
         await sync(); document.getElementById('message').textContent = '导入完成，请从游戏菜单读取存档。';
       } catch (error) { document.getElementById('message').textContent = error.message; }

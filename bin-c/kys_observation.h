@@ -93,7 +93,7 @@ struct StateObservation
     std::vector<RoleObservation> party;
     std::vector<InventoryEntry> inventory;
     uint32_t rng_state = 0;
-    bool debug_enabled = false, legacy_checkpoint_lineage = false;
+    bool debug_enabled = false;
     ActionResult save_availability;
     ActiveRulesObservation active_rules;
     std::optional<BattleObservation> battle;
@@ -211,6 +211,9 @@ struct RecordSummary
     std::string name;
 };
 using RecordObservation = std::variant<RecordSummary, RoleObservation, SceneObservation, ItemObservation, MagicObservation>;
+// Heterogeneous observations have no ordering. Make that visible to generic
+// reflection without instantiating std::variant's unconstrained operator<.
+bool operator<(const RecordObservation&, const RecordObservation&) = delete;
 enum class RecordKind
 {
     Item,
@@ -334,7 +337,7 @@ AuditObservation auditGameData(const GameView& game);
 ScriptObservation inspectScript(const GameView& game, int id, int offset = 0, int limit = 20, bool includeText = false);
 BattleTurnDecision inspectBattleTurn(const GameView& game, int actor);
 
-StateObservation observeGame(const GameView& game, bool loaded, bool debug, bool legacyLineage);
+StateObservation observeGame(const GameView& game, bool loaded, bool debug);
 struct ChangeBaseline
 {
     std::vector<std::vector<int16_t>> roles;

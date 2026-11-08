@@ -1,5 +1,6 @@
+#include "kys_campaign.h"
 #include "kys_operations.h"
-#include "kys_party_execution.h"
+#include "kys_content.h"
 #include "definitions.h"
 #include "kys_event.h"
 
@@ -67,11 +68,11 @@ public:
         }
         return false;
     }
-    void finishCharacterCreation(PartyExecution game, const std::string& input_name) const override
+    void finishCharacterCreation(Campaign& campaign, const GameContent& content, const std::string& input_name, uint32_t seed) const override
     {
         if (input_name == "晴空飛雪")
         {
-            game.campaign.changeItemQuantity(19, 10000);
+            campaign.changeItemQuantity(19, 10000);
         }
     }
 };
