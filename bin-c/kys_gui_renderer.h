@@ -167,7 +167,6 @@ private:
     struct Data;
     std::unique_ptr<Data> gui;
     friend class WorldMapOverview;
-    friend struct GameFixtureAccess;
     TTF_Font* chineseGlyphFont(uint32_t codepoint);
 };
 }

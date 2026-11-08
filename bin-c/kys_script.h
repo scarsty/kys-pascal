@@ -148,7 +148,6 @@ private:
     ScriptReturned finishScriptFrame();
     bool yieldExtendedScriptInput(const std::vector<int>& args);
     friend class Game;
-    friend struct GameFixtureAccess;
     friend class ScriptMemoryView;
 };
 bool validScriptAimTarget(const ScriptView& game, const ScriptAimDecision& decision, int x, int y);

@@ -87,6 +87,5 @@ private:
     NavigationResult navigateScene(int x, int y);
     NavigationResult navigateWorld(int x, int y, int destinationScene = -1);
     friend class Game;
-    friend struct GameFixtureAccess;
 };
 } // namespace kysppc

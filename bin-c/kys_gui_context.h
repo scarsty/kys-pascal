@@ -63,6 +63,5 @@ private:
     void start();
     bool acceptStartingStats(bool fixed);
     void driveGuiGameOperation();
-    friend struct GameFixtureAccess;
 };
 }

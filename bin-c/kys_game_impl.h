@@ -20,7 +20,6 @@ struct Game::Impl
 private:
     GameContent contentStorage_;
     friend class Game;
-    friend struct GameFixtureAccess;
 public:
     const GameContent& content = contentStorage_;
     Campaign campaign{contentStorage_};

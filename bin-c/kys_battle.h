@@ -126,7 +126,6 @@ private:
     void beginBattleControl();
     ActionResult executeBattleCommand(int actor, const BattleCommand& command);
     friend class Game;
-    friend struct GameFixtureAccess;
     friend class ScriptBattleAccess;
     friend class rules::RemakeCombatRules;
     friend class rules::DragonCombat;

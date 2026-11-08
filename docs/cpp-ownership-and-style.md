@@ -1,7 +1,7 @@
 # C++ ownership and naming
 
 This document describes the current ownership graph, method conventions and
-verification requirements.
+focused verification checks.
 
 The C++ implementation lives in `namespace kysppc`, including its `mods` and
 `rules` namespaces. System and third-party headers stay outside that namespace.
@@ -49,8 +49,7 @@ members and growth metadata in isolated campaign data before restoring owners.
 Loading resets scripts, battle, control and exploration scratch, rebuilds
 entrances and presentation caches, and initializes a fresh runtime RNG. Only
 idle world/scene states can be saved. Pending operations remain explicit in
-memory; they have no file serialization contract. Test-only fixture snapshots
-exercise continuation behavior without exposing production capture/restore.
+memory; they have no file serialization contract.
 
 Script word writes use `ScriptMemoryView`, `ScriptCampaignAccess` and
 `ScriptBattleAccess`. These privileged adapters retain byte offsets, Big5
@@ -58,9 +57,7 @@ strings, word widths, historical write semantics and growth metadata protections
 Ordinary operations live on the owners; stable collaborators are bound once,
 and methods receive changing action inputs. Scalar policies retain narrow free
 functions or read-only rule inputs plus the required random stream.
-Production code has no mutable runtime accessor. Test fixtures have private
-friendship for synthetic records and pending states without a production
-mutation backdoor.
+Production code has no mutable runtime accessor or test access to private state.
 
 ## Frontend lifetime and methods
 
@@ -150,14 +147,13 @@ member-pointer table, preserving signed and unsigned packed fields.
 
 ## Verification
 
-Build both the SDL frontend configuration and the backend-only configuration,
-then run their rules tests sequentially. Tests initialize only input events and
-offscreen surfaces; resource ownership coverage checks independent sessions,
-repeatable cleanup and allocations released during exception unwinding. MCP and
-tests retain process-local stderr failure reporting without Windows dialogs.
-The interactive game retains its normal process behavior. Web builds use the
-same game library and include a browser smoke of loading, menus and gameplay.
+Native GUI builds expose `rendering_regressions` through CTest. It checks
+synthetic sprite pixels, palette changes, transparency, clipping, depth and
+frame-command execution through public rendering APIs. It uses offscreen
+surfaces and needs no game assets or running game.
 
-`tools/system_ownership_compare.py` compares the explicitly seeded
-pre-load MCP transcript and complete packed files. Post-load checks validate fresh
-runtime RNG and byte preservation independently of random-stream replay.
+`node web/save-backup.test.cjs` checks the browser backup transport with synthetic
+packed bytes. It needs no game process.
+
+MCP retains process-local stderr failure reporting without Windows dialogs.
+The interactive game retains its normal process behavior.

@@ -13,9 +13,9 @@
 namespace kysppc
 {
 
-// MCP and test automation must fail back to its caller rather than wait in a
+// MCP must fail back to its caller rather than wait in a
 // Windows or debug-CRT dialog. The interactive GUI keeps its default behavior.
-// Keep assertion diagnostics on stderr for CTest/MCP logs.
+// Keep assertion diagnostics on stderr for MCP logs.
 inline void configureNativeFailureReporting()
 {
 #if defined(_WIN32)

@@ -18,7 +18,6 @@ private:
     InteractionReport interactGuiGame();
     void findWay(int x1, int y1);
     void moveman(int x1, int y1, int x2, int y2);
-    friend struct GameFixtureAccess;
     GameView view;
     Game& owner;
     GuiRenderer& render;

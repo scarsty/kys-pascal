@@ -88,7 +88,6 @@ private:
     void assignEquipment(int role, int item);
     TRole& policyRole(int role) { return state_->roles[role]; }
     friend class Game;
-    friend struct GameFixtureAccess;
     friend class ScriptCampaignAccess;
     friend class rules::RemakeCombatRules;
     friend class rules::DragonCombat;

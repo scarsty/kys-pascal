@@ -26,5 +26,3 @@
 苍龙统一使用 DOS 1.2 的战斗、成长和初始属性，保留四档成长自定义及特殊姓名扩展，详见[苍龙逐日](苍龙逐日.md)。其他 MOD 保持现有复刻引擎的规则和数值，按各自文件添加例外。规则计算的共享实现保留在 `bin-c/rules/`，由 MOD 定义选择。
 
 角色创建分为抽取和确认后的设置。`createStartingStats` 负责初始抽取，`applySpecialStartingStats` 在预览前应用主角的特殊姓名属性并锁定确认；`finishCharacterCreation` 在确认后应用其他角色、物品和武功的修改，以及苍龙的成长种子初始化。
-
-`bin-c/tests/dragon_rules_tests.cpp` 覆盖苍龙的战斗、成长、初始属性、配置解析和存档行为。

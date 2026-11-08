@@ -13,6 +13,5 @@ public:
 private:
     uint32_t state_;
     friend class Game;
-    friend struct GameFixtureAccess;
 };
 }

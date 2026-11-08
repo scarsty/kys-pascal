@@ -72,7 +72,6 @@ private:
     std::unique_ptr<Impl> runtime_;
     void loadInitialCampaign();
     void restorePackedCampaign(PackedCampaign loaded, bool started);
-    friend struct GameFixtureAccess;
 };
 
 } // namespace kysppc
