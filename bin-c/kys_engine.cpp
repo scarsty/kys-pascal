@@ -41,24 +41,131 @@ namespace kysppc
 
 // ---- 屏幕管理 ----
 
+UiTask<void> GuiInput::confirmQuit()
+{
+    if (!quitRequested) co_return;
+    quitRequested = false;
+    pendingInput.clear();
+    if (quitHandler) co_await quitHandler();
+    event_ = {};
+}
+
+UiTask<bool> GuiInput::nextEvent(std::chrono::milliseconds timeout)
+{
+    co_await confirmQuit();
+    for (;;)
+    {
+        std::optional<UiLoop::Event> event;
+        if (!pendingInput.empty())
+        {
+            event = std::move(pendingInput.front());
+            pendingInput.pop_front();
+        }
+        else event = co_await ui.nextEvent(timeout);
+        if (quitRequested)
+        {
+            co_await confirmQuit();
+            continue;
+        }
+        if (!event) { event_ = {}; co_return false; }
+        event_ = event->value;
+        inputText = std::move(event->text);
+        if (event_.type == SDL_EVENT_TEXT_INPUT) event_.text.text = inputText.c_str();
+        co_return true;
+    }
+}
+
+UiTask<std::optional<UiAction>> GuiInput::nextAction(UiBindings bindings, std::chrono::milliseconds timeout)
+{
+    const bool timed = timeout != std::chrono::milliseconds::max();
+    const auto end = timed ? std::chrono::steady_clock::now() + timeout : std::chrono::steady_clock::time_point::max();
+    for (;;)
+    {
+        const auto remaining = timed ? std::max(std::chrono::milliseconds::zero(),
+            std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now())) : timeout;
+        if (!co_await nextEvent(remaining)) co_return std::nullopt;
+        auto translated = action(bindings);
+        if (translated.kind != UiActionKind::None) co_return translated;
+        if (timed && timeout > std::chrono::milliseconds::zero() && std::chrono::steady_clock::now() >= end)
+            co_return std::nullopt;
+        // Ignored input does not end a poll, nor extend a timed wait. A zero
+        // timeout still drains already queued events through the shared pump.
+    }
+}
+
+UiAction GuiInput::action(UiBindings bindings) const
+{
+    return translateUiAction(event_, bindings, float(render.screenWidth()) / preferences.resolutionX,
+        float(render.screenHeight()) / preferences.resolutionY);
+}
+
+std::optional<SDL_Keycode> GuiInput::releasedKey() const
+{
+    if (event_.type == SDL_EVENT_KEY_UP) return event_.key.key;
+    if (event_.type != SDL_EVENT_MOUSE_BUTTON_UP) return std::nullopt;
+    if (event_.button.button == SDL_BUTTON_RIGHT) return SDLK_ESCAPE;
+    if (event_.button.button != SDL_BUTTON_LEFT) return SDL_Keycode{0};
+    const auto point = action();
+    if (preferences.cellPhone == 1 && point.x > preferences.centerX * 2 - 100 && point.y < 100)
+        return SDLK_Y;
+    return SDLK_SPACE;
+}
+
+bool GuiInput::confirmationHeld() const
+{
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    return keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER] || keys[SDL_SCANCODE_SPACE] ||
+        (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK);
+}
+
+UiTask<void> GuiInput::delay(std::chrono::milliseconds duration)
+{
+    // A presentation step is visible for at least one frame, including steps
+    // whose historical delay was zero or shorter than the frame cadence.
+    const auto end = std::chrono::steady_clock::now() + duration;
+    co_await ui.nextFrame();
+    do
+    {
+        co_await confirmQuit();
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now());
+        if (remaining <= std::chrono::milliseconds::zero()) break;
+        co_await ui.delay(std::min(remaining, std::chrono::milliseconds(16)));
+    } while (true);
+}
+
+UiTask<void> GuiInput::waitForInput(std::chrono::milliseconds duration)
+{
+    const auto end = std::chrono::steady_clock::now() + duration;
+    do
+    {
+        co_await confirmQuit();
+        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now());
+        if (remaining <= std::chrono::milliseconds::zero()) break;
+        auto event = co_await ui.nextEvent(remaining);
+        if (quitRequested) co_await confirmQuit();
+        else if (event && pendingInput.size() < 128) pendingInput.push_back(std::move(*event));
+    } while (true);
+    // Even a zero-speed setting must yield to SDL and sibling operations.
+    co_await ui.delay(std::chrono::milliseconds(0));
+}
+
 void GuiRenderer::applyRenderScale()
 {
     gui->presenter.setScaleMode(preferences.smooth == 0 ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
 }
 
-void GuiRenderer::updateAllScreen()
+void GuiRenderer::presentFrame()
 {
     if (display.painting || !gui->renderer || !gui->surfaces().screen)
     {
         return;
     }
-    if (!display.layers.empty() || !display.script.empty() || display.background || gui->presenter.commandCount() == 0)
-    {
-        repaint();
-    }
 #ifdef __EMSCRIPTEN__
     audio.poll();
 #endif
+    if (!display.frameRequested) return;
+    display.frameRequested = false;
+    repaint();
     if (!gui->presenter.present(gui->renderer))
     {
         return;
@@ -94,7 +201,7 @@ void GuiRenderer::switchFullscreen()
     uint64_t flags = SDL_GetWindowFlags(gui->window);
     preferences.fullscreen = (flags & SDL_WINDOW_FULLSCREEN) ? 1 : 0;
     SDL_GetWindowSize(gui->window, &preferences.resolutionX, &preferences.resolutionY);
-    updateAllScreen();
+    requestFrame();
 }
 
 void GuiInput::getMouseState(int& x, int& y)
@@ -114,10 +221,22 @@ void GuiInput::getMousePosition(int& x, int& y, int x0, int y0, int yp)
 
 void GuiInput::getMapPositionFromScreen(int& x, int& y, float px, float py, int x0, int y0, int yp)
 {
-    int x1 = (int)(px * render.screenWidth() / preferences.resolutionX + 0.5f);
-    int y1 = (int)(py * render.screenHeight() / preferences.resolutionY + 0.5f);
+    getMapPositionFromPoint(x, y, px * render.screenWidth() / preferences.resolutionX,
+        py * render.screenHeight() / preferences.resolutionY, x0, y0, yp);
+}
+
+void GuiInput::getMapPositionFromPoint(int& x, int& y, float px, float py, int x0, int y0, int yp)
+{
+    int x1 = (int)(px + 0.5f);
+    int y1 = (int)(py + 0.5f);
     x = (-x1 + preferences.centerX + 2 * (y1 + yp) - 2 * preferences.centerY + 18) / 36 + x0;
     y = (x1 - preferences.centerX + 2 * (y1 + yp) - 2 * preferences.centerY + 18) / 36 + y0;
+}
+
+bool GuiInput::movementHeld() const
+{
+    const bool* keys = SDL_GetKeyboardState(nullptr);
+    return keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_DOWN];
 }
 
 bool GuiInput::mouseInRegion(int x, int y, int w, int h)
@@ -304,11 +423,11 @@ uint32_t GuiInput::checkBasicEvent()
         }
         break;
     case SDL_EVENT_QUIT:
-        if (quitHandler) quitHandler();
+        quitRequested = true;
         break;
     case SDL_EVENT_WINDOW_RESIZED:
         render.resizeWindow(event_.window.data1, event_.window.data2);
-        render.updateAllScreen();
+        render.requestFrame();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
         audio.playMusic(audio.currentMusic(), -1, 0);
@@ -414,16 +533,16 @@ uint32_t GuiInput::checkBasicEvent()
     return result;
 }
 
-void GuiMenus::quitConfirm()
+UiTask<void> GuiMenus::quitConfirm()
 {
     if (preferences.exitGame == 0 || askingQuit)
     {
         requestQuit();
-        return;
+        co_return;
     }
     if (askingQuit)
     {
-        return;
+        co_return;
     }
     askingQuit = true;
     auto dimmer = render.layer([&]
@@ -431,14 +550,15 @@ void GuiMenus::quitConfirm()
             render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 50);
         });
     std::string menuStr[2] = { "取消", "確認" };
-    if (commonMenu(preferences.centerX * 2 - 50, 2, 45, menuStr) == 1)
+    if (co_await commonMenu(preferences.centerX * 2 - 50, 2, 45, menuStr) == 1)
     {
         requestQuit();
     }
     dimmer.hide();
-    render.updateAllScreen();
+    render.requestFrame();
 
     askingQuit = false;
+    co_return;
 }
 
 int GuiInput::angleToDirection(double y, double x)

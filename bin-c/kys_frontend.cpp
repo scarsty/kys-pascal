@@ -30,7 +30,24 @@ int GuiRenderer::screenHeight()
     return gui->surfaces().screen ? gui->surfaces().screen->h : preferences.centerY * 2;
 }
 
-void GuiSession::playScreenFade(bool out)
+UiTask<int> GuiSession::menu(std::vector<std::string> options, int selected)
+{
+    co_return co_await menus.menu(preferences.centerX - 120, preferences.centerY - 50,
+        240, std::move(options), selected);
+}
+
+UiTask<void> GuiSession::animate(SceneAnimationEvent animation)
+{
+    co_await playSceneAnimation(animation);
+}
+
+UiTask<void> GuiSession::playScreenFade(bool out)
+{
+    co_await fade(out);
+    co_return;
+}
+
+UiTask<void> GuiSession::fade(bool out)
 {
     if (!out) render.initialScene(0);
     int opacity = out ? 0 : 100;
@@ -41,7 +58,8 @@ void GuiSession::playScreenFade(bool out)
     for (int step = 0; step <= 5; ++step)
     {
         opacity = out ? step * 20 : 100 - step * 20;
-        render.updateAllScreen();
+        render.requestFrame();
+        co_await delay(std::chrono::milliseconds(16));
     }
 }
 
@@ -82,7 +100,7 @@ void GuiSession::selectModeColor(int mode, uint32_t& color1, uint32_t& color2, s
     }
 }
 
-void GuiSession::playItemChange(const ItemChangeEvent& change)
+UiTask<void> GuiSession::playItemChange(const ItemChangeEvent& change)
 {
 
     const int x = change.inBattle ? 190 : preferences.centerX;
@@ -95,22 +113,21 @@ void GuiSession::playItemChange(const ItemChangeEvent& change)
         render.drawEngShadowText(std::format(" {:5d}", change.amount), x, 150, render.colColor(0x64), render.colColor(0x66));
     };
     auto itemChangeLayer = render.layer(itemChangePaint);
-    render.updateAllScreen();
-    menus.waitAnyKey();
+    render.requestFrame();
+    co_await menus.key();
     itemChangeLayer.hide();
-    render.redraw();
-    render.updateAllScreen();
+    render.requestFrame();
 }
-void GuiSession::playBattleStarted(const BattleStartedEvent& started)
+UiTask<void> GuiSession::playBattleStarted(const BattleStartedEvent& started)
 {
-    playScreenFade(true);
+    co_await fade(true);
     render.prepareBattleMap(started.scene);
     previousBattleMusic = audio.currentMusic();
     audio.stopMusic();
     audio.playMusic(started.music, -1);
     render.prepareBattleAssets(started);
 }
-void GuiSession::playRoleProgress(const RoleProgressEvent& progress)
+UiTask<void> GuiSession::playRoleProgress(const RoleProgressEvent& progress)
 {
     auto progressPaint = [&]
     {
@@ -154,9 +171,9 @@ void GuiSession::playRoleProgress(const RoleProgressEvent& progress)
         }
     };
     auto progressLayer = render.layer(progressPaint);
-    render.updateAllScreen();
-    if (progress.acknowledge) menus.waitAnyKey();
-    else SDL_Delay(500);
+    render.requestFrame();
+    if (progress.acknowledge) co_await menus.key();
+    else co_await delay(std::chrono::milliseconds(500));
 }
 void GuiSession::drawBattleSnapshot(const BattleSceneImage& scene, int actionActor, int actionFrame,
     const BattleEffectEvent* effect, int effectFrame, int minimumDelay)
@@ -202,7 +219,7 @@ void GuiSession::drawBattleSnapshot(const BattleSceneImage& scene, int actionAct
     for (const auto& image : scene.actors) progress.push_back(image.actor);
     render.drawProgress(progress, scene.progress);
 }
-void GuiSession::playBattleAction(const BattleActionAnimationEvent& action)
+UiTask<void> GuiSession::playBattleAction(const BattleActionAnimationEvent& action)
 {
     int frame = action.begin;
     auto frameBackground = render.background([&]
@@ -211,13 +228,12 @@ void GuiSession::playBattleAction(const BattleActionAnimationEvent& action)
         });
     for (; frame <= action.end; ++frame)
     {
-        input.checkBasicEvent();
         if (frame == action.soundAt && action.sound >= 0) audio.playAttackSound(action.sound, 0);
-        render.updateAllScreen();
-        SDL_Delay(preferences.battleSpeed);
+        render.requestFrame();
+        co_await delay(std::chrono::milliseconds(preferences.battleSpeed));
     }
 }
-void GuiSession::playBattleEffect(const BattleEffectEvent& effect)
+UiTask<void> GuiSession::playBattleEffect(const BattleEffectEvent& effect)
 {
     int minimum = 1000, maximum = 0, begin = 0;
     for (const auto& cell : effect.cells) { minimum = std::min(minimum, cell.delay); maximum = std::max(maximum, cell.delay); }
@@ -235,12 +251,11 @@ void GuiSession::playBattleEffect(const BattleEffectEvent& effect)
         });
     for (; frame <= std::max(begin, end + maximum - minimum); ++frame)
     {
-        input.checkBasicEvent();
-        render.updateAllScreen();
-        SDL_Delay(preferences.battleSpeed);
+        render.requestFrame();
+        co_await delay(std::chrono::milliseconds(preferences.battleSpeed));
     }
 }
-void GuiSession::playBattleNumbers(const BattleNumbersEvent& numbers)
+UiTask<void> GuiSession::playBattleNumbers(const BattleNumbersEvent& numbers)
 {
     uint32_t color1, color2;
     std::string format;
@@ -260,9 +275,8 @@ void GuiSession::playBattleNumbers(const BattleNumbersEvent& numbers)
         });
     for (; frame <= 10; ++frame)
     {
-        input.checkBasicEvent();
-        render.updateAllScreen();
-        SDL_Delay(preferences.battleSpeed);
+        render.requestFrame();
+        co_await delay(std::chrono::milliseconds(preferences.battleSpeed));
     }
 }
 void GuiSession::drawBattleImages(const BattleSceneImage& scene, int cameraX, int cameraY,
@@ -292,9 +306,9 @@ void GuiSession::drawBattleImages(const BattleSceneImage& scene, int cameraX, in
     for (const auto& image : images) progress.push_back(image.actor);
     render.drawProgress(progress, scene.progress);
 }
-void GuiSession::playBattleMovement(const BattleMovementEvent& movement)
+UiTask<void> GuiSession::playBattleMovement(const BattleMovementEvent& movement)
 {
-    if (movement.path.empty()) return;
+    if (movement.path.empty()) co_return;
     TPosition previous = movement.path.front();
     for (size_t step = 1; step < movement.path.size(); ++step)
     {
@@ -304,20 +318,19 @@ void GuiSession::playBattleMovement(const BattleMovementEvent& movement)
             {
                 drawBattleImages(movement.scene, p.x, p.y, movement.actor, face);
             });
-        input.checkBasicEvent();
-        render.updateAllScreen();
-        SDL_Delay(preferences.battleSpeed);
+        render.requestFrame();
+        co_await delay(std::chrono::milliseconds(preferences.battleSpeed));
         previous = p;
     }
 }
 
-void GuiSession::driveGuiGameStep()
+UiTask<void> GuiSession::driveGuiGameStep()
 {
     if (view.state.battle.battleControl.has_value())
     {
-        input.poll();
-        input.checkBasicEvent();
-        if (input.autoEscape() || input.event().key.key == SDLK_ESCAPE || input.event().button.button == SDL_BUTTON_RIGHT)
+        const auto action = co_await input.nextAction({}, std::chrono::milliseconds(0));
+
+        if (input.autoEscape() || (action && action->kind == UiActionKind::Cancel))
         {
             owner.beginAction(InterruptBattleAutoAction{});
             input.clearAutoEscape();
@@ -326,50 +339,36 @@ void GuiSession::driveGuiGameStep()
         }
     }
     const auto pending = owner.pendingDecision();
-    if (answerGuiScriptInput()) {}
+    if (co_await answerGuiScriptInput()) {}
     else if (const auto* roster = std::get_if<BattleRosterDecision>(&pending))
     {
-        const auto result = owner.beginAction(AnswerBattleRoster{roster->id, menus.selectTeamMembers()});
+        const auto result = owner.beginAction(AnswerBattleRoster{roster->id, co_await menus.selectTeamMembers()});
     }
     else if (const auto* turn = std::get_if<BattleCommandDecision>(&pending))
     {
-        render.redraw();
-        const auto command = menus.selectGuiBattleCommand(turn->actor);
+        render.requestFrame();
+        const auto command = co_await menus.selectGuiBattleCommand(turn->actor);
         const auto result = owner.beginAction(SubmitBattleAction{turn->id, command});
     }
     else
     {
         auto advanced = owner.advanceAutomatic({1});
-        playGuiGameEvents(advanced.events);
+        co_await playGuiGameEvents(std::move(advanced.events));
     }
-    playGuiGameEvents();
+    co_await playGuiGameEvents();
+    co_return;
 }
 
-bool GuiSession::answerGuiScriptInput()
+UiTask<bool> GuiSession::answerGuiScriptInput()
 {
     const auto pending = owner.pendingDecision();
     if (const auto* decision = std::get_if<ScriptChoiceDecision>(&pending))
     {
-        if (decision->effect == ScriptChoiceEffect::StoreKey)
-        {
-            int key = menus.waitAnyKey();
-            switch (key)
-            {
-            case SDLK_LEFT: key = 154; break;
-            case SDLK_RIGHT: key = 156; break;
-            case SDLK_UP: key = 158; break;
-            case SDLK_DOWN: key = 152; break;
-            default: key = static_cast<int16_t>(key); break;
-            }
-            owner.beginAction(AnswerScriptKey{decision->id, key});
-            return true;
-        }
-        int index = menus.commonMenu(preferences.centerX - 120, preferences.centerY - 50, 240, decision->options);
-        owner.beginAction(AnswerScriptChoice{decision->id, index});
+        co_await answerScriptChoice(*decision);
     }
     else if (const auto* decision = std::get_if<ScriptNumberDecision>(&pending))
     {
-        int number = enterNumber(decision->minimum, decision->maximum, preferences.centerX, preferences.centerY - 100, decision->initial);
+        int number = co_await enterNumber(decision->minimum, decision->maximum, preferences.centerX, preferences.centerY - 100, decision->initial);
         owner.beginAction(AnswerScriptNumber{decision->id, number});
     }
     else if (const auto* decision = std::get_if<ScriptTextDecision>(&pending))
@@ -379,7 +378,7 @@ bool GuiSession::answerGuiScriptInput()
                 render.drawTextWithRectNoUpdate(decision->title, preferences.centerX - 133, preferences.centerY - 30, 266, render.colColor(0x21), render.colColor(0x23));
             });
         std::string text = decision->initial;
-        bool accepted = menus.enterString(text, preferences.centerX - 43, preferences.centerY + 10, 86, 20);
+        bool accepted = co_await menus.enterString(text, preferences.centerX - 43, preferences.centerY + 10, 86, 20);
         owner.beginAction(AnswerScriptText{decision->id, text, !accepted});
     }
     else if (const auto* decision = std::get_if<ScriptAimDecision>(&pending))
@@ -389,24 +388,52 @@ bool GuiSession::answerGuiScriptInput()
         {
             GuiBattleAim aim{request.actor, request.originX, request.originY, request.range};
             std::memcpy(aim.selection.distance, view.state.battle.battleField[3], sizeof(aim.selection.distance));
-            result = menus.selectGuiBattleAim(aim);
+            result = co_await menus.selectGuiBattleAim(aim);
         }
         owner.beginAction(AnswerScriptAim{request.id, result.x, result.y, !result.accepted});
     }
-    else return false;
-    return true;
+    else co_return false;
+    co_return true;
 }
 
-void GuiSession::playGuiGameEvents()
+UiTask<void> GuiSession::answerScriptChoice(ScriptChoiceDecision decision)
+{
+    if (decision.effect == ScriptChoiceEffect::StoreKey)
+    {
+        int key = co_await menus.key();
+        switch (key)
+        {
+        case SDLK_LEFT: key = 154; break;
+        case SDLK_RIGHT: key = 156; break;
+        case SDLK_UP: key = 158; break;
+        case SDLK_DOWN: key = 152; break;
+        default: key = static_cast<int16_t>(key); break;
+        }
+        owner.beginAction(AnswerScriptKey{decision.id, key});
+    }
+    else
+    {
+        const int selected = co_await menu(std::move(decision.options));
+        owner.beginAction(AnswerScriptChoice{decision.id, selected});
+    }
+}
+
+UiTask<void> GuiSession::playGuiGameEvents()
 {
     auto events = owner.advanceAutomatic({0}).events;
-    playGuiGameEvents(events);
+    co_await playGuiGameEvents(std::move(events));
+    co_return;
 }
 
-void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
+UiTask<void> GuiSession::playGuiGameEvents(std::vector<PresentationEvent> events)
 {
-    for (const auto& value : events)
-        std::visit([&](const auto& cue) {
+    co_await present(std::move(events));
+    co_return;
+}
+
+UiTask<void> GuiSession::present(std::vector<PresentationEvent> events)
+{
+    auto show = [this](const auto& cue) -> UiTask<void> {
             struct PresentationScope
             {
                 GuiRenderer& render;
@@ -414,11 +441,11 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
                 ~PresentationScope() { render.endBattlePresentation(); }
             } presentation(render);
             using T = std::decay_t<decltype(cue)>;
-            if constexpr (std::is_same_v<T, DialogueEvent>) playDialogue(cue.text, cue.head, cue.mode);
+            if constexpr (std::is_same_v<T, DialogueEvent>) co_await dialogue(cue.text, cue.head, cue.mode);
             else if constexpr (std::is_same_v<T, PartySkillEffectEvent>)
             {
                 {
-                    render.redraw();
+                    render.requestFrame();
                     auto skillPaint = [&]
                     {
                         render.drawRectangle(render.surfaces().screen, 115, 98, 155, cue.skill == PartySkill::Medicine ? 76 : 51, 0, render.colColor(255), 30);
@@ -433,16 +460,16 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
                         menus.showSimpleStatus(cue.role, 350, 50);
                     };
                     auto skillLayer = render.layer(skillPaint);
-                    render.updateAllScreen();
-                    menus.waitAnyKey();
-                    render.redraw();
+                    render.requestFrame();
+                    co_await menus.key();
+                    render.requestFrame();
                 }
             }
-            else if constexpr (std::is_same_v<T, ItemChangeEvent>) playItemChange(cue);
-            else if constexpr (std::is_same_v<T, ScreenFadeEvent>) playScreenFade(cue.out);
+            else if constexpr (std::is_same_v<T, ItemChangeEvent>) co_await playItemChange(cue);
+            else if constexpr (std::is_same_v<T, ScreenFadeEvent>) co_await fade(cue.out);
             else if constexpr (std::is_same_v<T, MusicEvent>) audio.playMusic(cue.track, -1);
             else if constexpr (std::is_same_v<T, SoundEvent>) audio.playAttackSound(cue.sound, 0);
-            else if constexpr (std::is_same_v<T, DelayEvent>) SDL_Delay(std::max(0, cue.milliseconds));
+            else if constexpr (std::is_same_v<T, DelayEvent>) co_await delay(std::chrono::milliseconds(std::max(0, cue.milliseconds)));
             else if constexpr (std::is_same_v<T, PaletteWriteEvent>)
             {
                 render.writePalette(cue);
@@ -450,7 +477,7 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
             else if constexpr (std::is_same_v<T, ScriptTextEvent>)
             {
                 display.script.emplace_back(cue);
-                if (cue.update) render.updateAllScreen();
+                if (cue.update) render.requestFrame();
             }
             else if constexpr (std::is_same_v<T, ScriptRectangleEvent>)
             {
@@ -459,12 +486,12 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
             else if constexpr (std::is_same_v<T, ScriptPictureEvent>)
             {
                 display.script.emplace_back(cue);
-                render.updateAllScreen();
+                render.requestFrame();
             }
-            else if constexpr (std::is_same_v<T, ScriptNoticeEvent>) playScriptNotice(cue);
-            else if constexpr (std::is_same_v<T, ExtendedDialogueEvent>) playExtendedDialogue(cue);
-            else if constexpr (std::is_same_v<T, EndingEvent>) playEnding(cue);
-            else if constexpr (std::is_same_v<T, SceneAnimationEvent>) playSceneAnimation(cue);
+            else if constexpr (std::is_same_v<T, ScriptNoticeEvent>) co_await playScriptNotice(cue);
+            else if constexpr (std::is_same_v<T, ExtendedDialogueEvent>) co_await playExtendedDialogue(cue);
+            else if constexpr (std::is_same_v<T, EndingEvent>) co_await playEnding(cue);
+            else if constexpr (std::is_same_v<T, SceneAnimationEvent>) co_await playSceneAnimation(cue);
             else if constexpr (std::is_same_v<T, GameOverEvent>)
             {
                 {
@@ -473,8 +500,8 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
                             render.drawShadowText(" 勝敗乃兵家常事，但是……", preferences.centerX - 120, 340, render.colColor(255), render.colColor(255));
                             render.drawShadowText(" 地球上又多了一失蹤人口", preferences.centerX - 110, 370, render.colColor(255), render.colColor(255));
                         });
-                    render.updateAllScreen();
-                    menus.waitAnyKey();
+                    render.requestFrame();
+                    co_await menus.key();
                 }
             }
             else if constexpr (std::is_same_v<T, ScriptInstructionEvent>)
@@ -482,13 +509,13 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
             }
             else if constexpr (std::is_same_v<T, SceneEnteredEvent>)
             {
-                render.initialScene(); render.drawScene(); exploration.showSceneName(cue.scene);
+                render.initialScene(); render.requestFrame(); co_await exploration.sceneName(cue.scene);
             }
-            else if constexpr (std::is_same_v<T, IntroductionEvent>) menus.showIntroduction(cue.text);
-            else if constexpr (std::is_same_v<T, BattleMovementEvent>) playBattleMovement(cue);
-            else if constexpr (std::is_same_v<T, BattleActionAnimationEvent>) playBattleAction(cue);
-            else if constexpr (std::is_same_v<T, BattleEffectEvent>) playBattleEffect(cue);
-            else if constexpr (std::is_same_v<T, BattleNumbersEvent>) playBattleNumbers(cue);
+            else if constexpr (std::is_same_v<T, IntroductionEvent>) co_await playIntroduction(cue.text);
+            else if constexpr (std::is_same_v<T, BattleMovementEvent>) co_await playBattleMovement(cue);
+            else if constexpr (std::is_same_v<T, BattleActionAnimationEvent>) co_await playBattleAction(cue);
+            else if constexpr (std::is_same_v<T, BattleEffectEvent>) co_await playBattleEffect(cue);
+            else if constexpr (std::is_same_v<T, BattleNumbersEvent>) co_await playBattleNumbers(cue);
             else if constexpr (std::is_same_v<T, BattleCommandResolvedEvent>)
             {
             }
@@ -505,8 +532,8 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
                             render.drawTextWithRectNoUpdate(cue.text, preferences.centerX - length * 5, preferences.centerY - 150, length * 10 + 7,
                                 render.colColor(0x14), render.colColor(0x16));
                         });
-                    render.updateAllScreen();
-                    SDL_Delay(500);
+                    render.requestFrame();
+                    co_await delay(std::chrono::milliseconds(500));
                 }
             }
             else if constexpr (std::is_same_v<T, BattleActorReadyEvent>)
@@ -520,12 +547,12 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
                         {
                             menus.showSimpleStatus(cue.scene.actors[cue.actor].role, preferences.centerX + 100, 50);
                         });
-                    render.updateAllScreen();
-                    SDL_Delay(450);
+                    render.requestFrame();
+                    co_await delay(std::chrono::milliseconds(450));
                 }
             }
-            else if constexpr (std::is_same_v<T, BattleStartedEvent>) playBattleStarted(cue);
-            else if constexpr (std::is_same_v<T, RoleProgressEvent>) playRoleProgress(cue);
+            else if constexpr (std::is_same_v<T, BattleStartedEvent>) co_await playBattleStarted(cue);
+            else if constexpr (std::is_same_v<T, RoleProgressEvent>) co_await playRoleProgress(cue);
             else if constexpr (std::is_same_v<T, BattleFinishedEvent>)
             {
                 {
@@ -543,9 +570,8 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
                         {
                             drawBattleSnapshot(cue.scene);
                         });
-                    render.updateAllScreen();
-                    SDL_Delay(5);
-                    input.checkBasicEvent();
+                    render.requestFrame();
+                    co_await delay(std::chrono::milliseconds(5));
                 }
             }
             else if constexpr (std::is_same_v<T, BattleDeathsEvent>)
@@ -556,9 +582,8 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
                             {
                                 drawBattleImages(cue.scene, cue.scene.cameraX, cue.scene.cameraY, -1, 0, fade);
                             });
-                        input.checkBasicEvent();
-                        render.updateAllScreen();
-                        SDL_Delay(preferences.battleSpeed / 2);
+                            render.requestFrame();
+                        co_await delay(std::chrono::milliseconds(preferences.battleSpeed / 2));
                     }
             }
             else if constexpr (std::is_same_v<T, SceneRefreshEvent>)
@@ -567,33 +592,35 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
                 render.initialScene(0);
                 if (preferences.worldAnimationEnabled * preferences.sceneAnimationMode == 0)
                 {
-                    render.redraw();
-                    render.updateAllScreen();
+                    render.requestFrame();
                 }
             }
-        }, value);
+        co_return;
+    };
+    for (const auto& value : events) co_await std::visit(show, value);
 }
 
-void GuiSession::showGuiCommandRejection(const ActionResult& outcome)
+UiTask<void> GuiSession::showGuiCommandRejection(const ActionResult& outcome)
 {
-    if (outcome.accepted) return;
+    if (outcome.accepted) co_return;
     auto promptLayer = render.layer([&]
         {
             render.drawTextWithRectNoUpdate(outcome.reason, 80, 230, 560, render.colColor(0x64), render.colColor(0x66));
         });
-    render.updateAllScreen();
-    menus.waitAnyKey();
+    render.requestFrame();
+    co_await menus.waitAnyKey();
+    co_return;
 }
-int GuiSession::chooseGuiPartyMember(const std::vector<PartyMemberChoice>& members, const std::string& title,
+UiTask<int> GuiSession::chooseGuiPartyMember(const std::vector<PartyMemberChoice>& members, const std::string& title,
     int16_t TRole::*primary, int16_t TRole::*secondary, int16_t TRole::*tertiary)
 {
-    if (members.empty()) return -1;
-    render.redraw();
+    if (members.empty()) co_return -1;
+    render.requestFrame();
     auto promptLayer = render.layer([&]
         {
             render.drawTextWithRectNoUpdate(title, 80, 30, std::max(132, drawLength(title) * 10 + 6), render.colColor(0x21), render.colColor(0x23));
         });
-    render.updateAllScreen();
+    render.requestFrame();
     std::vector<std::string> options;
     for (const auto& member : members)
     {
@@ -602,29 +629,29 @@ int GuiSession::chooseGuiPartyMember(const std::vector<PartyMemberChoice>& membe
             if (field) line += std::format(" {:4d}", view.state.campaign.roles[member.role].*field);
         options.push_back(std::move(line));
     }
-    const int index = menus.commonMenu(80, 65, 280, options);
-    return index >= 0 && index < static_cast<int>(members.size()) ? members[index].role : -1;
+    const int index = co_await menus.commonMenu(80, 65, 280, options);
+    co_return index >= 0 && index < static_cast<int>(members.size()) ? members[index].role : -1;
 }
-bool GuiSession::confirmGuiItem(const std::string& title)
+UiTask<bool> GuiSession::confirmGuiItem(const std::string& title)
 {
-    render.redraw();
+    render.requestFrame();
     auto promptLayer = render.layer([&]
         {
             render.drawTextWithRectNoUpdate(title, 80, 30, 400, render.colColor(5), render.colColor(7));
         });
-    render.updateAllScreen();
+    render.requestFrame();
     const std::string options[]{"取消", "繼續"};
-    return menus.commonMenu(80, 65, 45, options) == 1;
+    co_return co_await menus.commonMenu(80, 65, 45, options) == 1;
 }
-ActionResult GuiSession::useGuiItem(int item)
+UiTask<ActionResult> GuiSession::useGuiItem(int item)
 {
     const auto choices = queryItemUse(view, item);
-    if (!choices.availability.accepted) { showGuiCommandRejection(choices.availability); return choices.availability; }
+    if (!choices.availability.accepted) { co_await showGuiCommandRejection(choices.availability); co_return choices.availability; }
     UseItemAction action{item};
     if (choices.requiresReplacement)
     {
-        if (!confirmGuiItem(choices.type == 1 ? "此物品正有人裝備，是否繼續？" : "此秘笈正有人修煉，是否繼續？"))
-            return {true, ActionStatus::Canceled, {}};
+        if (!co_await confirmGuiItem(choices.type == 1 ? "此物品正有人裝備，是否繼續？" : "此秘笈正有人修煉，是否繼續？"))
+            co_return ActionResult{true, ActionStatus::Canceled, {}};
         action.replaceExisting = true;
     }
     if (choices.needsRecipient)
@@ -633,37 +660,37 @@ ActionResult GuiSession::useGuiItem(int item)
         for (const auto& recipient : choices.recipients) if (recipient.eligibility.accepted) members.push_back(recipient.member);
         const auto name = cp950toutf8(view.state.campaign.items[item].Name, sizeof(view.state.campaign.items[item].Name));
         const auto prompt = choices.type == 1 ? "誰要裝備 " : choices.type == 2 ? "誰要修煉 " : "誰要服用 ";
-        action.recipient = chooseGuiPartyMember(members, prompt + name);
-        if (action.recipient < 0) return {true, ActionStatus::Canceled, {}};
+        action.recipient = co_await chooseGuiPartyMember(members, prompt + name);
+        if (action.recipient < 0) co_return ActionResult{true, ActionStatus::Canceled, {}};
         const auto recipient = std::find_if(choices.recipients.begin(), choices.recipients.end(),
             [&](const auto& entry) { return entry.member.role == action.recipient; });
         if (recipient->requiresTransformation)
         {
-            if (!confirmGuiItem("是否自宮？")) return {true, ActionStatus::Canceled, {}};
+            if (!co_await confirmGuiItem("是否自宮？")) co_return ActionResult{true, ActionStatus::Canceled, {}};
             action.acceptTransformation = true;
         }
     }
     const auto result = owner.beginAction(action);
-    showGuiCommandRejection(result);
-    while (hasAutomaticWork(view.state) || needsGameInput(view.state)) driveGuiGameStep();
-    playGuiGameEvents();
-    return result;
+    co_await showGuiCommandRejection(result);
+    while (hasAutomaticWork(view.state) || needsGameInput(view.state)) co_await driveGuiGameStep();
+    co_await playGuiGameEvents();
+    co_return result;
 }
-ActionResult GuiSession::useGuiPartySkill(PartySkill skill)
+UiTask<ActionResult> GuiSession::useGuiPartySkill(PartySkill skill)
 {
     const auto choices = queryPartySkill(view, skill);
-    if (!choices.availability.accepted) { showGuiCommandRejection(choices.availability); return choices.availability; }
-    const int actor = chooseGuiPartyMember(choices.members, skill == PartySkill::Medicine ? "隊員醫療能力" : "隊員解毒能力",
+    if (!choices.availability.accepted) { co_await showGuiCommandRejection(choices.availability); co_return choices.availability; }
+    const int actor = co_await chooseGuiPartyMember(choices.members, skill == PartySkill::Medicine ? "隊員醫療能力" : "隊員解毒能力",
         skill == PartySkill::Medicine ? &TRole::Medicine : &TRole::MedPoi);
-    if (actor < 0) return {true, ActionStatus::Canceled, {}};
-    const int recipient = chooseGuiPartyMember(choices.members, skill == PartySkill::Medicine ? "生命/受傷" : "隊員中毒程度",
+    if (actor < 0) co_return ActionResult{true, ActionStatus::Canceled, {}};
+    const int recipient = co_await chooseGuiPartyMember(choices.members, skill == PartySkill::Medicine ? "生命/受傷" : "隊員中毒程度",
         skill == PartySkill::Medicine ? &TRole::CurrentHP : &TRole::Poison,
         skill == PartySkill::Medicine ? &TRole::MaxHP : nullptr, skill == PartySkill::Medicine ? &TRole::Hurt : nullptr);
-    if (recipient < 0) return {true, ActionStatus::Canceled, {}};
+    if (recipient < 0) co_return ActionResult{true, ActionStatus::Canceled, {}};
     const auto result = owner.beginAction(UsePartySkillAction{skill, actor, recipient});
-    showGuiCommandRejection(result);
-    playGuiGameEvents();
-    return result;
+    co_await showGuiCommandRejection(result);
+    co_await playGuiGameEvents();
+    co_return result;
 }
 
 } // namespace kysppc

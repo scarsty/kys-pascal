@@ -40,22 +40,24 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
 namespace kysppc
 {
 
-void GuiMenus::menuStatus()
+UiTask<void> GuiMenus::menuStatus()
 {
-    render.updateAllScreen();
+    render.requestFrame();
 
     if (view.state.control.location == 2)
     {
         const GuiBattleAim request{0, view.state.battle.battleCursorX, view.state.battle.battleCursorY, 32, 0, 0,
             buildBattleSelection(view.state, 0, BattleSelectionMode::Occupied, 32)};
-        const auto aim = selectGuiBattleAim(request);
+        const auto aim = co_await selectGuiBattleAim(request);
         if (aim.accepted)
         {
             const int actor = view.state.battle.battleField[2][aim.x][aim.y];
@@ -65,8 +67,8 @@ void GuiMenus::menuStatus()
                     {
                         showStatus(view.state.battle.battleRoles[actor].rnum);
                     });
-                render.updateAllScreen();
-                waitAnyKey();
+                render.requestFrame();
+                co_await waitAnyKey();
             }
         }
     }
@@ -87,10 +89,11 @@ void GuiMenus::menuStatus()
             {
                 render.drawTextWithRectNoUpdate(str, 10, 30, 132, render.colColor(0x21), render.colColor(0x23));
             });
-        commonMenu(10, 65, 85, std::span{menuStr}.first(static_cast<size_t>(amount)), 0, [this](int selected) { showStatusByTeam(selected); });
+        co_await commonMenu(10, 65, 85, std::span{menuStr}.first(static_cast<size_t>(amount)), 0, [this](int selected) { showStatusByTeam(selected); });
     }
 
-    render.updateAllScreen();
+    render.requestFrame();
+    co_return;
 }
 
 void GuiMenus::showStatusByTeam(int tnum)

@@ -11,23 +11,22 @@
 namespace kysppc
 {
 
-void GuiSession::playSceneAnimation(const SceneAnimationEvent& animation)
+UiTask<void> GuiSession::playSceneAnimation(const SceneAnimationEvent& animation)
 {
-    if (!animation.scene || !render.surfaces().screen) return;
+    if (!animation.scene || !render.surfaces().screen) co_return;
     auto image = *animation.scene;
     auto sceneBackground = render.background([&]
         {
             render.drawScene(image);
         });
     render.initialScene(image, 0);
-    auto draw = [&](int milliseconds) {
-        input.checkBasicEvent();
-        render.updateAllScreen();
-        SDL_Delay(milliseconds);
+    auto draw = [&](int milliseconds) -> UiTask<void> {
+        render.requestFrame();
+        co_await delay(std::chrono::milliseconds(milliseconds));
     };
     if (animation.kind == SceneAnimationKind::Pictures)
     {
-        if (animation.sprites.empty()) return;
+        if (animation.sprites.empty()) co_return;
         const auto& first = animation.sprites.front();
         const int count = std::max(0, first.end - first.begin + 1);
         for (int frame = 0; frame <= count; ++frame)
@@ -40,12 +39,12 @@ void GuiSession::playSceneAnimation(const SceneAnimationEvent& animation)
                         image.objects[sprite.event][field] = sprite.begin + frame;
             }
             render.initialScene(image, 1);
-            draw(20);
+            co_await draw(20);
         }
-        return;
+        co_return;
     }
     int x = animation.fromX, y = animation.fromY;
-    auto move = [&](int nextX, int nextY) {
+    auto move = [&](int nextX, int nextY) -> UiTask<void> {
         if (animation.kind == SceneAnimationKind::Walk)
         {
             image.face = nextX != x ? (nextX > x ? 3 : 0) : (nextY > y ? 1 : 2);
@@ -55,19 +54,19 @@ void GuiSession::playSceneAnimation(const SceneAnimationEvent& animation)
         }
         image.cameraX = nextX; image.cameraY = nextY;
         x = nextX; y = nextY;
-        draw(50);
+        co_await draw(50);
     };
-    while (y != animation.toY) move(x, y + (y < animation.toY ? 1 : -1));
-    while (x != animation.toX) move(x + (x < animation.toX ? 1 : -1), y);
+    while (y != animation.toY) co_await move(x, y + (y < animation.toY ? 1 : -1));
+    while (x != animation.toX) co_await move(x + (x < animation.toX ? 1 : -1), y);
     if (animation.kind == SceneAnimationKind::Walk)
     {
         image.step = 0;
         image.picture = 2501 + image.face * 7;
-        draw(0);
+        co_await draw(0);
     }
 }
 
-void GuiSession::playScriptNotice(const ScriptNoticeEvent& notice)
+UiTask<void> GuiSession::playScriptNotice(const ScriptNoticeEvent& notice)
 {
     const bool hasName = !notice.name.empty();
     const int width = hasName ? 145 : 220;
@@ -90,63 +89,31 @@ void GuiSession::playScriptNotice(const ScriptNoticeEvent& notice)
         }
     };
     auto noticeLayer = render.layer(noticePaint);
-    render.updateAllScreen();
-    menus.waitAnyKey();
+    render.requestFrame();
+    co_await menus.key();
     noticeLayer.hide();
-    render.redraw();
+    render.requestFrame();
 }
 
-int GuiSession::waitDialogueAdvance()
+UiTask<int> GuiSession::waitDialogueAdvance()
 {
-
     while (true)
     {
-        while (input.poll())
+        if (co_await input.nextEvent(std::chrono::milliseconds(20)))
         {
-            input.checkBasicEvent();
-            if (input.event().type == SDL_EVENT_WINDOW_FOCUS_LOST)
+            const auto action = input.action();
+            if (action.kind == UiActionKind::FocusLost) input.resetDialogue();
+            if (auto key = input.releasedKey())
             {
-                input.resetDialogue();
-            }
-            if (input.event().type == SDL_EVENT_KEY_UP || input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
-            {
-                const bool confirm = (input.event().type == SDL_EVENT_KEY_UP &&
-                    (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_KP_ENTER || input.event().key.key == SDLK_SPACE)) ||
-                    (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP && input.event().button.button == SDL_BUTTON_LEFT);
-                int key = input.event().key.key;
-                if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
-                {
-                    key = 0;
-                    if (input.event().button.button == SDL_BUTTON_LEFT)
-                    {
-                        key = SDLK_SPACE;
-                        if (preferences.cellPhone == 1)
-                        {
-                            int x, y;
-                            input.getMouseState(x, y);
-                            if (x > preferences.centerX * 2 - 100 && y < 100)
-                                key = SDLK_Y;
-                        }
-                    }
-                    else if (input.event().button.button == SDL_BUTTON_RIGHT)
-                        key = SDLK_ESCAPE;
-                }
-                if (input.dialogueRelease(confirm))
-                    continue;
-                return key;
+                if (input.dialogueRelease(action.kind == UiActionKind::Confirm)) continue;
+                co_return *key;
             }
         }
-
-        const bool* keys = SDL_GetKeyboardState(nullptr);
-        const bool held = keys[SDL_SCANCODE_RETURN] || keys[SDL_SCANCODE_KP_ENTER] ||
-            keys[SDL_SCANCODE_SPACE] || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK);
-        if (input.dialogueHeld(held, SDL_GetTicks()))
-            return SDLK_RETURN;
-        SDL_Delay(20);
+        if (input.dialogueHeld(input.confirmationHeld(), SDL_GetTicks())) co_return SDLK_RETURN;
     }
 }
 
-void GuiSession::playDialogue(const std::string& talkstr, int headnum, int dismode)
+UiTask<void> GuiSession::dialogue(std::string talkstr, int headnum, int dismode)
 {
     int headx, heady, diagx, diagy;
     switch (dismode)
@@ -248,27 +215,27 @@ void GuiSession::playDialogue(const std::string& talkstr, int headnum, int dismo
         visibleLines = li;
         if (li >= 4 && i < lines.size() - 1)
         {
-            render.updateAllScreen();
+            render.requestFrame();
             int key;
             do
             {
-                key = waitDialogueAdvance();
+                key = co_await waitDialogueAdvance();
             } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
             li = 0;
             pageStart = i + 1;
             visibleLines = 0;
         }
     }
-    render.updateAllScreen();
+    render.requestFrame();
     int key;
     do
     {
-        key = waitDialogueAdvance();
+        key = co_await waitDialogueAdvance();
     } while (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_UP || key == SDLK_DOWN);
-    render.redraw();
+    render.requestFrame();
 }
 
-int GuiSession::enterNumber(int minValue, int maxValue, int x, int y, int initialValue)
+UiTask<int> GuiSession::enterNumber(int minValue, int maxValue, int x, int y, int initialValue)
 {
     input.cleanKeyValue();
     int value = initialValue;
@@ -318,8 +285,6 @@ int GuiSession::enterNumber(int minValue, int maxValue, int x, int y, int initia
 
     int menu = -1;
     int sure = 0;    // 1=键盘, 2=鼠标
-    int previousValue = -1;
-    int previousMenu = -1;
     auto numberLayer = render.layer([&]
         {
             render.drawRectangle(render.surfaces().screen, x, y, 180, 180, 0, render.colColor(255), 50);
@@ -332,77 +297,49 @@ int GuiSession::enterNumber(int minValue, int maxValue, int x, int y, int initia
                 render.drawShadowText(str[i], buttons[i].x + 8, buttons[i].y + buttons[i].h / 2 - 11, render.colColor(5), render.colColor(7));
             }
         });
-    render.updateAllScreen();
+    render.requestFrame();
 
-    while (input.poll() || true)
+    auto buttonAt = [&](const UiAction& action)
     {
-        input.checkBasicEvent();
-        switch (input.event().type)
+        for (int i = 0; i <= lastButton; ++i)
         {
-        case SDL_EVENT_KEY_UP:
-            if (input.event().key.key >= SDLK_0 && input.event().key.key <= SDLK_9)
-            {
-                menu = input.event().key.key - SDLK_0;
-            }
-            else if (input.event().key.key >= SDLK_KP_1 && input.event().key.key <= SDLK_KP_9)
-            {
-                menu = input.event().key.key - SDLK_KP_1 + 1;
-            }
-            else if (input.event().key.key == SDLK_KP_0)
-            {
-                menu = 0;
-            }
-            else if (input.event().key.key == SDLK_MINUS || input.event().key.key == SDLK_KP_MINUS)
-            {
-                menu = 10;
-            }
-            else if (input.event().key.key == SDLK_DELETE || input.event().key.key == SDLK_BACKSPACE)
-            {
-                menu = 11;
-            }
-            else if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE || input.event().key.key == SDLK_KP_ENTER)
-            {
-                menu = lastButton;
-            }
+            const auto& rect = buttons[i];
+            if (action.x >= rect.x && action.x < rect.x + rect.w && action.y >= rect.y && action.y < rect.y + rect.h) return i;
+        }
+        return -1;
+    };
+    while (auto action = co_await input.nextAction())
+    {
+        switch (action->kind)
+        {
+        case UiActionKind::Key:
+        case UiActionKind::Backspace:
+        {
+            const auto key = action->key;
+            if (key >= SDLK_0 && key <= SDLK_9) menu = key - SDLK_0;
+            else if (key >= SDLK_KP_1 && key <= SDLK_KP_9) menu = key - SDLK_KP_1 + 1;
+            else if (key == SDLK_KP_0) menu = 0;
+            else if (key == SDLK_MINUS || key == SDLK_KP_MINUS) menu = 10;
+            else if (key == SDLK_DELETE || key == SDLK_BACKSPACE) menu = 11;
+            else continue;
             sure = 1;
             break;
-        case SDL_EVENT_MOUSE_MOTION:
-            menu = -1;
-            for (int i = 0; i <= lastButton; i++)
-            {
-                if (input.mouseInRegion(buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h))
-                {
-                    menu = i;
-                    break;
-                }
-            }
+        }
+        case UiActionKind::PointerMove:
+            menu = buttonAt(*action);
             break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (input.event().button.button == SDL_BUTTON_LEFT)
+        case UiActionKind::Confirm:
+            if (action->fromPointer())
             {
-                menu = -1;
-                for (int i = 0; i <= lastButton; i++)
-                {
-                    if (input.mouseInRegion(buttons[i].x, buttons[i].y, buttons[i].w, buttons[i].h))
-                    {
-                        menu = i;
-                        break;
-                    }
-                }
-                if (menu >= 0 && menu <= lastButton)
-                {
-                    sure = 2;
-                }
+                menu = buttonAt(*action);
+                sure = menu >= 0 ? 2 : 0;
             }
+            else { menu = lastButton; sure = 1; }
             break;
+        default: continue;
         }
         // 刷新界面
-        if (value != previousValue || menu != previousMenu)
-        {
-            render.updateAllScreen();
-            previousValue = value;
-            previousMenu = menu;
-        }
+        render.requestFrame();
         input.cleanKeyValue();
         // 计算数值变化
         if (sure > 0)
@@ -436,33 +373,31 @@ int GuiSession::enterNumber(int minValue, int maxValue, int x, int y, int initia
             }
         }
         sure = 0;
-        SDL_Delay(25);
     }
     numberLayer.hide();
     int result = regionParameter(value, minValue, maxValue);
     if (result != value)
     {
-        render.redraw();
-        render.updateAllScreen();
+        render.requestFrame();
         auto msg = std::format("依據範圍自動調整為{}！", result);
         auto noticeLayer = render.layer([&]
             {
                 render.drawTextWithRectNoUpdate(msg, x, y, drawLength(msg) * 10 + 7, render.colColor(0x64), render.colColor(0x66));
             });
-        render.updateAllScreen();
-        menus.waitAnyKey();
+        render.requestFrame();
+        co_await menus.waitAnyKey();
     }
     input.cleanKeyValue();
-    return result;
+    co_return result;
 }
 
-void GuiSession::playEnding(const EndingEvent& ending)
+UiTask<void> GuiSession::playEnding(const EndingEvent& ending)
 {
-    render.redraw();
+    render.requestFrame();
     std::string str = ending.text;
     if (str.empty())
     {
-        return;
+        co_return;
     }
     int len = (int)str.size();
     int x = 30, y = 80;
@@ -483,7 +418,7 @@ void GuiSession::playEnding(const EndingEvent& ending)
             if (!line.empty())
             {
                 visible.push_back(line);
-                render.updateAllScreen();
+                render.requestFrame();
                 y += 25;
             }
             line.clear();
@@ -494,7 +429,7 @@ void GuiSession::playEnding(const EndingEvent& ending)
         }
         else if (str[i] == '*')
         {
-            menus.waitAnyKey();
+            co_await menus.key();
             visible.clear();
             y = 80;
         }
@@ -503,10 +438,10 @@ void GuiSession::playEnding(const EndingEvent& ending)
             line += str[i];
         }
     }
-    menus.waitAnyKey();
+    co_await menus.key();
 }
 
-void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
+UiTask<void> GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
 {
     const int headnum = dialogue.head, showhead = dialogue.showHead;
     int place = dialogue.place, color = dialogue.color;
@@ -598,7 +533,7 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
             }
         });
     // 显示对话
-    render.redraw();
+    render.requestFrame();
     uint32_t drawForeGroundCol = render.colColor(foreGroundCol);
     uint32_t drawBackGroundCol = render.colColor(backGroundCol);
     int len = (int)talkStr.size();
@@ -607,22 +542,22 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
     while (true)
     {
         visibleText.clear();
-        render.updateAllScreen();
+        render.requestFrame();
 
         int ix = 0, iy = 0;
         bool skipSync = false;
-        while (input.poll() || true)
+        while (true)
         {
-            input.checkBasicEvent();
+            const auto action = co_await input.nextAction({}, std::chrono::milliseconds(skipSync || preferences.skipTalk ? 0 : 5));
             // ESC / 右键 - 跳过
-            if ((input.event().type == SDL_EVENT_KEY_UP && input.event().key.key == SDLK_ESCAPE) || (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP && input.event().button.button == SDL_BUTTON_RIGHT))
+            if (action && action->kind == UiActionKind::Cancel)
             {
                 skipSync = true;
                 preferences.skipTalk = 1;
                 break;
             }
             // Enter/Space/左键 - 加速
-            if ((input.event().type == SDL_EVENT_KEY_UP && (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)) || (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP && input.event().button.button == SDL_BUTTON_LEFT))
+            if (action && action->kind == UiActionKind::Confirm)
             {
                 skipSync = true;
                 preferences.skipTalk = 0;
@@ -636,14 +571,14 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
             if (i + 1 < len && talkStr.substr(i, 2) == waitAnyKeyCode)
             {
                 i += 2;
-                waitDialogueAdvance();
+                co_await waitDialogueAdvance();
                 continue;
             }
             // 检查##延时
             if (i + 1 < len && talkStr.substr(i, 2) == delayCode)
             {
                 i += 2;
-                SDL_Delay(500);
+                co_await delay(std::chrono::milliseconds(500));
                 continue;
             }
             // 检查**换行
@@ -656,7 +591,7 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
                 {
                     if (i < len)
                     {
-                        waitDialogueAdvance();
+                        co_await waitDialogueAdvance();
                     }
                     break;
                 }
@@ -709,8 +644,7 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
             }
             if (!skipSync && preferences.skipTalk == 0)
             {
-                SDL_Delay(5);
-                render.updateAllScreen();
+                render.requestFrame();
             }
             ix++;
             if (ix >= talkW || iy >= talkH)
@@ -721,18 +655,18 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
                 {
                     if (i < len)
                     {
-                        render.updateAllScreen();
+                        render.requestFrame();
                         if (preferences.skipTalk == 0)
                         {
-                            waitDialogueAdvance();
+                            co_await waitDialogueAdvance();
                             if (skipSync)
                             {
-                                waitDialogueAdvance();
+                                co_await waitDialogueAdvance();
                             }
                             skipSync = false;
                         }
                     }
-                    render.updateAllScreen();
+                    render.requestFrame();
                     break;
                 }
             }
@@ -742,13 +676,13 @@ void GuiSession::playExtendedDialogue(const ExtendedDialogueEvent& dialogue)
             break;
         }
     }
-    render.updateAllScreen();
+    render.requestFrame();
     if (preferences.skipTalk == 0)
     {
-        waitDialogueAdvance();
+        co_await waitDialogueAdvance();
         if (false)
         {
-            waitDialogueAdvance();    // skipSync is local, already handled
+            co_await waitDialogueAdvance();    // skipSync is local, already handled
         }
     }
 }

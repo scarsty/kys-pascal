@@ -13,10 +13,10 @@
 namespace kysppc
 {
 
-int GuiMenus::selectTeamMembers()
+UiTask<int> GuiMenus::selectTeamMembers()
 {
     const auto roster = owner.battleRoster();
-    if (!roster) return 0;
+    if (!roster) co_return 0;
 
     int result = 0, max = static_cast<int>(roster->entries.size()) + 1, menu = 0;
     int allMask = 0;
@@ -51,155 +51,82 @@ int GuiMenus::selectTeamMembers()
     };
     auto showMultiMenuLayer = render.layer(showMultiMenu);
 
-    render.updateAllScreen();
-    while (input.wait())
+    render.requestFrame();
+    const UiBindings controls{.navigation = UiNavigation::Release};
+    while (auto action = co_await input.nextAction(controls))
     {
-        input.checkBasicEvent();
-        if (input.event().type == SDL_EVENT_KEY_UP)
+        const bool inside = action->x >= preferences.centerX - 75 && action->x < preferences.centerX + 75 && action->y >= 150 && action->y < max * 22 + 178;
+        if (action->kind == UiActionKind::Navigate)
+            menu = (menu + action->dy + max + 1) % (max + 1);
+        else if (action->kind == UiActionKind::PointerMove && inside)
+            menu = std::clamp(int((action->y - 152) / 22), 0, max);
+        else if (action->kind == UiActionKind::Confirm && (!action->fromPointer() || inside))
         {
-            if ((input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE) && menu != max)
-            {
-                if (menu > 0)
-                {
-                    result ^= (1 << roster->entries[menu - 1].slot);
-                }
-                else if (result < allMask)
-                {
-                    result = allMask;
-                }
-                else
-                {
-                    result = 0;
-                }
-                render.updateAllScreen();
-            }
-            if ((input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE) && menu == max)
-            {
-                if (result != 0)
-                {
-                    break;
-                }
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu < 0)
-                {
-                    menu = max;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu > max)
-                {
-                    menu = 0;
-                }
-                render.updateAllScreen();
-            }
+            if (menu == max) { if (result) break; }
+            else if (menu > 0) result ^= 1 << roster->entries[menu - 1].slot;
+            else result = result < allMask ? allMask : 0;
         }
-        if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            float mx = input.event().button.x / (preferences.resolutionX / (float)render.screenWidth());
-            float my = input.event().button.y / (preferences.resolutionY / (float)render.screenHeight());
-            if (mx >= preferences.centerX - 75 && mx < preferences.centerX + 75 && my >= 150 && my < max * 22 + 178)
-            {
-                if (input.event().button.button == SDL_BUTTON_LEFT && menu != max)
-                {
-                    if (menu > 0)
-                    {
-                        result ^= (1 << roster->entries[menu - 1].slot);
-                    }
-                    else if (result < allMask)
-                    {
-                        result = allMask;
-                    }
-                    else
-                    {
-                        result = 0;
-                    }
-                    render.updateAllScreen();
-                }
-                if (input.event().button.button == SDL_BUTTON_LEFT && menu == max && result != 0)
-                {
-                    break;
-                }
-            }
-        }
-        if (input.event().type == SDL_EVENT_MOUSE_MOTION)
-        {
-            float mx = input.event().motion.x / (preferences.resolutionX / (float)render.screenWidth());
-            float my = input.event().motion.y / (preferences.resolutionY / (float)render.screenHeight());
-            if (mx >= preferences.centerX - 75 && mx < preferences.centerX + 75 && my >= 150 && my < max * 22 + 178)
-            {
-                int menup = menu;
-                menu = (int)((my - 152) / 22);
-                if (menup != menu)
-                {
-                    render.updateAllScreen();
-                }
-            }
-        }
+        else continue;
+        render.requestFrame();
     }
-    return result;
+    co_return result;
 }
 
-BattleCommand GuiMenus::selectGuiBattleCommand(int actor)
+UiTask<BattleCommand> GuiMenus::selectGuiBattleCommand(int actor)
 {
-    int menu = battleMenu(actor);
+    int menu = co_await battleMenu(actor);
     BattleCommand command;
-    if (menu < 0) return command;
+    if (menu < 0) co_return command;
     command.action = static_cast<BattleAction>(menu);
     int role = view.state.battle.battleRoles[actor].rnum;
     if (command.action == BattleAction::Auto)
     {
         if (mods::active(view).battleSpecialEvent() >= 0)
             command.action = BattleAction::Special;
-        else if (!teamModeMenu(command.autoModes))
+        else if (!co_await teamModeMenu(command.autoModes))
             command.action = BattleAction::None;
-        return command;
+        co_return command;
     }
     if (command.action == BattleAction::Status)
     {
-        menuStatus();
-        return {BattleAction::None};
+        co_await menuStatus();
+        co_return BattleCommand{BattleAction::None};
     }
     if (command.action == BattleAction::Attack)
     {
-        int magic = selectMagic(role);
-        if (magic < 0) return { BattleAction::None };
+        int magic = co_await selectMagic(role);
+        if (magic < 0) co_return BattleCommand{ BattleAction::None };
         for (int slot = 0; slot < 10; ++slot)
             if (view.state.campaign.roles[role].Magic[slot] == magic) { command.magicSlot = slot; break; }
     }
     if (command.action == BattleAction::Item)
     {
-        command.item = selectGuiItem();
-        if (command.item < 0) return { BattleAction::None };
+        command.item = co_await selectGuiItem();
+        if (command.item < 0) co_return BattleCommand{ BattleAction::None };
     }
     auto info = evaluateBattleAction(view, actor, command, false);
-    if (!info.available) return { BattleAction::None };
+    if (!info.available) co_return BattleCommand{ BattleAction::None };
     if (info.needsTarget)
     {
         const auto& b = view.state.battle.battleRoles[actor];
         const GuiBattleAim request{actor, b.X, b.Y, info.range, info.area, info.radius,
             buildBattleSelection(view.state, actor, command.action == BattleAction::Move ? BattleSelectionMode::Movement : BattleSelectionMode::TargetInRange, info.range)};
-        const auto selected = selectGuiBattleAim(request);
-        if (!selected.accepted) return { BattleAction::None };
+        const auto selected = co_await selectGuiBattleAim(request);
+        if (!selected.accepted) co_return BattleCommand{ BattleAction::None };
         command.x = selected.x;
         command.y = selected.y;
     }
     else if (command.action == BattleAction::Attack && info.area == 2)
     {
         const auto& b = view.state.battle.battleRoles[actor];
-        if (!selectGuiBattleAim({actor, b.X, b.Y, info.range, info.area, info.radius}).accepted)
-            return { BattleAction::None };
+        if (!(co_await selectGuiBattleAim({actor, b.X, b.Y, info.range, info.area, info.radius})).accepted)
+            co_return BattleCommand{ BattleAction::None };
     }
-    if (!evaluateBattleAction(view, actor, command).available) return { BattleAction::None };
-    return command;
+    if (!evaluateBattleAction(view, actor, command).available) co_return BattleCommand{ BattleAction::None };
+    co_return command;
 }
 
-int GuiMenus::battleMenu(int bnum)
+UiTask<int> GuiMenus::battleMenu(int bnum)
 {
     static const char* word[] = { "移動", "攻擊", "用毒", "解毒", "醫療", "物品", "等待", "狀態", "休息", "自動" };
     int menuStat = 0, max = -1;
@@ -237,80 +164,23 @@ int GuiMenus::battleMenu(int bnum)
     };
     auto showBMenuLayer = render.layer(showBMenu);
 
-    render.updateAllScreen();
-    while (input.wait())
+    render.requestFrame();
+    const UiBindings controls{.navigation = UiNavigation::Release};
+    while (auto action = co_await input.nextAction(controls))
     {
-        input.checkBasicEvent();
-        if (input.event().type == SDL_EVENT_KEY_UP)
-        {
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-            {
-                break;
-            }
-            if (input.event().key.key == SDLK_ESCAPE)
-            {
-                menu = -1;
-                break;
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu < 0)
-                {
-                    menu = max;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu > max)
-                {
-                    menu = 0;
-                }
-                render.updateAllScreen();
-            }
-        }
-        if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            float mx = input.event().button.x / (preferences.resolutionX / (float)render.screenWidth());
-            float my = input.event().button.y / (preferences.resolutionY / (float)render.screenHeight());
-            if (input.event().button.button == SDL_BUTTON_LEFT && mx >= 100 && mx < 147 && my >= 50 && my < max * 22 + 78)
-            {
-                break;
-            }
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
-            {
-                menu = -1;
-                break;
-            }
-        }
-        if (input.event().type == SDL_EVENT_MOUSE_MOTION)
-        {
-            float mx = input.event().button.x / (preferences.resolutionX / (float)render.screenWidth());
-            float my = input.event().button.y / (preferences.resolutionY / (float)render.screenHeight());
-            if (mx >= 100 && mx < 147 && my >= 50 && my < max * 22 + 78)
-            {
-                int menup = menu;
-                menu = (int)((my - 52) / 22);
-                if (menu > max)
-                {
-                    menu = max;
-                }
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menup != menu)
-                {
-                    render.updateAllScreen();
-                }
-            }
-        }
+        const bool inside = action->x >= 100 && action->x < 147 && action->y >= 50 && action->y < max * 22 + 78;
+        if (action->kind == UiActionKind::Cancel) { menu = -1; break; }
+        if (action->kind == UiActionKind::Confirm && (!action->fromPointer() || inside)) break;
+        if (action->kind == UiActionKind::Navigate)
+            menu = (menu + action->dy + max + 1) % (max + 1);
+        else if (action->kind == UiActionKind::PointerMove && inside)
+            menu = std::clamp(int((action->y - 52) / 22), 0, max);
+        else continue;
+        render.requestFrame();
     }
     if (menu == -1)
     {
-        return -1;
+        co_return -1;
     }
     int p = 0;
     int idx = 0;
@@ -326,10 +196,10 @@ int GuiMenus::battleMenu(int bnum)
             }
         }
     }
-    return idx;
+    co_return idx;
 }
 
-GuiBattleAimResult GuiMenus::selectGuiBattleAim(const GuiBattleAim& request)
+UiTask<GuiBattleAimResult> GuiMenus::selectGuiBattleAim(const GuiBattleAim& request)
 {
     int x = request.originX, y = request.originY;
     auto valid = [&](int tx, int ty) {
@@ -356,55 +226,47 @@ GuiBattleAimResult GuiMenus::selectGuiBattleAim(const GuiBattleAim& request)
     };
     auto aimBackground = render.background(draw);
     input.setBattleSelecting(true);
-    render.updateAllScreen();
-    while (input.wait())
+    render.requestFrame();
+    const UiBindings controls{.navigation = request.area == 1 ? UiNavigation::Release : UiNavigation::Press};
+    while (auto action = co_await input.nextAction(controls))
     {
-        input.checkBasicEvent();
-        if ((input.event().type == SDL_EVENT_KEY_UP && input.event().key.key == SDLK_ESCAPE) ||
-            (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP && input.event().button.button == SDL_BUTTON_RIGHT)) break;
-        if ((input.event().type == SDL_EVENT_KEY_UP && (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)) ||
-            (preferences.touchWalk && input.event().type == SDL_EVENT_MOUSE_BUTTON_UP && input.event().button.button == SDL_BUTTON_LEFT))
+        if (action->kind == UiActionKind::Cancel) break;
+        if (action->kind == UiActionKind::Confirm && (!action->fromPointer() || preferences.touchWalk))
         {
-            if (valid(x, y)) { input.setBattleSelecting(false); return {true, x, y}; }
+            if (valid(x, y)) { input.setBattleSelecting(false); co_return GuiBattleAimResult{true, x, y}; }
         }
         const bool direction = request.area == 1;
-        if (input.event().type == (direction ? SDL_EVENT_KEY_UP : SDL_EVENT_KEY_DOWN))
+        if (action->kind == UiActionKind::Navigate)
         {
-            int tx = direction ? request.originX : x, ty = direction ? request.originY : y;
-            if (input.event().key.key == SDLK_LEFT) --ty;
-            else if (input.event().key.key == SDLK_RIGHT) ++ty;
-            else if (input.event().key.key == SDLK_DOWN) ++tx;
-            else if (input.event().key.key == SDLK_UP) --tx;
+            const int tx = (direction ? request.originX : x) + action->dy;
+            const int ty = (direction ? request.originY : y) + action->dx;
             if (valid(tx, ty)) { x = tx; y = ty; }
-            input.setKey(SDLK_UNKNOWN);
         }
-        if (preferences.touchWalk && input.event().type == SDL_EVENT_MOUSE_MOTION)
+        if (preferences.touchWalk && action->kind == UiActionKind::PointerMove)
         {
-            const float mx = input.event().motion.x / (preferences.resolutionX / static_cast<float>(render.screenWidth()));
-            const float my = input.event().motion.y / (preferences.resolutionY / static_cast<float>(render.screenHeight()));
             int tx, ty;
             if (direction)
             {
                 tx = request.originX; ty = request.originY;
-                if (mx < preferences.centerX && my < preferences.centerY) --ty;
-                else if (mx < preferences.centerX) ++tx;
-                else if (my < preferences.centerY) --tx;
+                if (action->x < preferences.centerX && action->y < preferences.centerY) --ty;
+                else if (action->x < preferences.centerX) ++tx;
+                else if (action->y < preferences.centerY) --tx;
                 else ++ty;
             }
             else
             {
-                tx = static_cast<int>(-mx + preferences.centerX + 2 * my - 2 * preferences.centerY + 18) / 36 + request.originX;
-                ty = static_cast<int>(mx - preferences.centerX + 2 * my - 2 * preferences.centerY + 18) / 36 + request.originY;
+                tx = static_cast<int>(-action->x + preferences.centerX + 2 * action->y - 2 * preferences.centerY + 18) / 36 + request.originX;
+                ty = static_cast<int>(action->x - preferences.centerX + 2 * action->y - 2 * preferences.centerY + 18) / 36 + request.originY;
             }
             if (valid(tx, ty)) { x = tx; y = ty; }
         }
-        render.updateAllScreen();
+        render.requestFrame();
     }
     input.setBattleSelecting(false);
-    return {false, x, y};
+    co_return GuiBattleAimResult{false, x, y};
 }
 
-int GuiMenus::selectMagic(int rnum)
+UiTask<int> GuiMenus::selectMagic(int rnum)
 {
     // Pascal: custom menu at (100, 50), width 167, shows magic name + level number
     int menuStatus = 0;
@@ -420,7 +282,7 @@ int GuiMenus::selectMagic(int rnum)
     }
     if (maxMenu == 0)
     {
-        return -1;
+        co_return -1;
     }
     maxMenu--;
 
@@ -453,76 +315,20 @@ int GuiMenus::selectMagic(int rnum)
     };
     auto showMagicMenuLayer = render.layer(showMagicMenu);
 
-    render.redraw();
-    render.updateAllScreen();
+    render.requestFrame();
 
     int result = 0;
-    while (input.wait())
+    const UiBindings controls{.navigation = UiNavigation::Release};
+    while (auto action = co_await input.nextAction(controls))
     {
-        input.checkBasicEvent();
-        if (input.event().type == SDL_EVENT_KEY_UP)
-        {
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-            {
-                break;
-            }
-            if (input.event().key.key == SDLK_ESCAPE)
-            {
-                result = -1;
-                break;
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu < 0)
-                {
-                    menu = maxMenu;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu > maxMenu)
-                {
-                    menu = 0;
-                }
-                render.updateAllScreen();
-            }
-        }
-        else if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            if (input.event().button.button == SDL_BUTTON_LEFT)
-            {
-                break;
-            }
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
-            {
-                result = -1;
-                break;
-            }
-        }
-        else if (input.event().type == SDL_EVENT_MOUSE_MOTION)
-        {
-            int xm, ym;
-            if (input.mouseInRegion(100, 50, 167, maxMenu * 22 + 28, xm, ym))
-            {
-                int menup = menu;
-                menu = (ym - 52) / 22;
-                if (menu > maxMenu)
-                {
-                    menu = maxMenu;
-                }
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menup != menu)
-                {
-                    render.updateAllScreen();
-                }
-            }
-        }
+        if (action->kind == UiActionKind::Confirm) break;
+        if (action->kind == UiActionKind::Cancel) { result = -1; break; }
+        if (action->kind == UiActionKind::Navigate)
+            menu = (menu + action->dy + maxMenu + 1) % (maxMenu + 1);
+        else if (action->kind == UiActionKind::PointerMove && action->x >= 100 && action->x < 267 && action->y >= 50 && action->y < 50 + maxMenu * 22 + 28)
+            menu = std::clamp((int(action->y) - 52) / 22, 0, maxMenu);
+        else continue;
+        render.requestFrame();
     }
 
     if (result >= 0)
@@ -541,13 +347,13 @@ int GuiMenus::selectMagic(int rnum)
                 p++;
             }
         }
-        return view.state.campaign.roles[rnum].Magic[i];
+        co_return view.state.campaign.roles[rnum].Magic[i];
     }
-    render.redraw();
-    return -1;
+    render.requestFrame();
+    co_return -1;
 }
 
-bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
+UiTask<bool> GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
 {
     // Pascal: per-character auto mode selection
     int x = 160, y = 82, w = 160;
@@ -607,122 +413,43 @@ bool GuiMenus::teamModeMenu(std::vector<BattleAutoMode>& choices)
 
     bool result = true;
 
-    render.updateAllScreen();
+    render.requestFrame();
 
-    while (input.wait())
+    const UiBindings controls{.navigation = UiNavigation::Release, .primary = UiActionKind::ToggleSelection};
+    while (auto action = co_await input.nextAction(controls))
     {
-        input.checkBasicEvent();
-        if (input.event().type == SDL_EVENT_KEY_UP)
+        if (action->kind == UiActionKind::Confirm) break;
+        if (action->kind == UiActionKind::Cancel) { result = false; break; }
+        const bool inside = action->x >= x && action->x < x + w && action->y >= y && action->y < y + h;
+        if (action->kind == UiActionKind::ToggleSelection && inside)
         {
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-            {
-                break;
-            }
-            if (input.event().key.key == SDLK_ESCAPE)
-            {
-                result = false;
-                break;
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu == -1)
-                {
-                    menu = -2;
-                }
-                if (menu == -3)
-                {
-                    menu = amount - 1;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu == amount)
-                {
-                    menu = -2;
-                }
-                if (menu == -1)
-                {
-                    menu = 0;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_LEFT && menu >= 0 && menu < amount)
-            {
-                tempmode[a[menu]]--;
-                if (tempmode[a[menu]] < 0)
-                {
-                    tempmode[a[menu]] = 3;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_RIGHT && menu >= 0 && menu < amount)
-            {
-                tempmode[a[menu]]++;
-                if (tempmode[a[menu]] > 3)
-                {
-                    tempmode[a[menu]] = 0;
-                }
-                render.updateAllScreen();
-            }
+            if (menu == -2) break;
+            if (menu >= 0 && menu < amount) tempmode[a[menu]] = (tempmode[a[menu]] + 1) % 4;
         }
-        else if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
+        else if (action->kind == UiActionKind::Navigate)
         {
-            if (input.event().button.button == SDL_BUTTON_LEFT)
+            if (action->dy)
             {
-                int xm, ym;
-                if (input.mouseInRegion(x, y, w, amount * 22 + 28, xm, ym))
-                {
-                    if (menu >= 0 && menu < amount)
-                    {
-                        tempmode[a[menu]]++;
-                        if (tempmode[a[menu]] > 3)
-                        {
-                            tempmode[a[menu]] = 0;
-                        }
-                        render.updateAllScreen();
-                    }
-                    else if (menu == -2)
-                    {
-                        break;
-                    }
-                }
+                int row = menu == -2 ? amount : menu;
+                row = (row + action->dy + amount + 1) % (amount + 1);
+                menu = row == amount ? -2 : row;
             }
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
-            {
-                result = false;
-                break;
-            }
+            else if (menu >= 0 && menu < amount)
+                tempmode[a[menu]] = (tempmode[a[menu]] + action->dx + 4) % 4;
         }
-        else if (input.event().type == SDL_EVENT_MOUSE_MOTION)
+        else if (action->kind == UiActionKind::PointerMove && inside)
         {
-            int xm, ym;
-            if (input.mouseInRegion(x, y, w, amount * 22 + 28, xm, ym))
-            {
-                int menup = menu;
-                menu = (ym - y) / 22;
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menu >= amount)
-                {
-                    menu = -2;
-                }
-                if (menup != menu)
-                {
-                    render.updateAllScreen();
-                }
-            }
+            int row = std::max(0, (int(action->y) - y) / 22);
+            menu = row >= amount ? -2 : row;
         }
+        else continue;
+        render.requestFrame();
     }
 
-    render.redraw();
+    render.requestFrame();
     if (result)
         for (int actor : a) choices.push_back({actor, tempmode[actor]});
-    return result;
+    co_return result;
 }
 
 } // namespace kysppc

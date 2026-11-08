@@ -9,22 +9,47 @@ GuiRenderer::GuiRenderer(GameView source, GuiDisplayState& display, GuiAnimation
 GuiRenderer::~GuiRenderer() = default;
 GuiSession::GuiSession(Game& game) : view(game.view()), owner(game)
 {
-    callbacks.driveGuiGameOperation = [this] { driveGuiGameOperation(); };
-    callbacks.driveGuiGameStep = [this] { driveGuiGameStep(); };
-    callbacks.playGuiGameEvents = [this] { playGuiGameEvents(); };
+    callbacks.driveGuiGameOperation = [this] { return driveGuiGameOperation(); };
+    callbacks.driveGuiGameStep = [this] { return driveGuiGameStep(); };
+    callbacks.playGuiGameEvents = [this] { return playGuiGameEvents(); };
     callbacks.resetPresentation = [this] { resetPresentation(); };
-    callbacks.playScreenFade = [this](bool out) { playScreenFade(out); };
-    callbacks.showSceneName = [this](int scene) { exploration.showSceneName(scene); };
+    callbacks.playScreenFade = [this](bool out) { return playScreenFade(out); };
+    callbacks.showSceneName = [this](int scene) { return exploration.showSceneName(scene); };
     callbacks.walkInScene = [this] { return exploration.walkInScene(); };
     callbacks.useGuiItem = [this](int item) { return useGuiItem(item); };
     callbacks.useGuiPartySkill = [this](PartySkill skill) { return useGuiPartySkill(skill); };
-    input.setQuitHandler([this] { menus.quitConfirm(); });
+    input.setQuitHandler([this] { return menus.quitConfirm(); });
+    input.tasks().setFrameHandler([this] { frame(); });
+}
+
+void GuiSession::frame()
+{
+    const auto now = SDL_GetTicks();
+    const int location = view.state.control.location;
+    // Decorative time keeps moving while gameplay waits in a modal. Scripted
+    // backgrounds own their snapshots and must retain control of their frames.
+    if ((location == 0 || location == 1) && !display.background)
+    {
+        if (now >= nextPalette)
+        {
+            if (location == 1 && preferences.sceneAnimationMode > 0) render.advanceSceneAnimation();
+            else render.changeCol();
+            nextPalette = now + 200;
+            render.requestFrame();
+        }
+        if (location == 0 && preferences.worldAnimationEnabled > 0 && now >= nextCloud)
+        {
+            render.advanceClouds();
+            nextCloud = now + 40;
+            render.requestFrame();
+        }
+    }
+    render.presentFrame();
 }
 
 SceneImage GuiRenderer::sceneImage() const
 {
     auto image = captureSceneImage(view.state);
-    if (image.event >= 0) return image;
     if (animation.sceneIdle) image.step = 0;
     // Ambient animation is a display clock. The script-defined current/start/end
     // pictures stay authoritative; rendering never advances those record words.

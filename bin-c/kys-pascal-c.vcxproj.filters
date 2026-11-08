@@ -217,6 +217,9 @@
     <ClCompile Include="kys_script_gui.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="kys_ui.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="kys_sprite.h">
@@ -370,6 +373,12 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_gui_context.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kys_ui.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="kys_ui_actions.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_gui_input.h">

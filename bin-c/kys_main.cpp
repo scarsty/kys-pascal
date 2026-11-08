@@ -47,7 +47,9 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -106,6 +108,12 @@ void run(bool phoneMode)
 
 void GuiSession::run(bool phoneMode)
 {
+    initialize(phoneMode);
+    runFlow(start());
+}
+
+void GuiSession::initialize(bool phoneMode)
+{
     preferences.cellPhone = phoneMode ? 1 : 0;
 
     menus.readFiles();
@@ -118,8 +126,6 @@ void GuiSession::run(bool phoneMode)
     audio.initialize(view.content.appPath, view.content.appPathCommon);
 
     input.watchEvents();
-
-    start();
 }
 
 [[noreturn]] void requestQuit() { throw GuiExit{}; }
@@ -189,12 +195,12 @@ void GuiMenus::readFiles()
 
 // ---- 游戏开始画面 ----
 
-void GuiSession::start()
+UiTask<void> GuiSession::start()
 {
     audio.playMusic(preferences.startMusic, -1);
     owner.beginAction(ReturnToTitleAction{});
 
-    render.updateAllScreen();
+    render.requestFrame();
 
     preferences.beginTime = visualRandom() % 1440;
     preferences.nowTime = preferences.beginTime;
@@ -217,107 +223,71 @@ void GuiSession::start()
     };
     auto titleLayer = render.layer(paintTitle);
 
-    render.updateAllScreen();
+    render.requestFrame();
 
 #ifdef __EMSCRIPTEN__
     EM_ASM({ Module.gameReady($0, $1); }, render.screenWidth(), render.screenHeight());
 #endif
     bool selected = false;
-    while (input.wait())
+    const UiBindings controls{.navigation = UiNavigation::Release};
+    while (auto action = co_await input.nextAction(controls))
     {
-        input.checkBasicEvent();
-        switch (input.event().type)
+        switch (action->kind)
         {
-        case SDL_EVENT_KEY_UP:
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
+        case UiActionKind::Navigate:
+            menu = (menu + action->dy + 3) % 3;
+            render.requestFrame();
+            break;
+        case UiActionKind::Confirm:
+            if (!action->fromPointer()) selected = true;
+            else if (action->x > x && action->x < x + 80 && action->y > y && action->y < y + 60)
             {
                 selected = true;
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu < 0)
-                {
-                    menu = 2;
-                }
-
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu > 2)
-                {
-                    menu = 0;
-                }
-
-                render.updateAllScreen();
+                menu = (int(action->y) - y) / 20;
             }
             break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (input.event().button.button == SDL_BUTTON_LEFT)
+        case UiActionKind::PointerMove:
+            if (action->x > x && action->x < x + 80 && action->y > y && action->y < y + 60)
             {
-                int mx = (int)(input.event().button.x / ((float)preferences.resolutionX / render.screenWidth()));
-                int my = (int)(input.event().button.y / ((float)preferences.resolutionY / render.screenHeight()));
-                if (mx > x && mx < x + 80 && my > y && my < y + 60)
-                {
-                    selected = true;
-                    menu = (my - y) / 20;
-                }
+                int hovered = (int(action->y) - y) / 20;
+                if (hovered != menu) { menu = hovered; render.requestFrame(); }
             }
             break;
-        case SDL_EVENT_MOUSE_MOTION:
-        {
-            int mx = (int)(input.event().motion.x / ((float)preferences.resolutionX / render.screenWidth()));
-            int my = (int)(input.event().motion.y / ((float)preferences.resolutionY / render.screenHeight()));
-            if (mx > x && mx < x + 80 && my > y && my < y + 60)
-            {
-                int menup = menu;
-                menu = (my - y) / 20;
-                if (menu != menup)
-                {
-                    render.updateAllScreen();
-                }
-            }
-            break;
-        }
+        default: break;
         }
         if (selected)
         {
             switch (menu)
             {
-            case 2: return;    // 退出
-            case 1:            // 读档
-                if (menus.menuLoadAtBeginning() >= 0)
+            case 2: co_return;
+            case 1:
+                if (co_await menus.menuLoadAtBeginning() >= 0)
                 {
                     titleLayer.hide();
-                    if (view.state.control.location == 1)
-                    {
-                        exploration.walkInScene();
-                    }
-                    exploration.walk();
+                    if (view.state.control.location == 1) co_await exploration.walkInScene();
+                    co_await exploration.walk();
                 }
                 break;
-            case 0:    // 新游戏
+            case 0:
                 titleLayer.hide();
-                if (startNewGame())
+                if (co_await startNewGame())
                 {
-                    if (view.state.control.location == 1) exploration.walkInScene();
-                    exploration.walk();
+                    if (view.state.control.location == 1) co_await exploration.walkInScene();
+                    co_await exploration.walk();
                 }
                 break;
             }
             owner.beginAction(ReturnToTitleAction{});
             titleLayer.show(paintTitle);
-
-            render.updateAllScreen();
+            render.requestFrame();
             selected = false;
         }
     }
+    co_return;
 }
 
 // Show explicit actions so both keyboard and touch users can finish character creation.
-bool GuiSession::acceptStartingStats(bool fixed)
+UiTask<bool> GuiSession::acceptStartingStats(bool fixed)
 {
     const int width = 170, height = 30, gap = 16;
     const int y = render.screenHeight() - height - 10;
@@ -333,36 +303,33 @@ bool GuiSession::acceptStartingStats(bool fixed)
                 button(left, "重抽（空格）");
             button(fixed ? left : left + width + gap, "確定（回車）");
         });
-    render.updateAllScreen();
-    while (input.wait())
+    render.requestFrame();
+    const UiBindings controls{.space = UiActionKind::Reroll, .secondary = UiActionKind::None};
+    while (auto action = co_await input.nextAction(controls))
     {
-        input.checkBasicEvent();
-        if (input.event().type == SDL_EVENT_KEY_UP)
+        switch (action->kind)
         {
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_KP_ENTER || input.event().key.key == SDLK_ESCAPE)
-                return true;
-            if (!fixed && input.event().key.key == SDLK_SPACE)
-                return false;
-        }
-        else if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP && input.event().button.button == SDL_BUTTON_LEFT)
-        {
-            int x = static_cast<int>(input.event().button.x * render.screenWidth() / preferences.resolutionX);
-            int mouseY = static_cast<int>(input.event().button.y * render.screenHeight() / preferences.resolutionY);
-            if (mouseY >= y && mouseY < y + height)
+        case UiActionKind::Cancel: co_return true;
+        case UiActionKind::Reroll:
+            if (!fixed) co_return false;
+            break;
+        case UiActionKind::Confirm:
+            if (!action->fromPointer()) co_return true;
+            if (action->y >= y && action->y < y + height)
             {
-                if (x >= left && x < left + width)
-                    return fixed;
-                if (!fixed && x >= left + width + gap && x < left + 2 * width + gap)
-                    return true;
+                if (action->x >= left && action->x < left + width) co_return fixed;
+                if (!fixed && action->x >= left + width + gap && action->x < left + 2 * width + gap) co_return true;
             }
+            break;
+        default: break;
         }
     }
-    return true;
+    co_return true;
 }
 
 // The GUI collects local input, submits complete commands and plays returned output.
 // Character generation and scene entry progress only through owned stages.
-void GuiSession::driveGuiGameOperation()
+UiTask<void> GuiSession::driveGuiGameOperation()
 {
     while (hasAutomaticWork(view.state) || needsGameInput(view.state))
     {
@@ -373,9 +340,9 @@ void GuiSession::driveGuiGameOperation()
                 {
                     render.drawTextWithRectNoUpdate("請輸入主角之姓名", preferences.centerX - 83, preferences.centerY - 30, 166, render.colColor(0x21), render.colColor(0x23));
                 });
-            render.updateAllScreen();
+            render.requestFrame();
             std::string name = creation->initial;
-            bool named = menus.enterString(name, preferences.centerX - 43, preferences.centerY + 10, 86, 100);
+            bool named = co_await menus.enterString(name, preferences.centerX - 43, preferences.centerY + 10, 86, 100);
             owner.beginAction(AnswerCharacterName{creation->id, name, !named});
         }
         else if (const auto* creation = std::get_if<StartingStatsDecision>(&pending))
@@ -384,13 +351,14 @@ void GuiSession::driveGuiGameOperation()
                 {
                     menus.showStatus(0);
                 });
-            render.updateAllScreen();
-            bool accept = acceptStartingStats(creation->fixedStats);
+            render.requestFrame();
+            bool accept = co_await acceptStartingStats(creation->fixedStats);
             owner.beginAction(AnswerStartingStats{creation->id, accept});
         }
-        else { driveGuiGameStep(); continue; }
-        playGuiGameEvents();
+        else { co_await driveGuiGameStep(); continue; }
+        co_await playGuiGameEvents();
     }
+    co_return;
 }
 
 } // namespace kysppc

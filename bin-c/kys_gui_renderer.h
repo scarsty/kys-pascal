@@ -130,7 +130,8 @@ public:
     void drawTextWithRectNoUpdate(const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2);
     void resizeWindow(int w, int h);
     void switchFullscreen();
-    void updateAllScreen();
+    void requestFrame() { if (!display.painting) display.frameRequested = true; }
+    void presentFrame();
     void applyRenderScale();
     void transBlackScreen();
     int screenWidth();

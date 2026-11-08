@@ -42,7 +42,9 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -55,7 +57,7 @@ static int signof(int x)
                                    0;
 }
 
-StepResult GuiExplorationInput::stepGuiGame(int direction, StepMode mode)
+UiTask<StepResult> GuiExplorationInput::stepGuiGame(int direction, StepMode mode)
 {
     const int x = view.state.control.location == 0 ? view.state.exploration.worldX : view.state.exploration.sceneX;
     const int y = view.state.control.location == 0 ? view.state.exploration.worldY : view.state.exploration.sceneY;
@@ -64,83 +66,80 @@ StepResult GuiExplorationInput::stepGuiGame(int direction, StepMode mode)
     StepResult result{view.state.control.location == 0 ? (x != view.state.exploration.worldX || y != view.state.exploration.worldY) : (x != view.state.exploration.sceneX || y != view.state.exploration.sceneY),
         hasAutomaticWork(view.state) || needsGameInput(view.state), where != view.state.control.location || scene != view.state.exploration.currentScene, outcome};
     animation.sceneIdle = false;
-    if (result.outcome.accepted) session.driveGuiGameOperation();
+    if (result.outcome.accepted) co_await session.driveGuiGameOperation();
     result.transition = result.transition || where != view.state.control.location || scene != view.state.exploration.currentScene;
-    session.playGuiGameEvents();
-    return result;
+    co_await session.playGuiGameEvents();
+    co_return result;
 }
-InteractionReport GuiExplorationInput::interactGuiGame()
+UiTask<InteractionReport> GuiExplorationInput::interactGuiGame()
 {
     auto result = owner.interact();
-    if (result.outcome.accepted) session.driveGuiGameOperation();
-    session.playGuiGameEvents();
-    return result;
+    if (result.outcome.accepted) co_await session.driveGuiGameOperation();
+    co_await session.playGuiGameEvents();
+    co_return result;
 }
 // ---- 等待按键 ----
 
-int GuiMenus::waitAnyKey()
+UiTask<int> GuiMenus::waitAnyKey()
 {
+    co_return co_await key();
+}
 
-    input.setKey(0);
-    input.setButton(0);
-    while (input.poll() || true)
+UiTask<int> GuiMenus::key()
+{
+    input.cleanKeyValue();
+    while (co_await input.nextEvent())
     {
-        input.checkBasicEvent();
-        if (input.event().type == SDL_EVENT_KEY_UP || input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
+        if (auto key = input.releasedKey())
         {
-            if (input.event().key.key != 0 || input.event().button.button != 0)
-            {
-                break;
-            }
-        }
-        SDL_Delay(20);
-    }
-    int result = input.event().key.key;
-    if (input.event().type == SDL_EVENT_MOUSE_BUTTON_UP)
-    {
-        if (input.event().button.button == SDL_BUTTON_LEFT)
-        {
-            result = SDLK_SPACE;
-            if (preferences.cellPhone == 1)
-            {
-                int x, y;
-                input.getMouseState(x, y);
-                if (x > preferences.centerX * 2 - 100 && y < 100)
-                {
-                    result = SDLK_Y;    // 右上角触摸 -> Y键（用于脚本36号事件确认）
-                }
-            }
-        }
-        if (input.event().button.button == SDL_BUTTON_RIGHT)
-        {
-            result = SDLK_ESCAPE;
+            input.cleanKeyValue();
+            co_return *key;
         }
     }
-    input.setKey(0);
-    input.setButton(0);
-    return result;
+    co_return 0;
 }
 
 // ---- 行走（严格按Pascal版: 连续按键+速度加速+动画+鼠标寻路） ----
 
-void GuiExplorationInput::walk()
+void GuiExplorationInput::drawCursor()
+{
+    if (hasAutomaticWork(view.state) || needsGameInput(view.state)) return;
+    const bool world = view.state.control.location == 0;
+    const int x = world ? view.state.exploration.worldX : view.state.exploration.sceneX;
+    const int y = world ? view.state.exploration.worldY : view.state.exploration.sceneY;
+    int tileX, tileY;
+    const auto scene = view.state.exploration.currentScene;
+    const int height = world ? 0 : view.state.campaign.sceneTiles[scene][4][x][y];
+    input.getMousePosition(tileX, tileY, x, y, height);
+    if (!world && (tileX < 0 || tileX >= 64 || tileY < 0 || tileY >= 64)) return;
+    const auto position = render.getPositionOnScreen(tileX, tileY, x, y);
+    const int tileHeight = world ? 0 : view.state.campaign.sceneTiles[scene][4][tileX][tileY];
+    render.drawMPic(1, position.x, position.y - tileHeight, 0, 50, 0, 0);
+}
+
+UiTask<void> GuiExplorationInput::walk()
 {
     if (view.state.control.location >= 3)
     {
-        return;
+        co_return;
     }
 
     uint32_t next_time = SDL_GetTicks();
-    uint32_t next_time2 = SDL_GetTicks();
-    uint32_t next_time3 = SDL_GetTicks();
 
     int walking = 0;
     int speed = 0;
     int gotoEntrance = -1;
-    render.drawMMap();
-    render.updateAllScreen();
+    render.requestFrame();
     animation.mainMapStill = 0;
     animation.mainMapStillCount = 0;
+    auto cursorLayer = render.layer([&] {
+        if (view.state.control.location == 0 && walking == 0 && preferences.worldAnimationEnabled > 0)
+            drawCursor();
+    });
+
+    const UiBindings controls{.navigation = UiNavigation::Movement,
+        .enter = UiActionKind::Interact, .space = UiActionKind::Interact,
+        .primary = UiActionKind::Point, .middle = UiActionKind::Interact};
 
     while (true)
     {
@@ -151,18 +150,6 @@ void GuiExplorationInput::walk()
 
         uint32_t now = SDL_GetTicks();
 
-        // 每200ms换色
-        if ((int)(now - next_time2) > 0)
-        {
-            render.changeCol();
-            next_time2 = now + 200;
-        }
-        // 每40ms云动画
-        if ((int)(now - next_time3) > 0 && preferences.worldAnimationEnabled > 0)
-        {
-            render.advanceClouds();
-            next_time3 = now + 40;
-        }
         // 每320ms步伐动画
         if ((int)(now - next_time) > 0 && view.state.control.location == 0)
         {
@@ -188,66 +175,36 @@ void GuiExplorationInput::walk()
 
         // Drain input before rendering; a quick press/release still takes one step.
         bool releaseAfterStep = false;
-        while (input.poll())
+        while (auto action = co_await input.nextAction(controls, std::chrono::milliseconds(0)))
         {
-            input.checkBasicEvent();
-            switch (input.event().type)
+            switch (action->kind)
             {
-            case SDL_EVENT_KEY_DOWN:
-                if (input.event().key.key == SDLK_LEFT)
+            case UiActionKind::Navigate:
+                owner.beginAction(FaceAction{action->dx < 0 ? 2 : action->dx > 0 ? 1 : action->dy < 0 ? 0 : 3});
+                walking = 1;
+                releaseAfterStep = false;
+                break;
+            case UiActionKind::StopMoving:
+                if (walking == 1 && !input.movementHeld())
                 {
-                    owner.beginAction(FaceAction{2});
-                    walking = 1;
-                    releaseAfterStep = false;
-                }
-                if (input.event().key.key == SDLK_RIGHT)
-                {
-                    owner.beginAction(FaceAction{1});
-                    walking = 1;
-                    releaseAfterStep = false;
-                }
-                if (input.event().key.key == SDLK_UP)
-                {
-                    owner.beginAction(FaceAction{0});
-                    walking = 1;
-                    releaseAfterStep = false;
-                }
-                if (input.event().key.key == SDLK_DOWN)
-                {
-                    owner.beginAction(FaceAction{3});
-                    walking = 1;
-                    releaseAfterStep = false;
+                    if (speed == 0) releaseAfterStep = true;
+                    else { walking = 0; speed = 0; }
                 }
                 break;
-            case SDL_EVENT_KEY_UP:
-            {
-                const bool* ks = SDL_GetKeyboardState(nullptr);
-                if (walking == 1 && !ks[SDL_SCANCODE_LEFT] && !ks[SDL_SCANCODE_RIGHT] && !ks[SDL_SCANCODE_UP] && !ks[SDL_SCANCODE_DOWN])
-                {
-                    if (speed == 0)
-                    {
-                        releaseAfterStep = true;
-                    }
-                    else
-                    {
-                        walking = 0;
-                        speed = 0;
-                    }
-                }
-                if (input.event().key.key == SDLK_ESCAPE)
-                {
-                    menus.menuEsc();
-                    navigation->currentStep = -1;
-                    walking = 0;
-                    speed = 0;
-                }
+            case UiActionKind::FocusLost:
+                walking = 0;
+                speed = 0;
                 break;
-            }
-            case SDL_EVENT_MOUSE_MOTION:
+            case UiActionKind::Cancel:
+                co_await menus.menuEsc();
+                navigation->currentStep = -1;
+                walking = 0;
+                speed = 0;
+                break;
+            case UiActionKind::PointerMove:
                 if (preferences.showVirtualKey == 0)
                 {
-                    int mx2, my2;
-                    input.getMouseState(mx2, my2);
+                    const int mx2 = int(action->x), my2 = int(action->y);
                     if (mx2 < preferences.centerX && my2 < preferences.centerY)
                     {
                         owner.beginAction(FaceAction{2});
@@ -266,19 +223,12 @@ void GuiExplorationInput::walk()
                     }
                 }
                 break;
-            case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (input.event().button.button == SDL_BUTTON_RIGHT)
-                {
-                    input.setButton(0);
-                    menus.menuEsc();
-                    navigation->currentStep = -1;
-                    walking = 0;
-                }
-                if (input.event().button.button == SDL_BUTTON_LEFT && preferences.touchWalk)
+            case UiActionKind::Point:
+                if (preferences.touchWalk)
                 {
                     walking = 2;
                     int axp, ayp;
-                    input.getMapPositionFromScreen(axp, ayp, input.event().button.x, input.event().button.y, view.state.exploration.worldX, view.state.exploration.worldY);
+                    input.getMapPositionFromPoint(axp, ayp, action->x, action->y, view.state.exploration.worldX, view.state.exploration.worldY);
                     if (ayp >= 0 && ayp <= 479 && axp >= 0 && axp <= 479)
                     {
                         memset(navigation->pathCost, 0xFF, sizeof(navigation->pathCost));
@@ -351,6 +301,7 @@ void GuiExplorationInput::walk()
                     }
                 }
                 break;
+            default: break;
             }
         }
 
@@ -371,7 +322,7 @@ void GuiExplorationInput::walk()
                     {
                         animation.mainMapStep = 1;
                     }
-                    stepGuiGame(view.state.exploration.worldFacing);
+                    co_await stepGuiGame(view.state.exploration.worldFacing);
                 }
                 break;
             }
@@ -382,8 +333,8 @@ void GuiExplorationInput::walk()
                     walking = 0;
                     if (gotoEntrance >= 0)
                     {
-                        stepGuiGame(gotoEntrance);
-                        session.playGuiGameEvents();
+                        co_await stepGuiGame(gotoEntrance);
+                        co_await session.playGuiGameEvents();
                     }
                 }
                 else
@@ -410,15 +361,14 @@ void GuiExplorationInput::walk()
                     {
                         animation.mainMapStep = 1;
                     }
-                    if (abs(view.state.exploration.worldX - navigation->pathX[navigation->currentStep]) + abs(view.state.exploration.worldY - navigation->pathY[navigation->currentStep]) != 1 || !stepGuiGame(view.state.exploration.worldFacing, StepMode::Path).moved)
+                    if (abs(view.state.exploration.worldX - navigation->pathX[navigation->currentStep]) + abs(view.state.exploration.worldY - navigation->pathY[navigation->currentStep]) != 1 || !(co_await stepGuiGame(view.state.exploration.worldFacing, StepMode::Path)).moved)
                         walking = 0;
                     navigation->currentStep--;
                 }
                 break;
             }
             }
-            render.redraw();
-            render.updateAllScreen();
+            render.requestFrame();
             if (view.state.control.location == 1)
             {
                 walking = 0;
@@ -428,8 +378,7 @@ void GuiExplorationInput::walk()
                 speed = 0;
                 if (preferences.worldAnimationEnabled == 0)
                 {
-                    render.redraw();
-                    render.updateAllScreen();
+                    render.requestFrame();
                 }
             }
         }
@@ -437,7 +386,7 @@ void GuiExplorationInput::walk()
         // 进入场景后行走
         if (view.state.control.location == 1)
         {
-            walkInScene();
+            co_await walkInScene();
         }
 
         if (releaseAfterStep && walking == 1)
@@ -453,32 +402,28 @@ void GuiExplorationInput::walk()
         {
             if (preferences.worldAnimationEnabled > 0)
             {
-                render.redraw();
-                int axp2, ayp2;
-                input.getMousePosition(axp2, ayp2, view.state.exploration.worldX, view.state.exploration.worldY);
-                TPosition pos = render.getPositionOnScreen(axp2, ayp2, view.state.exploration.worldX, view.state.exploration.worldY);
-                render.drawMPic(1, pos.x, pos.y, 0, 50, 0, 0);
-                render.updateAllScreen();
+                render.requestFrame();
             }
-            SDL_Delay(40);
+            co_await input.waitForInput(std::chrono::milliseconds(40));
         }
         else
         {
-            SDL_Delay(preferences.walkSpeed);
+            co_await input.waitForInput(std::chrono::milliseconds(preferences.walkSpeed));
         }
     }
+    co_return;
 }
 
 // ---- 场景行走（严格按Pascal版: 连续按键+出口/跳转+NPC动画+鼠标寻路） ----
 
-bool GuiSession::startNewGame()
+UiTask<bool> GuiSession::startNewGame()
 {
     owner.beginAction(BeginNewGameAction{});
-    driveGuiGameOperation();
-    return view.state.control.campaignStarted;
+    co_await driveGuiGameOperation();
+    co_return view.state.control.campaignStarted;
 }
 
-int GuiExplorationInput::walkInScene()
+UiTask<int> GuiExplorationInput::walkInScene()
 {
     uint32_t next_time = SDL_GetTicks();
     reset();
@@ -487,10 +432,18 @@ int GuiExplorationInput::walkInScene()
     int speed = 0;
     int localStillcount = 0;
     int gotoevent_local = -1;
+    auto cursorLayer = render.layer([&] {
+        if (view.state.control.location == 1 && walking == 0 && preferences.sceneAnimationMode > 0)
+            drawCursor();
+    });
 
     render.initialScene();
-    render.drawScene();
-    showSceneName(view.state.exploration.currentScene);
+    render.requestFrame();
+    co_await showSceneName(view.state.exploration.currentScene);
+
+    const UiBindings controls{.navigation = UiNavigation::Movement,
+        .enter = UiActionKind::Interact, .space = UiActionKind::Interact,
+        .primary = UiActionKind::Point, .middle = UiActionKind::Interact};
 
     while (true)
     {
@@ -502,7 +455,6 @@ int GuiExplorationInput::walkInScene()
         // 每200ms NPC动画+换色
         if ((int)(now - next_time) > 0)
         {
-            render.advanceSceneAnimation();
             if (walking == 0)
             {
                 localStillcount++;
@@ -522,94 +474,53 @@ int GuiExplorationInput::walkInScene()
 
         // Drain input before rendering; a quick press/release still takes one step.
         bool releaseAfterStep = false;
-        while (input.poll())
+        while (auto action = co_await input.nextAction(controls, std::chrono::milliseconds(0)))
         {
-            input.checkBasicEvent();
-            switch (input.event().type)
+            switch (action->kind)
             {
-            case SDL_EVENT_KEY_UP:
-            {
-                const bool* ks = SDL_GetKeyboardState(nullptr);
-                if (walking == 1 && !ks[SDL_SCANCODE_LEFT] && !ks[SDL_SCANCODE_RIGHT] && !ks[SDL_SCANCODE_UP] && !ks[SDL_SCANCODE_DOWN])
+            case UiActionKind::Navigate:
+                owner.beginAction(FaceAction{action->dx < 0 ? 2 : action->dx > 0 ? 1 : action->dy < 0 ? 0 : 3});
+                walking = 1;
+                releaseAfterStep = false;
+                break;
+            case UiActionKind::StopMoving:
+                if (walking == 1 && !input.movementHeld())
                 {
-                    if (speed == 0)
-                    {
-                        releaseAfterStep = true;
-                    }
-                    else
-                    {
-                        walking = 0;
-                        speed = 0;
-                    }
-                }
-                if (input.event().key.key == SDLK_ESCAPE)
-                {
-                    menus.menuEsc();
-                    walking = 0;
-                    speed = 0;
-                }
-                if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-                {
-                    interactGuiGame();
+                    if (speed == 0) releaseAfterStep = true;
+                    else { walking = 0; speed = 0; }
                 }
                 break;
-            }
-            case SDL_EVENT_KEY_DOWN:
-                if (input.event().key.key == SDLK_LEFT)
+            case UiActionKind::FocusLost:
+                walking = 0;
+                speed = 0;
+                break;
+            case UiActionKind::Cancel:
+                co_await menus.menuEsc();
+                navigation->currentStep = -1;
+                walking = 0;
+                speed = 0;
+                if (view.state.control.location == 0)
                 {
-                    owner.beginAction(FaceAction{2});
-                    walking = 1;
-                    releaseAfterStep = false;
-                }
-                if (input.event().key.key == SDLK_RIGHT)
-                {
-                    owner.beginAction(FaceAction{1});
-                    walking = 1;
-                    releaseAfterStep = false;
-                }
-                if (input.event().key.key == SDLK_UP)
-                {
-                    owner.beginAction(FaceAction{0});
-                    walking = 1;
-                    releaseAfterStep = false;
-                }
-                if (input.event().key.key == SDLK_DOWN)
-                {
-                    owner.beginAction(FaceAction{3});
-                    walking = 1;
-                    releaseAfterStep = false;
+                    if (view.state.exploration.currentScene >= 0 && view.state.exploration.exitSceneMusicNum >= 0)
+                    {
+                        audio.stopMusic();
+                        audio.playMusic(view.state.exploration.exitSceneMusicNum, -1);
+                    }
+                    render.requestFrame();
+                    co_return 0;
                 }
                 break;
-            case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (input.event().button.button == SDL_BUTTON_RIGHT)
-                {
-                    menus.menuEsc();
-                    navigation->currentStep = 0;
-                    walking = 0;
-                    speed = 0;
-                    if (view.state.control.location == 0)
-                    {
-                        if (view.state.exploration.currentScene >= 0 && view.state.exploration.exitSceneMusicNum >= 0)
-                        {
-                            audio.stopMusic();
-                            audio.playMusic(view.state.exploration.exitSceneMusicNum, -1);
-                        }
-                        render.redraw();
-                        render.updateAllScreen();
-                        return 0;
-                    }
-                }
-                if (input.event().button.button == SDL_BUTTON_MIDDLE)
-                {
-                    interactGuiGame();
-                }
-                if (input.event().button.button == SDL_BUTTON_LEFT && preferences.touchWalk)
+            case UiActionKind::Interact:
+                co_await interactGuiGame();
+                break;
+            case UiActionKind::Point:
+                if (preferences.touchWalk)
                 {
                     if (walking == 0)
                     {
                         walking = 2;
                         int axp, ayp;
-                        input.getMapPositionFromScreen(axp, ayp, input.event().button.x, input.event().button.y, view.state.exploration.sceneX, view.state.exploration.sceneY, view.state.campaign.sceneTiles[view.state.exploration.currentScene][4][view.state.exploration.sceneX][view.state.exploration.sceneY]);
+                        input.getMapPositionFromPoint(axp, ayp, action->x, action->y, view.state.exploration.sceneX, view.state.exploration.sceneY, view.state.campaign.sceneTiles[view.state.exploration.currentScene][4][view.state.exploration.sceneX][view.state.exploration.sceneY]);
                         if (ayp >= 0 && ayp <= 63 && axp >= 0 && axp <= 63)
                         {
                             memset(navigation->pathCost, 0xFF, sizeof(navigation->pathCost));
@@ -635,7 +546,7 @@ int GuiExplorationInput::walkInScene()
                                     {
                                         owner.beginAction(FaceAction{1});
                                     }
-                                    if (interactGuiGame().interacted)
+                                    if ((co_await interactGuiGame()).interacted)
                                     {
                                         walking = 0;
                                     }
@@ -694,6 +605,7 @@ int GuiExplorationInput::walkInScene()
                     input.setButton(0);
                 }
                 break;
+            default: break;
             }
         }
 
@@ -708,7 +620,7 @@ int GuiExplorationInput::walkInScene()
                 localStillcount = 0;
                 if (speed == 1 || speed >= 5)
                 {
-                    auto step = stepGuiGame(view.state.exploration.sceneFacing);
+                    auto step = co_await stepGuiGame(view.state.exploration.sceneFacing);
                     if (step.event || step.transition) walking = speed = 0;
                 }
                 break;
@@ -737,7 +649,7 @@ int GuiExplorationInput::walkInScene()
                         walking = 0;
                     else
                     {
-                        auto step = stepGuiGame(view.state.exploration.sceneFacing, StepMode::Path);
+                        auto step = co_await stepGuiGame(view.state.exploration.sceneFacing, StepMode::Path);
                         if (!step.moved || step.event || step.transition) walking = speed = 0;
                     }
                     navigation->currentStep--;
@@ -748,15 +660,14 @@ int GuiExplorationInput::walkInScene()
                     if (gotoevent_local >= 0)
                     {
                         owner.beginAction(FaceAction{gotoevent_local});
-                        render.redraw();
-                        interactGuiGame();
+                        render.requestFrame();
+                        co_await interactGuiGame();
                     }
                 }
                 break;
             }
             }
-            render.redraw();
-            render.updateAllScreen();
+            render.requestFrame();
         }
 
         if (releaseAfterStep && walking == 1)
@@ -772,35 +683,30 @@ int GuiExplorationInput::walkInScene()
         {
             if (preferences.sceneAnimationMode > 0)
             {
-                render.redraw();
-                if (walking == 0)
-                {
-                    int axp2, ayp2;
-                    input.getMousePosition(axp2, ayp2, view.state.exploration.sceneX, view.state.exploration.sceneY, view.state.campaign.sceneTiles[view.state.exploration.currentScene][4][view.state.exploration.sceneX][view.state.exploration.sceneY]);
-                    if (axp2 >= 0 && axp2 < 64 && ayp2 >= 0 && ayp2 < 64)
-                    {
-                        TPosition pos = render.getPositionOnScreen(axp2, ayp2, view.state.exploration.sceneX, view.state.exploration.sceneY);
-                        render.drawMPic(1, pos.x, pos.y - view.state.campaign.sceneTiles[view.state.exploration.currentScene][4][axp2][ayp2], 0, 50, 0, 0);
-                    }
-                }
-                render.updateAllScreen();
+                render.requestFrame();
             }
-            SDL_Delay(40);
+            co_await input.waitForInput(std::chrono::milliseconds(40));
         }
         else
         {
-            SDL_Delay(preferences.walkSpeed2);
+            co_await input.waitForInput(std::chrono::milliseconds(preferences.walkSpeed2));
         }
     }
 
-    return 0;
+    co_return 0;
 }
 
-void GuiExplorationInput::showSceneName(int snum)
+UiTask<void> GuiExplorationInput::showSceneName(int snum)
+{
+    co_await sceneName(snum);
+    co_return;
+}
+
+UiTask<void> GuiExplorationInput::sceneName(int snum)
 {
     if (snum < 0 || snum >= 201)
     {
-        return;
+        co_return;
     }
     std::string name = cp950toutf8(view.state.campaign.scenes[snum].Name, sizeof(view.state.campaign.scenes[snum].Name));
     int nameLen = static_cast<int>(std::find(std::begin(view.state.campaign.scenes[snum].Name),
@@ -811,13 +717,13 @@ void GuiExplorationInput::showSceneName(int snum)
             render.drawTextWithRectNoUpdate(name, preferences.centerX - nameLen * 5 + 7, 100,
                 nameLen * 10 + 6, render.colColor(5), render.colColor(7));
         });
-    render.updateAllScreen();
+    render.requestFrame();
     if (view.state.campaign.scenes[snum].EntranceMusic >= 0)
     {
         audio.stopMusic();
         audio.playMusic(view.state.campaign.scenes[snum].EntranceMusic, -1);
     }
-    SDL_Delay(500);
+    co_await input.tasks().delay(std::chrono::milliseconds(500));
 }
 
 } // namespace kysppc

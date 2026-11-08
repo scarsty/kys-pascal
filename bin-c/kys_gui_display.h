@@ -21,6 +21,7 @@ struct GuiDisplayState
     std::vector<ScriptOverlay> script;
     size_t nextId = 0;
     bool painting = false;
+    bool frameRequested = true;
 };
 class GuiLayer
 {
@@ -29,9 +30,10 @@ class GuiLayer
 
 public:
     GuiLayer(GuiDisplayState& state, std::function<void()> paint) : state(state), id(++state.nextId)
-    { state.layers.push_back({ id, std::move(paint) }); }
+    { state.layers.push_back({ id, std::move(paint) }); state.frameRequested = true; }
     void hide()
     {
+        state.frameRequested = true;
         std::erase_if(state.layers, [this](const auto& layer)
             {
                 return layer.id == id;
@@ -52,8 +54,8 @@ class GuiBackground
     std::function<void()> previous;
 
 public:
-    GuiBackground(GuiDisplayState& state, std::function<void()> paint) : state(state), previous(std::move(state.background)) { state.background = std::move(paint); }
-    ~GuiBackground() { state.background = std::move(previous); }
+    GuiBackground(GuiDisplayState& state, std::function<void()> paint) : state(state), previous(std::move(state.background)) { state.background = std::move(paint); state.frameRequested = true; }
+    ~GuiBackground() { state.background = std::move(previous); state.frameRequested = true; }
     GuiBackground(const GuiBackground&) = delete;
 };
 

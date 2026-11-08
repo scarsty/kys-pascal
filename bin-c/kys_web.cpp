@@ -13,27 +13,35 @@ bool webMusicReady(int track)
 }
 
 // clang-format off
-EM_ASYNC_JS(int, BrowserEnterText, (char* buffer, int capacity), {
-    const text = await Module.inputText(UTF8ToString(buffer));
-    if (text === null)
-    {
-        return 0;
-    }
-    stringToUTF8(text, buffer, capacity);
+EM_JS(void, BrowserBeginText, (const char* initial), {
+    const request = {pending: true, text: null};
+    Module.kysTextRequest = request;
+    Module.inputText(UTF8ToString(initial)).then(text => {
+        request.text = text;
+        request.pending = false;
+    }, () => { request.pending = false; });
+});
+EM_JS(int, BrowserPollText, (char* buffer, int capacity), {
+    const request = Module.kysTextRequest;
+    if (!request || request.pending) return 0;
+    Module.kysTextRequest = null;
+    if (request.text === null) return -1;
+    stringToUTF8(request.text, buffer, capacity);
     return 1;
 });
 // clang-format on
 
-bool webEnterString(std::string& text)
+void webBeginString(const std::string& text)
+{
+    BrowserBeginText(text.c_str());
+}
+
+int webPollString(std::string& text)
 {
     char buffer[1024]{ };
-    text.copy(buffer, sizeof(buffer) - 1);
-    if (!BrowserEnterText(buffer, sizeof(buffer)))
-    {
-        return false;
-    }
-    text = buffer;
-    return true;
+    const int result = BrowserPollText(buffer, sizeof(buffer));
+    if (result == 1) text = buffer;
+    return result;
 }
 
 extern "C"

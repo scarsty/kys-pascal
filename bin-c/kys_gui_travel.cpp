@@ -42,7 +42,9 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -62,7 +64,7 @@ bool isCave(int snum)
     return false;
 }
 
-int GuiMenus::teleport()
+UiTask<int> GuiMenus::teleport()
 {
     WorldMapOverview overview(render.screenWidth(), render.screenHeight());
     auto sceneAt = [&](int x, int y)
@@ -124,74 +126,49 @@ int GuiMenus::teleport()
         {
             drawOverview(hoverScene);
         });
-    render.updateAllScreen();
-    while (input.wait())
+    render.requestFrame();
+    while (auto action = co_await input.nextAction())
     {
-        // Drain queued motion before redrawing. Clicks use their own coordinates,
-        // so neither a previous hover nor a later pointer move changes the target.
+        // Preserve event coordinates while draining queued pointer motion.
         do
         {
-            input.checkBasicEvent();
-            switch (input.event().type)
+            if (action->kind == UiActionKind::Cancel) co_return 0;
+            if (action->kind == UiActionKind::PointerMove || (action->kind == UiActionKind::Confirm && action->fromPointer()))
             {
-            case SDL_EVENT_KEY_UP:
-                if (input.event().key.key == SDLK_ESCAPE || input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-                {
-                    return 0;
-                }
-                break;
-            case SDL_EVENT_MOUSE_MOTION:
-                mx = (int)std::lround(input.event().motion.x * render.screenWidth() / preferences.resolutionX);
-                my = (int)std::lround(input.event().motion.y * render.screenHeight() / preferences.resolutionY);
-                break;
-            case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (input.event().button.button == SDL_BUTTON_RIGHT)
-                {
-                    return 0;
-                }
-                if (input.event().button.button == SDL_BUTTON_LEFT)
-                {
-                    mx = (int)std::lround(input.event().button.x * render.screenWidth() / preferences.resolutionX);
-                    my = (int)std::lround(input.event().button.y * render.screenHeight() / preferences.resolutionY);
-                    int scene = sceneAt(mx, my);
-                    auto tile = overview.mapPosition((float)mx, (float)my);
-                    if (scene >= 0)
-                    {
-                        tile = { view.state.campaign.scenes[scene].MainEntranceX1, view.state.campaign.scenes[scene].MainEntranceY1 };
-                    }
-                    if (inRegion(tile.x, tile.y, 0, 0, 480, 480))
-                    {
-                        const auto result = owner.beginAction(TeleportAction{tile.x, tile.y, scene});
-                        if (!result.accepted) { showSaveFailure(result); continue; }
-                        session.driveGuiGameOperation();
-                        if (view.state.control.location == 1)
-                        {
-                            saveGameSlot(owner, 11);
-                            session.walkInScene();
-                        }
-                        input.setKey(0);
-                        input.setButton(0);
-                        return 1;
-                    }
-                }
-                break;
+                mx = int(std::lround(action->x)); my = int(std::lround(action->y));
             }
-        } while (input.poll());
+            if (action->kind == UiActionKind::Confirm)
+            {
+                if (!action->fromPointer()) co_return 0;
+                int scene = sceneAt(mx, my);
+                auto tile = overview.mapPosition(float(mx), float(my));
+                if (scene >= 0) tile = {view.state.campaign.scenes[scene].MainEntranceX1, view.state.campaign.scenes[scene].MainEntranceY1};
+                if (inRegion(tile.x, tile.y, 0, 0, 480, 480))
+                {
+                    const auto result = owner.beginAction(TeleportAction{tile.x, tile.y, scene});
+                    if (!result.accepted) { co_await showSaveFailure(result); continue; }
+                    co_await session.driveGuiGameOperation();
+                    if (view.state.control.location == 1)
+                    {
+                        saveGameSlot(owner, 11);
+                        co_await session.walkInScene();
+                    }
+                    input.cleanKeyValue();
+                    co_return 1;
+                }
+            }
+        } while ((action = co_await input.nextAction({}, std::chrono::milliseconds(0))));
         int nextHover = sceneAt(mx, my);
-        if (nextHover != hoverScene)
-        {
-            hoverScene = nextHover;
-            render.updateAllScreen();
-        }
+        if (nextHover != hoverScene) { hoverScene = nextHover; render.requestFrame(); }
     }
-    return 0;
+    co_return 0;
 }
 
-int GuiMenus::teleportByList()
+UiTask<int> GuiMenus::teleportByList()
 {
     if (view.state.campaign.sceneAmount <= 0)
     {
-        return 0;
+        co_return 0;
     }
 
     std::vector<std::string> sceneMenu;
@@ -238,9 +215,9 @@ int GuiMenus::teleportByList()
             {
                 render.drawTextWithRectNoUpdate("無可傳送場景", 80, 30, 172, render.colColor(0x21), render.colColor(0x23));
             });
-        render.updateAllScreen();
-        waitAnyKey();
-        return 0;
+        render.requestFrame();
+        co_await waitAnyKey();
+        co_return 0;
     }
 
     // 插入排序（按末字符+编号）
@@ -275,36 +252,35 @@ int GuiMenus::teleportByList()
         {
             render.drawTextWithRectNoUpdate("傳送列表", 80, 30, 640, render.colColor(0x21), render.colColor(0x23));
         });
-    render.updateAllScreen();
+    render.requestFrame();
     int maxShowRows = 16;
     if (preferences.cellPhone == 1)
     {
         maxShowRows = 8;
     }
-    int menu = commonGridMenu(80, 60, 5, 128, maxShowRows, sceneMenu);
+    int menu = co_await commonGridMenu(80, 60, 5, 128, maxShowRows, sceneMenu);
     if (menu < 0)
     {
-        return 0;
+        co_return 0;
     }
 
     int scene = sceneIdx[menu];
     const auto result = owner.beginAction(TeleportAction{-1, -1, scene});
-    if (!result.accepted) { showSaveFailure(result); return 0; }
-    session.driveGuiGameOperation();
+    if (!result.accepted) { co_await showSaveFailure(result); co_return 0; }
+    co_await session.driveGuiGameOperation();
     saveGameSlot(owner, 11);
-    session.walkInScene();
-    return 1;
+    co_await session.walkInScene();
+    co_return 1;
 }
 
 // StartAmi: 显示开场文字(list/start.txt)
-void GuiMenus::showIntroduction(const std::string& text)
+UiTask<void> GuiSession::playIntroduction(std::string str)
 {
-    session.playScreenFade(true);
+    co_await fade(true);
 
-    std::string str = text;
     if (str.empty())
     {
-        return;
+        co_return;
     }
     int len = (int)str.size();
     str.push_back('\r');
@@ -333,26 +309,32 @@ void GuiMenus::showIntroduction(const std::string& text)
             visible.push_back(line);
             p = i + 1;
             y += 25;
-            render.updateAllScreen();
+            render.requestFrame();
         }
         if (str[i] == '*')
         {
             str[i] = ' ';
             y = 80;
-            waitAnyKey();
+            co_await menus.key();
             visible.clear();
         }
     }
-    waitAnyKey();
-    session.playScreenFade(true);
+    co_await menus.key();
+    co_await fade(true);
     introductionLayer.hide();
 }
 
 // EnterString (from event system, moved here for accessibility)
-bool GuiMenus::enterString(std::string& str, int x, int y, int w, int h)
+UiTask<bool> GuiMenus::enterString(std::string& str, int x, int y, int w, int h)
 {
 #ifdef __EMSCRIPTEN__
-    return webEnterString(str);
+    webBeginString(str);
+    for (;;)
+    {
+        const int result = webPollString(str);
+        if (result) co_return result == 1;
+        co_await input.delay(std::chrono::milliseconds(16));
+    }
 #endif
     int drawX = x;
     int drawY = y;
@@ -364,41 +346,28 @@ bool GuiMenus::enterString(std::string& str, int x, int y, int w, int h)
     }
     SDL_Rect r = { drawX, drawY, w, h };
     render.startTextInput(r);
+    struct StopTextInput { GuiRenderer& render; ~StopTextInput() { render.stopTextInput(); } } stop{render};
     int tick = 0;
     auto inputLayer = render.layer([&]
         {
             render.drawTextWithRectNoUpdate(str + ((tick / 16) % 2 == 0 ? "_" : ""), drawX, drawY, w, render.colColor(0x66), render.colColor(0x63));
         });
+    const UiBindings controls{.space = UiActionKind::Key, .primary = UiActionKind::None};
     while (true)
     {
         tick++;
-        render.updateAllScreen();
-        input.poll();
-        input.checkBasicEvent();
-        switch (input.event().type)
+        render.requestFrame();
+        auto action = co_await input.nextAction(controls, std::chrono::milliseconds(16));
+        if (!action) continue;
+
+        switch (action->kind)
         {
-        case SDL_EVENT_TEXT_INPUT:
-            str += input.event().text.text;
+        case UiActionKind::Text:
+            str += input.text();
             break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
-            {
-                render.stopTextInput();
-                return false;
-            }
-            break;
-        case SDL_EVENT_KEY_UP:
-            if (input.event().key.key == SDLK_RETURN)
-            {
-                render.stopTextInput();
-                return true;
-            }
-            if (input.event().key.key == SDLK_ESCAPE)
-            {
-                render.stopTextInput();
-                return false;
-            }
-            if (input.event().key.key == SDLK_BACKSPACE)
+        case UiActionKind::Confirm: co_return true;
+        case UiActionKind::Cancel: co_return false;
+        case UiActionKind::Backspace:
             {
                 int l = (int)str.size();
                 if (l >= 3 && (uint8_t)str[l - 1] >= 128)
@@ -411,8 +380,8 @@ bool GuiMenus::enterString(std::string& str, int x, int y, int w, int h)
                 }
             }
             break;
+        default: break;
         }
-        SDL_Delay(16);
     }
 }
 

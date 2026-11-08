@@ -41,7 +41,9 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -50,12 +52,17 @@ namespace kysppc
 
 // ---- 菜单系统 ----
 
-// 严格按Pascal版: SDL_WaitEvent + 鼠标motion hover + 左右键
+// 保留Pascal版的按键、鼠标悬停和左右键行为，等待通过Asio挂起。
 
-int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuString, int default_, std::function<void(int)> fn)
+UiTask<int> GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> options, int selected, std::function<void(int)> fn)
 {
-    if (menuString.empty()) return -1;
-    const int max = static_cast<int>(menuString.size()) - 1;
+    co_return co_await menu(x, y, w, std::vector<std::string>(options.begin(), options.end()), selected, std::move(fn));
+}
+
+UiTask<int> GuiMenus::menu(int x, int y, int w, std::vector<std::string> options, int default_, std::function<void(int)> fn)
+{
+    if (options.empty()) co_return -1;
+    const int max = static_cast<int>(options.size()) - 1;
     constexpr int rowHeight = 22;
 
     int menu = default_;
@@ -78,7 +85,7 @@ int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuS
         {
             uint32_t col1 = (i == menu) ? render.colColor(0x64) : render.colColor(0x05);
             uint32_t col2 = (i == menu) ? render.colColor(0x66) : render.colColor(0x07);
-            render.drawShadowText(menuString[i], x + 3, y + 2 + rowHeight * i, col1, col2);
+            render.drawShadowText(options[i], x + 3, y + 2 + rowHeight * i, col1, col2);
         }
     };
     auto showCommonMenuLayer = render.layer([&]
@@ -89,7 +96,7 @@ int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuS
                 fn(menu);
             }
         });
-    render.updateAllScreen();
+    render.requestFrame();
 
     auto finishCommonMenu = [&](int result)
     {
@@ -98,83 +105,31 @@ int GuiMenus::commonMenu(int x, int y, int w, std::span<const std::string> menuS
         return result;
     };
 
-    while (input.wait())
+    while (auto action = co_await input.nextAction())
     {
-        input.checkBasicEvent();
-        switch (input.event().type)
+        switch (action->kind)
         {
-        case SDL_EVENT_KEY_DOWN:
-            if (input.event().key.key == SDLK_DOWN)
+        case UiActionKind::Navigate:
+            menu = (menu + action->dy + max + 1) % (max + 1);
+            render.requestFrame();
+            break;
+        case UiActionKind::Confirm: co_return finishCommonMenu(menu);
+        case UiActionKind::Cancel: co_return finishCommonMenu(-1);
+        case UiActionKind::PointerMove:
+            if (action->x >= x && action->x < x + w && action->y > y && action->y < y + menuH)
             {
-                menu++;
-                if (menu > max)
-                {
-                    menu = 0;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu < 0)
-                {
-                    menu = max;
-                }
-                render.updateAllScreen();
+                int selected = std::clamp((int(action->y) - y - 2) / rowHeight, 0, max);
+                if (selected != menu) { menu = selected; render.requestFrame(); }
             }
             break;
-        case SDL_EVENT_KEY_UP:
-            if (input.event().key.key == SDLK_ESCAPE)
-            {
-                return finishCommonMenu(-1);
-            }
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-            {
-                return finishCommonMenu(menu);
-            }
-            break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (input.event().button.button == SDL_BUTTON_LEFT)
-            {
-                return finishCommonMenu(menu);
-            }
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
-            {
-                return finishCommonMenu(-1);
-            }
-            break;
-        case SDL_EVENT_MOUSE_MOTION:
-        {
-            float sx = static_cast<float>(preferences.resolutionX) / render.screenWidth();
-            float sy = static_cast<float>(preferences.resolutionY) / render.screenHeight();
-            int emx = static_cast<int>(input.event().motion.x / sx);
-            int emy = static_cast<int>(input.event().motion.y / sy);
-            if (emx >= x && emx < x + w && emy > y && emy < y + menuH)
-            {
-                int menup = menu;
-                menu = (emy - y - 2) / rowHeight;
-                if (menu > max)
-                {
-                    menu = max;
-                }
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menup != menu)
-                {
-                    render.updateAllScreen();
-                }
-            }
-            break;
-        }
+        default: break;
         }
     }
-    return finishCommonMenu(-1);
+    co_return finishCommonMenu(-1);
 }
 
 // 仅有两个选项的横排选单 - 严格按Pascal版
-int GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::string, 2> menuString)
+UiTask<int> GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::string, 2> menuString)
 {
 
     int menu = 0;
@@ -191,7 +146,7 @@ int GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::string, 2> m
         }
     };
     auto showCommonMenu2Layer = render.layer(showCommonMenu2);
-    render.updateAllScreen();
+    render.requestFrame();
 
     auto finishCommonMenu2 = [&](int result)
     {
@@ -200,79 +155,36 @@ int GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::string, 2> m
         return result;
     };
 
-    while (input.wait())
+    while (auto action = co_await input.nextAction())
     {
-        input.checkBasicEvent();
-        switch (input.event().type)
+        switch (action->kind)
         {
-        case SDL_EVENT_KEY_DOWN:
-            if (input.event().key.key == SDLK_LEFT || input.event().key.key == SDLK_RIGHT)
+        case UiActionKind::Navigate:
+            if (action->dx) { menu = 1 - menu; render.requestFrame(); }
+            break;
+        case UiActionKind::Confirm:
+            if (!action->fromPointer() ||
+                (action->x >= x && action->x < x + w && action->y > y && action->y < y + 29))
+                co_return finishCommonMenu2(menu);
+            break;
+        case UiActionKind::Cancel: co_return finishCommonMenu2(-1);
+        case UiActionKind::PointerMove:
+            if (action->x >= x && action->x < x + w && action->y > y && action->y < y + 29)
             {
-                menu = 1 - menu;
-                render.updateAllScreen();
+                int selected = std::clamp((int(action->x) - x - 2) / 50, 0, 1);
+                if (selected != menu) { menu = selected; render.requestFrame(); }
             }
             break;
-        case SDL_EVENT_KEY_UP:
-            if (input.event().key.key == SDLK_ESCAPE)
-            {
-                return finishCommonMenu2(-1);
-            }
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-            {
-                return finishCommonMenu2(menu);
-            }
-            break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
-            {
-                return finishCommonMenu2(-1);
-            }
-            if (input.event().button.button == SDL_BUTTON_LEFT)
-            {
-                float sx = (float)preferences.resolutionX / render.screenWidth();
-                float sy = (float)preferences.resolutionY / render.screenHeight();
-                int emx = (int)(input.event().button.x / sx);
-                int emy = (int)(input.event().button.y / sy);
-                if (emx >= x && emx < x + w && emy > y && emy < y + 29)
-                {
-                    return finishCommonMenu2(menu);
-                }
-            }
-            break;
-        case SDL_EVENT_MOUSE_MOTION:
-        {
-            float sx = (float)preferences.resolutionX / render.screenWidth();
-            float sy = (float)preferences.resolutionY / render.screenHeight();
-            int emx = (int)(input.event().motion.x / sx);
-            int emy = (int)(input.event().motion.y / sy);
-            if (emx >= x && emx < x + w && emy > y && emy < y + 29)
-            {
-                int menup = menu;
-                menu = (emx - x - 2) / 50;
-                if (menu > 1)
-                {
-                    menu = 1;
-                }
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menup != menu)
-                {
-                    render.updateAllScreen();
-                }
-            }
-            break;
-        }
+        default: break;
         }
     }
-    return finishCommonMenu2(-1);
+    co_return finishCommonMenu2(-1);
 }
 
 // 卷动选单 - 严格按Pascal版
-int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const std::string> menuString)
+UiTask<int> GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const std::string> menuString)
 {
-    if (menuString.empty()) return -1;
+    if (menuString.empty()) co_return -1;
     const int max = static_cast<int>(menuString.size()) - 1;
 
     int menu = 0, menutop = 0;
@@ -293,7 +205,7 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
         }
     };
     auto showCommonScrollMenuLayer = render.layer(showCommonScrollMenu);
-    render.updateAllScreen();
+    render.requestFrame();
 
     auto finishCommonScrollMenu = [&](int result)
     {
@@ -302,175 +214,47 @@ int GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const
         return result;
     };
 
-    while (input.wait())
+    while (auto action = co_await input.nextAction())
     {
-        input.checkBasicEvent();
-        switch (input.event().type)
+        switch (action->kind)
         {
-        case SDL_EVENT_KEY_DOWN:
-            if (input.event().key.key == SDLK_DOWN)
+        case UiActionKind::Navigate:
+            if (!action->dy) break;
+            menu = (menu + action->dy + max + 1) % (max + 1);
+            menutop = std::clamp(menutop, std::max(0, menu - maxshow + 1), menu);
+            render.requestFrame();
+            break;
+        case UiActionKind::PageSelection:
+            menu = std::clamp(menu + action->dy * maxshow, 0, max);
+            menutop = std::clamp(menutop + action->dy * maxshow, 0, std::max(0, max - maxshow + 1));
+            render.requestFrame();
+            break;
+        case UiActionKind::Confirm:
+            if (!action->fromPointer() ||
+                (action->x >= x && action->x < x + w && action->y > y && action->y < y + max * 22 + 29))
+                co_return finishCommonScrollMenu(menu);
+            break;
+        case UiActionKind::Cancel: co_return finishCommonScrollMenu(-1);
+        case UiActionKind::PointerMove:
+            if (action->x >= x && action->x < x + w && action->y > y && action->y < y + max * 22 + 29)
             {
-                menu++;
-                if (menu - menutop >= maxshow)
-                {
-                    menutop++;
-                }
-                if (menu > max)
-                {
-                    menu = 0;
-                    menutop = 0;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu <= menutop)
-                {
-                    menutop = menu;
-                }
-                if (menu < 0)
-                {
-                    menu = max;
-                    menutop = menu - maxshow + 1;
-                    if (menutop < 0)
-                    {
-                        menutop = 0;
-                    }
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_PAGEDOWN)
-            {
-                menu += maxshow;
-                menutop += maxshow;
-                if (menu > max)
-                {
-                    menu = max;
-                }
-                if (menutop > max - maxshow + 1)
-                {
-                    menutop = max - maxshow + 1;
-                }
-                if (menutop < 0)
-                {
-                    menutop = 0;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_PAGEUP)
-            {
-                menu -= maxshow;
-                menutop -= maxshow;
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menutop < 0)
-                {
-                    menutop = 0;
-                }
-                render.updateAllScreen();
+                int selected = std::clamp((int(action->y) - y - 2) / 22 + menutop, 0, max);
+                if (selected != menu) { menu = selected; render.requestFrame(); }
             }
             break;
-        case SDL_EVENT_KEY_UP:
-            if (input.event().key.key == SDLK_ESCAPE)
-            {
-                return finishCommonScrollMenu(-1);
-            }
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-            {
-                return finishCommonScrollMenu(menu);
-            }
-            break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
-            {
-                return finishCommonScrollMenu(-1);
-            }
-            if (input.event().button.button == SDL_BUTTON_LEFT)
-            {
-                float sx = (float)preferences.resolutionX / render.screenWidth();
-                float sy = (float)preferences.resolutionY / render.screenHeight();
-                int emx = (int)(input.event().button.x / sx);
-                int emy = (int)(input.event().button.y / sy);
-                if (emx >= x && emx < x + w && emy > y && emy < y + max * 22 + 29)
-                {
-                    return finishCommonScrollMenu(menu);
-                }
-            }
-            break;
-        case SDL_EVENT_MOUSE_WHEEL:
-            if (input.event().wheel.y < 0)
-            {
-                menu++;
-                if (menu - menutop >= maxshow)
-                {
-                    menutop++;
-                }
-                if (menu > max)
-                {
-                    menu = 0;
-                    menutop = 0;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().wheel.y > 0)
-            {
-                menu--;
-                if (menu <= menutop)
-                {
-                    menutop = menu;
-                }
-                if (menu < 0)
-                {
-                    menu = max;
-                    menutop = menu - maxshow + 1;
-                    if (menutop < 0)
-                    {
-                        menutop = 0;
-                    }
-                }
-                render.updateAllScreen();
-            }
-            break;
-        case SDL_EVENT_MOUSE_MOTION:
-        {
-            float sx = (float)preferences.resolutionX / render.screenWidth();
-            float sy = (float)preferences.resolutionY / render.screenHeight();
-            int emx = (int)(input.event().motion.x / sx);
-            int emy = (int)(input.event().motion.y / sy);
-            if (emx >= x && emx < x + w && emy > y && emy < y + max * 22 + 29)
-            {
-                int menup = menu;
-                menu = (emy - y - 2) / 22 + menutop;
-                if (menu > max)
-                {
-                    menu = max;
-                }
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menup != menu)
-                {
-                    render.updateAllScreen();
-                }
-            }
-            break;
-        }
+        default: break;
         }
     }
-    return finishCommonScrollMenu(-1);
+    co_return finishCommonScrollMenu(-1);
 }
 
-int GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows, std::span<const std::string> menuString, std::span<const bool> disabled)
+UiTask<int> GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows, std::span<const std::string> menuString, std::span<const bool> disabled)
 {
     const int maxItem = static_cast<int>(menuString.size()) - 1;
 
     if (maxItem < 0)
     {
-        return -1;
+        co_return -1;
     }
     int menu = 0, topRow = 0;
     int totalRows = (maxItem + cols) / cols;
@@ -508,156 +292,48 @@ int GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows,
         }
     };
     auto showGridLayer = render.layer(showGrid);
-    render.updateAllScreen();
+    render.requestFrame();
 
-    while (input.wait())
+    while (auto action = co_await input.nextAction())
     {
-        input.checkBasicEvent();
-        switch (input.event().type)
+        switch (action->kind)
         {
-        case SDL_EVENT_KEY_DOWN:
+        case UiActionKind::Navigate:
+        case UiActionKind::PageSelection:
         {
-            int prev = menu;
-            if (input.event().key.key == SDLK_RIGHT && menu < maxItem)
-            {
-                menu++;
-            }
-            if (input.event().key.key == SDLK_LEFT && menu > 0)
-            {
-                menu--;
-            }
-            if (input.event().key.key == SDLK_DOWN)
-            {
-                menu = std::min(maxItem, menu + cols);
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                menu = std::max(0, menu - cols);
-            }
-            if (input.event().key.key == SDLK_PAGEDOWN)
-            {
-                menu = std::min(maxItem, menu + cols * maxShowRows);
-                topRow += maxShowRows;
-                if (topRow > std::max(0, totalRows - maxShowRows))
-                {
-                    topRow = std::max(0, totalRows - maxShowRows);
-                }
-            }
-            if (input.event().key.key == SDLK_PAGEUP)
-            {
-                menu = std::max(0, menu - cols * maxShowRows);
-                topRow = std::max(0, topRow - maxShowRows);
-            }
-            if (menu / cols < topRow)
-            {
-                topRow = menu / cols;
-            }
-            if (menu / cols >= topRow + maxShowRows)
-            {
-                topRow = menu / cols - maxShowRows + 1;
-            }
-            if (prev != menu)
-            {
-                render.updateAllScreen();
-            }
+            int previous = menu;
+            const bool page = action->kind == UiActionKind::PageSelection;
+            menu = std::clamp(menu + action->dx + action->dy * cols * (page ? maxShowRows : 1), 0, maxItem);
+            if (page) topRow = std::clamp(topRow + action->dy * maxShowRows, 0, std::max(0, totalRows - maxShowRows));
+            topRow = std::clamp(topRow, std::max(0, menu / cols - maxShowRows + 1), menu / cols);
+            if (menu != previous) render.requestFrame();
             break;
         }
-        case SDL_EVENT_KEY_UP:
-            if (input.event().key.key == SDLK_ESCAPE)
+        case UiActionKind::Cancel:
+            input.cleanKeyValue();
+            co_return -1;
+        case UiActionKind::Confirm:
+            if (action->fromPointer() && (preferences.cellPhone == 1 || action->x < x || action->x >= x + cols * cellW || action->y < y || action->y >= y + areaH)) break;
+            if (static_cast<size_t>(menu) < disabled.size() && disabled[menu]) break;
+            input.cleanKeyValue();
+            co_return menu;
+        case UiActionKind::PointerMove:
+            if (preferences.cellPhone != 1 && action->x >= x && action->x < x + cols * cellW && action->y >= y + 3 && action->y < y + areaH)
             {
-                input.setKey(0);
-                input.setButton(0);
-                return -1;
-            }
-            if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-            {
-                if (static_cast<size_t>(menu) < disabled.size() && disabled[menu])
-                {
-                    break;
-                }
-                input.setKey(0);
-                input.setButton(0);
-                return menu;
+                int hit = (topRow + (int(action->y) - y - 3) / 22) * cols + (int(action->x) - x) / cellW;
+                if (hit >= 0 && hit <= maxItem && hit != menu) { menu = hit; render.requestFrame(); }
             }
             break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
-            {
-                input.setKey(0);
-                input.setButton(0);
-                return -1;
-            }
-            if (preferences.cellPhone != 1 && input.event().button.button == SDL_BUTTON_LEFT)
-            {
-                int mx2, my2;
-                input.getMouseState(mx2, my2);
-                if (mx2 >= x && mx2 < x + cols * cellW && my2 >= y && my2 < y + areaH)
-                {
-                    if (static_cast<size_t>(menu) < disabled.size() && disabled[menu])
-                    {
-                        break;
-                    }
-                    input.setKey(0);
-                    input.setButton(0);
-                    return menu;
-                }
-            }
-            break;
-        case SDL_EVENT_MOUSE_WHEEL:
-            if (input.event().wheel.y < 0 && topRow + maxShowRows < totalRows)
-            {
-                topRow++;
-                if (menu / cols < topRow)
-                {
-                    menu = topRow * cols + (menu % cols);
-                    if (menu > maxItem)
-                    {
-                        menu = maxItem;
-                    }
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().wheel.y > 0 && topRow > 0)
-            {
-                topRow--;
-                if (menu / cols >= topRow + maxShowRows)
-                {
-                    menu = (topRow + maxShowRows - 1) * cols + (menu % cols);
-                    if (menu > maxItem)
-                    {
-                        menu = maxItem;
-                    }
-                }
-                render.updateAllScreen();
-            }
-            break;
-        case SDL_EVENT_MOUSE_MOTION:
-        {
-            if (preferences.cellPhone == 1) { break; }
-            int mx2, my2;
-            input.getMouseState(mx2, my2);
-            if (mx2 >= x && mx2 < x + cols * cellW && my2 >= y + 3 && my2 < y + areaH)
-            {
-                int hc = (mx2 - x) / cellW;
-                int hr = (my2 - y - 3) / 22;
-                int hit = (topRow + hr) * cols + hc;
-                if (hit >= 0 && hit <= maxItem && hit != menu)
-                {
-                    menu = hit;
-                    render.updateAllScreen();
-                }
-            }
-            break;
-        }
+        default: break;
         }
     }
     input.setKey(0);
     input.setButton(0);
-    return -1;
+    co_return -1;
 }
 
 // 严格按Pascal版: 返回team INDEX (0-5), 不是role编号
-int GuiMenus::selectOneTeamMember(int x, int y, const std::string& str, int list1, int list2, int list3)
+UiTask<int> GuiMenus::selectOneTeamMember(int x, int y, const std::string& str, int list1, int list2, int list3)
 {
     std::string menuString[6];
     int amount = 0;
@@ -684,7 +360,7 @@ int GuiMenus::selectOneTeamMember(int x, int y, const std::string& str, int list
     }
     if (amount == 0)
     {
-        return -1;
+        co_return -1;
     }
     int w2 = 105;
     if (!str.empty())
@@ -694,11 +370,11 @@ int GuiMenus::selectOneTeamMember(int x, int y, const std::string& str, int list
         snprintf(buf, sizeof(buf), str.c_str(), 0, 0, 0);
         w2 = 105 + (int)strlen(buf) * 10 - 10;
     }
-    return commonMenu(x, y, w2, std::span{menuString}.first(static_cast<size_t>(amount)));
+    co_return co_await commonMenu(x, y, w2, std::span{menuString}.first(static_cast<size_t>(amount)));
 }
 
 // 严格按Pascal版: 7项菜单(含传送), 循环选择
-void GuiMenus::menuEsc()
+UiTask<void> GuiMenus::menuEsc()
 {
     std::string menuStr[7];
     menuStr[0] = "醫療";
@@ -721,15 +397,15 @@ void GuiMenus::menuEsc()
     while (i >= 0)
     {
         childOpen = false;
-        i = commonMenu(27, 30, 46, menuStr, i);
+        i = co_await commonMenu(27, 30, 46, menuStr, i);
         childOpen = true;
         switch (i)
         {
-        case 0: session.useGuiPartySkill(PartySkill::Medicine); break;
-        case 1: session.useGuiPartySkill(PartySkill::Detox); break;
+        case 0: co_await session.useGuiPartySkill(PartySkill::Medicine); break;
+        case 1: co_await session.useGuiPartySkill(PartySkill::Detox); break;
         case 2:
         {
-            for (int item = selectGuiItem(); item >= 0; item = selectGuiItem()) session.useGuiItem(item);
+            for (int item = co_await selectGuiItem(); item >= 0; item = co_await selectGuiItem()) co_await session.useGuiItem(item);
             break;
         }
         case 5:
@@ -737,18 +413,18 @@ void GuiMenus::menuEsc()
             if (view.state.control.location == 0)
             {
                 std::string transportMenu[] = { "地圖", "列表" };
-                int i2 = commonMenu(80, 30, 45, transportMenu);
+                int i2 = co_await commonMenu(80, 30, 45, transportMenu);
                 int i1 = 0;
                 if (i2 == 0)
                 {
-                    i1 = teleport();
+                    i1 = co_await teleport();
                 }
                 else if (i2 == 1)
                 {
-                    i1 = teleportByList();
+                    i1 = co_await teleportByList();
                 }
 
-                render.updateAllScreen();
+                render.requestFrame();
                 if (i1 != 0)
                 {
                     i = -1;
@@ -761,14 +437,14 @@ void GuiMenus::menuEsc()
                     {
                         render.drawTextWithRectNoUpdate("子場景不可傳送!", 80, 30, 172, render.colColor(0x21), render.colColor(0x23));
                     });
-                render.updateAllScreen();
-                waitAnyKey();
+                render.requestFrame();
+                co_await waitAnyKey();
             }
             break;
         }
         case 6:
         {
-            int i1 = menuSystem();
+            int i1 = co_await menuSystem();
             if (i1 >= 2)
             {
                 i = -1;
@@ -776,32 +452,33 @@ void GuiMenus::menuEsc()
             }
             break;
         }
-        case 4: menuLeave(); break;
+        case 4: co_await menuLeave(); break;
         case 3:
         {
             if (int statusEvent = mods::active(view).statusMenuEvent(); statusEvent >= 0)
             {
                 owner.beginAction(InvokeScriptAction{statusEvent});
-                while (hasAutomaticWork(view.state) || needsGameInput(view.state)) session.driveGuiGameStep();
+                while (hasAutomaticWork(view.state) || needsGameInput(view.state)) co_await session.driveGuiGameStep();
 
-                render.updateAllScreen();
+                render.requestFrame();
             }
             else
             {
-                menuStatus();
+                co_await menuStatus();
             }
             break;
         }
         }
 
-        render.updateAllScreen();
+        render.requestFrame();
         if (view.state.control.location == 3)
         {
             break;
         }
     }
 
-    render.updateAllScreen();
+    render.requestFrame();
+    co_return;
 }
 
 void GuiMenus::showMenu(int menu)
@@ -830,7 +507,7 @@ void GuiMenus::showMenu(int menu)
     }
 }
 
-int GuiMenus::selectGuiItem()
+UiTask<int> GuiMenus::selectGuiItem()
 {
     auto& sortById = sortInventoryById;
     int col = 14, row = 5;
@@ -863,13 +540,13 @@ int GuiMenus::selectGuiItem()
         ym = 150;
         break;
     default:
-        return -1;
+        co_return -1;
     }
 
     int menu = 0;
     while (menu >= 0)
     {
-        menu = commonMenu(xm, ym, 87, std::span{menuString}.first(static_cast<size_t>(itemCount)), menu);
+        menu = co_await commonMenu(xm, ym, 87, std::span{menuString}.first(static_cast<size_t>(itemCount)), menu);
 
         int itemType = -1;
         switch (view.state.control.location)
@@ -895,7 +572,7 @@ int GuiMenus::selectGuiItem()
 
         if (menu < 0)
         {
-            return -1;
+            co_return -1;
         }
 
         if (menu == 6)
@@ -1154,17 +831,18 @@ int GuiMenus::selectGuiItem()
                 drawItemFrame(x, y);
             };
             auto showMenuItemLayer = render.layer(showMenuItem);
-            render.updateAllScreen();
+            render.requestFrame();
 
-            auto runItemMenu = [&]() -> int
+            auto runItemMenu = [&]() -> UiTask<int>
             {
-                while (input.wait())
+                while (auto action = co_await input.nextAction())
                 {
-                    input.checkBasicEvent();
-                    switch (input.event().type)
+                    switch (action->kind)
                     {
-                    case SDL_EVENT_KEY_DOWN:
-                        if (input.event().key.key == SDLK_DOWN)
+                    case UiActionKind::Navigate:
+                    case UiActionKind::PageSelection:
+
+                        if (action->kind == UiActionKind::Navigate && action->dy > 0)
                         {
                             y++;
                             if (y < 0)
@@ -1179,9 +857,9 @@ int GuiMenus::selectGuiItem()
                                 }
                                 y = row - 1;
                             }
-                            render.updateAllScreen();
+                            render.requestFrame();
                         }
-                        if (input.event().key.key == SDLK_UP)
+                        if (action->kind == UiActionKind::Navigate && action->dy < 0)
                         {
                             y--;
                             if (y < 0)
@@ -1192,9 +870,9 @@ int GuiMenus::selectGuiItem()
                                     atlu -= col;
                                 }
                             }
-                            render.updateAllScreen();
+                            render.requestFrame();
                         }
-                        if (input.event().key.key == SDLK_PAGEDOWN)
+                        if (action->kind == UiActionKind::PageSelection && action->dy > 0)
                         {
                             atlu = std::min(atlu + col * row, std::max(0, ((iamount - 1) / col - row + 1) * col));
                             if (y < 0)
@@ -1210,9 +888,9 @@ int GuiMenus::selectGuiItem()
                                     y = row - 1;
                                 }
                             }
-                            render.updateAllScreen();
+                            render.requestFrame();
                         }
-                        if (input.event().key.key == SDLK_PAGEUP)
+                        if (action->kind == UiActionKind::PageSelection && action->dy < 0)
                         {
                             atlu -= col * row;
                             if (atlu < 0)
@@ -1224,135 +902,56 @@ int GuiMenus::selectGuiItem()
                                     y = 0;
                                 }
                             }
-                            render.updateAllScreen();
+                            render.requestFrame();
                         }
-                        if (input.event().key.key == SDLK_RIGHT)
+                        if (action->kind == UiActionKind::Navigate && action->dx > 0)
                         {
                             x++;
                             if (x >= col)
                             {
                                 x = 0;
                             }
-                            render.updateAllScreen();
+                            render.requestFrame();
                         }
-                        if (input.event().key.key == SDLK_LEFT)
+                        if (action->kind == UiActionKind::Navigate && action->dx < 0)
                         {
                             x--;
                             if (x < 0)
                             {
                                 x = col - 1;
                             }
-                            render.updateAllScreen();
+                            render.requestFrame();
                         }
                         break;
-                    case SDL_EVENT_KEY_UP:
-                        if (input.event().key.key == SDLK_ESCAPE)
-                        {
-                            return -1;
-                        }
-                        if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-                        {
-                            int sel_idx = y * col + x + atlu;
-                            if (inventorySlotAt(sel_idx) >= 0)
-                            {
-                                return view.state.campaign.inventory[inventorySlotAt(sel_idx)].Number;
-                            }
-                            return -1;
-                        }
-                        break;
-                    case SDL_EVENT_MOUSE_BUTTON_UP:
-                        if (input.event().button.button == SDL_BUTTON_RIGHT)
-                        {
-                            return -1;
-                        }
-                        if (input.event().button.button == SDL_BUTTON_LEFT)
-                        {
-                            // 手机触屏防误触: TouchWalk关闭时(防误触模式)鼠标点击无效，仅虚拟按键可操作
-                            if (preferences.cellPhone != 0 && !preferences.touchWalk) { break; }
-                            int mx = (int)(input.event().button.x / ((float)preferences.resolutionX / render.screenWidth()));
-                            int my = (int)(input.event().button.y / ((float)preferences.resolutionY / render.screenHeight()));
-                            if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
-                            {
-                                int sel_idx = y * col + x + atlu;
-                                if (inventorySlotAt(sel_idx) >= 0)
-                                {
-                                    return view.state.campaign.inventory[inventorySlotAt(sel_idx)].Number;
-                                }
-                                return -1;
-                            }
-                        }
-                        break;
-                    case SDL_EVENT_MOUSE_WHEEL:
-                        // 手机触屏防误触: TouchWalk关闭时(防误触模式)滚轮（手指滑动）无效
-                        if (preferences.cellPhone != 0 && !preferences.touchWalk) { break; }
-                        if (input.event().wheel.y < 0)
-                        {
-                            y++;
-                            if (y >= row)
-                            {
-                                if (inventorySlotAt(atlu + col * row) >= 0)
-                                {
-                                    atlu += col;
-                                }
-                                y = row - 1;
-                            }
-                            render.updateAllScreen();
-                        }
-                        if (input.event().wheel.y > 0)
-                        {
-                            y--;
-                            if (y < 0)
-                            {
-                                y = 0;
-                                if (atlu > 0)
-                                {
-                                    atlu -= col;
-                                }
-                            }
-                            render.updateAllScreen();
-                        }
-                        break;
-                    case SDL_EVENT_MOUSE_MOTION:
+
+                    case UiActionKind::Cancel: co_return -1;
+                    case UiActionKind::Confirm:
                     {
-                        // 手机触屏防误触: TouchWalk关闭时(防误触模式)鼠标移动无效
-                        if (preferences.cellPhone != 0 && !preferences.touchWalk) { break; }
-                        int mx = (int)(input.event().motion.x / ((float)preferences.resolutionX / render.screenWidth()));
-                        int my = (int)(input.event().motion.y / ((float)preferences.resolutionY / render.screenHeight()));
-                        if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
+                        if (action->fromPointer())
                         {
-                            int xp = x, yp = y;
-                            x = (mx - 115) / 42;
-                            y = (my - 95) / 42;
-                            if (x >= col)
-                            {
-                                x = col - 1;
-                            }
-                            if (y >= row)
-                            {
-                                y = row - 1;
-                            }
-                            if (x < 0)
-                            {
-                                x = 0;
-                            }
-                            if (y < 0)
-                            {
-                                y = 0;
-                            }
-                            if (x != xp || y != yp)
-                            {
-                                render.updateAllScreen();
-                            }
+                            if (preferences.cellPhone != 0 && !preferences.touchWalk) break;
+                            if (action->x < 110 || action->x >= 110 + w || action->y <= 90 || action->y >= 308) break;
+                        }
+                        const int slot = inventorySlotAt(y * col + x + atlu);
+                        co_return slot >= 0 ? view.state.campaign.inventory[slot].Number : -1;
+                    }
+                    case UiActionKind::PointerMove:
+                        if (preferences.cellPhone != 0 && !preferences.touchWalk) break;
+                        if (action->x >= 110 && action->x < 110 + w && action->y > 90 && action->y < 308)
+                        {
+                            const int nextX = std::clamp((int(action->x) - 115) / 42, 0, col - 1);
+                            const int nextY = std::clamp((int(action->y) - 95) / 42, 0, row - 1);
+                            if (x != nextX || y != nextY) { x = nextX; y = nextY; render.requestFrame(); }
                         }
                         break;
-                    }
+                    default: break;
                     }
                 }
-                return -1;
+                co_return -1;
             };
 
-            const int selected = runItemMenu();
-            if (selected >= 0) return selected;
+            const int selected = co_await runItemMenu();
+            if (selected >= 0) co_return selected;
         }
 
         if (view.state.control.location == 2)
@@ -1361,7 +960,7 @@ int GuiMenus::selectGuiItem()
         }
         showMenu(2);
     }
-    return -1;
+    co_return -1;
 }
 
 void GuiMenus::drawItemFrame(int x, int y)
@@ -1369,22 +968,23 @@ void GuiMenus::drawItemFrame(int x, int y)
     render.drawRectangle(render.surfaces().screen, 116 + x * 42, 96 + y * 42, 39, 39, 0, render.colColor(255), 0);
 }
 
-void GuiMenus::menuLeave()
+UiTask<void> GuiMenus::menuLeave()
 {
     std::string str = mods::active(view).partySelectionPrompt();
     auto promptLayer = render.layer([&]
         {
             render.drawTextWithRectNoUpdate(str, 80, 30, 132, render.colColor(0x21), render.colColor(0x23));
         });
-    int menu = selectOneTeamMember(80, 65, "%3d", 15, 0);
+    int menu = co_await selectOneTeamMember(80, 65, "%3d", 15, 0);
     if (menu >= 0)
     {
         const auto result = owner.dismiss(view.state.campaign.teamList[menu]);
-        if (result.outcome.accepted) session.driveGuiGameOperation();
-        session.playGuiGameEvents();
+        if (result.outcome.accepted) co_await session.driveGuiGameOperation();
+        co_await session.playGuiGameEvents();
     }
 
-    render.updateAllScreen();
+    render.requestFrame();
+    co_return;
 }
 
 } // namespace kysppc

@@ -62,7 +62,9 @@
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
-  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Label="UserMacros">
+    <VcpkgManifestFeatures>gui;$(VcpkgManifestFeatures)</VcpkgManifestFeatures>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
   </PropertyGroup>
@@ -198,6 +200,7 @@
     <ClCompile Include="kys_gui_context.cpp" />
     <ClCompile Include="kys_gui_resources.cpp" />
     <ClCompile Include="kys_script_gui.cpp" />
+    <ClCompile Include="kys_ui.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="C:\project\mlcc\filefunc.h" />
@@ -250,6 +253,8 @@
     <ClInclude Include="kys_exploration.h" />
     <ClInclude Include="kys_failure_reporting.h" />
     <ClInclude Include="kys_gui_context.h" />
+    <ClInclude Include="kys_ui.h" />
+    <ClInclude Include="kys_ui_actions.h" />
     <ClInclude Include="kys_gui_display.h" />
     <ClInclude Include="kys_sprite.h" />
     <ClInclude Include="kys_presenter.h" />

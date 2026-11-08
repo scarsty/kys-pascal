@@ -9,7 +9,7 @@
     "gui": {
       "description": "SDL window, text and audio frontend",
       "dependencies": [
-        "sdl3", "sdl3-ttf",
+        "asio", "sdl3", "sdl3-ttf",
         { "name": "sdl3-mixer", "features": ["fluidsynth", "mpg123"] }
       ]
     }

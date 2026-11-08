@@ -41,7 +41,9 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
@@ -108,7 +110,7 @@ std::string GuiMenus::growthSettingLabel()
     return "";
 }
 
-void GuiMenus::menuGrowthSettings(const SDL_Rect& parent)
+UiTask<void> GuiMenus::menuGrowthSettings(const SDL_Rect& parent)
 {
     const int x = parent.x + parent.w + 7, y = parent.y;
     const int width = std::min(390, render.screenWidth() - x - 10);
@@ -172,7 +174,7 @@ void GuiMenus::menuGrowthSettings(const SDL_Rect& parent)
     auto growthLayer = render.layer(draw);
     auto hit = [&](float px, float py)
     {
-        int mx = int(px * render.screenWidth() / preferences.resolutionX), my = int(py * render.screenHeight() / preferences.resolutionY);
+        int mx = int(px), my = int(py);
         for (int i = 0; i < 7; ++i)
         {
             const auto& rect = targets[i];
@@ -180,52 +182,41 @@ void GuiMenus::menuGrowthSettings(const SDL_Rect& parent)
         }
         return -1;
     };
-    render.updateAllScreen();
-    while (input.wait())
+    render.requestFrame();
+    const UiBindings controls{.leftCancels = true};
+    while (auto action = co_await input.nextAction(controls))
     {
-        input.checkBasicEvent();
         bool activate = false, close = false;
-        switch (input.event().type)
+        switch (action->kind)
         {
-        case SDL_EVENT_KEY_DOWN:
-            if (input.event().key.key == SDLK_UP || input.event().key.key == SDLK_DOWN)
+        case UiActionKind::Navigate:
+            if (!action->dy) continue;
+            do { selected = (selected + action->dy + 7) % 7; } while (!enabled(selected));
+            break;
+        case UiActionKind::Cancel: close = true; break;
+        case UiActionKind::Confirm:
+            if (!action->fromPointer()) { activate = true; break; }
+            if (action->x >= parent.x && action->x < parent.x + parent.w && action->y >= parent.y && action->y < parent.y + parent.h)
             {
-                int step = input.event().key.key == SDLK_UP ? -1 : 1;
-                do { selected = (selected + step + 7) % 7; } while (!enabled(selected));
+                // Replay the original pointer event to the parent after closing.
+                input.push();
+                close = true;
             }
-            else continue;
-            break;
-        case SDL_EVENT_KEY_UP:
-            close = input.event().key.key == SDLK_ESCAPE || input.event().key.key == SDLK_LEFT;
-            activate = input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE;
-            if (!close && !activate) continue;
-            break;
-        case SDL_EVENT_MOUSE_MOTION:
-        {
-            int index = hit(input.event().motion.x, input.event().motion.y);
-            if (index < 0 || index == selected) continue;
-            selected = index;
-            break;
-        }
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            close = input.event().button.button == SDL_BUTTON_RIGHT;
-            if (input.event().button.button == SDL_BUTTON_LEFT)
+            else
             {
-                const int mx = int(input.event().button.x * render.screenWidth() / preferences.resolutionX);
-                const int my = int(input.event().button.y * render.screenHeight() / preferences.resolutionY);
-                if (mx >= parent.x && mx < parent.x + parent.w && my >= parent.y && my < parent.y + parent.h)
-                {
-                    // Let the settings menu handle the same click after closing its child.
-                    input.push();
-                    close = true;
-                    break;
-                }
-                int index = hit(input.event().button.x, input.event().button.y);
+                int index = hit(action->x, action->y);
                 if (index < 0) continue;
                 selected = index;
                 activate = true;
             }
             break;
+        case UiActionKind::PointerMove:
+        {
+            int index = hit(action->x, action->y);
+            if (index < 0 || index == selected) continue;
+            selected = index;
+            break;
+        }
         default: continue;
         }
         if (close || (activate && selected == 6)) break;
@@ -236,15 +227,16 @@ void GuiMenus::menuGrowthSettings(const SDL_Rect& parent)
             saveOptionToIni("rules", "growth_mode", growthModeName(getGrowthMode(view)));
             saveOptionToIni("rules", "growth_max_priority", growthMaxPriorityName(getGrowthMaxPriority(view)));
         }
-        render.updateAllScreen();
+        render.requestFrame();
     }
     input.setKey(0);
     input.setButton(0);
     growthLayer.hide();
-    render.updateAllScreen();
+    render.requestFrame();
+    co_return;
 }
 
-void GuiMenus::menuSettings()
+UiTask<void> GuiMenus::menuSettings()
 {
     constexpr int settingsMenuX = 133;
     constexpr int settingsMenuY = 30;
@@ -366,140 +358,40 @@ void GuiMenus::menuSettings()
         {
             showSettingsMenu(i);
         });
-    render.updateAllScreen();
-    while (input.wait())
+    render.requestFrame();
+    while (auto action = co_await input.nextAction())
     {
         bool activate = false;
-        input.checkBasicEvent();
-        switch (input.event().type)
+        switch (action->kind)
         {
-        case SDL_EVENT_KEY_DOWN:
-            if (input.event().key.key == SDLK_DOWN)
-            {
-                i++;
-                if (i > settingsMenuMax)
-                {
-                    i = 0;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_UP)
-            {
-                i--;
-                if (i < 0)
-                {
-                    i = settingsMenuMax;
-                }
-                render.updateAllScreen();
-            }
-            if (input.event().key.key == SDLK_LEFT)
-            {
-                if (adjustNumericSetting(i, -1))
-                {
-                    render.updateAllScreen();
-                }
-            }
-            if (input.event().key.key == SDLK_RIGHT)
-            {
-                if (adjustNumericSetting(i, 1))
-                {
-                    render.updateAllScreen();
-                }
-                else if (i == 11 && hasConfigurableGrowth(view) && !input.event().key.repeat)
-                {
-                    activate = true;
-                }
-            }
-            break;
-        case SDL_EVENT_KEY_UP:
-            if (input.event().key.key == SDLK_ESCAPE)
-            {
-                i = -1;
-            }
-            else if (input.event().key.key == SDLK_RETURN || input.event().key.key == SDLK_SPACE)
-            {
+        case UiActionKind::Navigate:
+            if (action->dy) i = (i + action->dy + settingsMenuMax + 1) % (settingsMenuMax + 1);
+            else if (!adjustNumericSetting(i, action->dx) && action->dx > 0 && i == 11 && hasConfigurableGrowth(view) && !action->repeat)
                 activate = true;
-            }
-            else
-            {
-                break;
-            }
+            render.requestFrame();
             break;
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-            if (input.event().button.button == SDL_BUTTON_RIGHT)
+        case UiActionKind::Cancel: i = -1; break;
+        case UiActionKind::Confirm:
+            if (!action->fromPointer()) { activate = true; break; }
+            if (action->x <= settingsMenuX || action->x >= settingsMenuX + settingsMenuW || action->y <= settingsMenuY || action->y >= settingsMenuY + settingsMenuH) continue;
+            i = std::clamp((int(action->y) - settingsMenuY - 2) / 22, 0, settingsMenuMax);
+            render.requestFrame();
+            if (isNumericSetting(i))
             {
-                i = -1;
-                break;
+                const int stateX = settingsMenuX + settingsMenuW - 60;
+                if (action->x >= stateX && action->x < stateX + 10) adjustNumericSetting(i, -1);
+                else if (action->x >= stateX + 40 && action->x < stateX + 50) adjustNumericSetting(i, 1);
             }
-            if (input.event().button.button == SDL_BUTTON_LEFT)
+            else activate = true;
+            break;
+        case UiActionKind::PointerMove:
+            if (action->x >= settingsMenuX && action->x < settingsMenuX + settingsMenuW && action->y > settingsMenuY && action->y < settingsMenuY + settingsMenuH)
             {
-                float sx = (float)preferences.resolutionX / render.screenWidth();
-                float sy = (float)preferences.resolutionY / render.screenHeight();
-                int emx = (int)(input.event().button.x / sx);
-                int emy = (int)(input.event().button.y / sy);
-                if (emx > settingsMenuX && emx < settingsMenuX + settingsMenuW && emy > settingsMenuY && emy < settingsMenuY + settingsMenuH)
-                {
-                    i = (emy - settingsMenuY - 2) / 22;
-                    if (i < 0)
-                    {
-                        i = 0;
-                    }
-                    if (i > settingsMenuMax)
-                    {
-                        i = settingsMenuMax;
-                    }
-                    render.updateAllScreen();
-                    if (isNumericSetting(i))
-                    {
-                        int numericTextLength = 5;
-                        int stateX = settingsMenuX + settingsMenuW - 10 - numericTextLength * 10;
-                        if (emx >= stateX && emx < stateX + 10)
-                        {
-                            adjustNumericSetting(i, -1);
-                            render.updateAllScreen();
-                            continue;
-                        }
-                        int rightBracketX = stateX + (numericTextLength - 1) * 10;
-                        if (emx >= rightBracketX && emx < rightBracketX + 10)
-                        {
-                            adjustNumericSetting(i, 1);
-                            render.updateAllScreen();
-                            continue;
-                        }
-                        break;
-                    }
-                    activate = true;
-                }
-                break;
+                int next = std::clamp((int(action->y) - settingsMenuY - 2) / 22, 0, settingsMenuMax);
+                if (next != i) { i = next; render.requestFrame(); }
             }
             continue;
-        case SDL_EVENT_MOUSE_MOTION:
-        {
-            float sx = (float)preferences.resolutionX / render.screenWidth();
-            float sy = (float)preferences.resolutionY / render.screenHeight();
-            int emx = (int)(input.event().motion.x / sx);
-            int emy = (int)(input.event().motion.y / sy);
-            if (emx >= settingsMenuX && emx < settingsMenuX + settingsMenuW && emy > settingsMenuY && emy < settingsMenuY + settingsMenuH)
-            {
-                int next = (emy - settingsMenuY - 2) / 22;
-                if (next < 0)
-                {
-                    next = 0;
-                }
-                if (next > settingsMenuMax)
-                {
-                    next = settingsMenuMax;
-                }
-                if (next != i)
-                {
-                    i = next;
-                    render.updateAllScreen();
-                }
-            }
-            continue;
-        }
-        default:
-            continue;
+        default: continue;
         }
 
         if (i < 0)
@@ -547,7 +439,7 @@ void GuiMenus::menuSettings()
             if (hasConfigurableGrowth(view))
             {
                 const SDL_Rect parent = { settingsMenuX, settingsMenuY, settingsMenuW, settingsMenuH };
-                menuGrowthSettings(parent);
+                co_await menuGrowthSettings(parent);
             }
             else
             {
@@ -590,14 +482,15 @@ void GuiMenus::menuSettings()
         {
             break;
         }
-        render.updateAllScreen();
+        render.requestFrame();
 
         input.setKey(0);
         input.setButton(0);
     }
 
     settingsLayer.hide();
-    render.updateAllScreen();
+    render.requestFrame();
+    co_return;
 }
 
 } // namespace kysppc

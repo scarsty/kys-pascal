@@ -103,19 +103,35 @@ if(MSVC)
 endif()
 
 option(KYS_BUILD_MCP "Build the native stdio MCP frontend" ON)
+option(KYS_BUILD_UI_DEMO "Build the standalone coroutine UI example" OFF)
 if(KYS_BUILD_GUI)
+    find_package(asio CONFIG REQUIRED)
     find_package(SDL3 REQUIRED)
     find_package(SDL3_ttf REQUIRED)
     find_package(SDL3_mixer REQUIRED)
+    add_library(kys_ui STATIC kys_ui.cpp)
+    target_link_libraries(kys_ui PUBLIC asio::asio SDL3::SDL3)
+    target_include_directories(kys_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(WIN32)
+        target_compile_definitions(kys_ui PUBLIC _WIN32_WINNT=0x0601)
+    endif()
+    if(EMSCRIPTEN)
+        # The browser build has one SDL/Asio thread and yields through Asyncify.
+        target_compile_definitions(kys_ui PUBLIC ASIO_DISABLE_THREADS)
+    endif()
     add_library(kys_gui STATIC
         kys_frontend.cpp kys_gui_context.cpp kys_gui_resources.cpp kys_script_gui.cpp
         kys_engine.cpp kys_draw.cpp kys_main.cpp kys_battle_gui.cpp
         kys_gui_settings.cpp kys_gui_exploration.cpp kys_gui_path.cpp
         kys_gui_menu.cpp kys_gui_status.cpp kys_gui_save_dialog.cpp kys_gui_travel.cpp
         kys_presenter.cpp kys_sprite.cpp kys_audio.cpp kys_assets.cpp kys_engine_draw.cpp kys_engine_text.cpp kys_gui_utils.cpp)
-    target_link_libraries(kys_gui PUBLIC kys_backend SDL3::SDL3 SDL3_ttf::SDL3_ttf SDL3_mixer::SDL3_mixer)
+    target_link_libraries(kys_gui PUBLIC kys_backend kys_ui SDL3::SDL3 SDL3_ttf::SDL3_ttf SDL3_mixer::SDL3_mixer)
     add_executable(kys main.cpp)
     target_link_libraries(kys PRIVATE kys_gui)
+    if(KYS_BUILD_UI_DEMO AND NOT EMSCRIPTEN)
+        add_executable(kys_ui_demo examples/ui_flow.cpp)
+        target_link_libraries(kys_ui_demo PRIVATE kys_gui)
+    endif()
     if(EMSCRIPTEN)
         target_sources(kys PRIVATE kys_web.cpp)
         find_package(SDL3_image CONFIG REQUIRED)
@@ -123,6 +139,7 @@ if(KYS_BUILD_GUI)
         target_link_directories(kys PRIVATE "${WASM_DEPS_DIR}/lib")
         target_compile_options(kys_backend PRIVATE -O3 -fexceptions)
         target_compile_options(kys_gui PRIVATE -O3 -fexceptions)
+        target_compile_options(kys_ui PRIVATE -O3 -fexceptions)
         target_link_options(kys PRIVATE
             -O3 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=1048576
             -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728
@@ -146,6 +163,10 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING AND KYS_BUILD_GUI AND NOT EMSCRIPTEN)
+    add_executable(kys_ui_tests tests/ui_tests.cpp)
+    target_link_libraries(kys_ui_tests PRIVATE kys_ui)
+    add_test(NAME ui_coroutines COMMAND kys_ui_tests)
+    set_tests_properties(ui_coroutines PROPERTIES TIMEOUT 20)
     add_executable(kys_rendering_tests tests/rendering_tests.cpp)
     target_link_libraries(kys_rendering_tests PRIVATE kys_gui)
     add_test(NAME rendering_regressions COMMAND kys_rendering_tests)

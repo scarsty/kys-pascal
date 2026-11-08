@@ -8,7 +8,17 @@ class GuiSession
 {
 public:
     explicit GuiSession(Game& game);
+    void initialize(bool phoneMode = false);
     void run(bool phoneMode);
+    // Owning arguments remain valid across suspension, including string literals
+    // and temporary option lists. Only the application boundary uses runFlow().
+    UiTask<void> dialogue(std::string text, int portrait = -1, int mode = 2);
+    UiTask<int> menu(std::vector<std::string> options, int selected = 0);
+    UiTask<void> fade(bool out);
+    UiTask<void> animate(SceneAnimationEvent animation);
+    UiTask<void> present(std::vector<PresentationEvent> events);
+    UiTask<void> delay(std::chrono::milliseconds duration) { return input.delay(duration); }
+    template<class T> T runFlow(UiTask<T> task) { return input.tasks().run(std::move(task)); }
 private:
     // Construction order keeps borrowed collaborators alive until their users die.
     GameView view;
@@ -23,45 +33,48 @@ private:
     GuiMenus menus{owner, render, input, preferences, audio, callbacks};
     GuiExplorationInput exploration{owner, render, input, menus, preferences, animation, audio, callbacks};
     int previousBattleMusic = -1;
+    uint64_t nextPalette = 0, nextCloud = 0;
+    void frame();
     void resetPresentation()
     {
         display.script.clear();
         exploration.reset();
         render.invalidateMap();
     }
-    void playSceneAnimation(const SceneAnimationEvent& animation);
-    void playScriptNotice(const ScriptNoticeEvent& notice);
-    int waitDialogueAdvance();
-    void playDialogue(const std::string& talkstr, int headnum, int dismode);
-    int enterNumber(int minValue, int maxValue, int x, int y, int initialValue = 0);
-    void playEnding(const EndingEvent& ending);
-    void playExtendedDialogue(const ExtendedDialogueEvent& dialogue);
-    void playScreenFade(bool out);
+    UiTask<void> playSceneAnimation(const SceneAnimationEvent& animation);
+    UiTask<void> playScriptNotice(const ScriptNoticeEvent& notice);
+    UiTask<int> waitDialogueAdvance();
+    UiTask<int> enterNumber(int minValue, int maxValue, int x, int y, int initialValue = 0);
+    UiTask<void> playEnding(const EndingEvent& ending);
+    UiTask<void> playIntroduction(std::string text);
+    UiTask<void> playExtendedDialogue(const ExtendedDialogueEvent& dialogue);
+    UiTask<void> playScreenFade(bool out);
     void selectModeColor(int mode, uint32_t& color1, uint32_t& color2, std::string& str);
-    void playItemChange(const ItemChangeEvent& change);
-    void playBattleStarted(const BattleStartedEvent& started);
-    void playRoleProgress(const RoleProgressEvent& progress);
+    UiTask<void> playItemChange(const ItemChangeEvent& change);
+    UiTask<void> playBattleStarted(const BattleStartedEvent& started);
+    UiTask<void> playRoleProgress(const RoleProgressEvent& progress);
     void drawBattleSnapshot(const BattleSceneImage& scene, int actionActor = -1, int actionFrame = -1,
     const BattleEffectEvent* effect = nullptr, int effectFrame = 0, int minimumDelay = 0);
-    void playBattleAction(const BattleActionAnimationEvent& action);
-    void playBattleEffect(const BattleEffectEvent& effect);
-    void playBattleNumbers(const BattleNumbersEvent& numbers);
+    UiTask<void> playBattleAction(const BattleActionAnimationEvent& action);
+    UiTask<void> playBattleEffect(const BattleEffectEvent& effect);
+    UiTask<void> playBattleNumbers(const BattleNumbersEvent& numbers);
     void drawBattleImages(const BattleSceneImage& scene, int cameraX, int cameraY,
     int movingActor = -1, int movingFace = 0, int fade = 0);
-    void playBattleMovement(const BattleMovementEvent& movement);
-    void driveGuiGameStep();
-    bool answerGuiScriptInput();
-    void playGuiGameEvents();
-    void playGuiGameEvents(const std::vector<PresentationEvent>& events);
-    void showGuiCommandRejection(const ActionResult& outcome);
-    int chooseGuiPartyMember(const std::vector<PartyMemberChoice>& members, const std::string& title,
+    UiTask<void> playBattleMovement(const BattleMovementEvent& movement);
+    UiTask<void> driveGuiGameStep();
+    UiTask<bool> answerGuiScriptInput();
+    UiTask<void> answerScriptChoice(ScriptChoiceDecision decision);
+    UiTask<void> playGuiGameEvents();
+    UiTask<void> playGuiGameEvents(std::vector<PresentationEvent> events);
+    UiTask<void> showGuiCommandRejection(const ActionResult& outcome);
+    UiTask<int> chooseGuiPartyMember(const std::vector<PartyMemberChoice>& members, const std::string& title,
     int16_t TRole::*primary = nullptr, int16_t TRole::*secondary = nullptr, int16_t TRole::*tertiary = nullptr);
-    bool confirmGuiItem(const std::string& title);
-    ActionResult useGuiItem(int item);
-    ActionResult useGuiPartySkill(PartySkill skill);
-    bool startNewGame();
-    void start();
-    bool acceptStartingStats(bool fixed);
-    void driveGuiGameOperation();
+    UiTask<bool> confirmGuiItem(const std::string& title);
+    UiTask<ActionResult> useGuiItem(int item);
+    UiTask<ActionResult> useGuiPartySkill(PartySkill skill);
+    UiTask<bool> startNewGame();
+    UiTask<void> start();
+    UiTask<bool> acceptStartingStats(bool fixed);
+    UiTask<void> driveGuiGameOperation();
 };
 }

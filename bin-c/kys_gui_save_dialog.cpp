@@ -40,14 +40,16 @@
 #include <vector>
 
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #endif
 
 namespace kysppc
 {
 
-int GuiMenus::menuSystem()
+UiTask<int> GuiMenus::menuSystem()
 {
     std::string word[4];
     word[0] = "讀取";
@@ -71,23 +73,23 @@ int GuiMenus::menuSystem()
     while (i >= 0)
     {
         childOpen = false;
-        i = commonMenu(80, 30, 46, word, i);
+        i = co_await commonMenu(80, 30, 46, word, i);
         childOpen = true;
         switch (i)
         {
-        case 0: menuLoad(); break;
-        case 1: menuSave(); break;
-        case 2: menuSettings(); break;
-        case 3: menuQuit(); break;
+        case 0: co_await menuLoad(); break;
+        case 1: co_await menuSave(); break;
+        case 2: co_await menuSettings(); break;
+        case 3: co_await menuQuit(); break;
         }
         if (view.state.control.location == 3)
         {
             break;
         }
 
-        render.updateAllScreen();
+        render.requestFrame();
     }
-    return i;
+    co_return i;
 }
 
 static std::string getFileDateStr(const std::string& filename)
@@ -96,18 +98,19 @@ static std::string getFileDateStr(const std::string& filename)
     return t.empty() ? "-------------------" : t;
 }
 
-void GuiMenus::showSaveFailure(const ActionResult& outcome)
+UiTask<void> GuiMenus::showSaveFailure(const ActionResult& outcome)
 {
-    if (outcome.accepted) return;
+    if (outcome.accepted) co_return;
     auto errorLayer = render.layer([&]
         {
             render.drawTextWithRectNoUpdate(outcome.reason, 80, 230, 560, render.colColor(0x64), render.colColor(0x66));
         });
-    render.updateAllScreen();
-    waitAnyKey();
+    render.requestFrame();
+    co_await waitAnyKey();
+    co_return;
 }
 
-void GuiMenus::menuLoad()
+UiTask<void> GuiMenus::menuLoad()
 {
     const char* names[] = { "進度一", "進度二", "進度三", "進度四", "進度五",
         "進度六", "進度七", "進度八", "進度九", "進度十", "自動檔" };
@@ -117,47 +120,48 @@ void GuiMenus::menuLoad()
         const auto filename = gameSlotPath(view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
-    int sel = commonMenu(133, 30, 267, menuStr);
+    int sel = co_await commonMenu(133, 30, 267, menuStr);
     if (sel >= 0)
     {
         const auto outcome = loadGameSlot(owner, sel + 1);
-        if (!outcome.accepted) { showSaveFailure(outcome); return; }
+        if (!outcome.accepted) { co_await showSaveFailure(outcome); co_return; }
         session.resetPresentation();
-        session.playGuiGameEvents();
+        co_await session.playGuiGameEvents();
 
         if (view.state.control.location == 1)
         {
-            session.showSceneName(view.state.exploration.currentScene);
+            co_await session.showSceneName(view.state.exploration.currentScene);
         }
-        render.updateAllScreen();
+        render.requestFrame();
     }
+    co_return;
 }
 
-int GuiMenus::menuLoadAtBeginning()
+UiTask<int> GuiMenus::menuLoadAtBeginning()
 {
     const char* names[] = { "載入進度一", "載入進度二", "載入進度三", "載入進度四", "載入進度五",
         "載入進度六", "載入進度七", "載入進度八", "載入進度九", "載入進度十", "載入自動檔" };
 
-    render.updateAllScreen();
+    render.requestFrame();
     std::string menuStr[11];
     for (int i = 0; i < 11; i++)
     {
         const auto filename = gameSlotPath(view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
-    int sel = commonMenu(preferences.centerX - 150, preferences.centerY - 100, 307, menuStr);
+    int sel = co_await commonMenu(preferences.centerX - 150, preferences.centerY - 100, 307, menuStr);
     if (sel >= 0)
     {
         const auto outcome = loadGameSlot(owner, sel + 1);
-        if (!outcome.accepted) { showSaveFailure(outcome); return -1; }
+        if (!outcome.accepted) { co_await showSaveFailure(outcome); co_return -1; }
         session.resetPresentation();
-        session.playGuiGameEvents();
-        session.playScreenFade(true);
+        co_await session.playGuiGameEvents();
+        co_await session.playScreenFade(true);
     }
-    return sel;
+    co_return sel;
 }
 
-void GuiMenus::menuSave()
+UiTask<void> GuiMenus::menuSave()
 {
     const auto availability = evaluateGameSave(view.state);
     if (!availability.accepted)
@@ -166,9 +170,9 @@ void GuiMenus::menuSave()
             {
                 render.drawTextWithRectNoUpdate("請先完成事件後再存檔", 133, 30, 240, render.colColor(0x21), render.colColor(0x23));
             });
-        render.updateAllScreen();
-        waitAnyKey();
-        return;
+        render.requestFrame();
+        co_await waitAnyKey();
+        co_return;
     }
     const char* names[] = { "進度一", "進度二", "進度三", "進度四", "進度五",
         "進度六", "進度七", "進度八", "進度九", "進度十" };
@@ -178,24 +182,26 @@ void GuiMenus::menuSave()
         const auto filename = gameSlotPath(view, i + 1).string();
         menuStr[i] = std::string(names[i]) + " " + getFileDateStr(filename);
     }
-    int sel = commonMenu(133, 30, 267, menuStr);
+    int sel = co_await commonMenu(133, 30, 267, menuStr);
     if (sel >= 0)
     {
-        showSaveFailure(saveGameSlot(owner, sel + 1));
+        co_await showSaveFailure(saveGameSlot(owner, sel + 1));
     }
+    co_return;
 }
 
-void GuiMenus::menuQuit()
+UiTask<void> GuiMenus::menuQuit()
 {
     std::string menuStr[2];
     menuStr[0] = "取消";
     menuStr[1] = "確認";
-    int menu = commonMenu(133, 30, 45, menuStr);
+    int menu = co_await commonMenu(133, 30, 45, menuStr);
     if (menu == 1)
     {
         owner.beginAction(ReturnToTitleAction{});
-        return;
+        co_return;
     }
+    co_return;
 }
 
 } // namespace kysppc
