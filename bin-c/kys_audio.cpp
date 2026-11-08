@@ -95,7 +95,6 @@ MIX_Track* AudioPlayer::acquireSfxTrack(MIX_Audio* audio)
 
 // ---- 音频 ----
 
-#ifdef __EMSCRIPTEN__
 MIX_Audio* AudioPlayer::loadMusicAudio(int number)
 {
     auto path = impl_->appPath + "music/" + std::to_string(number) + ".mp3";
@@ -127,7 +126,6 @@ MIX_Audio* AudioPlayer::loadMusicAudio(int number)
     SDL_DestroyProperties(properties);
     return audio;
 }
-#endif
 
 void AudioPlayer::initialize(std::string appPath, std::string commonPath)
 {
@@ -152,97 +150,6 @@ void AudioPlayer::initialize(std::string appPath, std::string commonPath)
         impl_->sfxTracks[i] = MIX_CreateTrack(impl_->mixer);
     }
     impl_->sfxNextTrack = 0;
-
-#ifndef __EMSCRIPTEN__
-    for (int i = 0; i < (int)impl_->music.size(); i++)
-    {
-        std::string str = impl_->appPath + "music/" + std::to_string(i) + ".mp3";
-        if (filefunc::fileExist(str))
-        {
-            impl_->music[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
-        }
-        else
-        {
-            str = impl_->appPath + "music/" + std::to_string(i) + ".mid";
-            if (filefunc::fileExist(str))
-            {
-                // MIDI loading with FluidSynth soundfont
-                SDL_IOStream* io = SDL_IOFromFile(str.c_str(), "rb");
-                if (io)
-                {
-                    SDL_PropertiesID id = SDL_CreateProperties();
-                    SDL_SetPointerProperty(id, MIX_PROP_AUDIO_LOAD_IOSTREAM_POINTER, io);
-                    SDL_SetBooleanProperty(id, MIX_PROP_AUDIO_LOAD_CLOSEIO_BOOLEAN, true);
-                    SDL_SetStringProperty(id, MIX_PROP_AUDIO_DECODER_STRING, "fluidsynth");
-                    std::string sf2 = impl_->appPath + "music/mid.sf2";
-                    if (!filefunc::fileExist(sf2))
-                    {
-                        sf2 = impl_->commonPath + "music/mid.sf2";
-                    }
-                    SDL_SetStringProperty(id, "SDL_mixer.decoder.fluidsynth.soundfont_path", sf2.c_str());
-                    impl_->music[i] = MIX_LoadAudioWithProperties(id);
-                    SDL_DestroyProperties(id);
-                    // io is closed by MIX_LoadAudioWithProperties due to closeio=true
-                }
-            }
-            else
-            {
-                impl_->music[i] = nullptr;
-            }
-        }
-    }
-    for (int i = 0; i < (int)impl_->eSound.size(); i++)
-    {
-        std::string str = impl_->appPath + std::format("sound/e{:02d}.wav", i);
-        if (filefunc::fileExist(str))
-        {
-            impl_->eSound[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
-        }
-        else
-        {
-            impl_->eSound[i] = nullptr;
-        }
-    }
-    for (int i = 0; i < (int)impl_->aSound.size(); i++)
-    {
-        std::string str = impl_->appPath + std::format("sound/atk{:02d}.wav", i);
-        if (filefunc::fileExist(str))
-        {
-            impl_->aSound[i] = MIX_LoadAudio(nullptr, str.c_str(), false);
-        }
-        else
-        {
-            impl_->aSound[i] = nullptr;
-        }
-    }
-    // 调试: 统计加载数量
-    {
-        int mc = 0, ec = 0, ac = 0;
-        for (int i = 0; i < (int)impl_->music.size(); i++)
-        {
-            if (impl_->music[i])
-            {
-                mc++;
-            }
-        }
-        for (int i = 0; i < (int)impl_->eSound.size(); i++)
-        {
-            if (impl_->eSound[i])
-            {
-                ec++;
-            }
-        }
-        for (int i = 0; i < (int)impl_->aSound.size(); i++)
-        {
-            if (impl_->aSound[i])
-            {
-                ac++;
-            }
-        }
-        fprintf(stderr, "[InitialMusic] loaded: Music=%d/%d  ESound=%d/%d  ASound=%d/%d  gMixer=%p\n",
-            mc, (int)impl_->music.size(), ec, (int)impl_->eSound.size(), ac, (int)impl_->aSound.size(), (void*)impl_->mixer);
-    }
-#endif
 }
 
 void AudioPlayer::setVolume(int music, int sound)
@@ -291,11 +198,11 @@ void AudioPlayer::playMusic(int musicNum, int times, int fromBeginning)
         return;
     }
     impl_->pendingTrack = -1;
+#endif
     if (!impl_->music[musicNum])
     {
         impl_->music[musicNum] = loadMusicAudio(musicNum);
     }
-#endif
     if (!impl_->music[musicNum])
     {
         return;
@@ -353,9 +260,7 @@ void AudioPlayer::playMusic(const char* filename, int times)
 
 void AudioPlayer::stopMusic(int fromBeginning)
 {
-#ifdef __EMSCRIPTEN__
     impl_->pendingTrack = -1;
-#endif
 
     if (impl_->musicTrack)
     {
@@ -374,13 +279,11 @@ void AudioPlayer::playSound(int soundNum, int times)
     {
         return;
     }
-#ifdef __EMSCRIPTEN__
     if (!impl_->eSound[soundNum])
     {
         auto path = impl_->appPath + std::format("sound/e{:02d}.wav", soundNum);
         impl_->eSound[soundNum] = MIX_LoadAudio(nullptr, path.c_str(), false);
     }
-#endif
     if (!impl_->eSound[soundNum])
     {
         return;
@@ -412,13 +315,11 @@ void AudioPlayer::playAttackSound(int soundNum, int times)
     {
         return;
     }
-#ifdef __EMSCRIPTEN__
     if (!impl_->aSound[soundNum])
     {
         auto path = impl_->appPath + std::format("sound/atk{:02d}.wav", soundNum);
         impl_->aSound[soundNum] = MIX_LoadAudio(nullptr, path.c_str(), false);
     }
-#endif
     if (!impl_->aSound[soundNum])
     {
         return;

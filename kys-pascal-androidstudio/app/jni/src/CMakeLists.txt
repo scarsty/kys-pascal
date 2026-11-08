@@ -147,6 +147,7 @@ function(import_vcpkg_static target libname)
 endfunction()
 
 import_vcpkg_shared(vcpkg_sdl3 SDL3)
+import_vcpkg_shared(vcpkg_sdl3_image SDL3_image)
 import_vcpkg_shared(vcpkg_sdl3_mixer SDL3_mixer)
 import_vcpkg_shared(vcpkg_sdl3_ttf SDL3_ttf)
 import_vcpkg_shared(vcpkg_lua lua)
@@ -158,6 +159,7 @@ find_library(ANDROID_M_LIB m)
 
 target_link_libraries(kys_pascal_c PRIVATE
     vcpkg_sdl3
+    vcpkg_sdl3_image
     vcpkg_sdl3_mixer
     vcpkg_sdl3_ttf
     vcpkg_lua

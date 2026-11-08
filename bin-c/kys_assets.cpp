@@ -14,11 +14,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3_mixer/SDL_mixer.h>
 #include <SDL3_ttf/SDL_ttf.h>
-#ifdef __EMSCRIPTEN__
-#include "kys_web.h"
 #include <SDL3_image/SDL_image.h>
-#include <emscripten.h>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -41,11 +37,7 @@ namespace kysppc
 
 SDL_Surface* loadSurfaceFromFile(const std::string& filename)
 {
-#ifdef __EMSCRIPTEN__
     return IMG_Load(filename.c_str());
-#else
-    return SDL_LoadSurface(filename.c_str());
-#endif
 }
 
 SDL_Surface* loadSurfaceFromMem(const char* p, int len)
@@ -55,12 +47,7 @@ SDL_Surface* loadSurfaceFromMem(const char* p, int len)
     {
         return nullptr;
     }
-#ifdef __EMSCRIPTEN__
-    SDL_Surface* s = IMG_Load_IO(io, true);
-#else
-    SDL_Surface* s = SDL_LoadSurface_IO(io, true);
-#endif
-    return s;
+    return IMG_Load_IO(io, true);
 }
 
 static SpriteGroup loadSprites(const std::string& index, const std::string& group, SDL_Palette* palette)
@@ -82,13 +69,8 @@ void GuiRenderer::readTiles()
     SDL_SetPaletteColors(gui->palette, colors, 0, 256);
     const auto path = view.content.appPath;
     gui->titleSprites = loadSprites(path + "resource/title.idx", path + "resource/title.grp", gui->palette);
-#ifndef __EMSCRIPTEN__
-    ensureMapTiles(MapTiles::World);
-    ensureMapTiles(MapTiles::Scene);
-    ensureMapTiles(MapTiles::Battle);
-    ensureEffects();
-    ensurePortraits();
-#endif
+    // Cloud creation needs the count before world sprites are first drawn.
+    gui->cPicAmount = int(readBinaryVector<int>(path + "resource/cloud.idx").size());
 }
 
 void GuiRenderer::ensureMapTiles(MapTiles tiles)
@@ -348,16 +330,10 @@ void GuiRenderer::initializeWindow()
     gui->mutex = SDL_CreateMutex();
     gui->initializeVideo();
     gui->initializeFonts();
-#ifndef __EMSCRIPTEN__
-    initialFonts();
-#endif
 
     // 初始化视频
     srand((unsigned)time(nullptr));
-    uint32_t screenFlag = SDL_WINDOW_RESIZABLE;
-#ifdef __EMSCRIPTEN__
-    screenFlag |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
-#endif
+    const auto screenFlag = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     gui->window = SDL_CreateWindow(preferences.title.c_str(), preferences.resolutionX, preferences.resolutionY, screenFlag);
     if (!gui->window) throw std::runtime_error(SDL_GetError());
     if (preferences.cellPhone == 1)
@@ -419,12 +395,12 @@ void GuiRenderer::initializeWindow()
 
 void GuiRenderer::loadVirtualKeys()
 {
-    gui->surfaces().virtualKeyU = SDL_LoadSurface(checkFileName(view, "resource/u.png").c_str());
-    gui->surfaces().virtualKeyD = SDL_LoadSurface(checkFileName(view, "resource/d.png").c_str());
-    gui->surfaces().virtualKeyL = SDL_LoadSurface(checkFileName(view, "resource/l.png").c_str());
-    gui->surfaces().virtualKeyR = SDL_LoadSurface(checkFileName(view, "resource/r.png").c_str());
-    gui->surfaces().virtualKeyA = SDL_LoadSurface(checkFileName(view, "resource/a.png").c_str());
-    gui->surfaces().virtualKeyB = SDL_LoadSurface(checkFileName(view, "resource/b.png").c_str());
+    gui->surfaces().virtualKeyU = loadSurfaceFromFile(checkFileName(view, "resource/u.png"));
+    gui->surfaces().virtualKeyD = loadSurfaceFromFile(checkFileName(view, "resource/d.png"));
+    gui->surfaces().virtualKeyL = loadSurfaceFromFile(checkFileName(view, "resource/l.png"));
+    gui->surfaces().virtualKeyR = loadSurfaceFromFile(checkFileName(view, "resource/r.png"));
+    gui->surfaces().virtualKeyA = loadSurfaceFromFile(checkFileName(view, "resource/a.png"));
+    gui->surfaces().virtualKeyB = loadSurfaceFromFile(checkFileName(view, "resource/b.png"));
 }
 
 void GuiRenderer::loadInterfaceAssets()

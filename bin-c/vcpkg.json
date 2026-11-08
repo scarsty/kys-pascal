@@ -10,6 +10,7 @@
       "description": "SDL window, text and audio frontend",
       "dependencies": [
         "asio", "sdl3", "sdl3-ttf",
+        { "name": "sdl3-image", "features": ["png", "webp"] },
         { "name": "sdl3-mixer", "features": ["fluidsynth", "mpg123"] }
       ]
     }

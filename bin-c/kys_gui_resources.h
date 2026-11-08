@@ -76,10 +76,8 @@ public:
     MutexHandle mutex;
     WindowHandle window;
     RendererHandle renderer;
-    FontHandle chineseFont, englishFont;
-#ifdef __EMSCRIPTEN__
-    FontHandle fullChineseFont;
-#endif
+    FontHandle chineseFont, englishFont, fullChineseFont;
+    bool fullChineseFontAttempted = false;
     int displayedBattleMap = -1;
     int activeScene = -1;
     bool mapDirty = true;

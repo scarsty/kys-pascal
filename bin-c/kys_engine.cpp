@@ -20,8 +20,6 @@
 #include <SDL3_mixer/SDL_mixer.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #ifdef __EMSCRIPTEN__
-#include "kys_web.h"
-#include <SDL3_image/SDL_image.h>
 #include <emscripten.h>
 #endif
 
@@ -160,9 +158,7 @@ void GuiRenderer::presentFrame()
     {
         return;
     }
-#ifdef __EMSCRIPTEN__
     audio.poll();
-#endif
     if (!display.frameRequested) return;
     display.frameRequested = false;
     repaint();

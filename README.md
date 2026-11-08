@@ -76,6 +76,8 @@ SDL一般是在java部分调用SDL_main这个函数，可以查找以下两个�
 
 因为使用到midi功能，SDL3-mixer加上fluidSynth的支持，如需要播放mp3最好再加上mpg123，以上都建议使用vcpkg。
 
+GUI 的图片解码统一使用 SDL3_image，并启用 PNG 和 WebP 支持。原生与网页版本使用相同的模组标题菜单图片；资源未提供替换图片时，两者均回退到原版 `title.idx` / `title.grp`。图片、字体和音频均在使用时加载，窗口在平台支持时启用高像素密度。
+
 ### 原生 MCP 模式
 
 CMake 也可构建 `kys_mcp`，通过 stdio MCP 操作原生事件、物品、队伍、场景与战斗逻辑，不创建图形窗口。

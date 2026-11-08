@@ -16,11 +16,6 @@
 #include <SDL3/SDL.h>
 #include <SDL3_mixer/SDL_mixer.h>
 #include <SDL3_ttf/SDL_ttf.h>
-#ifdef __EMSCRIPTEN__
-#include "kys_web.h"
-#include <SDL3_image/SDL_image.h>
-#include <emscripten.h>
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -42,17 +37,16 @@ namespace kysppc
 
 TTF_Font* GuiRenderer::chineseGlyphFont(uint32_t codepoint)
 {
-#ifdef __EMSCRIPTEN__
     // A BOM in the opening text has no visible glyph in either font.
     if (codepoint != 0xFEFF && !TTF_FontHasGlyph(gui->chineseFont, codepoint))
     {
-        if (!gui->fullChineseFont)
+        if (!gui->fullChineseFontAttempted)
         {
+            gui->fullChineseFontAttempted = true;
             gui->fullChineseFont = TTF_OpenFont(checkFileName(view, "resource/chinese-full.ttf").c_str(), preferences.chineseFontSize);
         }
-        return gui->fullChineseFont;
+        if (gui->fullChineseFont) return gui->fullChineseFont;
     }
-#endif
     return gui->chineseFont;
 }
 

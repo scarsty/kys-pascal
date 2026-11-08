@@ -14,9 +14,6 @@
 #include "kys_gui_utils.h"
 #include "kys_main.h"
 #include "mods/mod.h"
-#ifdef __EMSCRIPTEN__
-#include "kys_web.h"
-#endif
 
 #include <algorithm>
 #include <cmath>
@@ -35,7 +32,6 @@ namespace kysppc
 void GuiRenderer::drawTitlePic(int num, int px, int py)
 {
 
-#ifdef __EMSCRIPTEN__
     if (const char* menuImage = mods::active(view).titleMenuImage(); menuImage && num >= 0 && num <= 3)
     {
         auto& labels = gui->surfaces().titleLabels;
@@ -53,7 +49,6 @@ void GuiRenderer::drawTitlePic(int num, int px, int py)
             return;
         }
     }
-#endif
     // 主标题图使用 smp 贴图
     if (num < 0 || num >= int(gui->titleSprites.size()))
     {
