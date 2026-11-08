@@ -1,3 +1,4 @@
+#include "../kys_rule_view.h"
 #include "kys_rule_execution.h"
 #include "mods/mod.h"
 #include "growth_state.h"
@@ -84,12 +85,12 @@ void prepareLoadedRoles(const GameContent& content, GrowthMode mode, std::span<T
     writeSeed(roles[0], mix(hash));
 }
 
-void prepareLoadedRoles(const GameView& game, std::span<TRole> roles)
+void prepareLoadedRoles(RuleView game, std::span<TRole> roles)
 {
-    prepareLoadedRoles(game.content, game.state.ruleConfig.growthMode, roles);
+    prepareLoadedRoles(game.content, game.campaign.ruleConfig.growthMode, roles);
 }
 
-void startCampaign(const GameView& game, std::span<TRole> roles, uint32_t seed)
+void startCampaign(RuleView game, std::span<TRole> roles, uint32_t seed)
 {
     if (!hasConfigurableGrowth(game) || roles.empty()) return;
     if (!emptyInventory(roles[0]))

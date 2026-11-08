@@ -10,8 +10,8 @@
 
 namespace kysppc
 {
-struct GameView;
-struct RuleExecution;
+struct ScriptView;
+
 class Campaign;
 class GameplayRandom;
 class Exploration;
@@ -129,10 +129,9 @@ public:
     ActionResult validate(const AnswerScriptAim& reply) const;
     ActionResult answer(const AnswerScriptAim& reply);
 private:
-    std::unique_ptr<GameView> view_;
-    const GameView& inputs() const { return *view_; }
-    RuleExecution policy() const;
-    void bind(GameView view, Campaign& campaign, GameplayRandom& random,
+    std::unique_ptr<ScriptView> view_;
+    const ScriptView& inputs() const { return *view_; }
+    void bind(ScriptView view, Campaign& campaign, GameplayRandom& random,
         std::vector<PresentationEvent>& events, Exploration& exploration, BattleSystem& battle,
         std::chrono::steady_clock::time_point clock);
     Campaign* campaign_ = nullptr;
@@ -152,6 +151,6 @@ private:
     friend struct GameFixtureAccess;
     friend class ScriptMemoryView;
 };
-bool validScriptAimTarget(const GameView& game, const ScriptAimDecision& decision, int x, int y);
+bool validScriptAimTarget(const ScriptView& game, const ScriptAimDecision& decision, int x, int y);
 
 } // namespace kysppc

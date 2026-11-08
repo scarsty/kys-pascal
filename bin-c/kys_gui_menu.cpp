@@ -663,17 +663,17 @@ int GuiMenus::selectOneTeamMember(int x, int y, const std::string& str, int list
     int amount = 0;
     for (int i = 0; i < 6; i++)
     {
-        if (view.state.teamList[i] >= 0)
+        if (view.state.campaign.teamList[i] >= 0)
         {
-            menuString[i] = cp950toutf8(view.state.roles[view.state.teamList[i]].Name, sizeof(view.state.roles[view.state.teamList[i]].Name));
+            menuString[i] = cp950toutf8(view.state.campaign.roles[view.state.campaign.teamList[i]].Name, sizeof(view.state.campaign.roles[view.state.campaign.teamList[i]].Name));
             if (!str.empty())
             {
                 char buf[32];
-                snprintf(buf, sizeof(buf), str.c_str(), view.state.roles[view.state.teamList[i]].Data[list1], view.state.roles[view.state.teamList[i]].Data[list2], list3 >= 0 ? (int)view.state.roles[view.state.teamList[i]].Data[list3] : 0);
+                snprintf(buf, sizeof(buf), str.c_str(), view.state.campaign.roles[view.state.campaign.teamList[i]].Data[list1], view.state.campaign.roles[view.state.campaign.teamList[i]].Data[list2], list3 >= 0 ? (int)view.state.campaign.roles[view.state.campaign.teamList[i]].Data[list3] : 0);
                 // Pascal 在 CP950 编码下做 format('%-8s%4s', [Name, engstr])，
                 // 中文字符在 CP950 中每个占 2 字节，此处需一致
                 char nameBuf[11];
-                memcpy(nameBuf, view.state.roles[view.state.teamList[i]].Name, 10);
+                memcpy(nameBuf, view.state.campaign.roles[view.state.campaign.teamList[i]].Name, 10);
                 nameBuf[10] = '\0';
                 char buf2[64];
                 snprintf(buf2, sizeof(buf2), "%-8s%4s", nameBuf, buf);
@@ -734,7 +734,7 @@ void GuiMenus::menuEsc()
         }
         case 5:
         {
-            if (view.state.location == 0)
+            if (view.state.control.location == 0)
             {
                 std::string transportMenu[] = { "地圖", "列表" };
                 int i2 = commonMenu(80, 30, 45, transportMenu);
@@ -795,7 +795,7 @@ void GuiMenus::menuEsc()
         }
 
         render.updateAllScreen();
-        if (view.state.location == 3)
+        if (view.state.control.location == 3)
         {
             break;
         }
@@ -840,7 +840,7 @@ int GuiMenus::selectGuiItem()
     std::string menuString[7];
     int itemCount, xm, ym;
 
-    switch (view.state.location)
+    switch (view.state.control.location)
     {
     case 0:
     case 1:
@@ -872,7 +872,7 @@ int GuiMenus::selectGuiItem()
         menu = commonMenu(xm, ym, 87, std::span{menuString}.first(static_cast<size_t>(itemCount)), menu);
 
         int itemType = -1;
-        switch (view.state.location)
+        switch (view.state.control.location)
         {
         case 0:
         case 1:
@@ -910,7 +910,7 @@ int GuiMenus::selectGuiItem()
             auto itemSlots = inventorySlots(view.state, itemType);
             if (sortById)
                 std::stable_sort(itemSlots.begin(), itemSlots.end(), [&](int first, int second) {
-                    return view.state.inventory[first].Number < view.state.inventory[second].Number;
+                    return view.state.campaign.inventory[first].Number < view.state.campaign.inventory[second].Number;
                 });
             const int iamount = static_cast<int>(itemSlots.size());
             auto inventorySlotAt = [&](int index) {
@@ -937,7 +937,7 @@ int GuiMenus::selectGuiItem()
                         int idx = i12 * col + i22 + atlu;
                         if (idx >= 0 && inventorySlotAt(idx) >= 0 && inventorySlotAt(idx) < view.content.maxItemAmount)
                         {
-                            int num = view.state.inventory[inventorySlotAt(idx)].Number;
+                            int num = view.state.campaign.inventory[inventorySlotAt(idx)].Number;
                             if (num >= 0)
                             {
                                 if (i12 == y && i22 == x)
@@ -957,42 +957,42 @@ int GuiMenus::selectGuiItem()
                 int item2 = -1;
                 if (listnum2 >= 0 && listnum2 < view.content.maxItemAmount)
                 {
-                    item2 = view.state.inventory[listnum2].Number;
+                    item2 = view.state.campaign.inventory[listnum2].Number;
                 }
 
-                if (listnum2 >= 0 && listnum2 < view.content.maxItemAmount && view.state.inventory[listnum2].Amount > 0)
+                if (listnum2 >= 0 && listnum2 < view.content.maxItemAmount && view.state.campaign.inventory[listnum2].Amount > 0)
                 {
-                    auto buf = std::format("{:5d}", view.state.inventory[listnum2].Amount);
+                    auto buf = std::format("{:5d}", view.state.campaign.inventory[listnum2].Amount);
                     render.drawEngShadowText(buf, 110 + w2 - 80, 32, render.colColor(0x64), render.colColor(0x66));
 
-                    std::string itemName = cp950toutf8(view.state.items[item2].Name, sizeof(view.state.items[item2].Name));
+                    std::string itemName = cp950toutf8(view.state.campaign.items[item2].Name, sizeof(view.state.campaign.items[item2].Name));
                     render.drawShadowText(itemName, 110 + w2 / 2 - (int)drawLength(itemName) * 5, 32, render.colColor(0x21), render.colColor(0x23));
 
-                    std::string intro = cp950toutf8(view.state.items[item2].Introduction, sizeof(view.state.items[item2].Introduction));
+                    std::string intro = cp950toutf8(view.state.campaign.items[item2].Introduction, sizeof(view.state.campaign.items[item2].Introduction));
                     render.drawShadowText(intro, 110 + w2 / 2 - (int)drawLength(intro) * 5, 62, render.colColor(0x5), render.colColor(0x7));
 
                     std::string typeNames[] = { "劇情物品", "神兵寶甲", "武功秘笈", "靈丹妙藥", "傷人暗器" };
-                    if (view.state.items[item2].ItemType >= 0 && view.state.items[item2].ItemType <= 4)
+                    if (view.state.campaign.items[item2].ItemType >= 0 && view.state.campaign.items[item2].ItemType <= 4)
                     {
-                        render.drawShadowText(typeNames[view.state.items[item2].ItemType], 117, 315, render.colColor(0x21), render.colColor(0x23));
+                        render.drawShadowText(typeNames[view.state.campaign.items[item2].ItemType], 117, 315, render.colColor(0x21), render.colColor(0x23));
                     }
 
-                    if (view.state.items[item2].User >= 0)
+                    if (view.state.campaign.items[item2].User >= 0)
                     {
                         render.drawShadowText("使用人：", 207, 315, render.colColor(0x21), render.colColor(0x23));
-                        std::string userName = cp950toutf8(view.state.roles[view.state.items[item2].User].Name, sizeof(view.state.roles[view.state.items[item2].User].Name));
+                        std::string userName = cp950toutf8(view.state.campaign.roles[view.state.campaign.items[item2].User].Name, sizeof(view.state.campaign.roles[view.state.campaign.items[item2].User].Name));
                         render.drawShadowText(userName, 297, 315, render.colColor(0x64), render.colColor(0x66));
                     }
                     if (item2 == view.content.compassId)
                     {
                         render.drawShadowText("你的位置：", 207, 315, render.colColor(0x21), render.colColor(0x23));
-                        buf = std::format("{:3d}, {:3d}", view.state.worldY, view.state.worldX);
+                        buf = std::format("{:3d}, {:3d}", view.state.exploration.worldY, view.state.exploration.worldX);
                         render.drawEngShadowText(buf, 317, 315, render.colColor(0x64), render.colColor(0x66));
                     }
                 }
 
                 // 显示物品属性
-                if (item2 >= 0 && view.state.items[item2].ItemType > 0)
+                if (item2 >= 0 && view.state.campaign.items[item2].ItemType > 0)
                 {
                     std::string words22[] = { "生命", "生命", "中毒", "體力", "內力", "內力",
                         "內力", "攻擊", "輕功", "防禦", "醫療", "用毒",
@@ -1006,13 +1006,13 @@ int GuiMenus::selectGuiItem()
 
                     for (int i3 = 0; i3 <= 22; i3++)
                     {
-                        if ((view.state.items[item2].*ItemEffects[i3].item) != 0 && i3 != 4)
+                        if ((view.state.campaign.items[item2].*ItemEffects[i3].item) != 0 && i3 != 4)
                         {
                             p22[i3] = 1;
                             len22++;
                         }
                     }
-                    if (view.state.items[item2].ChangeMPType == 2)
+                    if (view.state.campaign.items[item2].ChangeMPType == 2)
                     {
                         p22[4] = 1;
                         len22++;
@@ -1020,13 +1020,13 @@ int GuiMenus::selectGuiItem()
 
                     for (int i3 = 0; i3 <= 12; i3++)
                     {
-                        if (view.state.items[item2].Data[69 + i3] != 0 && i3 != 0)
+                        if (view.state.campaign.items[item2].Data[69 + i3] != 0 && i3 != 0)
                         {
                             p32[i3] = 1;
                             len32++;
                         }
                     }
-                    if ((view.state.items[item2].NeedMPType == 0 || view.state.items[item2].NeedMPType == 1) && view.state.items[item2].ItemType != 3)
+                    if ((view.state.campaign.items[item2].NeedMPType == 0 || view.state.campaign.items[item2].NeedMPType == 1) && view.state.campaign.items[item2].ItemType != 3)
                     {
                         p32[0] = 1;
                         len32++;
@@ -1034,7 +1034,7 @@ int GuiMenus::selectGuiItem()
 
                     int rows22 = (len22 + 5) / 6;
                     int rows32 = (len32 + 5) / 6;
-                    bool hasOnlyPracRole = (view.state.items[item2].OnlyPracRole >= 0 && view.state.items[item2].OnlyPracRole < 2032);
+                    bool hasOnlyPracRole = (view.state.campaign.items[item2].OnlyPracRole >= 0 && view.state.campaign.items[item2].OnlyPracRole < 2032);
                     int extraRows = hasOnlyPracRole ? 1 : 0;
 
                     if (len22 + len32 + extraRows > 0)
@@ -1050,7 +1050,7 @@ int GuiMenus::selectGuiItem()
                             std::string buf2;
                             if (i3 == 4)
                             {
-                                switch (view.state.items[item2].ChangeMPType)
+                                switch (view.state.campaign.items[item2].ChangeMPType)
                                 {
                                 case 0: buf2 = "    陰"; break;
                                 case 1: buf2 = "    陽"; break;
@@ -1059,7 +1059,7 @@ int GuiMenus::selectGuiItem()
                             }
                             else
                             {
-                                buf2 = std::format("{:6d}", (view.state.items[item2].*ItemEffects[i3].item));
+                                buf2 = std::format("{:6d}", (view.state.campaign.items[item2].*ItemEffects[i3].item));
                             }
                             uint32_t c1, c2;
                             if (i3 == 0 || i3 == 5)
@@ -1086,7 +1086,7 @@ int GuiMenus::selectGuiItem()
                             std::string buf2;
                             if (i3 == 0)
                             {
-                                switch (view.state.items[item2].NeedMPType)
+                                switch (view.state.campaign.items[item2].NeedMPType)
                                 {
                                 case 0: buf2 = "    陰"; break;
                                 case 1: buf2 = "    陽"; break;
@@ -1095,7 +1095,7 @@ int GuiMenus::selectGuiItem()
                             }
                             else
                             {
-                                buf2 = std::format("{:6d}", view.state.items[item2].Data[69 + i3]);
+                                buf2 = std::format("{:6d}", view.state.campaign.items[item2].Data[69 + i3]);
                             }
                             uint32_t c1, c2;
                             if (i3 == 1)
@@ -1116,19 +1116,19 @@ int GuiMenus::selectGuiItem()
 
                     if (hasOnlyPracRole)
                     {
-                        std::string roleName = cp950toutf8(view.state.roles[view.state.items[item2].OnlyPracRole].Name, sizeof(view.state.roles[view.state.items[item2].OnlyPracRole].Name));
+                        std::string roleName = cp950toutf8(view.state.campaign.roles[view.state.campaign.items[item2].OnlyPracRole].Name, sizeof(view.state.campaign.roles[view.state.campaign.items[item2].OnlyPracRole].Name));
                         int onlyRoleY = (rows22 + rows32) * 20 + 346;
                         render.drawShadowText("僅限修煉", 117, onlyRoleY, render.colColor(0x50), render.colColor(0x4E));
                         render.drawShadowText(roleName, 207, onlyRoleY, render.colColor(0x64), render.colColor(0x66));
                     }
 
                     // 如果可修炼出武功，显示武功名、10级威力、攻击范围
-                    if (view.state.items[item2].Magic > 0 && view.state.items[item2].Magic < 999)
+                    if (view.state.campaign.items[item2].Magic > 0 && view.state.campaign.items[item2].Magic < 999)
                     {
-                        int mnum = view.state.items[item2].Magic;
-                        std::string magicName = cp950toutf8(view.state.magics[mnum].Name, sizeof(view.state.magics[mnum].Name));
-                        int atk10 = view.state.magics[mnum].Attack[9];
-                        int areaType = view.state.magics[mnum].AttAreaType;
+                        int mnum = view.state.campaign.items[item2].Magic;
+                        std::string magicName = cp950toutf8(view.state.campaign.magics[mnum].Name, sizeof(view.state.campaign.magics[mnum].Name));
+                        int atk10 = view.state.campaign.magics[mnum].Attack[9];
+                        int areaType = view.state.campaign.magics[mnum].AttAreaType;
                         std::string areaStr;
                         switch (areaType)
                         {
@@ -1145,7 +1145,7 @@ int GuiMenus::selectGuiItem()
                         render.drawShadowText("威力", 317, magicY + 3, render.colColor(0x5), render.colColor(0x7));
                         render.drawShadowText(std::format("{}", atk10), 357, magicY + 3, render.colColor(0x64), render.colColor(0x66));
                         render.drawShadowText("經驗", 397, magicY + 3, render.colColor(0x5), render.colColor(0x7));
-                        render.drawShadowText(std::format("{}", view.state.items[item2].NeedExp), 437, magicY + 3, render.colColor(0x64), render.colColor(0x66));
+                        render.drawShadowText(std::format("{}", view.state.campaign.items[item2].NeedExp), 437, magicY + 3, render.colColor(0x64), render.colColor(0x66));
                         render.drawShadowText("範圍", 477, magicY + 3, render.colColor(0x5), render.colColor(0x7));
                         render.drawShadowText(areaStr, 517, magicY + 3, render.colColor(0x64), render.colColor(0x66));
                     }
@@ -1255,7 +1255,7 @@ int GuiMenus::selectGuiItem()
                             int sel_idx = y * col + x + atlu;
                             if (inventorySlotAt(sel_idx) >= 0)
                             {
-                                return view.state.inventory[inventorySlotAt(sel_idx)].Number;
+                                return view.state.campaign.inventory[inventorySlotAt(sel_idx)].Number;
                             }
                             return -1;
                         }
@@ -1276,7 +1276,7 @@ int GuiMenus::selectGuiItem()
                                 int sel_idx = y * col + x + atlu;
                                 if (inventorySlotAt(sel_idx) >= 0)
                                 {
-                                    return view.state.inventory[inventorySlotAt(sel_idx)].Number;
+                                    return view.state.campaign.inventory[inventorySlotAt(sel_idx)].Number;
                                 }
                                 return -1;
                             }
@@ -1355,7 +1355,7 @@ int GuiMenus::selectGuiItem()
             if (selected >= 0) return selected;
         }
 
-        if (view.state.location == 2)
+        if (view.state.control.location == 2)
         {
             break;
         }
@@ -1379,7 +1379,7 @@ void GuiMenus::menuLeave()
     int menu = selectOneTeamMember(80, 65, "%3d", 15, 0);
     if (menu >= 0)
     {
-        const auto result = owner.dismiss(view.state.teamList[menu]);
+        const auto result = owner.dismiss(view.state.campaign.teamList[menu]);
         if (result.outcome.accepted) session.driveGuiGameOperation();
         session.playGuiGameEvents();
     }

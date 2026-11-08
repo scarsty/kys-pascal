@@ -5,13 +5,14 @@
 
 namespace kysppc
 {
-struct GameView;
-struct GameStateView;
+struct BattleView;
+struct BattleStateView;
 
-ActionResult validateBattleCommand(const GameView& game, const SubmitBattleAction& action);
-std::vector<BattleActorImage> captureBattleImages(const GameStateView& state);
-ActionResult validateBattleEntry(const GameView& game, int battle);
-std::optional<BattleRosterDecision> queryBattleRoster(const GameView& game);
-ActionResult validateBattleRoster(const GameView& game, const AnswerBattleRoster& answer);
+
+ActionResult validateBattleCommand(const BattleView& game, const SubmitBattleAction& action);
+std::vector<BattleActorImage> captureBattleImages(BattleStateView state);
+ActionResult validateBattleEntry(const BattleView& game, int battle);
+std::optional<BattleRosterDecision> queryBattleRoster(const BattleView& game);
+ActionResult validateBattleRoster(const BattleView& game, const AnswerBattleRoster& answer);
 
 } // namespace kysppc

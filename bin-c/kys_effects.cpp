@@ -9,18 +9,16 @@ namespace kysppc
 
 int Campaign::healPartyMember(int actor, int recipient)
 {
-    const int injury = inputs().state.roles[recipient].Hurt;
+    const int injury = state_->roles[recipient].Hurt;
     const int amount = heal(actor, recipient);
-    if (inputs().state.location != 2)
-        events_->emplace_back(PartySkillEffectEvent{PartySkill::Medicine, recipient, inputs().state.roles[recipient],
-            amount, injury - inputs().state.roles[recipient].Hurt});
+    events_->emplace_back(PartySkillEffectEvent{PartySkill::Medicine, recipient, state_->roles[recipient],
+        amount, injury - state_->roles[recipient].Hurt});
     return amount;
 }
 int Campaign::detoxPartyMember(int actor, int recipient)
 {
     const int amount = detox(actor, recipient);
-    if (inputs().state.location != 2)
-        events_->emplace_back(PartySkillEffectEvent{PartySkill::Detox, recipient, inputs().state.roles[recipient], amount, 0});
+    events_->emplace_back(PartySkillEffectEvent{PartySkill::Detox, recipient, state_->roles[recipient], amount, 0});
     return amount;
 }
 

@@ -11,7 +11,6 @@
 
 namespace kysppc
 {
-struct GameView;
 struct GameContent;
 
 // Missing files and unread bytes leave the destination unchanged.

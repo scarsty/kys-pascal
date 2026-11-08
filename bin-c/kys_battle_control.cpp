@@ -12,7 +12,7 @@
 namespace kysppc
 {
 
-ActionResult validateBattleEntry(const GameView& game, int battle)
+ActionResult validateBattleEntry(const BattleView& game, int battle)
 {
     const auto& content = game.content;
     if (battle < 0 || battle >= static_cast<int>(content.battles.size())) return rejectAction("Invalid battle record");
@@ -23,7 +23,7 @@ ActionResult validateBattleEntry(const GameView& game, int battle)
     if (offset < 0 || offset % 2 || static_cast<size_t>(offset / 2) + 8192 > content.battleFields.size())
         return rejectAction("Incomplete battle field");
     auto valid = [&](int role, int x, int y) {
-        return role >= 0 && role < game.state.roleCount && x >= 0 && x < 64 && y >= 0 && y < 64;
+        return role >= 0 && role < game.state.campaign.roleCount && x >= 0 && x < 64 && y >= 0 && y < 64;
     };
     bool fixedTeam = false;
     for (int slot = 0; slot < 6; ++slot)
@@ -40,10 +40,10 @@ ActionResult validateBattleEntry(const GameView& game, int battle)
     {
         bool selectable = false;
         for (int slot = 0; slot < 6; ++slot)
-            if (game.state.teamList[slot] >= 0)
+            if (game.state.campaign.teamList[slot] >= 0)
             {
                 selectable = true;
-                if (!valid(game.state.teamList[slot], war.TeamX[slot], war.TeamY[slot])) return rejectAction("Invalid party battle participant");
+                if (!valid(game.state.campaign.teamList[slot], war.TeamX[slot], war.TeamY[slot])) return rejectAction("Invalid party battle participant");
             }
         if (!selectable) return rejectAction("No party members can enter this battle");
     }
@@ -56,7 +56,7 @@ ActionResult validateBattleEntry(const GameView& game, int battle)
 void BattleSystem::beginBattleOperation(int battle, int getexp, bool returnToScript, int winJump, int lossJump)
 {
     if (data_->battleOperation || data_->battleControl) throw std::runtime_error("A battle is already active");
-    const auto validation = validateBattleEntry(policy(), battle);
+    const auto validation = validateBattleEntry(inputs(), battle);
     if (!validation.accepted) throw std::runtime_error(validation.reason);
     BattleOperationContinuation operation;
     operation.battle = battle;
@@ -68,20 +68,20 @@ void BattleSystem::beginBattleOperation(int battle, int getexp, bool returnToScr
     data_->battleOperation = operation;
 }
 
-std::optional<BattleRosterDecision> queryBattleRoster(const GameView& game)
+std::optional<BattleRosterDecision> queryBattleRoster(const BattleView& game)
 {
-    const auto& operation = game.state.battleOperation;
+    const auto& operation = game.state.battle.battleOperation;
     if (!operation || operation->stage != BattleOperationStage::Roster) return std::nullopt;
     BattleRosterDecision result{operation->decision};
     for (int slot = 0; slot < 6; ++slot)
     {
-        const int role = game.state.teamList[slot];
-        if (role >= 0 && role < game.state.roleCount)
-            result.entries.push_back({slot, role, cp950toutf8(game.state.roles[role].Name, sizeof(game.state.roles[role].Name))});
+        const int role = game.state.campaign.teamList[slot];
+        if (role >= 0 && role < game.state.campaign.roleCount)
+            result.entries.push_back({slot, role, cp950toutf8(game.state.campaign.roles[role].Name, sizeof(game.state.campaign.roles[role].Name))});
     }
     return result;
 }
-ActionResult validateBattleRoster(const GameView& game, const AnswerBattleRoster& answer)
+ActionResult validateBattleRoster(const BattleView& game, const AnswerBattleRoster& answer)
 {
     const auto roster = queryBattleRoster(game);
     if (!roster || roster->id != answer.decision) return rejectAction("No matching battle roster decision");
@@ -92,11 +92,11 @@ ActionResult validateBattleRoster(const GameView& game, const AnswerBattleRoster
 }
 ActionResult BattleSystem::submitBattleRoster(const AnswerBattleRoster& answer)
 {
-    const auto validation = validateBattleRoster(policy(), answer);
+    const auto validation = validateBattleRoster(inputs(), answer);
     if (!validation.accepted) return validation;
     for (int slot = 0; slot < 6; ++slot)
         if (answer.mask & (1 << slot))
-            initialBRole({data_->battleRoleCount++}, {inputs().state.teamList[slot]}, 0, {data_->battleRecord.TeamX[slot], data_->battleRecord.TeamY[slot]});
+            initialBRole({data_->battleRoleCount++}, {inputs().state.campaign.teamList[slot]}, 0, {data_->battleRecord.TeamX[slot], data_->battleRecord.TeamY[slot]});
     for (int slot = 0; slot < 6; ++slot)
         if (data_->battleRecord.TeamMate[slot] > 0 && !campaign_.isPartyMember(data_->battleRecord.TeamMate[slot]))
             initialBRole({data_->battleRoleCount++}, {data_->battleRecord.TeamMate[slot]}, 0, {data_->battleRecord.TeamX[slot], data_->battleRecord.TeamY[slot] + 1});
@@ -125,7 +125,7 @@ bool BattleSystem::advanceBattleOperation()
     case BattleOperationStage::Enter:
         transfer_.location = 2;
         for (int actor = 0; actor < data_->battleRoleCount; ++actor) { data_->battleRoles[actor].AutoMode = 1; data_->battleRoles[actor].BHead = actor; }
-        events_.emplace_back(BattleStartedEvent{data_->currentBattle, data_->battleRecord.MusicNum, inputs().state.semiRealTime == 1, captureBattleScene()});
+        events_.emplace_back(BattleStartedEvent{data_->currentBattle, data_->battleRecord.MusicNum, inputs().state.campaign.semiRealTime == 1, captureBattleScene()});
         beginBattleControl();
         operation.stage = BattleOperationStage::Combat;
         return true;
@@ -157,7 +157,7 @@ bool BattleSystem::advanceBattleOperation()
             transfer_.returned = BattleScriptReturn{operation.scriptDepth, data_->battleResult == 1, operation.winJump, operation.lossJump};
         }
         events_.emplace_back(BattleFinishedEvent{data_->battleResult,
-            inputs().state.currentScene >= 0 ? inputs().state.scenes[inputs().state.currentScene].EntranceMusic : -1});
+            inputs().state.exploration.currentScene >= 0 ? inputs().state.campaign.scenes[inputs().state.exploration.currentScene].EntranceMusic : -1});
         transfer_.location = 1;
         data_->battleOperation.reset();
         return true;
@@ -165,32 +165,32 @@ bool BattleSystem::advanceBattleOperation()
     return false;
 }
 
-std::vector<BattleActorImage> captureBattleImages(const GameStateView& state)
+std::vector<BattleActorImage> captureBattleImages(BattleStateView state)
 {
     std::vector<BattleActorImage> result;
-    result.reserve(state.battleRoleCount);
-    for (int actor = 0; actor < state.battleRoleCount; ++actor)
-        result.push_back({state.battleRoles[actor], state.roles[state.battleRoles[actor].rnum]});
+    result.reserve(state.battle.battleRoleCount);
+    for (int actor = 0; actor < state.battle.battleRoleCount; ++actor)
+        result.push_back({state.battle.battleRoles[actor], state.campaign.roles[state.battle.battleRoles[actor].rnum]});
     return result;
 }
 BattleSceneImage BattleSystem::captureBattleScene()
 {
     const auto& state = inputs().state;
     BattleSceneImage image;
-    image.cameraX = state.battleCursorX;
-    image.cameraY = state.battleCursorY;
-    image.aimX = state.battleAimX;
-    image.aimY = state.battleAimY;
+    image.cameraX = state.battle.battleCursorX;
+    image.cameraY = state.battle.battleCursorY;
+    image.aimX = state.battle.battleAimX;
+    image.aimY = state.battle.battleAimY;
     image.actors = captureBattleImages(state);
-    image.progress = state.semiRealTime == 1;
-    image.map = state.battleRecord.BFieldNum;
+    image.progress = state.campaign.semiRealTime == 1;
+    image.map = state.battle.battleRecord.BFieldNum;
     const auto& content = inputs().content;
     const int offset = image.map > 0 && image.map <= int(content.battleFieldOffsets.size()) ? content.battleFieldOffsets[image.map - 1] / 2 : 0;
     const size_t words = sizeof(BattleMapImage) / sizeof(int16_t);
-    if (image.map < 0 || image.map >= int(content.battleFieldOffsets.size()) || offset < 0 || size_t(offset) + words > content.battleFields.size() || std::memcmp(content.battleFields.data() + offset, state.battleField, sizeof(BattleMapImage)) != 0)
+    if (image.map < 0 || image.map >= int(content.battleFieldOffsets.size()) || offset < 0 || size_t(offset) + words > content.battleFields.size() || std::memcmp(content.battleFields.data() + offset, state.battle.battleField, sizeof(BattleMapImage)) != 0)
     {
         auto terrain = std::make_unique<BattleMapImage>();
-        std::memcpy(terrain->tiles, state.battleField, sizeof(terrain->tiles));
+        std::memcpy(terrain->tiles, state.battle.battleField, sizeof(terrain->tiles));
         image.terrain = std::move(terrain);
     }
     return image;
@@ -208,9 +208,9 @@ ActionResult BattleSystem::interruptBattleAuto()
     data_->battleControl->interruptAuto = true;
     return {};
 }
-ActionResult validateBattleCommand(const GameView& game, const SubmitBattleAction& action)
+ActionResult validateBattleCommand(const BattleView& game, const SubmitBattleAction& action)
 {
-    const auto& control = game.state.battleControl;
+    const auto& control = game.state.battle.battleControl;
     if (!control || control->stage != BattleControlStage::Command || control->decision != action.decision)
         return rejectAction("No matching pending battle turn");
     const auto info = evaluateBattleAction(game, control->actor, action.command);
@@ -218,7 +218,7 @@ ActionResult validateBattleCommand(const GameView& game, const SubmitBattleActio
 }
 ActionResult BattleSystem::submitBattleCommand(const SubmitBattleAction& action)
 {
-    auto validation = validateBattleCommand(policy(), action);
+    auto validation = validateBattleCommand(inputs(), action);
     if (!validation.accepted) return validation;
     auto& control = *data_->battleControl;
     auto& actor = data_->battleRoles[control.actor];
@@ -247,12 +247,12 @@ bool BattleSystem::advanceBattleControl()
     {
     case BattleControlStage::Cycle:
         calMoveAbility();
-        if (inputs().state.semiRealTime == 0) reArrangeBRole();
+        if (inputs().state.campaign.semiRealTime == 0) reArrangeBRole();
         clearDeadRolePic();
         for (int actor = 0; actor < data_->battleRoleCount; ++actor) { data_->battleRoles[actor].Acted = 0; data_->battleRoles[actor].ShowNumber = 0; }
         std::memset(data_->battleField[4], 0, sizeof(data_->battleField[4]));
         control.actor = 0;
-        control.stage = inputs().state.semiRealTime == 1 ? BattleControlStage::Progress : BattleControlStage::Actor;
+        control.stage = inputs().state.campaign.semiRealTime == 1 ? BattleControlStage::Progress : BattleControlStage::Actor;
         return true;
     case BattleControlStage::Progress:
         // One original progress scan is a bounded unit; work budgets do not
@@ -302,7 +302,7 @@ bool BattleSystem::advanceBattleControl()
         {
             const auto command = *control.command;
             events_.emplace_back(BattleCommandResolvedEvent{control.actor, command,
-                command.item >= 0 && command.item < inputs().state.itemCount && inputs().state.items[command.item].ItemType == 3,
+                command.item >= 0 && command.item < inputs().state.campaign.itemCount && inputs().state.campaign.items[command.item].ItemType == 3,
                 std::move(control.before), captureBattleImages(inputs().state)});
             control.command.reset();
         }
@@ -311,7 +311,7 @@ bool BattleSystem::advanceBattleControl()
         if (data_->battleRoles[control.actor].Acted == 1)
         {
             ++control.actor;
-            control.stage = inputs().state.semiRealTime == 1 ? BattleControlStage::RoundEnd : BattleControlStage::Actor;
+            control.stage = inputs().state.campaign.semiRealTime == 1 ? BattleControlStage::RoundEnd : BattleControlStage::Actor;
         }
         else control.stage = BattleControlStage::Actor;
         return true;
@@ -329,7 +329,7 @@ bool BattleSystem::advanceBattleAttack()
 {
     if (!data_->battleAttack || scriptDepth() > data_->battleAttack->scriptDepth) return false;
     auto& attack = *data_->battleAttack;
-    auto& role = inputs().state.roles[data_->battleRoles[attack.actor].rnum];
+    auto& role = inputs().state.campaign.roles[data_->battleRoles[attack.actor].rnum];
     const auto& rules = battleRules(policy());
     switch (attack.stage)
     {
@@ -337,7 +337,7 @@ bool BattleSystem::advanceBattleAttack()
         if (attack.strike >= rules.strikeCount(role)) { attack.stage = BattleAttackStage::Finish; return true; }
         {
             const int tier = campaign_.beginStrike(data_->battleRoles[attack.actor].rnum, attack.slot, attack.level);
-            if (inputs().state.magics[attack.magic].Unknown[4] > 0) transfer_.script = ScriptInvocation{inputs().state.magics[attack.magic].Unknown[4]};
+            if (inputs().state.campaign.magics[attack.magic].Unknown[4] > 0) transfer_.script = ScriptInvocation{inputs().state.campaign.magics[attack.magic].Unknown[4]};
             else attackAction(attack.actor, attack.magic, tier);
             attack.stage = BattleAttackStage::Return;
         }

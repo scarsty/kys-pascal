@@ -39,7 +39,7 @@ void ScriptMachine::instruct_0()
     exploration_->setRefresh(0);
 }
 
-std::string readTalk(const GameView& game, int talknum)
+std::string readTalk(const ScriptView& game, int talknum)
 {
 
     if (talknum < 0 || talknum >= static_cast<int>(game.content.talkOffsets.size()))
@@ -75,14 +75,14 @@ std::string readTalk(const GameView& game, int talknum)
 
 void ScriptMachine::instruct_1(int talknum, int headnum, int dismode)
 {
-    events_->emplace_back(DialogueEvent{readTalk(policy(), talknum), headnum, dismode});
+    events_->emplace_back(DialogueEvent{readTalk(inputs(), talknum), headnum, dismode});
 }
 
 void ScriptMachine::instruct_2(int inum, int amount)
 {
     campaign_->changeItemQuantity(inum, amount);
     events_->emplace_back(ItemChangeEvent{inum, amount,
-        cp950toutf8(inputs().state.items[inum].Name, sizeof(inputs().state.items[inum].Name)), inputs().state.location == 2});
+        cp950toutf8(inputs().state.campaign.items[inum].Name, sizeof(inputs().state.campaign.items[inum].Name)), inputs().state.control.location == 2});
 }
 
 void ScriptMachine::instruct_3(std::vector<int> list)
@@ -90,11 +90,11 @@ void ScriptMachine::instruct_3(std::vector<int> list)
     const ScriptCampaignAccess records((*campaign_));
     if (list[0] == -2)
     {
-        list[0] = inputs().state.currentScene;
+        list[0] = inputs().state.exploration.currentScene;
     }
     if (list[1] == -2)
     {
-        list[1] = inputs().state.currentEvent;
+        list[1] = inputs().state.control.currentEvent;
     }
     if (list[11] == -2)
     {
@@ -105,7 +105,7 @@ void ScriptMachine::instruct_3(std::vector<int> list)
         list[12] = records.sceneEvents(list[0])[list[1]][10];
     }
     int prePic = records.sceneEvents(list[0])[list[1]][5];
-    if (mods::active(policy()).clearPreviousEventTile(list[0], inputs().state.currentScene))
+    if (mods::active(inputs()).clearPreviousEventTile(list[0], inputs().state.exploration.currentScene))
     {
         records.sceneTiles(list[0])[3][records.sceneEvents(list[0])[list[1]][10]][records.sceneEvents(list[0])[list[1]][9]] = -1;
     }
@@ -117,13 +117,13 @@ void ScriptMachine::instruct_3(std::vector<int> list)
         }
     }
     records.sceneTiles(list[0])[3][records.sceneEvents(list[0])[list[1]][10]][records.sceneEvents(list[0])[list[1]][9]] = list[1];
-    if (list[0] == inputs().state.currentScene && prePic != records.sceneEvents(list[0])[list[1]][5])
+    if (list[0] == inputs().state.exploration.currentScene && prePic != records.sceneEvents(list[0])[list[1]][5])
     {
         exploration_->setRefresh(1);
     }
 }
 
-int instruct_4(const GameStateView& state, int inum, int jump1, int jump2) { return (inum == state.currentItem) ? jump1 : jump2; }
+int instruct_4(ScriptStateView state, int inum, int jump1, int jump2) { return (inum == state.control.currentItem) ? jump1 : jump2; }
 
 void ScriptMachine::instruct_8(int musicnum) { exploration_->setExitMusic(musicnum); }
 
@@ -131,22 +131,21 @@ void ScriptMachine::instruct_10(int rnum)
 {
     for (const auto& item : campaign_->addPartyMember(rnum))
         events_->emplace_back(ItemChangeEvent{item.Number, item.Amount,
-            cp950toutf8(inputs().state.items[item.Number].Name, sizeof(inputs().state.items[item.Number].Name)), inputs().state.location == 2});
+            cp950toutf8(inputs().state.campaign.items[item.Number].Name, sizeof(inputs().state.campaign.items[item.Number].Name)), inputs().state.control.location == 2});
 }
 
 void ScriptMachine::instruct_12()
 {
-    const ScriptCampaignAccess records((*campaign_));
     for (int i = 0; i < 6; i++)
     {
-        int rnum = records.party()[i];
-        if (rnum >= 0 && !(records.role(rnum).Hurt > 33 || records.role(rnum).Poison > 0))
+        int rnum = campaign_->view().teamList[i];
+        if (rnum >= 0 && !(campaign_->view().roles[rnum].Hurt > 33 || campaign_->view().roles[rnum].Poison > 0))
         {
-            records.role(rnum).CurrentHP = records.role(rnum).MaxHP;
-            records.role(rnum).CurrentMP = records.role(rnum).MaxMP;
-            records.role(rnum).PhyPower = inputs().content.maxPhysicalPower;
-            records.role(rnum).Hurt = std::max(0, (int)(records.role(rnum).Hurt - 33));
-            records.role(rnum).Poison = std::max(0, (int)(records.role(rnum).Poison - 33));
+            campaign_->setRoleStat(rnum, RoleStat::CurrentHP, campaign_->view().roles[rnum].MaxHP);
+            campaign_->setRoleStat(rnum, RoleStat::CurrentMP, campaign_->view().roles[rnum].MaxMP);
+            campaign_->setRoleStat(rnum, RoleStat::PhyPower, inputs().content.maxPhysicalPower);
+            campaign_->setRoleStat(rnum, RoleStat::Hurt, std::max(0, (int)(campaign_->view().roles[rnum].Hurt - 33)));
+            campaign_->setRoleStat(rnum, RoleStat::Poison, std::max(0, (int)(campaign_->view().roles[rnum].Poison - 33)));
         }
     }
 }
@@ -168,9 +167,9 @@ void ScriptMachine::instruct_15()
     events_->emplace_back(GameOverEvent{});
 }
 
-int instruct_16(const GameStateView& state, int rnum, int jump1, int jump2)
+int instruct_16(ScriptStateView state, int rnum, int jump1, int jump2)
 {
-    return std::find(std::begin(state.teamList), std::end(state.teamList), rnum) != std::end(state.teamList) ? jump1 : jump2;
+    return std::find(std::begin(state.campaign.teamList), std::end(state.campaign.teamList), rnum) != std::end(state.campaign.teamList) ? jump1 : jump2;
 }
 
 void ScriptMachine::instruct_17(std::vector<int> list)
@@ -179,10 +178,10 @@ void ScriptMachine::instruct_17(std::vector<int> list)
     auto& state = inputs().state;
     if (list[0] == -2)
     {
-        list[0] = state.currentScene;
+        list[0] = state.exploration.currentScene;
     }
     records.sceneTiles(list[0])[list[1]][list[3]][list[2]] = list[4];
-    if (list[0] == state.currentScene)
+    if (list[0] == state.exploration.currentScene)
     {
         exploration_->setRefresh(1);
     }
@@ -190,10 +189,9 @@ void ScriptMachine::instruct_17(std::vector<int> list)
 
 int ScriptMachine::instruct_18(int inum, int jump1, int jump2)
 {
-    const ScriptCampaignAccess records((*campaign_));
     for (int i = 0; i < inputs().content.maxItemAmount; i++)
     {
-        if (records.inventory()[i].Number == inum)
+        if (campaign_->view().inventory[i].Number == inum)
         {
             return jump1;
         }
@@ -209,11 +207,11 @@ void ScriptMachine::instruct_19(int x, int y)
     events_->emplace_back(SceneRefreshEvent{});
 }
 
-int instruct_20(const GameStateView& state, int jump1, int jump2)
+int instruct_20(ScriptStateView state, int jump1, int jump2)
 {
     for (int i = 0; i < 6; i++)
     {
-        if (state.teamList[i] < 0)
+        if (state.campaign.teamList[i] < 0)
         {
             return jump2;
         }
@@ -225,20 +223,19 @@ void ScriptMachine::instruct_21(int rnum) { campaign_->removePartyMember(rnum); 
 
 void ScriptMachine::instruct_22()
 {
-    const ScriptCampaignAccess records((*campaign_));
 
     for (int i = 0; i < 6; i++)
     {
-        if (records.party()[i] >= 0)
+        if (campaign_->view().teamList[i] >= 0)
         {
-            records.role(records.party()[i]).CurrentMP = 0;
+            campaign_->setRoleStat(campaign_->view().teamList[i], RoleStat::CurrentMP, 0);
         }
     }
 }
 
-void ScriptMachine::instruct_23(int rnum, int poison) {
-    const ScriptCampaignAccess records((*campaign_));
-    records.role(rnum).UsePoi = poison;
+void ScriptMachine::instruct_23(int rnum, int poison)
+{
+    campaign_->setRoleStat(rnum, RoleStat::UsePoi, poison);
 }
 
 void instruct_24() { }
@@ -255,12 +252,12 @@ void ScriptMachine::instruct_26(int snum, int en, int add1, int add2, int add3)
     const ScriptCampaignAccess records((*campaign_));
     if (snum == -2)
     {
-        snum = inputs().state.currentScene;
+        snum = inputs().state.exploration.currentScene;
     }
     records.sceneEvents(snum)[en][2] += add1;
     records.sceneEvents(snum)[en][3] += add2;
     records.sceneEvents(snum)[en][4] += add3;
-    if (snum == inputs().state.currentScene)
+    if (snum == inputs().state.exploration.currentScene)
     {
         events_->emplace_back(SceneRefreshEvent{});
         exploration_->setRefresh(0);
@@ -273,18 +270,17 @@ void ScriptMachine::instruct_27(int en, int beginpic, int endpic)
     events_->emplace_back(SceneAnimationEvent{captureSceneImage(inputs().state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{en, beginpic, endpic, true}}});
     const int finalPicture = std::max(beginpic, endpic + 1);
     if (en == -1) exploration_->setPicture(finalPicture / 2);
-    else for (int i = 5; i <= 7; ++i) records.sceneEvents(inputs().state.currentScene)[en][i] = finalPicture;
+    else for (int i = 5; i <= 7; ++i) records.sceneEvents(inputs().state.exploration.currentScene)[en][i] = finalPicture;
 }
 
-int instruct_28(const GameStateView& state, int rnum, int e1, int e2, int jump1, int jump2)
+int instruct_28(ScriptStateView state, int rnum, int e1, int e2, int jump1, int jump2)
 {
-    return (state.roles[rnum].Ethics >= e1 && state.roles[rnum].Ethics <= e2) ? jump1 : jump2;
+    return (state.campaign.roles[rnum].Ethics >= e1 && state.campaign.roles[rnum].Ethics <= e2) ? jump1 : jump2;
 }
 
 int ScriptMachine::instruct_29(int rnum, int r1, int r2, int jump1, int jump2)
 {
-    const ScriptCampaignAccess records((*campaign_));
-    return mods::active(policy()).attackRequirementMet(records.role(rnum).Attack, r1, r2) ? jump1 : jump2;
+    return mods::active(inputs()).attackRequirementMet(campaign_->view().roles[rnum].Attack, r1, r2) ? jump1 : jump2;
 }
 
 void ScriptMachine::instruct_30(int x1, int y1, int x2, int y2)
@@ -294,16 +290,15 @@ void ScriptMachine::instruct_30(int x1, int y1, int x2, int y2)
     if (y2 != y1) exploration_->setFacing(y2 > y1 ? 3 : 0);
     exploration_->setScenePosition(y2, x2); exploration_->resetStep();
     exploration_->setCamera(y2, x2);
-    exploration_->setPicture(2501 + inputs().state.sceneFacing * 7);
+    exploration_->setPicture(2501 + inputs().state.exploration.sceneFacing * 7);
     exploration_->setRefresh(0);
 }
 
 int ScriptMachine::instruct_31(int moneynum, int jump1, int jump2)
 {
-    const ScriptCampaignAccess records((*campaign_));
     for (int i = 0; i < inputs().content.maxItemAmount; i++)
     {
-        if (records.inventory()[i].Number == inputs().content.moneyId && records.inventory()[i].Amount >= moneynum)
+        if (campaign_->view().inventory[i].Number == inputs().content.moneyId && campaign_->view().inventory[i].Amount >= moneynum)
         {
             return jump1;
         }
@@ -315,67 +310,61 @@ void ScriptMachine::instruct_32(int inum, int amount) { campaign_->changeItemQua
 
 void ScriptMachine::instruct_33(int rnum, int magicnum, int dismode)
 {
-    const ScriptCampaignAccess records((*campaign_));
     campaign_->learnMagic(rnum, magicnum);
     if (dismode == 0)
         events_->emplace_back(ScriptNoticeEvent{
-            cp950toutf8(records.role(rnum).Name, sizeof(records.role(rnum).Name)), "學會",
-            cp950toutf8(records.magic(magicnum).Name, sizeof(records.magic(magicnum).Name)), {}});
+            cp950toutf8(campaign_->view().roles[rnum].Name, sizeof(campaign_->view().roles[rnum].Name)), "學會",
+            cp950toutf8(campaign_->view().magics[magicnum].Name, sizeof(campaign_->view().magics[magicnum].Name)), {}});
 }
 
 void ScriptMachine::instruct_34(int rnum, int iq)
 {
-    const ScriptCampaignAccess records((*campaign_));
-    iq = std::min(iq, 100 - records.role(rnum).Aptitude);
-    records.role(rnum).Aptitude += iq;
+    iq = std::min(iq, 100 - campaign_->view().roles[rnum].Aptitude);
+    campaign_->changeRoleStat(rnum, RoleStat::Aptitude, iq);
     if (iq > 0) events_->emplace_back(ScriptNoticeEvent{
-        cp950toutf8(records.role(rnum).Name, sizeof(records.role(rnum).Name)), "資質增加", {}, iq});
+        cp950toutf8(campaign_->view().roles[rnum].Name, sizeof(campaign_->view().roles[rnum].Name)), "資質增加", {}, iq});
 }
 
 void ScriptMachine::instruct_35(int rnum, int magiclistnum, int magicnum, int exp)
 {
-    const ScriptCampaignAccess records((*campaign_));
 
     if (magiclistnum < 0 || magiclistnum > 9)
     {
         for (int i = 0; i < 10; i++)
         {
-            if (records.role(rnum).Magic[i] <= 0)
+            if (campaign_->view().roles[rnum].Magic[i] <= 0)
             {
-                records.role(rnum).Magic[i] = magicnum;
-                records.role(rnum).MagLevel[i] = exp;
+                campaign_->setMagicSlot(rnum, i, magicnum, exp);
                 break;
             }
         }
     }
     else
     {
-        records.role(rnum).Magic[magiclistnum] = magicnum;
-        records.role(rnum).MagLevel[magiclistnum] = exp;
+        campaign_->setMagicSlot(rnum, magiclistnum, magicnum, exp);
     }
 }
 
-int instruct_36(const GameStateView& state, int sexual, int jump1, int jump2)
+int instruct_36(ScriptStateView state, int sexual, int jump1, int jump2)
 {
     if (sexual > 255)
     {
-        return (state.x50[0x7000] == 0) ? jump1 : jump2;
+        return (state.scripts.x50[0x7000] == 0) ? jump1 : jump2;
     }
-    return (state.roles[0].Sexual == sexual) ? jump1 : jump2;
+    return (state.campaign.roles[0].Sexual == sexual) ? jump1 : jump2;
 }
 
 void ScriptMachine::instruct_37(int ethics)
 {
-    const ScriptCampaignAccess records((*campaign_));
 
-    records.role(0).Ethics += ethics;
-    if (records.role(0).Ethics > 100)
+    campaign_->changeRoleStat(0, RoleStat::Ethics, ethics);
+    if (campaign_->view().roles[0].Ethics > 100)
     {
-        records.role(0).Ethics = 100;
+        campaign_->setRoleStat(0, RoleStat::Ethics, 100);
     }
-    if (records.role(0).Ethics < 0)
+    if (campaign_->view().roles[0].Ethics < 0)
     {
-        records.role(0).Ethics = 0;
+        campaign_->setRoleStat(0, RoleStat::Ethics, 0);
     }
 }
 
@@ -384,7 +373,7 @@ void ScriptMachine::instruct_38(int snum, int layernum, int oldpic, int newpic)
     const ScriptCampaignAccess records((*campaign_));
     if (snum == -2)
     {
-        snum = inputs().state.currentScene;
+        snum = inputs().state.exploration.currentScene;
     }
     for (int i1 = 0; i1 < 64; i1++)
     {
@@ -396,32 +385,32 @@ void ScriptMachine::instruct_38(int snum, int layernum, int oldpic, int newpic)
             }
         }
     }
-    if (snum == inputs().state.currentScene)
+    if (snum == inputs().state.exploration.currentScene)
     {
         events_->emplace_back(SceneRefreshEvent{});
         exploration_->setRefresh(0);
     }
 }
 
-void ScriptMachine::instruct_39(int snum) {
-    const ScriptCampaignAccess records((*campaign_));
-    records.scene(snum).EnCondition = 0;
+void ScriptMachine::instruct_39(int snum)
+{
+    campaign_->setSceneEntryCondition(snum, 0);
 }
 
 void ScriptMachine::instruct_40(int director)
 {
     exploration_->setFacing(director);
-    exploration_->setPicture(2500 + inputs().state.sceneFacing * 7 + 1);
+    exploration_->setPicture(2500 + inputs().state.exploration.sceneFacing * 7 + 1);
     events_->emplace_back(SceneRefreshEvent{});
 }
 
 void ScriptMachine::instruct_41(int rnum, int inum, int amount) { campaign_->changePersonalItemQuantity(rnum, inum, amount); }
 
-int instruct_42(const GameStateView& state, int jump1, int jump2)
+int instruct_42(ScriptStateView state, int jump1, int jump2)
 {
     for (int i = 0; i < 6; i++)
     {
-        if (state.teamList[i] >= 0 && state.roles[state.teamList[i]].Sexual == 1)
+        if (state.campaign.teamList[i] >= 0 && state.campaign.roles[state.campaign.teamList[i]].Sexual == 1)
         {
             return jump1;
         }
@@ -436,74 +425,71 @@ void ScriptMachine::instruct_44(int enum1, int beginpic1, int endpic1, int enum2
     const ScriptCampaignAccess records((*campaign_));
     if (enum1 == -1)
     {
-        enum1 = inputs().state.currentEvent;
+        enum1 = inputs().state.control.currentEvent;
     }
     if (enum2 == -1)
     {
-        enum2 = inputs().state.currentEvent;
+        enum2 = inputs().state.control.currentEvent;
     }
-    records.sceneTiles(inputs().state.currentScene)[3][records.sceneEvents(inputs().state.currentScene)[enum1][10]][records.sceneEvents(inputs().state.currentScene)[enum1][9]] = enum1;
-    records.sceneTiles(inputs().state.currentScene)[3][records.sceneEvents(inputs().state.currentScene)[enum2][10]][records.sceneEvents(inputs().state.currentScene)[enum2][9]] = enum2;
+    records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum1][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum1][9]] = enum1;
+    records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum2][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum2][9]] = enum2;
     events_->emplace_back(SceneAnimationEvent{captureSceneImage(inputs().state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}}});
     int count = std::max(0, endpic1 - beginpic1 + 1);
-    records.sceneEvents(inputs().state.currentScene)[enum1][5] = beginpic1 + count;
-    records.sceneEvents(inputs().state.currentScene)[enum2][5] = beginpic2 + count;
+    records.sceneEvents(inputs().state.exploration.currentScene)[enum1][5] = beginpic1 + count;
+    records.sceneEvents(inputs().state.exploration.currentScene)[enum2][5] = beginpic2 + count;
 }
 
 void ScriptMachine::instruct_44e(int enum1, int beginpic1, int endpic1, int enum2, int beginpic2, int enum3, int beginpic3)
 {
     const ScriptCampaignAccess records((*campaign_));
-    records.sceneTiles(inputs().state.currentScene)[3][records.sceneEvents(inputs().state.currentScene)[enum1][10]][records.sceneEvents(inputs().state.currentScene)[enum1][9]] = enum1;
-    records.sceneTiles(inputs().state.currentScene)[3][records.sceneEvents(inputs().state.currentScene)[enum2][10]][records.sceneEvents(inputs().state.currentScene)[enum2][9]] = enum2;
-    records.sceneTiles(inputs().state.currentScene)[3][records.sceneEvents(inputs().state.currentScene)[enum3][10]][records.sceneEvents(inputs().state.currentScene)[enum3][9]] = enum3;
+    records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum1][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum1][9]] = enum1;
+    records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum2][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum2][9]] = enum2;
+    records.sceneTiles(inputs().state.exploration.currentScene)[3][records.sceneEvents(inputs().state.exploration.currentScene)[enum3][10]][records.sceneEvents(inputs().state.exploration.currentScene)[enum3][9]] = enum3;
     events_->emplace_back(SceneAnimationEvent{captureSceneImage(inputs().state), SceneAnimationKind::Pictures, 0, 0, 0, 0, {{enum1, beginpic1, endpic1 - beginpic1 + beginpic1}, {enum2, beginpic2, endpic1 - beginpic1 + beginpic2}, {enum3, beginpic3, endpic1 - beginpic1 + beginpic3}}});
     int count = std::max(0, endpic1 - beginpic1 + 1);
-    records.sceneEvents(inputs().state.currentScene)[enum1][5] = beginpic1 + count;
-    records.sceneEvents(inputs().state.currentScene)[enum2][5] = beginpic2 + count;
-    records.sceneEvents(inputs().state.currentScene)[enum3][5] = beginpic3 + count;
+    records.sceneEvents(inputs().state.exploration.currentScene)[enum1][5] = beginpic1 + count;
+    records.sceneEvents(inputs().state.exploration.currentScene)[enum2][5] = beginpic2 + count;
+    records.sceneEvents(inputs().state.exploration.currentScene)[enum3][5] = beginpic3 + count;
 }
 
 void ScriptMachine::instruct_45(int rnum, int speed)
 {
-    const ScriptCampaignAccess records((*campaign_));
-    records.role(rnum).Speed += speed;
+    campaign_->changeRoleStat(rnum, RoleStat::Speed, speed);
     events_->emplace_back(ScriptNoticeEvent{
-        cp950toutf8(records.role(rnum).Name, sizeof(records.role(rnum).Name)), "輕功增加", {}, speed});
+        cp950toutf8(campaign_->view().roles[rnum].Name, sizeof(campaign_->view().roles[rnum].Name)), "輕功增加", {}, speed});
 }
 
 void ScriptMachine::instruct_46(int rnum, int mp)
 {
-    const ScriptCampaignAccess records((*campaign_));
-    records.role(rnum).MaxMP += mp;
-    records.role(rnum).CurrentMP = records.role(rnum).MaxMP;
+    campaign_->changeRoleStat(rnum, RoleStat::MaxMP, mp);
+    campaign_->setRoleStat(rnum, RoleStat::CurrentMP, campaign_->view().roles[rnum].MaxMP);
     events_->emplace_back(ScriptNoticeEvent{
-        cp950toutf8(records.role(rnum).Name, sizeof(records.role(rnum).Name)), "內力增加", {}, mp});
+        cp950toutf8(campaign_->view().roles[rnum].Name, sizeof(campaign_->view().roles[rnum].Name)), "內力增加", {}, mp});
 }
 
 void ScriptMachine::instruct_47(int rnum, int attack)
 {
-    const ScriptCampaignAccess records((*campaign_));
-    records.role(rnum).Attack += attack;
+    campaign_->changeRoleStat(rnum, RoleStat::Attack, attack);
     events_->emplace_back(ScriptNoticeEvent{
-        cp950toutf8(records.role(rnum).Name, sizeof(records.role(rnum).Name)), "武力增加", {}, attack});
+        cp950toutf8(campaign_->view().roles[rnum].Name, sizeof(campaign_->view().roles[rnum].Name)), "武力增加", {}, attack});
 }
 
 void ScriptMachine::instruct_48(int rnum, int hp)
 {
-    const ScriptCampaignAccess records((*campaign_));
-    records.role(rnum).MaxHP += hp;
-    records.role(rnum).CurrentHP = records.role(rnum).MaxHP;
+    campaign_->changeRoleStat(rnum, RoleStat::MaxHP, hp);
+    campaign_->setRoleStat(rnum, RoleStat::CurrentHP, campaign_->view().roles[rnum].MaxHP);
     events_->emplace_back(ScriptNoticeEvent{
-        cp950toutf8(records.role(rnum).Name, sizeof(records.role(rnum).Name)), "生命增加", {}, hp});
+        cp950toutf8(campaign_->view().roles[rnum].Name, sizeof(campaign_->view().roles[rnum].Name)), "生命增加", {}, hp});
 }
 
-void ScriptMachine::instruct_49(int rnum, int mpProportion) {
-    const ScriptCampaignAccess records((*campaign_));
-     records.role(rnum).MPType = mpProportion; }
+void ScriptMachine::instruct_49(int rnum, int mpProportion)
+{
+    campaign_->setRoleStat(rnum, RoleStat::MPType, mpProportion);
+}
 
 int ScriptMachine::instruct_50(std::vector<int> list)
 {
-    if (mods::active(policy()).instruction50UsesItemCheck(list[0]))
+    if (mods::active(inputs()).instruction50UsesItemCheck(list[0]))
     {
         int p = 0;
         for (int i = 0; i < 5; i++)
@@ -519,40 +505,36 @@ void ScriptMachine::instruct_51() { instruct_1(inputs().content.softstarBeginTal
 
 void ScriptMachine::instruct_52()
 {
-    const ScriptCampaignAccess records((*campaign_));
-    events_->emplace_back(ScriptNoticeEvent{{}, "你的品德指數為：", {}, records.role(0).Ethics});
+    events_->emplace_back(ScriptNoticeEvent{{}, "你的品德指數為：", {}, campaign_->view().roles[0].Ethics});
 }
 
 void ScriptMachine::instruct_53()
 {
-    const ScriptCampaignAccess records((*campaign_));
-    events_->emplace_back(ScriptNoticeEvent{{}, "你的聲望指數為：", {}, records.role(0).Repute});
+    events_->emplace_back(ScriptNoticeEvent{{}, "你的聲望指數為：", {}, campaign_->view().roles[0].Repute});
 }
 
 void ScriptMachine::instruct_54()
 {
-    const ScriptCampaignAccess records((*campaign_));
 
     for (int i = 0; i <= 100; i++)
     {
-        records.scene(i).EnCondition = 0;
+        campaign_->setSceneEntryCondition(i, 0);
     }
-    records.scene(2).EnCondition = 2;
-    records.scene(38).EnCondition = 2;
-    records.scene(75).EnCondition = 1;
-    records.scene(80).EnCondition = 1;
+    campaign_->setSceneEntryCondition(2, 2);
+    campaign_->setSceneEntryCondition(38, 2);
+    campaign_->setSceneEntryCondition(75, 1);
+    campaign_->setSceneEntryCondition(80, 1);
 }
 
-int instruct_55(const GameStateView& state, int en, int Value, int jump1, int jump2)
+int instruct_55(ScriptStateView state, int en, int Value, int jump1, int jump2)
 {
-    return (state.sceneEvents[state.currentScene][en][2] == Value) ? jump1 : jump2;
+    return (state.campaign.sceneEvents[state.exploration.currentScene][en][2] == Value) ? jump1 : jump2;
 }
 
 void ScriptMachine::instruct_56(int repute)
 {
-    const ScriptCampaignAccess records((*campaign_));
-    records.role(0).Repute += repute;
-    if (records.role(0).Repute > 200 && records.role(0).Repute - repute <= 200)
+    campaign_->changeRoleStat(0, RoleStat::Repute, repute);
+    if (campaign_->view().roles[0].Repute > 200 && campaign_->view().roles[0].Repute - repute <= 200)
     {
         std::vector<int> list = { 70, 11, 0, 11, 0x3A4, -1, -1, 0x1F20, 0x1F20, 0x1F20, 0, 18, 21 };
         instruct_3(list);
@@ -567,32 +549,31 @@ void ScriptMachine::instruct_57()
 
 void ScriptMachine::instruct_59()
 {
-    const ScriptCampaignAccess records((*campaign_));
 
     for (int i = 1; i < 6; i++)
     {
-        records.party()[i] = -1;
+        campaign_->clearPartySlot(i);
     }
 }
 
-int instruct_60(const GameStateView& state, int snum, int en, int pic, int jump1, int jump2)
+int instruct_60(ScriptStateView state, int snum, int en, int pic, int jump1, int jump2)
 {
     if (snum == -2)
     {
-        snum = state.currentScene;
+        snum = state.exploration.currentScene;
     }
-    if (state.sceneEvents[snum][en][5] == pic || state.sceneEvents[snum][en][6] == pic || state.sceneEvents[snum][en][7] == pic)
+    if (state.campaign.sceneEvents[snum][en][5] == pic || state.campaign.sceneEvents[snum][en][6] == pic || state.campaign.sceneEvents[snum][en][7] == pic)
     {
         return jump1;
     }
     return jump2;
 }
 
-int instruct_61(const GameStateView& state, int jump1, int jump2)
+int instruct_61(ScriptStateView state, int jump1, int jump2)
 {
     for (int i = 11; i <= 24; i++)
     {
-        if (state.sceneEvents[state.currentScene][i][5] != 4664)
+        if (state.campaign.sceneEvents[state.exploration.currentScene][i][5] != 4664)
         {
             return jump2;
         }
@@ -614,9 +595,10 @@ void ScriptMachine::endAmi()
     events_->emplace_back(EndingEvent{filefunc::readFileToString(inputs().content.appPath + "list/end.txt")});
 }
 
-void ScriptMachine::instruct_63(int rnum, int sexual) {
-    const ScriptCampaignAccess records((*campaign_));
-     records.role(rnum).Sexual = sexual; }
+void ScriptMachine::instruct_63(int rnum, int sexual)
+{
+    campaign_->setRoleStat(rnum, RoleStat::Sexual, sexual);
+}
 
 void ScriptMachine::instruct_66(int musicnum)
 {
@@ -628,9 +610,9 @@ void ScriptMachine::instruct_67(int soundNumber)
     events_->emplace_back(SoundEvent{soundNumber});
 }
 
-int scriptValue(const GameStateView& state, int bit, int t, int x)
+int scriptValue(ScriptStateView state, int bit, int t, int x)
 {
-    return (t & (1 << bit)) ? state.x50[x] : x;
+    return (t & (1 << bit)) ? state.scripts.x50[x] : x;
 }
 
 int cutRegion(int x)
@@ -882,8 +864,8 @@ int ScriptMachine::instruct_50e(int code, int e1, int e2, int e3, int e4, int e5
         i = (uint16_t)e3 + (uint16_t)e4 * 0x10000;
         switch (t1)
         {
-        case scriptAddress::sceneX: exploration_->setScenePosition(e5, inputs().state.sceneY); break;
-        case scriptAddress::sceneY: exploration_->setScenePosition(inputs().state.sceneX, e5); break;
+        case scriptAddress::sceneX: exploration_->setScenePosition(e5, inputs().state.exploration.sceneY); break;
+        case scriptAddress::sceneY: exploration_->setScenePosition(inputs().state.exploration.sceneX, e5); break;
         }
         switch (i)
         {
@@ -913,16 +895,16 @@ int ScriptMachine::instruct_50e(int code, int e1, int e2, int e3, int e4, int e5
         i = (uint16_t)e3 + (uint16_t)e4 * 0x10000;
         switch (t1)
         {
-        case scriptAddress::scene: memory.word(e5) = inputs().state.currentScene; break;
-        case scriptAddress::sceneX: memory.word(e5) = inputs().state.sceneX; break;
-        case scriptAddress::sceneY: memory.word(e5) = inputs().state.sceneY; break;
-        case scriptAddress::worldX: memory.word(e5) = inputs().state.worldX; break;
-        case scriptAddress::worldY: memory.word(e5) = inputs().state.worldY; break;
+        case scriptAddress::scene: memory.word(e5) = inputs().state.exploration.currentScene; break;
+        case scriptAddress::sceneX: memory.word(e5) = inputs().state.exploration.sceneX; break;
+        case scriptAddress::sceneY: memory.word(e5) = inputs().state.exploration.sceneY; break;
+        case scriptAddress::worldX: memory.word(e5) = inputs().state.exploration.worldX; break;
+        case scriptAddress::worldY: memory.word(e5) = inputs().state.exploration.worldY; break;
         case scriptAddress::alwaysOne: memory.word(e5) = 1; break;
-        case scriptAddress::facing: memory.word(e5) = inputs().state.sceneFacing; break;
+        case scriptAddress::facing: memory.word(e5) = inputs().state.exploration.sceneFacing; break;
         case scriptAddress::scriptWord: memory.word(e5) = memory.word(28100); break;
-        case scriptAddress::aimX: memory.word(e5) = inputs().state.battleAimX; break;
-        case scriptAddress::aimY: memory.word(e5) = inputs().state.battleAimY; break;
+        case scriptAddress::aimX: memory.word(e5) = inputs().state.battle.battleAimX; break;
+        case scriptAddress::aimY: memory.word(e5) = inputs().state.battle.battleAimY; break;
         case scriptAddress::clock: memory.word(e5) = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - clockOrigin_).count() / 55 % 65536; break;
         }
         if (t1 - scriptAddress::inventory >= 0 && t1 - scriptAddress::inventory < 800)
@@ -940,7 +922,7 @@ int ScriptMachine::instruct_50e(int code, int e1, int e2, int e3, int e4, int e5
         if (t1 >= scriptAddress::battleField && t1 < scriptAddress::battleFieldEnd)
         {
             i = (t1 - scriptAddress::battleField) / 2;
-            memory.word(e5) = inputs().state.battleField[2][i % 64][i / 64];
+            memory.word(e5) = inputs().state.battle.battleField[2][i % 64][i / 64];
         }
     }
     break;
@@ -968,7 +950,7 @@ int ScriptMachine::instruct_50e(int code, int e1, int e2, int e3, int e4, int e5
     {    // Select aim
         e2 = scriptValue(inputs().state, 0, e1, e2);
         e3 = scriptValue(inputs().state, 1, e1, e3);
-        memory.word(e4) = inputs().state.battleField[2][inputs().state.battleAimX][inputs().state.battleAimY];
+        memory.word(e4) = inputs().state.battle.battleField[2][inputs().state.battle.battleAimX][inputs().state.battle.battleAimY];
     }
     break;
     case 30:
@@ -1054,7 +1036,7 @@ int ScriptMachine::instruct_50e(int code, int e1, int e2, int e3, int e4, int e5
         e4 = scriptValue(inputs().state, 1, e1, e4);
         e5 = scriptValue(inputs().state, 2, e1, e5);
         events_->emplace_back(ScriptPictureEvent{e2, e5, e3, e4,
-            mods::active(policy()).eventUsesWorldPictures(inputs().state.location, inputs().state.currentEvent)});
+            mods::active(inputs()).eventUsesWorldPictures(inputs().state.control.location, inputs().state.control.currentEvent)});
     }
     break;
     case 42:
@@ -1151,11 +1133,11 @@ int ScriptMachine::instruct_50e(int code, int e1, int e2, int e3, int e4, int e5
     return 0;
 }
 
-bool haveMagic(const GameStateView& state, int person, int mnum, int lv)
+bool haveMagic(ScriptStateView state, int person, int mnum, int lv)
 {
     for (int i = 0; i < 10; i++)
     {
-        if (state.roles[person].Magic[i] == mnum && state.roles[person].MagLevel[i] >= lv)
+        if (state.campaign.roles[person].Magic[i] == mnum && state.campaign.roles[person].MagLevel[i] >= lv)
         {
             return true;
         }
@@ -1197,29 +1179,28 @@ std::string replaceStr(const std::string& s, const std::string& srch, const std:
 
 void ScriptMachine::newTalk(int headnum, int talknum, int namenum, int place, int showhead, int color, int frame, const std::string& content, const std::string& disname)
 {
-    const ScriptCampaignAccess records((*campaign_));
     std::string text = content;
     if (text.empty())
     {
-        if (talknum >= 0) text = readTalk(policy(), talknum);
-        else if (talknum >= -32767) text = reinterpret_cast<const char*>(&inputs().state.x50[-talknum]);
+        if (talknum >= 0) text = readTalk(inputs(), talknum);
+        else if (talknum >= -32767) text = reinterpret_cast<const char*>(&inputs().state.scripts.x50[-talknum]);
     }
     std::string name = disname;
     if (name.empty())
     {
-        if (namenum > 0) name = readTalk(policy(), namenum);
+        if (namenum > 0) name = readTalk(inputs(), namenum);
         if (namenum == -2)
         {
             const int portrait = headnum >= 412 && headnum <= 429 ? 0 : headnum;
-            for (int role = 0; role < inputs().state.roleCount; ++role)
-                if (records.role(role).HeadNum == portrait || (role == 0 && portrait == 0))
+            for (int role = 0; role < inputs().state.campaign.roleCount; ++role)
+                if (campaign_->view().roles[role].HeadNum == portrait || (role == 0 && portrait == 0))
                 {
-                    name = cp950toutf8(records.role(role).Name, sizeof(records.role(role).Name));
+                    name = cp950toutf8(campaign_->view().roles[role].Name, sizeof(campaign_->view().roles[role].Name));
                     break;
                 }
         }
     }
-    text = replaceStr(text, "&&", cp950toutf8(records.role(0).Name, sizeof(records.role(0).Name)));
+    text = replaceStr(text, "&&", cp950toutf8(campaign_->view().roles[0].Name, sizeof(campaign_->view().roles[0].Name)));
     text = replaceStr(replaceStr(text, "$$", ""), "%%", "");
     events_->emplace_back(ExtendedDialogueEvent{std::move(text), std::move(name), headnum, place, showhead, color, frame});
 }

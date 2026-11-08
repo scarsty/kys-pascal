@@ -13,33 +13,33 @@ namespace kysppc
 
 namespace
 {
-std::vector<PartyMemberChoice> partyMembers(const GameView& game)
+std::vector<PartyMemberChoice> partyMembers(const ExplorationView& game)
 {
     std::vector<PartyMemberChoice> result;
     for (int slot = 0; slot < 6; ++slot)
     {
-        const int role = game.state.teamList[slot];
-        if (role >= 0 && role < game.state.roleCount)
-            result.push_back({slot, role, cp950toutf8(game.state.roles[role].Name, sizeof(game.state.roles[role].Name))});
+        const int role = game.state.campaign.teamList[slot];
+        if (role >= 0 && role < game.state.campaign.roleCount)
+            result.push_back({slot, role, cp950toutf8(game.state.campaign.roles[role].Name, sizeof(game.state.campaign.roles[role].Name))});
     }
     return result;
 }
 }
-ActionResult evaluateItemUse(const GameView& game, int item)
+ActionResult evaluateItemUse(const ExplorationView& game, int item)
 {
     auto availability = evaluateExplorationAction(game);
     if (!availability.accepted) return availability;
-    if (item < 0 || item >= game.state.itemCount || ownedItemQuantity(game, {item}) <= 0) return rejectAction("Item is not owned");
+    if (item < 0 || item >= game.state.campaign.itemCount || game.campaign.itemQuantity(item) <= 0) return rejectAction("Item is not owned");
     return {};
 }
-ItemUseChoices queryItemUse(const GameView& game, int item)
+ItemUseChoices queryItemUse(const ExplorationView& game, int item)
 {
     ItemUseChoices result;
     result.item = item;
     result.availability = evaluateItemUse(game, item);
     if (!result.availability.accepted) return result;
     const auto& s = game.state;
-    const auto& record = game.state.items[item];
+    const auto& record = game.state.campaign.items[item];
     result.type = record.ItemType;
     if (result.type < 0 || result.type > 4)
     {
@@ -48,7 +48,7 @@ ItemUseChoices queryItemUse(const GameView& game, int item)
     }
     result.needsRecipient = result.type >= 1 && result.type <= 3;
     result.requiresReplacement = (result.type == 1 || result.type == 2) && record.User >= 0;
-    if (result.requiresReplacement && record.User >= game.state.roleCount)
+    if (result.requiresReplacement && record.User >= game.state.campaign.roleCount)
     {
         result.availability = rejectAction("Item has an invalid current user");
         return result;
@@ -56,30 +56,30 @@ ItemUseChoices queryItemUse(const GameView& game, int item)
     for (const auto& member : partyMembers(game))
         if (result.needsRecipient)
         {
-            auto eligibility = result.type == 3 || canEquip(game, member.role, item)
+            auto eligibility = result.type == 3 || game.campaign.canEquip(member.role, item)
                 ? ActionResult{} : rejectAction("Role does not meet item requirements");
             const int slot = record.EquipType == 1 ? 1 : 0;
-            if ((result.type == 1 && game.state.roles[member.role].Equip[slot] >= game.state.itemCount) ||
-                (result.type == 2 && game.state.roles[member.role].PracticeBook >= game.state.itemCount))
+            if ((result.type == 1 && game.state.campaign.roles[member.role].Equip[slot] >= game.state.campaign.itemCount) ||
+                (result.type == 2 && game.state.campaign.roles[member.role].PracticeBook >= game.state.campaign.itemCount))
                 eligibility = rejectAction("Role has an invalid assigned item");
-            const bool transformation = eligibility.accepted && result.type != 3 && (item == 78 || item == 93) && game.state.roles[member.role].Sexual != 2;
+            const bool transformation = eligibility.accepted && result.type != 3 && (item == 78 || item == 93) && game.state.campaign.roles[member.role].Sexual != 2;
             result.recipients.push_back({member, std::move(eligibility), transformation});
         }
     if (result.type == 0)
     {
         if (record.Unknown7 > 0) result.script = record.Unknown7;
-        else if (game.state.location == 1)
+        else if (game.state.control.location == 1)
         {
             constexpr int dx[]{-1, 0, 0, 1}, dy[]{0, 1, -1, 0};
-            if (game.state.sceneFacing < 0 || game.state.sceneFacing > 3) { result.availability = rejectAction("Invalid facing"); return result; }
-            const int x = game.state.sceneX + dx[game.state.sceneFacing], y = game.state.sceneY + dy[game.state.sceneFacing];
+            if (game.state.exploration.sceneFacing < 0 || game.state.exploration.sceneFacing > 3) { result.availability = rejectAction("Invalid facing"); return result; }
+            const int x = game.state.exploration.sceneX + dx[game.state.exploration.sceneFacing], y = game.state.exploration.sceneY + dy[game.state.exploration.sceneFacing];
             if (x >= 0 && x < 64 && y >= 0 && y < 64)
             {
-                const int event = game.state.sceneTiles[game.state.currentScene][3][x][y];
-                if (event >= 0 && event < 200 && game.state.sceneEvents[game.state.currentScene][event][3] >= 0)
+                const int event = game.state.campaign.sceneTiles[game.state.exploration.currentScene][3][x][y];
+                if (event >= 0 && event < 200 && game.state.campaign.sceneEvents[game.state.exploration.currentScene][event][3] >= 0)
                 {
                     result.event = event;
-                    result.script = game.state.sceneEvents[game.state.currentScene][event][3];
+                    result.script = game.state.campaign.sceneEvents[game.state.exploration.currentScene][event][3];
                 }
             }
         }
@@ -88,7 +88,7 @@ ItemUseChoices queryItemUse(const GameView& game, int item)
     }
     return result;
 }
-ActionResult evaluateItemUse(const GameView& game, const UseItemAction& action)
+ActionResult evaluateItemUse(const ExplorationView& game, const UseItemAction& action)
 {
     const auto choices = queryItemUse(game, action.item);
     if (!choices.availability.accepted) return choices.availability;
@@ -103,43 +103,43 @@ ActionResult evaluateItemUse(const GameView& game, const UseItemAction& action)
 }
 ActionResult Game::useItem(const UseItemAction& action)
 {
-    auto& game = *runtime_;
-    auto evaluation = evaluateItemUse(game, action);
+    auto& runtime = *runtime_;
+    auto evaluation = evaluateItemUse(runtime, action);
     if (!evaluation.accepted) return evaluation;
-    const auto choices = queryItemUse(game, action.item);
-    auto& item = game.state.items[action.item];
-    game.control.currentItem = action.item;
+    const auto choices = queryItemUse(runtime, action.item);
+    auto& item = runtime.state.campaign.items[action.item];
+    runtime.control.currentItem = action.item;
     if (choices.type == 0)
     {
         if (choices.script >= 0)
         {
-            if (choices.event >= 0) { game.control.currentEvent = choices.event; game.exploration.setCamera(game.state.sceneX, game.state.sceneY); }
+            if (choices.event >= 0) { runtime.control.currentEvent = choices.event; runtime.exploration.setCamera(runtime.state.exploration.sceneX, runtime.state.exploration.sceneY); }
             invokeScript({choices.script, -1, true});
 
         }
         return {};
     }
     if (choices.type == 4) return {true, ActionStatus::NoEffect, "Hidden weapons require battle"};
-    auto& recipient = game.state.roles[action.recipient];
+    auto& recipient = runtime.state.campaign.roles[action.recipient];
     if (choices.type == 3)
     {
         const auto before = recipient;
-        game.campaign.applyItem(action.recipient, action.item);
-        game.campaign.changeItemQuantity(action.item, -1);
-        game.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, action.recipient, recipient, 1,
+        runtime.campaign.applyItem(action.recipient, action.item);
+        runtime.campaign.changeItemQuantity(action.item, -1);
+        runtime.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, action.recipient, recipient, 1,
             cp950toutf8(item.Name, sizeof(item.Name)), before});
         return {};
     }
-    return game.campaign.equip(action);
+    return runtime.campaign.equip(action);
 }
-PartySkillChoices queryPartySkill(const GameView& game, PartySkill skill)
+PartySkillChoices queryPartySkill(const ExplorationView& game, PartySkill skill)
 {
     PartySkillChoices result{evaluateExplorationAction(game)};
     if (skill < PartySkill::Medicine || skill > PartySkill::Detox) result.availability = rejectAction("Unknown party skill");
     if (result.availability.accepted) result.members = partyMembers(game);
     return result;
 }
-ActionResult evaluatePartySkill(const GameView& game, const UsePartySkillAction& action)
+ActionResult evaluatePartySkill(const ExplorationView& game, const UsePartySkillAction& action)
 {
     const auto choices = queryPartySkill(game, action.skill);
     if (!choices.availability.accepted) return choices.availability;
@@ -151,8 +151,9 @@ ActionResult evaluatePartySkill(const GameView& game, const UsePartySkillAction&
 }
 ActionResult Campaign::usePartySkill(const UsePartySkillAction& action)
 {
-    const auto evaluation = evaluatePartySkill(policy(), action);
-    if (!evaluation.accepted) return evaluation;
+    if (action.skill < PartySkill::Medicine || action.skill > PartySkill::Detox) return rejectAction("Unknown party skill");
+    if (action.actor < 0 || action.actor >= state_->roleCount || action.recipient < 0 || action.recipient >= state_->roleCount ||
+        !isPartyMember(action.actor) || !isPartyMember(action.recipient)) return rejectAction("Choose party members as actor and recipient");
     const int amount = action.skill == PartySkill::Medicine ? healPartyMember(action.actor, action.recipient)
         : detoxPartyMember(action.actor, action.recipient);
     return {true, amount > 0 ? ActionStatus::Completed : ActionStatus::NoEffect, {}};

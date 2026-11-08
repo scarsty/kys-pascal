@@ -13,6 +13,8 @@
 
 namespace kysppc
 {
+struct ScriptStateView;
+
 
 enum class TournamentStage { Challenge, Result, Recover, Reward };
 struct TournamentContinuation { TournamentStage stage = TournamentStage::Challenge; int round = 0, rewardLine = 0; };
@@ -109,8 +111,7 @@ struct StartingStatsDecision { uint64_t id; bool fixedStats; };
 struct BattleCommandDecision { uint64_t id; int actor; };
 using PendingDecision = std::variant<std::monostate, ScriptChoiceDecision, ScriptNumberDecision, ScriptTextDecision,
     ScriptAimDecision, CharacterNameDecision, StartingStatsDecision, BattleRosterDecision, BattleCommandDecision>;
-struct GameStateView;
-bool hasAutomaticWork(const GameStateView& state);
-bool needsGameInput(const GameStateView& state);
+bool hasAutomaticWork(ScriptStateView state);
+bool needsGameInput(ScriptStateView state);
 
 } // namespace kysppc

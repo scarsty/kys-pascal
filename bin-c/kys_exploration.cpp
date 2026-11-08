@@ -18,7 +18,7 @@ namespace kysppc
 bool Exploration::beginEvent(int event, int column, bool allowZero)
 {
     if (event < 0 || event >= 200) return false;
-    const int script = inputs().state.sceneEvents[data_->currentScene][event][column];
+    const int script = inputs().state.campaign.sceneEvents[data_->currentScene][event][column];
     if (script < 0 || (!allowZero && script == 0)) return false;
     transfer_.script = ScriptInvocation{script, -1, true};
 
@@ -27,32 +27,32 @@ bool Exploration::beginEvent(int event, int column, bool allowZero)
     return true;
 }
 
-ActionResult evaluateExplorationAction(const GameView& game)
+ActionResult evaluateExplorationAction(const ExplorationView& game)
 {
     const auto& state = game.state;
-    if (game.state.location != 0 && game.state.location != 1) return rejectAction("Action requires a world or scene");
-    if (game.state.currentEvent >= 0 || hasAutomaticWork(state) || needsGameInput(state))
+    if (game.state.control.location != 0 && game.state.control.location != 1) return rejectAction("Action requires a world or scene");
+    if (game.state.control.currentEvent >= 0 || hasAutomaticWork(state) || needsGameInput(state))
         return rejectAction("Finish the active event or game operation first");
-    if (game.state.location == 1 && (game.state.currentScene < 0 || game.state.currentScene >= game.state.sceneAmount))
+    if (game.state.control.location == 1 && (game.state.exploration.currentScene < 0 || game.state.exploration.currentScene >= game.state.campaign.sceneAmount))
         return rejectAction("Invalid current scene");
     return {};
 }
-ActionResult evaluateFacing(const GameView& game, int direction)
+ActionResult evaluateFacing(const ExplorationView& game, int direction)
 {
     if (direction < 0 || direction > 3) return rejectAction("Direction must be 0..3");
     return evaluateExplorationAction(game);
 }
-ActionResult evaluateStep(const GameView& game, int direction, StepMode mode)
+ActionResult evaluateStep(const ExplorationView& game, int direction, StepMode mode)
 {
     if (mode != StepMode::Keyboard && mode != StepMode::Path) return rejectAction("Unknown step mode");
     return evaluateFacing(game, direction);
 }
-ActionResult evaluateInteraction(const GameView& game, int item)
+ActionResult evaluateInteraction(const ExplorationView& game, int item)
 {
     const auto evaluation = evaluateExplorationAction(game);
     if (!evaluation.accepted) return evaluation;
-    if (game.state.location != 1) return rejectAction("Interaction requires a scene");
-    if (game.state.sceneFacing < 0 || game.state.sceneFacing > 3) return rejectAction("Invalid facing");
+    if (game.state.control.location != 1) return rejectAction("Interaction requires a scene");
+    if (game.state.exploration.sceneFacing < 0 || game.state.exploration.sceneFacing > 3) return rejectAction("Invalid facing");
     return item >= 0 ? evaluateItemUse(game, UseItemAction{item}) : ActionResult{};
 }
 
@@ -94,7 +94,7 @@ bool Exploration::checkEntrance()
     {
         return false;
     }
-    if (data_->entrance[x][y] >= 0 && data_->entrance[x][y] < inputs().state.sceneAmount)
+    if (data_->entrance[x][y] >= 0 && data_->entrance[x][y] < inputs().state.campaign.sceneAmount)
     {
         int snum = data_->entrance[x][y];
         if (!checkCanEnter(inputs(), snum))
@@ -106,8 +106,8 @@ bool Exploration::checkEntrance()
         data_->sceneFacing = data_->worldFacing;
         data_->worldFacing = 3 - data_->worldFacing;
         data_->sceneStep = 0;
-        data_->sceneX = inputs().state.scenes[data_->currentScene].EntranceX;
-        data_->sceneY = inputs().state.scenes[data_->currentScene].EntranceY;
+        data_->sceneX = inputs().state.campaign.scenes[data_->currentScene].EntranceX;
+        data_->sceneY = inputs().state.campaign.scenes[data_->currentScene].EntranceY;
         data_->sceneJumpGuardX = data_->sceneJumpGuardY = -1;
         beginEntry();
         return true;
@@ -117,8 +117,8 @@ bool Exploration::checkEntrance()
 
 bool Exploration::resolveTransition()
 {
-    if (inputs().state.location != 1) return false;
-    const auto& scene = inputs().state.scenes[data_->currentScene];
+    if (inputs().state.control.location != 1) return false;
+    const auto& scene = inputs().state.campaign.scenes[data_->currentScene];
     for (int i = 0; i < 3; ++i)
     {
         if (data_->sceneX == scene.ExitX[i] && data_->sceneY == scene.ExitY[i])
@@ -133,11 +133,11 @@ bool Exploration::resolveTransition()
         data_->sceneJumpGuardX = data_->sceneJumpGuardY = -1;
     if (data_->sceneJumpGuardX >= 0 || data_->sceneX != scene.JumpX1 || data_->sceneY != scene.JumpY1 || scene.JumpScene < 0)
         return false;
-    if (scene.JumpScene >= inputs().state.sceneAmount) throw std::runtime_error("Invalid jump scene");
+    if (scene.JumpScene >= inputs().state.campaign.sceneAmount) throw std::runtime_error("Invalid jump scene");
     events_->emplace_back(ScreenFadeEvent{true});
     bool worldEntrance = scene.MainEntranceX1 != 0;
     data_->currentScene = scene.JumpScene;
-    const auto& to = inputs().state.scenes[data_->currentScene];
+    const auto& to = inputs().state.campaign.scenes[data_->currentScene];
     data_->sceneX = worldEntrance ? to.EntranceX : to.JumpX2;
     data_->sceneY = worldEntrance ? to.EntranceY : to.JumpY2;
     data_->sceneJumpGuardX = data_->sceneX;
@@ -150,12 +150,12 @@ ActionResult Exploration::face(int direction)
 {
     const auto evaluation = evaluateFacing(inputs(), direction);
     if (!evaluation.accepted) return evaluation;
-    if (inputs().state.location == 0) data_->worldFacing = direction;
+    if (inputs().state.control.location == 0) data_->worldFacing = direction;
     else data_->sceneFacing = direction;
     return {};
 }
 
-bool worldTilePassable(const GameView& game, int x, int y)
+bool worldTilePassable(const ExplorationView& game, int x, int y)
 {
     return evaluateWorldStep(game, x, y).passable;
 }
@@ -168,7 +168,7 @@ StepResult Exploration::step(int direction, StepMode mode)
     if (!facing.accepted) return {false, false, false, facing};
     constexpr int dx[] = { -1, 0, 0, 1 }, dy[] = { 0, 1, -1, 0 };
     StepResult result;
-    if (inputs().state.location == 0)
+    if (inputs().state.control.location == 0)
     {
         int x = data_->worldX + dx[direction], y = data_->worldY + dy[direction];
         const auto tile = evaluateWorldStep(inputs(), x, y);
@@ -186,8 +186,8 @@ StepResult Exploration::step(int direction, StepMode mode)
     if (result.moved) { data_->sceneX = x; data_->sceneY = y; }
     data_->cameraX = data_->sceneX;
     data_->cameraY = data_->sceneY;
-    if (inputs().state.currentEvent < 0) data_->sceneRolePic = inputs().content.beginWalkPic + data_->sceneFacing * 7 + data_->sceneStep;
-    int event = inputs().state.sceneTiles[data_->currentScene][3][data_->sceneX][data_->sceneY];
+    if (inputs().state.control.currentEvent < 0) data_->sceneRolePic = inputs().content.beginWalkPic + data_->sceneFacing * 7 + data_->sceneStep;
+    int event = inputs().state.campaign.sceneTiles[data_->currentScene][3][data_->sceneX][data_->sceneY];
     result.event = beginEvent(event, 4, false);
     if (!result.event) result.transition = resolveTransition();
     if (result.event || result.transition) result.outcome.status = ActionStatus::Interrupted;
@@ -201,7 +201,7 @@ InteractionReport Exploration::interact(int item)
     result.item = item;
     result.outcome = evaluateInteraction(inputs(), item);
     if (!result.outcome.accepted) return result;
-    if (inputs().state.currentEvent < 0) data_->sceneRolePic = inputs().content.beginWalkPic + data_->sceneFacing * 7 + data_->sceneStep;
+    if (inputs().state.control.currentEvent < 0) data_->sceneRolePic = inputs().content.beginWalkPic + data_->sceneFacing * 7 + data_->sceneStep;
     if (item >= 0)
     {
         transfer_.item = UseItemAction{item};
@@ -211,20 +211,20 @@ InteractionReport Exploration::interact(int item)
         constexpr int dx[]{-1, 0, 0, 1}, dy[]{0, 1, -1, 0};
         const int x = data_->sceneX + dx[data_->sceneFacing], y = data_->sceneY + dy[data_->sceneFacing];
         if (x >= 0 && x < 64 && y >= 0 && y < 64)
-            result.interacted = beginEvent(inputs().state.sceneTiles[data_->currentScene][3][x][y], 2, true);
+            result.interacted = beginEvent(inputs().state.campaign.sceneTiles[data_->currentScene][3][x][y], 2, true);
     }
     return result;
 }
 
-ActionResult evaluateTeleport(const GameView& game, const TeleportAction& action)
+ActionResult evaluateTeleport(const ExplorationView& game, const TeleportAction& action)
 {
     auto validation = evaluateExplorationAction(game);
     if (!validation.accepted) return validation;
-    if (game.state.location != 0) return rejectAction("Teleport starts on the world map");
-    if (action.scene < -1 || action.scene >= game.state.sceneAmount) return rejectAction("Invalid teleport scene");
+    if (game.state.control.location != 0) return rejectAction("Teleport starts on the world map");
+    if (action.scene < -1 || action.scene >= game.state.campaign.sceneAmount) return rejectAction("Invalid teleport scene");
     if (action.scene >= 0)
     {
-        const auto& scene = game.state.scenes[action.scene];
+        const auto& scene = game.state.campaign.scenes[action.scene];
         if (!checkCanEnter(game, action.scene)) return rejectAction("Entry denied by the scene gate");
         if (scene.EntranceX < 0 || scene.EntranceX >= 64 || scene.EntranceY < 0 || scene.EntranceY >= 64)
             return rejectAction("Invalid scene entrance");
@@ -244,7 +244,7 @@ ActionResult Exploration::teleport(const TeleportAction& action)
         data_->worldX = action.x; data_->worldY = action.y;
         return {};
     }
-    const auto& scene = inputs().state.scenes[action.scene];
+    const auto& scene = inputs().state.campaign.scenes[action.scene];
     data_->worldX = scene.MainEntranceX1; data_->worldY = scene.MainEntranceY1;
     data_->currentScene = action.scene;
     data_->sceneStep = 0;
@@ -286,12 +286,12 @@ bool Exploration::advanceEntry(bool scriptsActive)
     else if (data_->sceneEntry->stage == SceneEntryStage::StandingEvent)
     {
         data_->sceneEntry->stage = SceneEntryStage::Complete;
-        int event = inputs().state.sceneTiles[data_->currentScene][3][data_->sceneX][data_->sceneY];
-        if (event >= 0 && inputs().state.sceneEvents[data_->currentScene][event][4] > 0)
+        int event = inputs().state.campaign.sceneTiles[data_->currentScene][3][data_->sceneX][data_->sceneY];
+        if (event >= 0 && inputs().state.campaign.sceneEvents[data_->currentScene][event][4] > 0)
         {
             transfer_.event = event;
             data_->cameraX = data_->sceneX; data_->cameraY = data_->sceneY;
-            transfer_.script = ScriptInvocation{inputs().state.sceneEvents[data_->currentScene][event][4]};
+            transfer_.script = ScriptInvocation{inputs().state.campaign.sceneEvents[data_->currentScene][event][4]};
         }
     }
     else { transfer_.event = -1; data_->sceneEntry.reset(); resolveTransition(); }
@@ -303,7 +303,7 @@ NavigationResult Exploration::navigateScene(int tx, int ty)
 {
     const auto availability = evaluateExplorationAction(inputs());
     if (!availability.accepted) return {false, {}, {}, {}, availability};
-    if (inputs().state.location != 1) return {false, {}, {}, {}, rejectAction("Scene navigation requires a scene")};
+    if (inputs().state.control.location != 1) return {false, {}, {}, {}, rejectAction("Scene navigation requires a scene")};
     if (tx < 0 || tx >= 64 || ty < 0 || ty >= 64) return {false, {}, {}, {}, rejectAction("Coordinates must be 0..63")};
     int previous[4096];
     std::fill(std::begin(previous), std::end(previous), -1);
@@ -353,7 +353,7 @@ NavigationResult Exploration::navigateWorld(int tx, int ty, int destinationScene
 {
     const auto availability = evaluateExplorationAction(inputs());
     if (!availability.accepted) return {false, {}, {}, {}, availability};
-    if (inputs().state.location != 0) return {false, {}, {}, {}, rejectAction("World navigation requires the world map")};
+    if (inputs().state.control.location != 0) return {false, {}, {}, {}, rejectAction("World navigation requires the world map")};
     if (tx < 0 || tx >= 480 || ty < 0 || ty >= 480) return {false, {}, {}, {}, rejectAction("World coordinates must be 0..479")};
     constexpr int dx[] = {-1, 0, 0, 1}, dy[] = {0, 1, -1, 0};
     std::vector<int> previous(480 * 480, -1);
@@ -440,7 +440,7 @@ NavigationResult Exploration::navigateWorld(int tx, int ty, int destinationScene
         if (step.transition) enteredScene = data_->currentScene;
         ++steps;
     }
-    return {destinationScene >= 0 ? transfer_.location.value_or(inputs().state.location) == 1 && data_->currentScene == destinationScene : inputs().state.location == 0 && data_->worldX == tx && data_->worldY == ty,
+    return {destinationScene >= 0 ? transfer_.location.value_or(inputs().state.control.location) == 1 && data_->currentScene == destinationScene : inputs().state.control.location == 0 && data_->worldX == tx && data_->worldY == ty,
             enteredScene,
             steps,
             "native world approach",
@@ -451,7 +451,7 @@ InteractionReport Exploration::approachEvent(int slot, int item)
 {
     const auto availability = evaluateInteraction(inputs(), item);
     if (!availability.accepted) return {false, slot, item, "approach event", availability};
-    if (inputs().state.location != 1) return {false, slot, item, "approach event", rejectAction("Interaction requires a scene")};
+    if (inputs().state.control.location != 1) return {false, slot, item, "approach event", rejectAction("Interaction requires a scene")};
     if (slot < -1 || slot >= 200) return {false, slot, item, "approach event", rejectAction("Invalid event slot")};
     if (item >= 0)
     {
@@ -493,7 +493,7 @@ InteractionReport Exploration::approachEvent(int slot, int item)
     {
         for (int y = 0; y < 64; ++y)
         {
-            if (inputs().state.sceneTiles[data_->currentScene][3][x][y] == slot)
+            if (inputs().state.campaign.sceneTiles[data_->currentScene][3][x][y] == slot)
             {
                 for (int d = 0; d < 4; ++d)
                 {
@@ -529,16 +529,16 @@ InteractionReport Exploration::approachEvent(int slot, int item)
 
 NavigationResult Exploration::navigate(int x, int y)
 {
-    return inputs().state.location == 0 ? navigateWorld(x, y) : navigateScene(x, y);
+    return inputs().state.control.location == 0 ? navigateWorld(x, y) : navigateScene(x, y);
 }
 NavigationResult Exploration::travel(int scene)
 {
-    if (inputs().state.location != 0) return {false, {}, {}, {}, rejectAction("Travel starts on world map")};
-    if (scene < 0 || scene >= inputs().state.sceneAmount) return {false, {}, {}, {}, rejectAction("Invalid scene ID")};
+    if (inputs().state.control.location != 0) return {false, {}, {}, {}, rejectAction("Travel starts on world map")};
+    if (scene < 0 || scene >= inputs().state.campaign.sceneAmount) return {false, {}, {}, {}, rejectAction("Invalid scene ID")};
     if (!checkCanEnter(inputs(), scene)) return {false, {}, {}, {}, rejectAction("Entry denied by the scene gate")};
-    if (inputs().state.scenes[scene].MainEntranceX1 <= 0 && inputs().state.scenes[scene].MainEntranceX2 <= 0)
+    if (inputs().state.campaign.scenes[scene].MainEntranceX1 <= 0 && inputs().state.campaign.scenes[scene].MainEntranceX2 <= 0)
         return {false, {}, {}, {}, rejectAction("Scene has no world entrance; use its linked scene transition")};
-    return navigateWorld(inputs().state.scenes[scene].MainEntranceX1, inputs().state.scenes[scene].MainEntranceY1, scene);
+    return navigateWorld(inputs().state.campaign.scenes[scene].MainEntranceX1, inputs().state.campaign.scenes[scene].MainEntranceY1, scene);
 }
 StepReport Exploration::steps(int direction, int count)
 {
@@ -561,9 +561,9 @@ StepReport Exploration::steps(int direction, int count)
 Exploration::Exploration(const GameContent& content, Campaign& campaign)
     : content_(content), campaign_(campaign), data_(std::make_unique<ExplorationData>()) {}
 Exploration::~Exploration() = default;
-void Exploration::bind(GameView view, std::vector<PresentationEvent>& events)
+void Exploration::bind(ExplorationView view, std::vector<PresentationEvent>& events)
 {
-    view_ = std::make_unique<GameView>(view); events_ = &events;
+    view_ = std::make_unique<ExplorationView>(view); events_ = &events;
 }
 
 void Exploration::setScenePosition(int x, int y) { data_->sceneX = x; data_->sceneY = y; }

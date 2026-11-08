@@ -96,23 +96,23 @@ InteractionReport Game::interact(int slot, int item)
     auto result = runtime_->exploration.approachEvent(slot, item);
     return finishInteraction(std::move(result), runtime_->exploration.takeTransfer());
 }
-StateObservation Game::observe() const { return observeGame(*runtime_, state().campaignStarted || state().characterCreation.has_value(), false); }
+StateObservation Game::observe() const { return observeGame(*runtime_, state().control.campaignStarted || state().control.characterCreation.has_value(), false); }
 ActionResult Game::saveAvailability() const { return evaluateGameSave(state()); }
 std::optional<BattleRosterDecision> Game::battleRoster() const { return queryBattleRoster(*runtime_); }
 
 PendingDecision Game::pendingDecision() const
 {
     const auto& s = state();
-    auto script = std::visit([](const auto& decision) -> PendingDecision { return decision; }, s.scriptContinuation.decision);
+    auto script = std::visit([](const auto& decision) -> PendingDecision { return decision; }, s.scripts.scriptContinuation.decision);
     if (!std::holds_alternative<std::monostate>(script)) return script;
-    if (const auto& creation = s.characterCreation)
+    if (const auto& creation = s.control.characterCreation)
     {
         if (creation->stage == CharacterCreationStage::Name) return CharacterNameDecision{creation->decision, creation->name};
         if (creation->stage == CharacterCreationStage::Stats) return StartingStatsDecision{creation->decision, creation->fixedStats};
     }
     if (auto roster = battleRoster()) return *roster;
-    if (s.battleControl && s.battleControl->stage == BattleControlStage::Command)
-        return BattleCommandDecision{s.battleControl->decision, s.battleControl->actor};
+    if (s.battle.battleControl && s.battle.battleControl->stage == BattleControlStage::Command)
+        return BattleCommandDecision{s.battle.battleControl->decision, s.battle.battleControl->actor};
     return std::monostate{};
 }
 
@@ -126,21 +126,21 @@ LegalActions Game::legalActions() const
     const bool exploration = evaluateExplorationAction(*runtime_).accepted;
     return {
         .invokeScript = idle,
-        .answerChoice = std::holds_alternative<ScriptChoiceDecision>(s.scriptContinuation.decision),
-        .newGame = idle && !s.campaignStarted,
-        .answerName = s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Name,
-        .answerStats = s.characterCreation && s.characterCreation->stage == CharacterCreationStage::Stats,
-        .answerNumber = std::holds_alternative<ScriptNumberDecision>(s.scriptContinuation.decision),
-        .answerText = std::holds_alternative<ScriptTextDecision>(s.scriptContinuation.decision),
-        .battleCommand = s.battleControl && s.battleControl->stage == BattleControlStage::Command,
+        .answerChoice = std::holds_alternative<ScriptChoiceDecision>(s.scripts.scriptContinuation.decision),
+        .newGame = idle && !s.control.campaignStarted,
+        .answerName = s.control.characterCreation && s.control.characterCreation->stage == CharacterCreationStage::Name,
+        .answerStats = s.control.characterCreation && s.control.characterCreation->stage == CharacterCreationStage::Stats,
+        .answerNumber = std::holds_alternative<ScriptNumberDecision>(s.scripts.scriptContinuation.decision),
+        .answerText = std::holds_alternative<ScriptTextDecision>(s.scripts.scriptContinuation.decision),
+        .battleCommand = s.battle.battleControl && s.battle.battleControl->stage == BattleControlStage::Command,
         .beginBattle = idle,
-        .answerBattleRoster = s.battleOperation && s.battleOperation->stage == BattleOperationStage::Roster,
-        .answerAim = std::holds_alternative<ScriptAimDecision>(s.scriptContinuation.decision),
+        .answerBattleRoster = s.battle.battleOperation && s.battle.battleOperation->stage == BattleOperationStage::Roster,
+        .answerAim = std::holds_alternative<ScriptAimDecision>(s.scripts.scriptContinuation.decision),
         .useItem = exploration,
         .partySkill = exploration,
         .step = exploration,
         .face = exploration,
-        .interact = exploration && s.location == 1,
+        .interact = exploration && s.control.location == 1,
     };
 }
 ActionResult Game::validateAction(const GameAction& action) const
@@ -152,7 +152,7 @@ ActionResult Game::validateAction(const GameAction& action) const
         else if constexpr (std::is_same_v<T, TeleportAction>) return evaluateTeleport(*runtime_, value);
         else if constexpr (std::is_same_v<T, ChangeGameSettingAction>) return evaluateGameSetting(*runtime_, value);
         else if constexpr (std::is_same_v<T, ReturnToTitleAction>)
-            return state().currentEvent >= 0 || hasAutomaticWork(state()) || needsGameInput(state()) ? rejectAction("Finish the active operation before returning to the title") : ActionResult{};
+            return state().control.currentEvent >= 0 || hasAutomaticWork(state()) || needsGameInput(state()) ? rejectAction("Finish the active operation before returning to the title") : ActionResult{};
         else if constexpr (std::is_same_v<T, UseItemAction>) return evaluateItemUse(*runtime_, value);
         else if constexpr (std::is_same_v<T, UsePartySkillAction>) return evaluatePartySkill(*runtime_, value);
         else if constexpr (std::is_same_v<T, StepAction>) return evaluateStep(*runtime_, value.direction, value.mode);
@@ -165,7 +165,7 @@ ActionResult Game::validateAction(const GameAction& action) const
         else if constexpr (std::is_same_v<T, BeginBattleAction>)
             return legalActions().beginBattle ? validateBattleEntry(*runtime_, value.battle) : rejectAction("Complete the pending game operation first");
         else if constexpr (std::is_same_v<T, InterruptBattleAutoAction>)
-            return state().battleControl ? ActionResult{} : rejectAction("No active battle controller");
+            return state().battle.battleControl ? ActionResult{} : rejectAction("No active battle controller");
         else if constexpr (std::is_same_v<T, BeginNewGameAction>)
             return legalActions().newGame ? ActionResult{} : rejectAction("A game is already started or has pending work");
         else if constexpr (std::is_same_v<T, InvokeScriptAction>)
@@ -250,13 +250,13 @@ void Game::applyScript(const ScriptTransfer& transfer)
 
 bool Game::advanceOperation()
 {
-    auto& game = *runtime_;
-    if (needsGameInput(game.state)) return false;
-    const auto depth = game.scripts.view().scriptContinuation.frames.size();
-    const bool scriptWaiting = game.battle.blocksScript(depth);
+    auto& runtime = *runtime_;
+    if (needsGameInput(runtime.state)) return false;
+    const auto depth = runtime.scripts.view().scriptContinuation.frames.size();
+    const bool scriptWaiting = runtime.battle.blocksScript(depth);
     if (!scriptWaiting)
     {
-        auto result = game.scripts.advance();
+        auto result = runtime.scripts.advance();
         applyScript(runtime_->scripts.takeTransfer());
         if (result.advanced)
         {
@@ -266,21 +266,21 @@ bool Game::advanceOperation()
                     beginBattle(control.battle, control.getexp, control.returnToScript, control.winJump, control.lossJump);
                 else if constexpr (std::is_same_v<T, ScriptReturned>)
                 {
-                    if (control.returnEvent) game.control.currentEvent = *control.returnEvent;
-                    game.exploration.setRefresh(1);
-                    game.presentationEvents.emplace_back(SceneRefreshEvent{});
+                    if (control.returnEvent) runtime.control.currentEvent = *control.returnEvent;
+                    runtime.exploration.setRefresh(1);
+                    runtime.presentationEvents.emplace_back(SceneRefreshEvent{});
                     if (control.checkSceneTransition) resolveTransition();
                 }
             }, result.control);
             return true;
         }
     }
-    if (game.battle.advanceBattleAttack() || game.battle.advanceBattleOperation() || game.battle.advanceBattleControl())
+    if (runtime.battle.advanceBattleAttack() || runtime.battle.advanceBattleOperation() || runtime.battle.advanceBattleControl())
     {
-        applyBattle(game.battle.takeTransfer());
+        applyBattle(runtime.battle.takeTransfer());
         return true;
     }
-    if (game.exploration.advanceEntry(!game.scripts.view().scriptContinuation.frames.empty()))
+    if (runtime.exploration.advanceEntry(!runtime.scripts.view().scriptContinuation.frames.empty()))
     {
         applyExploration(runtime_->exploration.takeTransfer());
         return true;

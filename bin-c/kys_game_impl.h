@@ -13,7 +13,6 @@
 
 namespace kysppc
 {
-
 // Private Game composition. No gameplay helper accepts or retrieves this type.
 
 struct Game::Impl
@@ -36,7 +35,7 @@ public:
     std::chrono::steady_clock::time_point clockOrigin = std::chrono::steady_clock::now();
     Impl()
     {
-        campaign.bind(view(), random, presentationEvents);
+        campaign.bind(random, presentationEvents);
         scripts.bind(view(), campaign, random, presentationEvents, exploration, battle, clockOrigin);
         battle.bind(view(), scripts);
         exploration.bind(view(), presentationEvents);
@@ -45,6 +44,10 @@ public:
     Impl& operator=(const Impl&) = delete;
     CampaignDerivedData derived{exploration.entrances()};
     operator RuleExecution() { return {view(), random}; }
+    operator RuleView() const { return {campaign.view(), content}; }
+    operator ScriptView() const { return {state, content}; }
+    operator BattleView() const { return {state, campaign, content}; }
+    operator ExplorationView() const { return {state, campaign, content, derived}; }
     operator GameView() const { return view(); }
     GameView view() const { return {state, campaign, content, derived}; }
 };

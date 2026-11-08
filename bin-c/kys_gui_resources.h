@@ -83,6 +83,8 @@ public:
     int displayedBattleMap = -1;
     int activeScene = -1;
     bool mapDirty = true;
+    bool sceneAnimationDirty = false;
+    bool battleSnapshotPrepared = false;
 
     uint8_t aCol[769] = { };
     uint8_t aCol1[769] = { };

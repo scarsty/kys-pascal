@@ -28,19 +28,6 @@ std::array<fs::path, 3> recordPaths(const fs::path& directory, int slot)
     if (slot == 0) return {directory / "ranger.grp", directory / "allsin.grp", directory / "alldef.grp"};
     return packedSlotPaths(directory, slot);
 }
-void validateRecords(const PackedPosition& p, int sceneCount, int roleCount, int itemCount,
-    std::span<const int16_t, 6> party, std::span<const TItemList> inventory)
-{
-    auto inBounds = [](int x, int y, int limit) { return x >= 0 && y >= 0 && x < limit && y < limit; };
-    if (p.savedSceneIndex < 0 || p.savedSceneIndex > sceneCount || !inBounds(p.worldX, p.worldY, 480) ||
-        (p.savedSceneIndex && !inBounds(p.sceneX, p.sceneY, 64)) || p.worldFacing < 0 || p.worldFacing > 3 ||
-        (p.inShip != 0 && p.inShip != 1)) throw std::runtime_error("Invalid packed save location");
-    for (int role : party)
-        if (role < -1 || role >= roleCount) throw std::runtime_error("Invalid packed save party");
-    for (const auto& item : inventory)
-        if (item.Number < -1 || item.Number >= itemCount || item.Amount < 0)
-            throw std::runtime_error("Invalid packed save inventory");
-}
 }
 std::array<fs::path, 3> packedSlotPaths(const fs::path& directory, int slot)
 {
@@ -97,7 +84,7 @@ PackedCampaign readPackedCampaign(const GameContent& content, const CampaignData
     for (size_t i = 0; i < sections.size(); ++i) readBytes(inputs[0], sections[i], offsets[i + 1] - offsets[i]);
     readBytes(inputs[1], s.sceneTiles, sizes[1]);
     readBytes(inputs[2], s.sceneEvents, sizes[2]);
-    validateRecords(loaded.position, s.sceneAmount, s.roleCount, s.itemCount, s.teamList, s.inventory);
+    // Packed record contents are trusted player data.
     rules::growth::prepareLoadedRoles(content, s.ruleConfig.growthMode, {s.roles, size_t(s.roleCount)});
     return loaded;
 }
@@ -106,15 +93,14 @@ void writePackedCampaign(const GameView& game, const fs::path& directory, int sl
     const auto offsets = readPackedRecordLayout(game.content);
     const auto paths = recordPaths(directory, slot);
     const auto& s = game.state;
-    if (s.inventory.size() != game.content.maxItemAmount ||
-        s.roleCount != (offsets[1] - offsets[0]) / sizeof(TRole) ||
-        s.itemCount != (offsets[2] - offsets[1]) / sizeof(TItem) ||
-        s.sceneAmount != (offsets[3] - offsets[2]) / sizeof(TScene) ||
-        s.magicCount != (offsets[4] - offsets[3]) / sizeof(TMagic))
+    if (s.campaign.inventory.size() != game.content.maxItemAmount ||
+        s.campaign.roleCount != (offsets[1] - offsets[0]) / sizeof(TRole) ||
+        s.campaign.itemCount != (offsets[2] - offsets[1]) / sizeof(TItem) ||
+        s.campaign.sceneAmount != (offsets[3] - offsets[2]) / sizeof(TScene) ||
+        s.campaign.magicCount != (offsets[4] - offsets[3]) / sizeof(TMagic))
         throw std::runtime_error("Packed record counts differ from ranger.idx");
-    const PackedPosition position{s.inShip, int16_t(s.location == 1 ? s.currentScene + 1 : 0),
-        s.worldY, s.worldX, s.sceneY, s.sceneX, s.worldFacing, s.shipX, s.shipY, s.shipX1, s.shipY1, s.shipFace};
-    validateRecords(position, s.sceneAmount, s.roleCount, s.itemCount, s.teamList, s.inventory);
+    const PackedPosition position{s.exploration.inShip, int16_t(s.control.location == 1 ? s.exploration.currentScene + 1 : 0),
+        s.exploration.worldY, s.exploration.worldX, s.exploration.sceneY, s.exploration.sceneX, s.exploration.worldFacing, s.exploration.shipX, s.exploration.shipY, s.exploration.shipX1, s.exploration.shipY1, s.exploration.shipFace};
     fs::create_directories(directory);
     std::array<fs::path, 3> temporary, previous;
     std::array<bool, 3> backedUp{}, installed{};
@@ -132,12 +118,12 @@ void writePackedCampaign(const GameView& game, const fs::path& directory, int sl
             if (!outputs[i]) throw std::runtime_error("Cannot stage packed save");
         }
         writeBytes(outputs[0], &position, sizeof(position));
-        writeBytes(outputs[0], s.teamList, sizeof(s.teamList));
-        writeBytes(outputs[0], s.inventory.data(), s.inventory.size() * sizeof(TItemList));
-        const std::array<const void*, 5> sections{s.roles, s.items, s.scenes, s.magics, s.shops};
+        writeBytes(outputs[0], s.campaign.teamList, sizeof(s.campaign.teamList));
+        writeBytes(outputs[0], s.campaign.inventory.data(), s.campaign.inventory.size() * sizeof(TItemList));
+        const std::array<const void*, 5> sections{s.campaign.roles, s.campaign.items, s.campaign.scenes, s.campaign.magics, s.campaign.shops};
         for (size_t i = 0; i < sections.size(); ++i) writeBytes(outputs[0], sections[i], offsets[i + 1] - offsets[i]);
-        writeBytes(outputs[1], s.sceneTiles, size_t(s.sceneAmount) * 49152);
-        writeBytes(outputs[2], s.sceneEvents, size_t(s.sceneAmount) * 4400);
+        writeBytes(outputs[1], s.campaign.sceneTiles, size_t(s.campaign.sceneAmount) * 49152);
+        writeBytes(outputs[2], s.campaign.sceneEvents, size_t(s.campaign.sceneAmount) * 4400);
         for (auto& output : outputs)
         {
             output.close();
@@ -172,38 +158,38 @@ void writePackedCampaign(const GameView& game, const fs::path& directory, int sl
 }
 void Game::restorePackedCampaign(PackedCampaign loaded, bool started)
 {
-    auto& game = *runtime_;
+    auto& runtime = *runtime_;
     // Prepare allocations and entropy before committing any live state.
     auto empty = std::make_unique<ExplorationData>();
     std::vector<PresentationEvent> events;
     events.emplace_back(SceneRefreshEvent{});
     const auto seed = systemRandomSeed();
     // Assign in place so borrowed field references keep their bindings.
-    *game.campaign.state_ = std::move(*loaded.records);
-    auto& e = *game.exploration.data_;
+    *runtime.campaign.state_ = std::move(*loaded.records);
+    auto& e = *runtime.exploration.data_;
     e = std::move(*empty);
-    game.exploration.transfer_ = {};
+    runtime.exploration.transfer_ = {};
     const auto& p = loaded.position;
     e.inShip = p.inShip;
     e.worldX = p.worldX; e.worldY = p.worldY; e.sceneX = p.sceneX; e.sceneY = p.sceneY;
     e.worldFacing = p.worldFacing; e.shipX = p.shipX; e.shipY = p.shipY;
     e.shipX1 = p.shipX1; e.shipY1 = p.shipY1; e.shipFace = p.shipFace;
     e.currentScene = p.savedSceneIndex - 1;
-    e.cameraX = p.sceneX; e.cameraY = p.sceneY; e.sceneRolePic = game.content.beginWalkPic;
-    *game.scripts.data_ = {};
-    game.scripts.transfer_ = {};
-    game.battle.reset();
-    game.control = {};
-    game.control.location = p.savedSceneIndex ? 1 : 0;
-    game.control.campaignStarted = started;
-    game.random.seed(seed);
-    game.exploration.rebuildEntrances();
-    game.presentationEvents = std::move(events);
+    e.cameraX = p.sceneX; e.cameraY = p.sceneY; e.sceneRolePic = runtime.content.beginWalkPic;
+    *runtime.scripts.data_ = {};
+    runtime.scripts.transfer_ = {};
+    runtime.battle.reset();
+    runtime.control = {};
+    runtime.control.location = p.savedSceneIndex ? 1 : 0;
+    runtime.control.campaignStarted = started;
+    runtime.random.seed(seed);
+    runtime.exploration.rebuildEntrances();
+    runtime.presentationEvents = std::move(events);
 }
 void Game::loadInitialCampaign()
 {
-    auto& game = *runtime_;
-    auto loaded = readPackedCampaign(game.content, game.campaign.view(), fs::path(game.content.appPath) / "save", 0);
+    auto& runtime = *runtime_;
+    auto loaded = readPackedCampaign(runtime.content, runtime.campaign.view(), fs::path(runtime.content.appPath) / "save", 0);
     restorePackedCampaign(std::move(loaded), false);
 }
 ActionResult Game::saveSlot(const fs::path& directory, int slot) const

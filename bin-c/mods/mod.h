@@ -1,11 +1,11 @@
 #pragma once
+#include "../kys_rule_view.h"
 
 #include "kys_rules.h"
 #include <span>
 
 namespace kysppc
 {
-struct GameView;
 class Campaign;
 struct GameContent;
 
@@ -61,7 +61,7 @@ public:
     virtual bool eventRequestsNumber(int event) const { return false; }
 };
 
-const Definition& active(const GameView& game);
+const Definition& active(RuleView game);
 const Definition& find(int version);
 void loadDefinition(GameContent& content, const std::string& iniPath);
 }    //namespace mods

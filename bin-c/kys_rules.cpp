@@ -102,18 +102,18 @@ void loadGameRules(GameContent& content, const std::string& iniPath)
     }
 }
 
-const CombatRules& battleRules(const GameView& inputs) { return mods::active(inputs).combat(); }
+const CombatRules& battleRules(RuleView inputs) { return mods::active(inputs).combat(); }
 
-int nextLevelExperience(const GameView& inputs, const TRole& role)
+int nextLevelExperience(RuleView inputs, const TRole& role)
 {
     return role.Level < 1 || role.Level >= inputs.content.maxLevel ? -1 : mods::active(inputs).progression().nextExperience(inputs, role);
 }
 
 int advanceRoleLevels(RuleExecution inputs, TRole& role) { return mods::active(inputs).progression().advance(inputs, role); }
 
-bool hasConfigurableGrowth(const GameView& inputs) { return mods::active(inputs).configurableGrowth(); }
-GrowthMode getGrowthMode(const GameView& inputs) { return inputs.state.ruleConfig.growthMode; }
-GrowthMaxPriority getGrowthMaxPriority(const GameView& inputs) { return inputs.state.ruleConfig.growthMaxPriority; }
+bool hasConfigurableGrowth(RuleView inputs) { return mods::active(inputs).configurableGrowth(); }
+GrowthMode getGrowthMode(RuleView inputs) { return inputs.campaign.ruleConfig.growthMode; }
+GrowthMaxPriority getGrowthMaxPriority(RuleView inputs) { return inputs.campaign.ruleConfig.growthMaxPriority; }
 
 const char* growthModeName(GrowthMode mode)
 {
@@ -137,7 +137,7 @@ const char* growthMaxPriorityName(GrowthMaxPriority priority)
     throw std::runtime_error("Invalid growth maximum priority");
 }
 
-GameRuleDescription describeGameRules(const GameView& inputs)
+GameRuleDescription describeGameRules(RuleView inputs)
 {
     GameRuleDescription out;
     out.profile = mods::active(inputs).ruleProfile();
@@ -150,12 +150,10 @@ GameRuleDescription describeGameRules(const GameView& inputs)
 
 int rulesRandomDraw(RuleExecution inputs, int bound) { return bound <= 1 || bound > 30000 ? 0 : inputs.random.next() % bound; }
 
-ActionResult evaluateGameSetting(const GameView& inputs, const ChangeGameSettingAction& action)
+namespace
 {
-    // Scheduler and growth choices are campaign settings, changed only between
-    // operations. A pending battle/script cannot change rules underneath itself.
-    if (inputs.state.location == 2 || hasAutomaticWork(inputs.state) || needsGameInput(inputs.state))
-        return rejectAction("Finish the active inputs operation before changing gameplay settings");
+ActionResult evaluateSettingValue(RuleView inputs, const ChangeGameSettingAction& action)
+{
     int maximum = 1, minimum = 0;
     switch (action.setting)
     {
@@ -172,9 +170,18 @@ ActionResult evaluateGameSetting(const GameView& inputs, const ChangeGameSetting
     if (action.value < minimum || action.value > maximum) return rejectAction("Gameplay setting value is out of range");
     return {};
 }
+}
+ActionResult evaluateGameSetting(const ExplorationView& inputs, const ChangeGameSettingAction& action)
+{
+    // Scheduler and growth choices are campaign settings, changed only between
+    // operations. A pending battle/script cannot change rules underneath itself.
+    if (inputs.state.control.location == 2 || hasAutomaticWork(inputs.state) || needsGameInput(inputs.state))
+        return rejectAction("Finish the active inputs operation before changing gameplay settings");
+    return evaluateSettingValue(inputs, action);
+}
 ActionResult Campaign::changeSetting(const ChangeGameSettingAction& action)
 {
-    const auto validation = evaluateGameSetting(policy(), action);
+    const auto validation = evaluateSettingValue(policy(), action);
     if (!validation.accepted) return validation;
     switch (action.setting)
     {

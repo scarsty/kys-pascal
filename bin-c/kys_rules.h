@@ -1,4 +1,5 @@
 #pragma once
+#include "kys_rule_view.h"
 
 #include "kys_records.h"
 
@@ -9,8 +10,6 @@
 
 namespace kysppc
 {
-struct GameStateView;
-struct GameView;
 class BattleSystem;
 struct RuleExecution;
 struct GameContent;
@@ -60,7 +59,7 @@ public:
     virtual MagicRuleInfo inspectMagic(const TRole*, const TMagic&, int trainedLevel) const = 0;
 };
 
-const CombatRules& battleRules(const GameView& inputs);
+const CombatRules& battleRules(RuleView inputs);
 
 struct LevelGrowth
 {
@@ -70,9 +69,9 @@ struct LevelGrowth
 enum class GrowthMode { Original, FixedRandom, Average, Maximum };
 enum class GrowthMaxPriority { Stats, Mp };
 
-bool hasConfigurableGrowth(const GameView& inputs);
-GrowthMode getGrowthMode(const GameView& inputs);
-GrowthMaxPriority getGrowthMaxPriority(const GameView& inputs);
+bool hasConfigurableGrowth(RuleView inputs);
+GrowthMode getGrowthMode(RuleView inputs);
+GrowthMaxPriority getGrowthMaxPriority(RuleView inputs);
 const char* growthModeName(GrowthMode mode);
 const char* growthMaxPriorityName(GrowthMaxPriority priority);
 
@@ -86,9 +85,9 @@ struct GameRuleDescription
     std::optional<std::string> levelStatCaps;
 };
 
-GameRuleDescription describeGameRules(const GameView& inputs);
+GameRuleDescription describeGameRules(RuleView inputs);
 void loadGameRules(GameContent& content, const std::string& iniPath);
-int nextLevelExperience(const GameView& inputs, const TRole& role);    // -1 at cap
+int nextLevelExperience(RuleView inputs, const TRole& role);    // -1 at cap
 int advanceRoleLevels(RuleExecution inputs, TRole& role);            // one settlement; zero when no level is due
 
 using RulesRandom = std::function<int(int)>;

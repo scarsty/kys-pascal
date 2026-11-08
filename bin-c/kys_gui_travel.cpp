@@ -69,10 +69,10 @@ int GuiMenus::teleport()
     {
         int scene = -1;
         int nearest = 19;
-        for (int i = 0; i < view.state.sceneAmount; i++)
+        for (int i = 0; i < view.state.campaign.sceneAmount; i++)
         {
-            int sx = view.state.scenes[i].MainEntranceX1;
-            int sy = view.state.scenes[i].MainEntranceY1;
+            int sx = view.state.campaign.scenes[i].MainEntranceX1;
+            int sy = view.state.campaign.scenes[i].MainEntranceY1;
             if (sx <= 0 || sx >= 480 || sy <= 0 || sy >= 480)
             {
                 continue;
@@ -93,23 +93,23 @@ int GuiMenus::teleport()
     {
         render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 50);
         overview.draw(render);
-        for (int i = 0; i < view.state.sceneAmount; i++)
+        for (int i = 0; i < view.state.campaign.sceneAmount; i++)
         {
-            int sx = view.state.scenes[i].MainEntranceX1;
-            int sy = view.state.scenes[i].MainEntranceY1;
+            int sx = view.state.campaign.scenes[i].MainEntranceX1;
+            int sy = view.state.campaign.scenes[i].MainEntranceY1;
             if (sx > 0 && sx < 480 && sy > 0 && sy < 480)
             {
                 auto point = overview.screenPosition(sx, sy);
                 render.drawRectangleWithoutFrame(render.surfaces().screen, point.x - 2, point.y - 2, 5, 5, 0xFFFFFFFF, 50);
             }
         }
-        auto player = overview.screenPosition(view.state.worldX, view.state.worldY);
+        auto player = overview.screenPosition(view.state.exploration.worldX, view.state.exploration.worldY);
         render.drawRectangleWithoutFrame(render.surfaces().screen, player.x - 2, player.y - 2, 5, 5, 0xFFFF0000, 50);
         if (hoverScene >= 0)
         {
-            auto point = overview.screenPosition(view.state.scenes[hoverScene].MainEntranceX1, view.state.scenes[hoverScene].MainEntranceY1);
+            auto point = overview.screenPosition(view.state.campaign.scenes[hoverScene].MainEntranceX1, view.state.campaign.scenes[hoverScene].MainEntranceY1);
             render.drawRectangleWithoutFrame(render.surfaces().screen, point.x - 2, point.y - 2, 5, 5, 0xFFFFFFFF, 50);
-            std::string name = cp950toutf8(view.state.scenes[hoverScene].Name, sizeof(view.state.scenes[hoverScene].Name));
+            std::string name = cp950toutf8(view.state.campaign.scenes[hoverScene].Name, sizeof(view.state.campaign.scenes[hoverScene].Name));
             int width = drawLength(name) * 10 + 7;
             int x = std::clamp(point.x + 7, 0, std::max(0, render.screenWidth() - width - 1));
             int y = std::clamp(point.y - 5, 0, std::max(0, render.screenHeight() - 29));
@@ -157,14 +157,14 @@ int GuiMenus::teleport()
                     auto tile = overview.mapPosition((float)mx, (float)my);
                     if (scene >= 0)
                     {
-                        tile = { view.state.scenes[scene].MainEntranceX1, view.state.scenes[scene].MainEntranceY1 };
+                        tile = { view.state.campaign.scenes[scene].MainEntranceX1, view.state.campaign.scenes[scene].MainEntranceY1 };
                     }
                     if (inRegion(tile.x, tile.y, 0, 0, 480, 480))
                     {
                         const auto result = owner.beginAction(TeleportAction{tile.x, tile.y, scene});
                         if (!result.accepted) { showSaveFailure(result); continue; }
                         session.driveGuiGameOperation();
-                        if (view.state.location == 1)
+                        if (view.state.control.location == 1)
                         {
                             saveGameSlot(owner, 11);
                             session.walkInScene();
@@ -189,7 +189,7 @@ int GuiMenus::teleport()
 
 int GuiMenus::teleportByList()
 {
-    if (view.state.sceneAmount <= 0)
+    if (view.state.campaign.sceneAmount <= 0)
     {
         return 0;
     }
@@ -197,19 +197,19 @@ int GuiMenus::teleportByList()
     std::vector<std::string> sceneMenu;
     std::vector<int> sceneIdx;
     std::vector<std::string> sortKey;
-    sceneMenu.reserve(view.state.sceneAmount);
-    sceneIdx.reserve(view.state.sceneAmount);
-    sortKey.reserve(view.state.sceneAmount);
+    sceneMenu.reserve(view.state.campaign.sceneAmount);
+    sceneIdx.reserve(view.state.campaign.sceneAmount);
+    sortKey.reserve(view.state.campaign.sceneAmount);
 
     // 仅显示当前可进入的场景，并提取排序键（末字符）
-    for (int i = 0; i < view.state.sceneAmount; i++)
+    for (int i = 0; i < view.state.campaign.sceneAmount; i++)
     {
         if (!owner.validateAction(TeleportAction{-1, -1, i}).accepted)
         {
             continue;
         }
         sceneIdx.push_back(i);
-        std::string nameStr = cp950toutf8(view.state.scenes[i].Name, sizeof(view.state.scenes[i].Name));
+        std::string nameStr = cp950toutf8(view.state.campaign.scenes[i].Name, sizeof(view.state.campaign.scenes[i].Name));
         if (drawLength(nameStr) <= 0)
         {
             nameStr = std::format("場景{}", i);
@@ -263,7 +263,7 @@ int GuiMenus::teleportByList()
     for (int i = 0; i < (int)sceneIdx.size(); i++)
     {
         int sc = sceneIdx[i];
-        std::string nameStr = cp950toutf8(view.state.scenes[sc].Name, sizeof(view.state.scenes[sc].Name));
+        std::string nameStr = cp950toutf8(view.state.campaign.scenes[sc].Name, sizeof(view.state.campaign.scenes[sc].Name));
         if (drawLength(nameStr) <= 0)
         {
             nameStr = std::format("場景{}", sc);

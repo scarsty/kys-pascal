@@ -209,7 +209,7 @@ void GuiSession::start()
     int menu = 0;
     auto paintTitle = [&]
     {
-        if (view.state.location == 3)
+        if (view.state.control.location == 3)
         {
             render.drawTitlePic(0, x, y);
             render.drawTitlePic(menu + 1, x, y + menu * 20);
@@ -291,7 +291,7 @@ void GuiSession::start()
                 if (menus.menuLoadAtBeginning() >= 0)
                 {
                     titleLayer.hide();
-                    if (view.state.location == 1)
+                    if (view.state.control.location == 1)
                     {
                         exploration.walkInScene();
                     }
@@ -302,7 +302,7 @@ void GuiSession::start()
                 titleLayer.hide();
                 if (startNewGame())
                 {
-                    if (view.state.location == 1) exploration.walkInScene();
+                    if (view.state.control.location == 1) exploration.walkInScene();
                     exploration.walk();
                 }
                 break;

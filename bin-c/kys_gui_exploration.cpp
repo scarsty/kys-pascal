@@ -57,15 +57,15 @@ static int signof(int x)
 
 StepResult GuiExplorationInput::stepGuiGame(int direction, StepMode mode)
 {
-    const int x = view.state.location == 0 ? view.state.worldX : view.state.sceneX;
-    const int y = view.state.location == 0 ? view.state.worldY : view.state.sceneY;
-    const int scene = view.state.currentScene, where = view.state.location;
+    const int x = view.state.control.location == 0 ? view.state.exploration.worldX : view.state.exploration.sceneX;
+    const int y = view.state.control.location == 0 ? view.state.exploration.worldY : view.state.exploration.sceneY;
+    const int scene = view.state.exploration.currentScene, where = view.state.control.location;
     const auto outcome = owner.beginAction(StepAction{direction, mode});
-    StepResult result{view.state.location == 0 ? (x != view.state.worldX || y != view.state.worldY) : (x != view.state.sceneX || y != view.state.sceneY),
-        hasAutomaticWork(view.state) || needsGameInput(view.state), where != view.state.location || scene != view.state.currentScene, outcome};
+    StepResult result{view.state.control.location == 0 ? (x != view.state.exploration.worldX || y != view.state.exploration.worldY) : (x != view.state.exploration.sceneX || y != view.state.exploration.sceneY),
+        hasAutomaticWork(view.state) || needsGameInput(view.state), where != view.state.control.location || scene != view.state.exploration.currentScene, outcome};
     animation.sceneIdle = false;
     if (result.outcome.accepted) session.driveGuiGameOperation();
-    result.transition = result.transition || where != view.state.location || scene != view.state.currentScene;
+    result.transition = result.transition || where != view.state.control.location || scene != view.state.exploration.currentScene;
     session.playGuiGameEvents();
     return result;
 }
@@ -125,7 +125,7 @@ int GuiMenus::waitAnyKey()
 
 void GuiExplorationInput::walk()
 {
-    if (view.state.location >= 3)
+    if (view.state.control.location >= 3)
     {
         return;
     }
@@ -144,7 +144,7 @@ void GuiExplorationInput::walk()
 
     while (true)
     {
-        if (view.state.location >= 3)
+        if (view.state.control.location >= 3)
         {
             break;
         }
@@ -164,7 +164,7 @@ void GuiExplorationInput::walk()
             next_time3 = now + 40;
         }
         // 每320ms步伐动画
-        if ((int)(now - next_time) > 0 && view.state.location == 0)
+        if ((int)(now - next_time) > 0 && view.state.control.location == 0)
         {
             if (walking == 0)
             {
@@ -278,11 +278,11 @@ void GuiExplorationInput::walk()
                 {
                     walking = 2;
                     int axp, ayp;
-                    input.getMapPositionFromScreen(axp, ayp, input.event().button.x, input.event().button.y, view.state.worldX, view.state.worldY);
+                    input.getMapPositionFromScreen(axp, ayp, input.event().button.x, input.event().button.y, view.state.exploration.worldX, view.state.exploration.worldY);
                     if (ayp >= 0 && ayp <= 479 && axp >= 0 && axp <= 479)
                     {
                         memset(navigation->pathCost, 0xFF, sizeof(navigation->pathCost));
-                        findWay(view.state.worldX, view.state.worldY);
+                        findWay(view.state.exploration.worldX, view.state.exploration.worldY);
                         gotoEntrance = -1;
                         if (view.content.buildY[axp][ayp] > 0 && view.derived.entrance[axp][ayp] < 0)
                         {
@@ -342,7 +342,7 @@ void GuiExplorationInput::walk()
                                 gotoEntrance = 3 - gotoEntrance;
                             }
                         }
-                        moveman(view.state.worldX, view.state.worldY, axp, ayp);
+                        moveman(view.state.exploration.worldX, view.state.exploration.worldY, axp, ayp);
                         navigation->currentStep = navigation->pathCost[axp][ayp] - 1;
                     }
                     else
@@ -371,7 +371,7 @@ void GuiExplorationInput::walk()
                     {
                         animation.mainMapStep = 1;
                     }
-                    stepGuiGame(view.state.worldFacing);
+                    stepGuiGame(view.state.exploration.worldFacing);
                 }
                 break;
             }
@@ -389,15 +389,15 @@ void GuiExplorationInput::walk()
                 else
                 {
                     animation.mainMapStill = 0;
-                    if (signof(navigation->pathX[navigation->currentStep] - view.state.worldX) < 0)
+                    if (signof(navigation->pathX[navigation->currentStep] - view.state.exploration.worldX) < 0)
                     {
                         owner.beginAction(FaceAction{0});
                     }
-                    else if (signof(navigation->pathX[navigation->currentStep] - view.state.worldX) > 0)
+                    else if (signof(navigation->pathX[navigation->currentStep] - view.state.exploration.worldX) > 0)
                     {
                         owner.beginAction(FaceAction{3});
                     }
-                    else if (signof(navigation->pathY[navigation->currentStep] - view.state.worldY) > 0)
+                    else if (signof(navigation->pathY[navigation->currentStep] - view.state.exploration.worldY) > 0)
                     {
                         owner.beginAction(FaceAction{1});
                     }
@@ -410,7 +410,7 @@ void GuiExplorationInput::walk()
                     {
                         animation.mainMapStep = 1;
                     }
-                    if (abs(view.state.worldX - navigation->pathX[navigation->currentStep]) + abs(view.state.worldY - navigation->pathY[navigation->currentStep]) != 1 || !stepGuiGame(view.state.worldFacing, StepMode::Path).moved)
+                    if (abs(view.state.exploration.worldX - navigation->pathX[navigation->currentStep]) + abs(view.state.exploration.worldY - navigation->pathY[navigation->currentStep]) != 1 || !stepGuiGame(view.state.exploration.worldFacing, StepMode::Path).moved)
                         walking = 0;
                     navigation->currentStep--;
                 }
@@ -419,7 +419,7 @@ void GuiExplorationInput::walk()
             }
             render.redraw();
             render.updateAllScreen();
-            if (view.state.location == 1)
+            if (view.state.control.location == 1)
             {
                 walking = 0;
                 animation.mainMapStep = 0;
@@ -435,7 +435,7 @@ void GuiExplorationInput::walk()
         }
 
         // 进入场景后行走
-        if (view.state.location == 1)
+        if (view.state.control.location == 1)
         {
             walkInScene();
         }
@@ -455,8 +455,8 @@ void GuiExplorationInput::walk()
             {
                 render.redraw();
                 int axp2, ayp2;
-                input.getMousePosition(axp2, ayp2, view.state.worldX, view.state.worldY);
-                TPosition pos = render.getPositionOnScreen(axp2, ayp2, view.state.worldX, view.state.worldY);
+                input.getMousePosition(axp2, ayp2, view.state.exploration.worldX, view.state.exploration.worldY);
+                TPosition pos = render.getPositionOnScreen(axp2, ayp2, view.state.exploration.worldX, view.state.exploration.worldY);
                 render.drawMPic(1, pos.x, pos.y, 0, 50, 0, 0);
                 render.updateAllScreen();
             }
@@ -475,7 +475,7 @@ bool GuiSession::startNewGame()
 {
     owner.beginAction(BeginNewGameAction{});
     driveGuiGameOperation();
-    return view.state.campaignStarted;
+    return view.state.control.campaignStarted;
 }
 
 int GuiExplorationInput::walkInScene()
@@ -490,11 +490,11 @@ int GuiExplorationInput::walkInScene()
 
     render.initialScene();
     render.drawScene();
-    showSceneName(view.state.currentScene);
+    showSceneName(view.state.exploration.currentScene);
 
     while (true)
     {
-        if (view.state.location != 1)
+        if (view.state.control.location != 1)
         {
             break;
         }
@@ -502,11 +502,7 @@ int GuiExplorationInput::walkInScene()
         // 每200ms NPC动画+换色
         if ((int)(now - next_time) > 0)
         {
-            ++animation.ambientFrame;
-            if (preferences.sceneAnimationMode != 0)
-            {
-                render.initialScene(1);
-            }
+            render.advanceSceneAnimation();
             if (walking == 0)
             {
                 localStillcount++;
@@ -522,7 +518,6 @@ int GuiExplorationInput::walkInScene()
             }
             next_time = now + 200;
             amiCount++;
-            render.changeCol();
         }
 
         // Drain input before rendering; a quick press/release still takes one step.
@@ -592,12 +587,12 @@ int GuiExplorationInput::walkInScene()
                     navigation->currentStep = 0;
                     walking = 0;
                     speed = 0;
-                    if (view.state.location == 0)
+                    if (view.state.control.location == 0)
                     {
-                        if (view.state.currentScene >= 0 && view.state.scenes[view.state.currentScene].ExitMusic >= 0)
+                        if (view.state.exploration.currentScene >= 0 && view.state.campaign.scenes[view.state.exploration.currentScene].ExitMusic >= 0)
                         {
                             audio.stopMusic();
-                            audio.playMusic(view.state.scenes[view.state.currentScene].ExitMusic, -1);
+                            audio.playMusic(view.state.campaign.scenes[view.state.exploration.currentScene].ExitMusic, -1);
                         }
                         render.redraw();
                         render.updateAllScreen();
@@ -614,29 +609,29 @@ int GuiExplorationInput::walkInScene()
                     {
                         walking = 2;
                         int axp, ayp;
-                        input.getMapPositionFromScreen(axp, ayp, input.event().button.x, input.event().button.y, view.state.sceneX, view.state.sceneY, view.state.sceneTiles[view.state.currentScene][4][view.state.sceneX][view.state.sceneY]);
+                        input.getMapPositionFromScreen(axp, ayp, input.event().button.x, input.event().button.y, view.state.exploration.sceneX, view.state.exploration.sceneY, view.state.campaign.sceneTiles[view.state.exploration.currentScene][4][view.state.exploration.sceneX][view.state.exploration.sceneY]);
                         if (ayp >= 0 && ayp <= 63 && axp >= 0 && axp <= 63)
                         {
                             memset(navigation->pathCost, 0xFF, sizeof(navigation->pathCost));
-                            findWay(view.state.sceneX, view.state.sceneY);
+                            findWay(view.state.exploration.sceneX, view.state.exploration.sceneY);
                             gotoevent_local = -1;
-                            if (view.state.sceneTiles[view.state.currentScene][3][axp][ayp] >= 0)
+                            if (view.state.campaign.sceneTiles[view.state.exploration.currentScene][3][axp][ayp] >= 0)
                             {
-                                if (abs(axp - view.state.sceneX) + abs(ayp - view.state.sceneY) == 1)
+                                if (abs(axp - view.state.exploration.sceneX) + abs(ayp - view.state.exploration.sceneY) == 1)
                                 {
-                                    if (axp < view.state.sceneX)
+                                    if (axp < view.state.exploration.sceneX)
                                     {
                                         owner.beginAction(FaceAction{0});
                                     }
-                                    if (axp > view.state.sceneX)
+                                    if (axp > view.state.exploration.sceneX)
                                     {
                                         owner.beginAction(FaceAction{3});
                                     }
-                                    if (ayp < view.state.sceneY)
+                                    if (ayp < view.state.exploration.sceneY)
                                     {
                                         owner.beginAction(FaceAction{2});
                                     }
-                                    if (ayp > view.state.sceneY)
+                                    if (ayp > view.state.exploration.sceneY)
                                     {
                                         owner.beginAction(FaceAction{1});
                                     }
@@ -684,7 +679,7 @@ int GuiExplorationInput::walkInScene()
                                     }
                                 }
                             }
-                            moveman(view.state.sceneX, view.state.sceneY, axp, ayp);
+                            moveman(view.state.exploration.sceneX, view.state.exploration.sceneY, axp, ayp);
                             navigation->currentStep = navigation->pathCost[axp][ayp] - 1;
                         }
                         else
@@ -713,7 +708,7 @@ int GuiExplorationInput::walkInScene()
                 localStillcount = 0;
                 if (speed == 1 || speed >= 5)
                 {
-                    auto step = stepGuiGame(view.state.sceneFacing);
+                    auto step = stepGuiGame(view.state.exploration.sceneFacing);
                     if (step.event || step.transition) walking = speed = 0;
                 }
                 break;
@@ -722,15 +717,15 @@ int GuiExplorationInput::walkInScene()
             {
                 if (navigation->currentStep >= 0)
                 {
-                    if (signof(navigation->pathY[navigation->currentStep] - view.state.sceneY) < 0)
+                    if (signof(navigation->pathY[navigation->currentStep] - view.state.exploration.sceneY) < 0)
                     {
                         owner.beginAction(FaceAction{2});
                     }
-                    else if (signof(navigation->pathY[navigation->currentStep] - view.state.sceneY) > 0)
+                    else if (signof(navigation->pathY[navigation->currentStep] - view.state.exploration.sceneY) > 0)
                     {
                         owner.beginAction(FaceAction{1});
                     }
-                    else if (signof(navigation->pathX[navigation->currentStep] - view.state.sceneX) > 0)
+                    else if (signof(navigation->pathX[navigation->currentStep] - view.state.exploration.sceneX) > 0)
                     {
                         owner.beginAction(FaceAction{3});
                     }
@@ -738,11 +733,11 @@ int GuiExplorationInput::walkInScene()
                     {
                         owner.beginAction(FaceAction{0});
                     }
-                    if (abs(view.state.sceneX - navigation->pathX[navigation->currentStep]) + abs(view.state.sceneY - navigation->pathY[navigation->currentStep]) != 1)
+                    if (abs(view.state.exploration.sceneX - navigation->pathX[navigation->currentStep]) + abs(view.state.exploration.sceneY - navigation->pathY[navigation->currentStep]) != 1)
                         walking = 0;
                     else
                     {
-                        auto step = stepGuiGame(view.state.sceneFacing, StepMode::Path);
+                        auto step = stepGuiGame(view.state.exploration.sceneFacing, StepMode::Path);
                         if (!step.moved || step.event || step.transition) walking = speed = 0;
                     }
                     navigation->currentStep--;
@@ -781,11 +776,11 @@ int GuiExplorationInput::walkInScene()
                 if (walking == 0)
                 {
                     int axp2, ayp2;
-                    input.getMousePosition(axp2, ayp2, view.state.sceneX, view.state.sceneY, view.state.sceneTiles[view.state.currentScene][4][view.state.sceneX][view.state.sceneY]);
+                    input.getMousePosition(axp2, ayp2, view.state.exploration.sceneX, view.state.exploration.sceneY, view.state.campaign.sceneTiles[view.state.exploration.currentScene][4][view.state.exploration.sceneX][view.state.exploration.sceneY]);
                     if (axp2 >= 0 && axp2 < 64 && ayp2 >= 0 && ayp2 < 64)
                     {
-                        TPosition pos = render.getPositionOnScreen(axp2, ayp2, view.state.sceneX, view.state.sceneY);
-                        render.drawMPic(1, pos.x, pos.y - view.state.sceneTiles[view.state.currentScene][4][axp2][ayp2], 0, 50, 0, 0);
+                        TPosition pos = render.getPositionOnScreen(axp2, ayp2, view.state.exploration.sceneX, view.state.exploration.sceneY);
+                        render.drawMPic(1, pos.x, pos.y - view.state.campaign.sceneTiles[view.state.exploration.currentScene][4][axp2][ayp2], 0, 50, 0, 0);
                     }
                 }
                 render.updateAllScreen();
@@ -807,20 +802,20 @@ void GuiExplorationInput::showSceneName(int snum)
     {
         return;
     }
-    std::string name = cp950toutf8(view.state.scenes[snum].Name, sizeof(view.state.scenes[snum].Name));
-    int nameLen = static_cast<int>(std::find(std::begin(view.state.scenes[snum].Name),
-                                       std::end(view.state.scenes[snum].Name), '\0')
-        - std::begin(view.state.scenes[snum].Name));
+    std::string name = cp950toutf8(view.state.campaign.scenes[snum].Name, sizeof(view.state.campaign.scenes[snum].Name));
+    int nameLen = static_cast<int>(std::find(std::begin(view.state.campaign.scenes[snum].Name),
+                                       std::end(view.state.campaign.scenes[snum].Name), '\0')
+        - std::begin(view.state.campaign.scenes[snum].Name));
     auto nameLayer = render.layer([&]
         {
             render.drawTextWithRectNoUpdate(name, preferences.centerX - nameLen * 5 + 7, 100,
                 nameLen * 10 + 6, render.colColor(5), render.colColor(7));
         });
     render.updateAllScreen();
-    if (view.state.scenes[snum].EntranceMusic >= 0)
+    if (view.state.campaign.scenes[snum].EntranceMusic >= 0)
     {
         audio.stopMusic();
-        audio.playMusic(view.state.scenes[snum].EntranceMusic, -1);
+        audio.playMusic(view.state.campaign.scenes[snum].EntranceMusic, -1);
     }
     SDL_Delay(500);
 }

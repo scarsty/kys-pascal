@@ -51,19 +51,19 @@ void GuiMenus::menuStatus()
 {
     render.updateAllScreen();
 
-    if (view.state.location == 2)
+    if (view.state.control.location == 2)
     {
-        const GuiBattleAim request{0, view.state.battleCursorX, view.state.battleCursorY, 32, 0, 0,
+        const GuiBattleAim request{0, view.state.battle.battleCursorX, view.state.battle.battleCursorY, 32, 0, 0,
             buildBattleSelection(view.state, 0, BattleSelectionMode::Occupied, 32)};
         const auto aim = selectGuiBattleAim(request);
         if (aim.accepted)
         {
-            const int actor = view.state.battleField[2][aim.x][aim.y];
-            if (actor >= 0 && actor < view.state.battleRoleCount)
+            const int actor = view.state.battle.battleField[2][aim.x][aim.y];
+            if (actor >= 0 && actor < view.state.battle.battleRoleCount)
             {
                 auto statusLayer = render.layer([&]
                     {
-                        showStatus(view.state.battleRoles[actor].rnum);
+                        showStatus(view.state.battle.battleRoles[actor].rnum);
                     });
                 render.updateAllScreen();
                 waitAnyKey();
@@ -77,9 +77,9 @@ void GuiMenus::menuStatus()
         int amount = 0;
         for (int i = 0; i < 6; i++)
         {
-            if (view.state.teamList[i] >= 0)
+            if (view.state.campaign.teamList[i] >= 0)
             {
-                menuStr[i] = cp950toutf8(view.state.roles[view.state.teamList[i]].Name, sizeof(view.state.roles[view.state.teamList[i]].Name));
+                menuStr[i] = cp950toutf8(view.state.campaign.roles[view.state.campaign.teamList[i]].Name, sizeof(view.state.campaign.roles[view.state.campaign.teamList[i]].Name));
                 amount++;
             }
         }
@@ -99,9 +99,9 @@ void GuiMenus::showStatusByTeam(int tnum)
     {
         return;
     }
-    if (view.state.teamList[tnum] >= 0)
+    if (view.state.campaign.teamList[tnum] >= 0)
     {
-        showStatus(view.state.teamList[tnum]);
+        showStatus(view.state.campaign.teamList[tnum]);
     }
 }
 
@@ -112,7 +112,7 @@ void GuiMenus::showStatus(int rnum)
 
 void GuiMenus::showStatus(int rnum, int x, int y)
 {
-    showStatus(rnum, view.state.roles[rnum], x, y);
+    showStatus(rnum, view.state.campaign.roles[rnum], x, y);
 }
 
 void GuiMenus::showStatus(int rnum, const TRole& role, int x, int y)
@@ -164,15 +164,15 @@ void GuiMenus::showStatus(int rnum, const TRole& role, int x, int y)
     int addatk = 0, adddef = 0, addspeed = 0;
     if (role.Equip[0] >= 0)
     {
-        addatk += view.state.items[role.Equip[0]].AddAttack;
-        adddef += view.state.items[role.Equip[0]].AddDefence;
-        addspeed += view.state.items[role.Equip[0]].AddSpeed;
+        addatk += view.state.campaign.items[role.Equip[0]].AddAttack;
+        adddef += view.state.campaign.items[role.Equip[0]].AddDefence;
+        addspeed += view.state.campaign.items[role.Equip[0]].AddSpeed;
     }
     if (role.Equip[1] >= 0)
     {
-        addatk += view.state.items[role.Equip[1]].AddAttack;
-        adddef += view.state.items[role.Equip[1]].AddDefence;
-        addspeed += view.state.items[role.Equip[1]].AddSpeed;
+        addatk += view.state.campaign.items[role.Equip[1]].AddAttack;
+        adddef += view.state.campaign.items[role.Equip[1]].AddDefence;
+        addspeed += view.state.campaign.items[role.Equip[1]].AddSpeed;
     }
 
     std::string buf;
@@ -282,14 +282,14 @@ void GuiMenus::showStatus(int rnum, const TRole& role, int x, int y)
         {
             int mnum = role.Magic[i];
             int levelIdx = role.MagLevel[i] / 100;    // 0-based index
-            std::string mname = cp950toutf8(view.state.magics[mnum].Name, sizeof(view.state.magics[mnum].Name));
+            std::string mname = cp950toutf8(view.state.campaign.magics[mnum].Name, sizeof(view.state.campaign.magics[mnum].Name));
             render.drawShadowText(mname, x + 335, y + 26 + 21 * i, render.colColor(0x5), render.colColor(0x7));
             buf = std::format("{:2d}", levelIdx + 1);
             render.drawEngShadowText(buf, x + 462, y + 26 + 21 * i, render.colColor(0x64), render.colColor(0x66));
-            int curPower = view.state.magics[mnum].Attack[levelIdx];
+            int curPower = view.state.campaign.magics[mnum].Attack[levelIdx];
             buf = std::format("{:4d}", curPower);
             render.drawEngShadowText(buf, x + 482, y + 26 + 21 * i, render.colColor(0x5), render.colColor(0x7));
-            int areaType = view.state.magics[mnum].AttAreaType;
+            int areaType = view.state.campaign.magics[mnum].AttAreaType;
             const char* areaStr = (areaType == 0) ? "點" : (areaType == 1) ? "線" :
                 (areaType == 2)                                            ? "十" :
                 (areaType == 3)                                            ? "面" :
@@ -303,18 +303,18 @@ void GuiMenus::showStatus(int rnum, const TRole& role, int x, int y)
     render.drawShadowText(strs[18], x + 335, y + 240, render.colColor(0x21), render.colColor(0x23));
     if (role.Equip[0] >= 0)
     {
-        render.drawBig5ShadowText(view.state.items[role.Equip[0]].Name, x + 180, y + 261, render.colColor(0x5), render.colColor(0x7));
+        render.drawBig5ShadowText(view.state.campaign.items[role.Equip[0]].Name, x + 180, y + 261, render.colColor(0x5), render.colColor(0x7));
     }
     if (role.Equip[1] >= 0)
     {
-        render.drawBig5ShadowText(view.state.items[role.Equip[1]].Name, x + 180, y + 282, render.colColor(0x5), render.colColor(0x7));
+        render.drawBig5ShadowText(view.state.campaign.items[role.Equip[1]].Name, x + 180, y + 282, render.colColor(0x5), render.colColor(0x7));
     }
 
     // 修炼秘笈
     if (role.PracticeBook >= 0)
     {
         int mlevel = 1;
-        int magicnum = view.state.items[role.PracticeBook].Magic;
+        int magicnum = view.state.campaign.items[role.PracticeBook].Magic;
         if (magicnum > 0)
         {
             for (int i = 0; i < 10; i++)
@@ -326,8 +326,8 @@ void GuiMenus::showStatus(int rnum, const TRole& role, int x, int y)
                 }
             }
         }
-        int needexp = mlevel * view.state.items[role.PracticeBook].NeedExp * (7 - role.Aptitude / 15);
-        render.drawBig5ShadowText(view.state.items[role.PracticeBook].Name, x + 345, y + 261, render.colColor(0x5), render.colColor(0x7));
+        int needexp = mlevel * view.state.campaign.items[role.PracticeBook].NeedExp * (7 - role.Aptitude / 15);
+        render.drawBig5ShadowText(view.state.campaign.items[role.PracticeBook].Name, x + 345, y + 261, render.colColor(0x5), render.colColor(0x7));
         if (mlevel == 10)
         {
             buf = std::format("{:5d}/=", (uint16_t)role.ExpForBook);
@@ -393,7 +393,7 @@ void GuiMenus::showStatus(int rnum, const TRole& role, int x, int y)
 
 void GuiMenus::showSimpleStatus(int rnum, int x, int y)
 {
-    showSimpleStatus(view.state.roles[rnum], x, y);
+    showSimpleStatus(view.state.campaign.roles[rnum], x, y);
 }
 
 void GuiMenus::showSimpleStatus(const TRole& role, int x, int y)

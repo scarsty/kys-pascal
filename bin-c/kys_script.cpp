@@ -32,7 +32,7 @@ ScriptAdvanceResult ScriptMachine::advanceTournament(ScriptFrame& frame)
         return {true, ScriptBattleRequest{102 + tournament.round * 2 + opponent, 0}};
     }
     case TournamentStage::Result:
-        if (inputs().state.battleResult != 1)
+        if (inputs().state.battle.battleResult != 1)
         {
             instruct_15();
             tournament.stage = TournamentStage::Reward;
@@ -53,14 +53,14 @@ ScriptAdvanceResult ScriptMachine::advanceTournament(ScriptFrame& frame)
         return {true, {}};
     case TournamentStage::Reward:
         // Preserve the original Where != 3 check, including defeat's Where=4.
-        if (inputs().state.location != 3 && tournament.rewardLine < 6)
+        if (inputs().state.control.location != 3 && tournament.rewardLine < 6)
         {
             const int line = tournament.rewardLine++;
             instruct_1(2884 + line, 0, line == 5 ? 1 : 3);
         }
         else
         {
-            if (inputs().state.location != 3) instruct_2(0x8F, 1);
+            if (inputs().state.control.location != 3) instruct_2(0x8F, 1);
             frame.tournament.reset();
             ++frame.pc;
         }
@@ -80,12 +80,12 @@ void ScriptMachine::beginScriptShop()
     decision.effect = ScriptChoiceEffect::Shop;
     decision.destination = shop;
     for (int slot = 0; slot < 5; ++slot)
-        if (inputs().state.shops[shop].Amount[slot] > 0)
+        if (inputs().state.campaign.shops[shop].Amount[slot] > 0)
         {
-            const int item = inputs().state.shops[shop].Item[slot];
-            if (item < 0 || item >= inputs().state.itemCount) throw std::runtime_error("Invalid shop item");
+            const int item = inputs().state.campaign.shops[shop].Item[slot];
+            if (item < 0 || item >= inputs().state.campaign.itemCount) throw std::runtime_error("Invalid shop item");
             decision.options.push_back(std::format("{:<20s}{:5d}",
-                cp950toutf8(inputs().state.items[item].Name, sizeof(inputs().state.items[item].Name)), inputs().state.shops[shop].Price[slot]));
+                cp950toutf8(inputs().state.campaign.items[item].Name, sizeof(inputs().state.campaign.items[item].Name)), inputs().state.campaign.shops[shop].Price[slot]));
             decision.values.push_back(slot);
         }
     instruct_1(0xB9E, 0x6F, 0);
@@ -118,7 +118,7 @@ void requireVariable(int index)
 }
 bool ScriptMachine::yieldExtendedScriptInput(const std::vector<int>& args)
 {
-    if (mods::active(policy()).instruction50UsesItemCheck(args[0])) return false;
+    if (mods::active(inputs()).instruction50UsesItemCheck(args[0])) return false;
     auto& continuation = data_->scriptContinuation;
     auto value = [&](int argument, int bit) { return scriptValue(inputs().state, bit, args[1], args[argument]); };
     switch (args[0])
@@ -128,10 +128,10 @@ bool ScriptMachine::yieldExtendedScriptInput(const std::vector<int>& args)
         if (args[5] != 0) return false;
         const int actor = value(2, 0), range = value(3, 1);
         requireVariable(args[4]);
-        if (actor < 0 || actor >= inputs().state.battleRoleCount || range < 0 ||
-            inputs().state.battleCursorX < 0 || inputs().state.battleCursorX >= 64 || inputs().state.battleCursorY < 0 || inputs().state.battleCursorY >= 64)
+        if (actor < 0 || actor >= inputs().state.battle.battleRoleCount || range < 0 ||
+            inputs().state.battle.battleCursorX < 0 || inputs().state.battle.battleCursorX >= 64 || inputs().state.battle.battleCursorY < 0 || inputs().state.battle.battleCursorY >= 64)
             throw std::runtime_error("Invalid script aim request");
-        continuation.decision = ScriptAimDecision{continuation.nextDecision++, actor, range, args[4], inputs().state.battleCursorX, inputs().state.battleCursorY};
+        continuation.decision = ScriptAimDecision{continuation.nextDecision++, actor, range, args[4], inputs().state.battle.battleCursorX, inputs().state.battle.battleCursorY};
         return true;
     }
     case 35:
@@ -176,7 +176,7 @@ bool ScriptMachine::yieldExtendedScriptInput(const std::vector<int>& args)
         return true;
     }
     case 43:
-        if (mods::active(policy()).eventRequestsNumber(value(2, 0)))
+        if (mods::active(inputs()).eventRequestsNumber(value(2, 0)))
         {
             for (int argument = 0; argument < 4; ++argument) data_->x50[0x7100 + argument] = value(argument + 3, argument + 1);
             continuation.decision = ScriptNumberDecision{continuation.nextDecision++, 0, 32767, 0, 10032, true};
@@ -186,7 +186,7 @@ bool ScriptMachine::yieldExtendedScriptInput(const std::vector<int>& args)
     case 50:
     {
         const int kind = value(2, 0), record = value(3, 1);
-        const int counts[] = {inputs().state.roleCount, inputs().state.itemCount, inputs().state.magicCount, inputs().state.sceneAmount};
+        const int counts[] = {inputs().state.campaign.roleCount, inputs().state.campaign.itemCount, inputs().state.campaign.magicCount, inputs().state.campaign.sceneAmount};
         if (kind < 0 || kind > 3) return false;
         if (record < 0 || record >= counts[kind]) throw std::runtime_error("Invalid script name record");
         const int maximum = value(5, 3);
@@ -252,10 +252,10 @@ ActionResult ScriptMachine::answer(const AnswerScriptChoice& reply)
         if (reply.index >= 0)
         {
             const int shop = decision.destination, slot = decision.values[reply.index];
-            const int price = inputs().state.shops[shop].Price[slot];
+            const int price = inputs().state.campaign.shops[shop].Price[slot];
             if (instruct_31(price, 1, 0) == 1)
             {
-                instruct_2(inputs().state.shops[shop].Item[slot], 1);
+                instruct_2(inputs().state.campaign.shops[shop].Item[slot], 1);
                 instruct_32(inputs().content.moneyId, -price);
                 campaign_->consumeShopStock(shop, slot);
                 instruct_1(0xBA0, 0x6F, 0);
@@ -329,10 +329,10 @@ ActionResult ScriptMachine::answer(const AnswerScriptText& reply)
     return {};
 }
 
-bool validScriptAimTarget(const GameView& game, const ScriptAimDecision& decision, int x, int y)
+bool validScriptAimTarget(const ScriptView& game, const ScriptAimDecision& decision, int x, int y)
 {
     return x >= 0 && x < 64 && y >= 0 && y < 64 &&
-        std::abs(x - decision.originX) + std::abs(y - decision.originY) <= decision.range && game.state.battleField[3][x][y] >= 0;
+        std::abs(x - decision.originX) + std::abs(y - decision.originY) <= decision.range && game.state.battle.battleField[3][x][y] >= 0;
 }
 ActionResult ScriptMachine::validate(const AnswerScriptAim& reply) const
 {
@@ -340,7 +340,7 @@ ActionResult ScriptMachine::validate(const AnswerScriptAim& reply) const
     if (!decision || decision->id != reply.decision) return rejectAction("No matching script aim decision");
     if (reply.cancel && ((reply.x == -1 && reply.y == -1) ||
         (reply.x == decision->originX && reply.y == decision->originY))) return {};
-    return validScriptAimTarget(policy(), *decision, reply.x, reply.y) ? ActionResult{} : rejectAction("Invalid script aim target");
+    return validScriptAimTarget(inputs(), *decision, reply.x, reply.y) ? ActionResult{} : rejectAction("Invalid script aim target");
 }
 ActionResult ScriptMachine::answer(const AnswerScriptAim& reply)
 {
@@ -350,7 +350,7 @@ ActionResult ScriptMachine::answer(const AnswerScriptAim& reply)
     battle_->setScriptAim(reply.x < 0 ? decision.originX : reply.x, reply.y < 0 ? decision.originY : reply.y);
     data_->x50[28927] = reply.cancel ? 0 : 1;
     battle_->setAnimationPosition(0, decision.range);
-    data_->x50[decision.destination] = inputs().state.battleField[2][inputs().state.battleAimX][inputs().state.battleAimY];
+    data_->x50[decision.destination] = inputs().state.battle.battleField[2][inputs().state.battle.battleAimX][inputs().state.battle.battleAimY];
     data_->scriptContinuation.frames.back().pc += 8;
     data_->scriptContinuation.decision = std::monostate{};
     return {true, reply.cancel ? ActionStatus::Canceled : ActionStatus::Completed, {}};
@@ -376,7 +376,7 @@ ScriptAdvanceResult ScriptMachine::advance()
         i += 1;
         break;
     case 1:
-        events_->emplace_back(DialogueEvent{readTalk(policy(), e[i + 1]), e[i + 2], e[i + 3]});
+        events_->emplace_back(DialogueEvent{readTalk(inputs(), e[i + 1]), e[i + 2], e[i + 3]});
         i += 4;
         break;
     case 2:
@@ -424,7 +424,7 @@ ScriptAdvanceResult ScriptMachine::advance()
         i += 2;
         break;
     case 11:
-        continuation.decision = ScriptChoiceDecision{continuation.nextDecision++, mods::active(policy()).confirmationPrompt(), {" 否", " 是"}, true,
+        continuation.decision = ScriptChoiceDecision{continuation.nextDecision++, mods::active(inputs()).confirmationPrompt(), {" 否", " 是"}, true,
             e[i + 1], e[i + 2], 3};
         return {true, {}};
     case 12:
@@ -594,10 +594,10 @@ ScriptAdvanceResult ScriptMachine::advance()
             list[j] = e[i + 1 + j];
         }
         if (yieldExtendedScriptInput(list)) return {true, {}};
-        if (list[0] == 43 && !mods::active(policy()).instruction50UsesItemCheck(list[0]))
+        if (list[0] == 43 && !mods::active(inputs()).instruction50UsesItemCheck(list[0]))
         {
             const int child = scriptValue(inputs().state, 0, list[1], list[2]);
-            if (child != 201 && child != 202 && !mods::active(policy()).eventRequestsNumber(child))
+            if (child != 201 && child != 202 && !mods::active(inputs()).eventRequestsNumber(child))
             {
                 for (int arg = 0; arg < 4; ++arg)
                     data_->x50[0x7100 + arg] = scriptValue(inputs().state, arg + 1, list[1], list[arg + 3]);
@@ -693,14 +693,13 @@ ScriptAdvanceResult ScriptMachine::advance()
 
 ScriptMachine::ScriptMachine(const GameContent& content) : content_(content), data_(std::make_unique<ScriptData>()) {}
 ScriptMachine::~ScriptMachine() = default;
-void ScriptMachine::bind(GameView view, Campaign& campaign, GameplayRandom& random,
+void ScriptMachine::bind(ScriptView view, Campaign& campaign, GameplayRandom& random,
     std::vector<PresentationEvent>& events, Exploration& exploration, BattleSystem& battle,
     std::chrono::steady_clock::time_point clock)
 {
-    view_ = std::make_unique<GameView>(view); campaign_ = &campaign; random_ = &random;
+    view_ = std::make_unique<ScriptView>(view); campaign_ = &campaign; random_ = &random;
     events_ = &events; exploration_ = &exploration; battle_ = &battle; clockOrigin_ = clock;
 }
-RuleExecution ScriptMachine::policy() const { return {inputs(), *random_}; }
 
 void ScriptMachine::resumeBattle(size_t depth, bool victory, int winJump, int lossJump)
 {

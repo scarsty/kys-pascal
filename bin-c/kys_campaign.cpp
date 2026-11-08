@@ -11,11 +11,11 @@ namespace kysppc
 {
 Campaign::Campaign(const GameContent& content) : content_(content), state_(std::make_unique<CampaignData>()) {}
 Campaign::~Campaign() = default;
-void Campaign::bind(GameView view, GameplayRandom& random, std::vector<PresentationEvent>& events)
+void Campaign::bind(GameplayRandom& random, std::vector<PresentationEvent>& events)
 {
-    view_ = std::make_unique<GameView>(view); random_ = &random; events_ = &events;
+    random_ = &random; events_ = &events;
 }
-RuleExecution Campaign::policy() const { return {inputs(), *random_}; }
+RuleExecution Campaign::policy() const { return {{*state_, content_}, *random_}; }
 void Campaign::initialize()
 {
     state_->maxAddPro = content_.initialMaxAddPro;
@@ -124,6 +124,8 @@ void Campaign::initializeSceneAnimation(int scene)
         if (event[7] < event[6]) event[5] = event[7] + (event[8] * 2) % (event[6] - event[7] + 2);
 }
 void Campaign::setMagicAttack(int magic, int level, int value) { state_->magics[magic].Attack[level] = value; }
+void Campaign::setSceneEntryCondition(int scene, int condition) { state_->scenes[scene].EnCondition = condition; }
+void Campaign::clearPartySlot(int slot) { state_->teamList[slot] = -1; }
 void Campaign::setMagicMoveDistance(int magic, int level, int value) { state_->magics[magic].MoveDistance[level] = value; }
 void Campaign::setMagicAttackDistance(int magic, int level, int value) { state_->magics[magic].AttDistance[level] = value; }
 void Campaign::setMagicArea(int magic, int value) { state_->magics[magic].AttAreaType = value; }
@@ -152,7 +154,7 @@ bool Campaign::rollStartingStats(const std::string& name)
 void Campaign::startGrowthCampaign(uint32_t seed) { rules::growth::startCampaign(policy(), state_->roles, seed); }
 void Campaign::finishCharacterCreation(const std::string& name)
 {
-    mods::active(inputs()).finishCharacterCreation(*this, content_, name, random_->state());
+    mods::active(policy()).finishCharacterCreation(*this, content_, name, random_->state());
 }
 bool Campaign::canEquip(int rnum, int inum) const
 {

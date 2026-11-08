@@ -87,9 +87,9 @@ void GuiMenus::saveSystemToggleSettings()
 {
     saveToggleOptionToIni("system", "SIMPLE", preferences.simple);
     saveToggleOptionToIni("system", "FULLSCREEN", preferences.fullscreen);
-    saveToggleOptionToIni("system", "SEMIREAL", view.state.semiRealTime);
+    saveToggleOptionToIni("system", "SEMIREAL", view.state.campaign.semiRealTime);
     saveToggleOptionToIni("system", "TOUCH_WALK", preferences.touchWalk);
-    saveToggleOptionToIni("constant", "MAX_ADD_PRO", view.state.maxAddPro);
+    saveToggleOptionToIni("constant", "MAX_ADD_PRO", view.state.campaign.maxAddPro);
     saveToggleOptionToIni("system", "SHOW_SUBSCENE_NAME", preferences.showSubsceneName);
     saveToggleOptionToIni("system", "SHOW_BATTLE_HP", preferences.showBattleHp);
     saveToggleOptionToIni("system", "WMP_4_PIC", preferences.wmp4Pic);
@@ -307,8 +307,8 @@ void GuiMenus::menuSettings()
             audio.setVolume(preferences.volume, preferences.soundVolume);
             return true;
         case 5:
-            owner.beginAction(ChangeGameSettingAction{GameSetting::ExperienceRate, clampSetting((int)std::lround(view.state.expRate) + delta, 1, 100)});
-            saveOptionToIni("system", "EXP_RATE", std::to_string((int)std::lround(view.state.expRate)));
+            owner.beginAction(ChangeGameSettingAction{GameSetting::ExperienceRate, clampSetting((int)std::lround(view.state.campaign.expRate) + delta, 1, 100)});
+            saveOptionToIni("system", "EXP_RATE", std::to_string((int)std::lround(view.state.campaign.expRate)));
             return true;
         default:
             return false;
@@ -330,13 +330,13 @@ void GuiMenus::menuSettings()
             formatNumericState(preferences.battleSpeed),
             formatNumericState(preferences.volume),
             formatNumericState(preferences.soundVolume),
-            formatNumericState((int)std::lround(view.state.expRate)),
+            formatNumericState((int)std::lround(view.state.campaign.expRate)),
             preferences.simple ? "简體" : "繁體",
             preferences.fullscreen ? "打開" : "關閉",
-            view.state.semiRealTime ? "打開" : "關閉",
+            view.state.campaign.semiRealTime ? "打開" : "關閉",
             preferences.touchWalk ? "打開" : "關閉",
             preferences.showBattleHp ? "打開" : "關閉",
-            hasConfigurableGrowth(view) ? growthSettingLabel() : view.state.maxAddPro ? "打開" : "關閉",
+            hasConfigurableGrowth(view) ? growthSettingLabel() : view.state.campaign.maxAddPro ? "打開" : "關閉",
             preferences.showSubsceneName ? "打開" : "關閉",
             preferences.wmp4Pic ? "打開" : "關閉",
             preferences.expandGround ? "打開" : "關閉",
@@ -532,7 +532,7 @@ void GuiMenus::menuSettings()
             saveSystemToggleSettings();
             break;
         case 8:
-            owner.beginAction(ChangeGameSettingAction{GameSetting::ProgressBattle, 1 - view.state.semiRealTime});
+            owner.beginAction(ChangeGameSettingAction{GameSetting::ProgressBattle, 1 - view.state.campaign.semiRealTime});
             saveSystemToggleSettings();
             break;
         case 9:
@@ -551,7 +551,7 @@ void GuiMenus::menuSettings()
             }
             else
             {
-                owner.beginAction(ChangeGameSettingAction{GameSetting::MaximumGrowth, 1 - view.state.maxAddPro});
+                owner.beginAction(ChangeGameSettingAction{GameSetting::MaximumGrowth, 1 - view.state.campaign.maxAddPro});
                 saveSystemToggleSettings();
             }
             break;
@@ -566,11 +566,11 @@ void GuiMenus::menuSettings()
         case 14:
             preferences.expandGround = 1 - preferences.expandGround;
             saveSystemToggleSettings();
-            if (view.state.location == 1)
+            if (view.state.control.location == 1)
             {
                 render.initialScene();
             }
-            else if (view.state.location == 2)
+            else if (view.state.control.location == 2)
             {
                 render.initialBFieldImage();
             }

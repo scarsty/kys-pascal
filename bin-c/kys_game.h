@@ -10,7 +10,9 @@
 
 namespace kysppc
 {
-struct GameView;
+struct BattleView;
+struct ExplorationView;
+
 
 
 // Gameplay commands and outcomes shared by GUI input and MCP.
@@ -77,9 +79,8 @@ struct BattleTile
     int x, y, cost;
 };
 
-int ownedItemQuantity(const GameView& game, ItemId item);
-BattleActionInfo evaluateBattleAction(const GameView& game, int actor, const BattleCommand &command, bool validateTarget = true);
-std::vector<BattleTile> reachableBattleTiles(const GameView& game, int actor);
+BattleActionInfo evaluateBattleAction(const BattleView& game, int actor, const BattleCommand &command, bool validateTarget = true);
+std::vector<BattleTile> reachableBattleTiles(const BattleView& game, int actor);
 
 enum class StepMode
 {
@@ -96,16 +97,16 @@ enum class GameSetting { ExperienceRate, ProgressBattle, MaximumGrowth, GrowthMo
 struct ChangeGameSettingAction { GameSetting setting; int value; };
 struct TeleportAction { int x = -1, y = -1, scene = -1; };
 struct ReturnToTitleAction {};
-ActionResult evaluateTeleport(const GameView& game, const TeleportAction& action);
-ActionResult evaluateGameSetting(const GameView& game, const ChangeGameSettingAction& action);
+ActionResult evaluateTeleport(const ExplorationView& game, const TeleportAction& action);
+ActionResult evaluateGameSetting(const ExplorationView& game, const ChangeGameSettingAction& action);
 struct FaceAction { int direction; };
 struct InteractAction { int item = -1; };
 
-ActionResult evaluateExplorationAction(const GameView& game);
-ActionResult evaluateFacing(const GameView& game, int direction);
-ActionResult evaluateStep(const GameView& game, int direction, StepMode mode);
-ActionResult evaluateInteraction(const GameView& game, int item = -1);
-bool worldTilePassable(const GameView& game, int x, int y);
+ActionResult evaluateExplorationAction(const ExplorationView& game);
+ActionResult evaluateFacing(const ExplorationView& game, int direction);
+ActionResult evaluateStep(const ExplorationView& game, int direction, StepMode mode);
+ActionResult evaluateInteraction(const ExplorationView& game, int item = -1);
+bool worldTilePassable(const ExplorationView& game, int x, int y);
 
 // Gameplay randomness is owned by the campaign. Growth retains its own
 // campaign seed stored in the role records.
@@ -170,10 +171,10 @@ struct PartySkillChoices
     ActionResult availability;
     std::vector<PartyMemberChoice> members;
 };
-ItemUseChoices queryItemUse(const GameView& game, int item);
-PartySkillChoices queryPartySkill(const GameView& game, PartySkill skill);
-ActionResult evaluateItemUse(const GameView& game, const UseItemAction& action);
-ActionResult evaluatePartySkill(const GameView& game, const UsePartySkillAction& action);
+ItemUseChoices queryItemUse(const ExplorationView& game, int item);
+PartySkillChoices queryPartySkill(const ExplorationView& game, PartySkill skill);
+ActionResult evaluateItemUse(const ExplorationView& game, const UseItemAction& action);
+ActionResult evaluatePartySkill(const ExplorationView& game, const UsePartySkillAction& action);
 
 struct PartyActionResult
 {
@@ -196,7 +197,7 @@ struct DebugResult
 };
 
 // Complete commands share the same validation and owner operations.
-ActionResult evaluateItemUse(const GameView& game, int item);
-bool validAimTarget(const GameView& game, int x, int y, int range);
+ActionResult evaluateItemUse(const ExplorationView& game, int item);
+bool validAimTarget(const BattleView& game, int x, int y, int range);
 
 } // namespace kysppc

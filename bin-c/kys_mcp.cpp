@@ -284,7 +284,7 @@ class Session final
         if (method == "new_game")
         {
             const auto seed = args.contains("seed") ? std::optional<uint32_t>(static_cast<uint32_t>(integer(args, "seed"))) : std::nullopt;
-            if (ownedGame.state().campaignStarted || hasAutomaticWork(ownedGame.state()) || needsGameInput(ownedGame.state()))
+            if (ownedGame.state().control.campaignStarted || hasAutomaticWork(ownedGame.state()) || needsGameInput(ownedGame.state()))
                 return refuse("A game is already loaded; load a save or restart the process");
             contentLoaded = true;
             return submit(BeginNewGameAction{seed});
@@ -302,7 +302,7 @@ class Session final
         }
         if (method == "inspect_battle")
         {
-            const int actor = ownedGame.state().battleControl ? ownedGame.state().battleControl->actor : 0;
+            const int actor = ownedGame.state().battle.battleControl ? ownedGame.state().battle.battleControl->actor : 0;
             return toJson(inspectBattle(game, integer(args, "actor", actor), integer(args, "x"), integer(args, "y"), integer(args, "radius", 5)));
         }
         if (method == "inspect_scene") return toJson(inspectScene(game, integer(args, "scene"), integer(args, "include_inactive", 0) != 0, integer(args, "x"), integer(args, "y")));

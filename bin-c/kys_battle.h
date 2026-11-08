@@ -7,6 +7,8 @@
 #include <memory>
 namespace kysppc
 {
+struct BattleStateView;
+
 struct SubmitBattleAction;
 struct AnswerBattleRoster;
 struct RuleExecution;
@@ -79,10 +81,10 @@ public:
     bool advanceBattleOperation();
     ActionResult submitBattleRoster(const AnswerBattleRoster& answer);
 private:
-    std::unique_ptr<GameView> view_;
-    const GameView& inputs() const { return *view_; }
+    std::unique_ptr<BattleView> view_;
+    const BattleView& inputs() const { return *view_; }
     RuleExecution policy() const;
-    void bind(GameView view, ScriptMachine& scripts);
+    void bind(BattleView view, ScriptMachine& scripts);
     size_t scriptDepth() const;
     ScriptMachine* scripts_ = nullptr;
     BattleTransfer transfer_;
@@ -129,5 +131,5 @@ private:
     friend class rules::RemakeCombatRules;
     friend class rules::DragonCombat;
 };
-int calRNum(const GameStateView& state, int team);
+int calRNum(BattleStateView state, int team);
 } // namespace kysppc

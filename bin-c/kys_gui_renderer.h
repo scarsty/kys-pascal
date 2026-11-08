@@ -139,11 +139,14 @@ public:
     void loadVirtualKeys();
     void loadInterfaceAssets();
     void prepareBattleMap(const BattleSceneImage& scene);
+    void beginBattlePresentation();
+    void endBattlePresentation();
     void prepareBattleAssets(const BattleStartedEvent& started);
     void cloudCreate(int num);
     void cloudCreateOnSide(int num);
     void advanceClouds();
     void changeCol();
+    void advanceSceneAnimation();
     void refreshPalette();
     void invalidateMap();
     void tic();

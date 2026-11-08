@@ -4,7 +4,8 @@
 
 namespace kysppc
 {
-struct GameStateView;
-std::unique_ptr<const SceneImage> captureSceneImage(const GameStateView& state);
+struct SceneStateView;
+
+std::unique_ptr<const SceneImage> captureSceneImage(SceneStateView state);
 
 } // namespace kysppc

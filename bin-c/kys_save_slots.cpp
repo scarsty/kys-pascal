@@ -7,11 +7,11 @@ namespace kysppc
 {
 ActionResult evaluateGameSave(const GameStateView& state)
 {
-    if (!state.campaignStarted) return rejectAction("Start a campaign before saving");
-    if (state.location != 0 && state.location != 1) return rejectAction("Saving requires an idle world or scene");
-    if (state.location == 1 && (state.currentScene < 0 || state.currentScene >= state.sceneAmount))
+    if (!state.control.campaignStarted) return rejectAction("Start a campaign before saving");
+    if (state.control.location != 0 && state.control.location != 1) return rejectAction("Saving requires an idle world or scene");
+    if (state.control.location == 1 && (state.exploration.currentScene < 0 || state.exploration.currentScene >= state.campaign.sceneAmount))
         return rejectAction("Invalid current scene");
-    if (state.currentEvent >= 0 || hasAutomaticWork(state) || needsGameInput(state))
+    if (state.control.currentEvent >= 0 || hasAutomaticWork(state) || needsGameInput(state))
         return rejectAction("Finish the active event or game operation before saving");
     return {};
 }

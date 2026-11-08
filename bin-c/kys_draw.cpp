@@ -452,7 +452,7 @@ void GuiRenderer::redraw()
 {
     gui->presenter.clear(gui->surfaces().screen);
 
-    switch (view.state.location)
+    switch (view.state.control.location)
     {
     case 0: drawMMap(); break;
     case 1: drawScene(); break;
@@ -642,9 +642,9 @@ void GuiRenderer::drawMMap()
             {
                 break;
             }
-            int i1 = view.state.worldX + i + (sum / 2);
-            int i2 = view.state.worldY - i + (sum - sum / 2);
-            TPosition pos = getPositionOnScreen(i1, i2, view.state.worldX, view.state.worldY);
+            int i1 = view.state.exploration.worldX + i + (sum / 2);
+            int i2 = view.state.exploration.worldY - i + (sum - sum / 2);
+            TPosition pos = getPositionOnScreen(i1, i2, view.state.exploration.worldX, view.state.exploration.worldY);
 
             if (i1 >= 0 && i1 < 480 && i2 >= 0 && i2 < 480)
             {
@@ -659,22 +659,22 @@ void GuiRenderer::drawMMap()
 
                 int num = view.content.building[i1][i2] / 2;
                 // 在玩家位置替换为角色图
-                if (i1 == view.state.worldX && i2 == view.state.worldY)
+                if (i1 == view.state.exploration.worldX && i2 == view.state.exploration.worldY)
                 {
-                    if (view.state.inShip == 0)
+                    if (view.state.exploration.inShip == 0)
                     {
                         if (animation.mainMapStill == 0)
                         {
-                            num = 2501 + view.state.worldFacing * 7 + animation.mainMapStep;
+                            num = 2501 + view.state.exploration.worldFacing * 7 + animation.mainMapStep;
                         }
                         else
                         {
-                            num = 2528 + view.state.worldFacing * 6 + animation.mainMapStep;
+                            num = 2528 + view.state.exploration.worldFacing * 6 + animation.mainMapStep;
                         }
                     }
                     else
                     {
-                        num = 3715 + view.state.worldFacing * 4 + (animation.mainMapStep + 1) / 2;
+                        num = 3715 + view.state.exploration.worldFacing * 4 + (animation.mainMapStep + 1) / 2;
                     }
                 }
 
@@ -693,7 +693,7 @@ void GuiRenderer::drawMMap()
                     int width = sprite.surface->w, height = sprite.surface->h;
                     int xoffset = sprite.anchorX, yoffset = sprite.anchorY;
                     BuildArray[k].c = ((i1 + i2) - (width + 35) / 36 - (yoffset - height + 1) / 9) * 1024 + i2;
-                    if (i1 == view.state.worldX && i2 == view.state.worldY)
+                    if (i1 == view.state.exploration.worldX && i2 == view.state.exploration.worldY)
                     {
                         BuildArray[k].c = (i1 + i2) * 1024 + i2;
                     }
@@ -710,23 +710,23 @@ void GuiRenderer::drawMMap()
     quickSortB(BuildArray, 0, k - 1);
     for (int i = 0; i < k; i++)
     {
-        TPosition pos = getPositionOnScreen(BuildArray[i].x, BuildArray[i].y, view.state.worldX, view.state.worldY);
+        TPosition pos = getPositionOnScreen(BuildArray[i].x, BuildArray[i].y, view.state.exploration.worldX, view.state.exploration.worldY);
         drawMPic(BuildArray[i].b, pos.x, pos.y);
     }
 
     if (preferences.showSubsceneName != 0)
     {
-        for (int snum = 0; snum < view.state.sceneAmount; snum++)
+        for (int snum = 0; snum < view.state.campaign.sceneAmount; snum++)
         {
-            int sx = view.state.scenes[snum].MainEntranceX1;
-            int sy = view.state.scenes[snum].MainEntranceY1;
+            int sx = view.state.campaign.scenes[snum].MainEntranceX1;
+            int sy = view.state.campaign.scenes[snum].MainEntranceY1;
             if (sx < 0 || sx >= 480 || sy < 0 || sy >= 480)
             {
                 continue;
             }
 
-            TPosition pos = getPositionOnScreen(sx, sy, view.state.worldX, view.state.worldY);
-            std::string name = cp950toutf8(view.state.scenes[snum].Name, sizeof(view.state.scenes[snum].Name));
+            TPosition pos = getPositionOnScreen(sx, sy, view.state.exploration.worldX, view.state.exploration.worldY);
+            std::string name = cp950toutf8(view.state.campaign.scenes[snum].Name, sizeof(view.state.campaign.scenes[snum].Name));
             if (drawLength(name) <= 0)
             {
                 continue;
@@ -779,6 +779,10 @@ void GuiRenderer::drawScene(const SceneImage& image)
     {
         initialScene(image, 0);
     }
+    else if (gui->sceneAnimationDirty)
+    {
+        initialScene(image, 1);
+    }
 
     if (image.event < 0)
     {
@@ -806,7 +810,7 @@ void GuiRenderer::drawScene(const SceneImage& image)
 void GuiRenderer::drawSceneWithoutRole()
 {
 
-    drawSceneWithoutRole(view.state.sceneX, view.state.sceneY);
+    drawSceneWithoutRole(view.state.exploration.sceneX, view.state.exploration.sceneY);
 }
 
 void GuiRenderer::drawSceneWithoutRole(int cx, int cy)
@@ -822,7 +826,7 @@ void GuiRenderer::drawSceneWithoutRole(int cx, int cy)
 void GuiRenderer::drawRoleOnScene()
 {
 
-    drawRoleOnScene(view.state.sceneX, view.state.sceneY);
+    drawRoleOnScene(view.state.exploration.sceneX, view.state.exploration.sceneY);
 }
 
 void GuiRenderer::drawRoleOnScene(int cx, int cy)
@@ -863,9 +867,13 @@ void GuiRenderer::initialScene(const SceneImage& image, int onlyvisible)
     SDL_LockMutex(gui->mutex);
     preferences.loadingScene = true;
 
+    // A pending full invalidation also applies to callers requesting a region.
+    if (gui->mapDirty || gui->activeScene != image.scene) onlyvisible = 0;
     gui->activeScene = image.scene;
     gui->displayedBattleMap = -1;
     gui->mapDirty = false;
+    gui->sceneAnimationDirty = false;
+    gui->battleSnapshotPrepared = false;
     int x1 = 0, y1 = 0, w = gui->imageWidth, h = gui->imageHeight;
 
     if (onlyvisible != 0)
@@ -988,10 +996,10 @@ int calBlock(int x, int y)
 
 void GuiRenderer::expandGroundOnImg(SDL_Surface* img)
 {
-    if (view.state.location == 1 && view.state.currentScene >= 0)
-        expandGroundOnImg(img, view.state.sceneTiles[view.state.currentScene][0], true);
-    else if (view.state.location == 2)
-        expandGroundOnImg(img, view.state.battleField[0], false);
+    if (view.state.control.location == 1 && view.state.exploration.currentScene >= 0)
+        expandGroundOnImg(img, view.state.campaign.sceneTiles[view.state.exploration.currentScene][0], true);
+    else if (view.state.control.location == 2)
+        expandGroundOnImg(img, view.state.battle.battleField[0], false);
 }
 
 void GuiRenderer::expandGroundOnImg(SDL_Surface* img, const int16_t (&ground)[64][64], bool sceneMode)
@@ -1100,7 +1108,7 @@ void GuiRenderer::drawBField(int needProgress)
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (view.state.battleField[2][i1][i2] >= 0 && view.state.battleRoles[view.state.battleField[2][i1][i2]].Dead == 0)
+            if (view.state.battle.battleField[2][i1][i2] >= 0 && view.state.battle.battleRoles[view.state.battle.battleField[2][i1][i2]].Dead == 0)
             {
                 drawRoleOnBfield(i1, i2);
             }
@@ -1124,15 +1132,15 @@ void GuiRenderer::drawBfieldWithoutRole()
     {
         return;
     }
-    loadBfieldPart(view.state.battleCursorX, view.state.battleCursorY);
+    loadBfieldPart(view.state.battle.battleCursorX, view.state.battle.battleCursorY);
 }
 
 // 严格按Pascal版: 按地图坐标(x,y)绘制角色, 包含depth遮挡
 void GuiRenderer::drawRoleOnBfield(int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
 {
-    if (view.state.battleField[2][x][y] < 0) return;
-    const auto actor = view.state.battleRoles[view.state.battleField[2][x][y]];
-    drawBattleActorImage({actor, view.state.roles[actor.rnum]}, x, y, view.state.battleCursorX, view.state.battleCursorY,
+    if (view.state.battle.battleField[2][x][y] < 0) return;
+    const auto actor = view.state.battle.battleRoles[view.state.battle.battleField[2][x][y]];
+    drawBattleActorImage({actor, view.state.campaign.roles[actor.rnum]}, x, y, view.state.battle.battleCursorX, view.state.battle.battleCursorY,
         actor.Face, mixColor, mixAlpha, alpha_);
 }
 
@@ -1194,7 +1202,7 @@ void GuiRenderer::drawBattleActorImage(const BattleActorImage& image, int x, int
 void GuiRenderer::initialBFieldImage()
 {
     BattleMapImage map;
-    std::memcpy(map.tiles, view.state.battleField, sizeof(map.tiles));
+    std::memcpy(map.tiles, view.state.battle.battleField, sizeof(map.tiles));
     initialBFieldImage(map);
 }
 
@@ -1202,6 +1210,7 @@ void GuiRenderer::initialBFieldImage(const BattleMapImage& map)
 {
     gui->activeScene = -1;
     gui->mapDirty = false;
+    gui->battleSnapshotPrepared = false;
 
     if (!gui->surfaces().mapGround)
     {
@@ -1311,16 +1320,16 @@ void GuiRenderer::drawBattleCursor(const GuiBattleAim& request, int aimX, int ai
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            if (view.state.battleField[0][i1][i2] > 0)
+            if (view.state.battle.battleField[0][i1][i2] > 0)
             {
                 TPosition pos = getPositionOnScreen(i1, i2, request.originX, request.originY);
                 if (effect.cells[i1][i2] > 0)
                 {
-                    drawBPic(view.state.battleField[0][i1][i2] / 2, pos.x, pos.y, 1);
+                    drawBPic(view.state.battle.battleField[0][i1][i2] / 2, pos.x, pos.y, 1);
                 }
                 else if (request.selection.distance[i1][i2] >= 0 && abs(i1 - request.originX) + abs(i2 - request.originY) <= step)
                 {
-                    drawBPic(view.state.battleField[0][i1][i2] / 2, pos.x, pos.y, 0);
+                    drawBPic(view.state.battle.battleField[0][i1][i2] / 2, pos.x, pos.y, 0);
                 }
             }
         }
@@ -1332,23 +1341,23 @@ void GuiRenderer::drawBattleCursor(const GuiBattleAim& request, int aimX, int ai
     {
         for (int i2 = 0; i2 <= 63; i2++)
         {
-            int bnum2 = view.state.battleField[2][i1][i2];
-            if (bnum2 >= 0 && view.state.battleRoles[bnum2].Dead == 0)
+            int bnum2 = view.state.battle.battleField[2][i1][i2];
+            if (bnum2 >= 0 && view.state.battle.battleRoles[bnum2].Dead == 0)
             {
                 uint32_t mixcolor = 0;
                 int mixalpha = 0;
-                if (view.state.battleRoles[bnum2].Team != view.state.battleRoles[request.actor].Team && effect.cells[i1][i2] > 0)
+                if (view.state.battle.battleRoles[bnum2].Team != view.state.battle.battleRoles[request.actor].Team && effect.cells[i1][i2] > 0)
                 {
                     mixcolor = 0xFFFFFFFF;
                     mixalpha = 20;
                 }
                 TPosition pos = getPositionOnScreen(i1, i2, request.originX, request.originY);
                 int depth = calBlock(i1, i2);
-                int rnum = view.state.battleRoles[bnum2].rnum;
-                int headnum = view.state.roles[rnum].HeadNum;
+                int rnum = view.state.battle.battleRoles[bnum2].rnum;
+                int headnum = view.state.campaign.roles[rnum].HeadNum;
                 if (preferences.wmp4Pic != 0)
                 {
-                    drawBPic(headnum * 4 + view.state.battleRoles[bnum2].Face + view.content.beginBattleRolePic,
+                    drawBPic(headnum * 4 + view.state.battle.battleRoles[bnum2].Face + view.content.beginBattleRolePic,
                         pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
                 }
                 else
@@ -1356,9 +1365,9 @@ void GuiRenderer::drawBattleCursor(const GuiBattleAim& request, int aimX, int ai
                     int num = 0;
                     for (int i = 0; i < 5; i++)
                     {
-                        if (view.state.roles[rnum].AmiFrameNum[i] > 0)
+                        if (view.state.campaign.roles[rnum].AmiFrameNum[i] > 0)
                         {
-                            num = view.state.battleRoles[bnum2].Face * view.state.roles[rnum].AmiFrameNum[i];
+                            num = view.state.battle.battleRoles[bnum2].Face * view.state.campaign.roles[rnum].AmiFrameNum[i];
                             break;
                         }
                     }
@@ -1367,8 +1376,8 @@ void GuiRenderer::drawBattleCursor(const GuiBattleAim& request, int aimX, int ai
                 if (preferences.showBattleHp != 0)
                 {
                     // HP bar above head
-                    int maxHP = view.state.roles[rnum].MaxHP;
-                    int curHP = view.state.roles[rnum].CurrentHP;
+                    int maxHP = view.state.campaign.roles[rnum].MaxHP;
+                    int curHP = view.state.campaign.roles[rnum].CurrentHP;
                     if (maxHP > 0)
                     {
                         int bx = pos.x - 10, by = pos.y - 52;
@@ -1384,7 +1393,7 @@ void GuiRenderer::drawBattleCursor(const GuiBattleAim& request, int aimX, int ai
                         }
                         if (fw > 0)
                         {
-                            uint32_t bc = (view.state.battleRoles[bnum2].Team == 0) ? colColor(0x30) : colColor(0x14);
+                            uint32_t bc = (view.state.battle.battleRoles[bnum2].Team == 0) ? colColor(0x30) : colColor(0x14);
                             drawRectangleWithoutFrame(gui->surfaces().screen, bx, by, fw, 4, bc, 100);
                         }
                     }
@@ -1405,8 +1414,8 @@ void GuiRenderer::drawClouds()
     {
         if (gui->cloud[i].Picnum >= 0 && gui->cloud[i].Picnum < gui->cPicAmount)
         {
-            int x = gui->cloud[i].Positionx - (-view.state.worldX * 18 + view.state.worldY * 18 + 8640 - preferences.centerX);
-            int y = gui->cloud[i].Positiony - (view.state.worldX * 9 + view.state.worldY * 9 + 9 - preferences.centerY);
+            int x = gui->cloud[i].Positionx - (-view.state.exploration.worldX * 18 + view.state.exploration.worldY * 18 + 8640 - preferences.centerX);
+            int y = gui->cloud[i].Positiony - (view.state.exploration.worldX * 9 + view.state.exploration.worldY * 9 + 9 - preferences.centerY);
             drawCPic(gui->cloud[i].Picnum, x, y, gui->cloud[i].Shadow, gui->cloud[i].Alpha,
                 gui->cloud[i].mixColor, gui->cloud[i].mixAlpha);
         }
@@ -1415,12 +1424,12 @@ void GuiRenderer::drawClouds()
 
 void GuiRenderer::drawProgress()
 {
-    drawProgress({view.state.battleRoles, static_cast<size_t>(view.state.battleRoleCount)});
+    drawProgress({view.state.battle.battleRoles, static_cast<size_t>(view.state.battle.battleRoleCount)});
 }
 
 void GuiRenderer::drawProgress(std::span<const TBattleRole> actors)
 {
-    drawProgress(actors, view.state.semiRealTime == 1);
+    drawProgress(actors, view.state.campaign.semiRealTime == 1);
 }
 
 void GuiRenderer::drawProgress(std::span<const TBattleRole> actors, bool progressMode)

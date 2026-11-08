@@ -15,19 +15,19 @@ namespace kysppc
 
 void Game::beginCreation(std::optional<uint32_t> seed)
 {
-    auto& game = *runtime_;
+    auto& runtime = *runtime_;
     loadInitialCampaign();
-    game.random.seed(seed.value_or(systemRandomSeed()));
-    game.control.location = 3;
-    game.control.campaignStarted = false;
-    game.exploration.resetEntry();
-    game.control.characterCreation = CharacterCreationContinuation{};
-    game.control.characterCreation->name = mods::active(game).defaultPlayerName(cp950toutf8(game.state.roles[0].Name, sizeof(game.state.roles[0].Name)));
+    runtime.random.seed(seed.value_or(systemRandomSeed()));
+    runtime.control.location = 3;
+    runtime.control.campaignStarted = false;
+    runtime.exploration.resetEntry();
+    runtime.control.characterCreation = CharacterCreationContinuation{};
+    runtime.control.characterCreation->name = mods::active(runtime).defaultPlayerName(cp950toutf8(runtime.state.campaign.roles[0].Name, sizeof(runtime.state.campaign.roles[0].Name)));
 }
 
 ActionResult validateCharacterName(const GameView& game, const AnswerCharacterName& answer)
 {
-    const auto& creation = game.state.characterCreation;
+    const auto& creation = game.state.control.characterCreation;
     if (!creation || creation->stage != CharacterCreationStage::Name || creation->decision != answer.decision)
         return rejectAction("No matching character name decision");
     if (answer.text.size() > 1024) return rejectAction("Character name exceeds the input limit");
@@ -35,7 +35,7 @@ ActionResult validateCharacterName(const GameView& game, const AnswerCharacterNa
 }
 ActionResult validateStartingStats(const GameView& game, const AnswerStartingStats& answer)
 {
-    const auto& creation = game.state.characterCreation;
+    const auto& creation = game.state.control.characterCreation;
     if (!creation || creation->stage != CharacterCreationStage::Stats || creation->decision != answer.decision)
         return rejectAction("No matching starting stats decision");
     if (!answer.accept && creation->fixedStats) return rejectAction("This character has fixed starting stats");
@@ -43,64 +43,64 @@ ActionResult validateStartingStats(const GameView& game, const AnswerStartingSta
 }
 ActionResult Game::answerCreation(const AnswerCharacterName& answer)
 {
-    auto& game = *runtime_;
-    auto validation = validateCharacterName(game, answer);
+    auto& runtime = *runtime_;
+    auto validation = validateCharacterName(runtime, answer);
     if (!validation.accepted) return validation;
     if (answer.cancel)
     {
-        game.control.characterCreation.reset();
+        runtime.control.characterCreation.reset();
         return {true, ActionStatus::Canceled, "Character creation canceled"};
     }
-    auto& creation = *game.control.characterCreation;
+    auto& creation = *runtime.control.characterCreation;
     if (!answer.text.empty()) creation.name = answer.text;
-    creation.name = game.conversion.toTraditional(game, creation.name);
+    creation.name = runtime.conversion.toTraditional(runtime, creation.name);
     const auto name = utf8tocp950(creation.name);
     const auto home = utf8tocp950(name.size() >= 1 && name.size() <= 7 && creation.name != " " ? creation.name + "居" : "主角的家");
-    game.campaign.nameCharacter(name, home, mods::active(game).renameHomeScene());
+    runtime.campaign.nameCharacter(name, home, mods::active(runtime).renameHomeScene());
     creation.stage = CharacterCreationStage::Roll;
     return {};
 }
 ActionResult Game::answerCreation(const AnswerStartingStats& answer)
 {
-    auto& game = *runtime_;
-    auto validation = validateStartingStats(game, answer);
+    auto& runtime = *runtime_;
+    auto validation = validateStartingStats(runtime, answer);
     if (!validation.accepted) return validation;
-    game.control.characterCreation->stage = answer.accept ? CharacterCreationStage::Finish : CharacterCreationStage::Roll;
+    runtime.control.characterCreation->stage = answer.accept ? CharacterCreationStage::Finish : CharacterCreationStage::Roll;
     return {};
 }
 
 bool Game::advanceCreation()
 {
-    auto& game = *runtime_;
-    if (!game.control.characterCreation) return false;
-    auto& creation = *game.control.characterCreation;
+    auto& runtime = *runtime_;
+    if (!runtime.control.characterCreation) return false;
+    auto& creation = *runtime.control.characterCreation;
     switch (creation.stage)
     {
     case CharacterCreationStage::Roll:
     {
-        creation.fixedStats = game.campaign.rollStartingStats(creation.name);
+        creation.fixedStats = runtime.campaign.rollStartingStats(creation.name);
         creation.decision = creation.nextDecision++;
         creation.stage = CharacterCreationStage::Stats;
         return true;
     }
     case CharacterCreationStage::Finish:
-        game.campaign.finishCharacterCreation(creation.name);
-        game.presentationEvents.emplace_back(IntroductionEvent{filefunc::readFileToString(game.content.appPath + "list/start.txt")});
+        runtime.campaign.finishCharacterCreation(creation.name);
+        runtime.presentationEvents.emplace_back(IntroductionEvent{filefunc::readFileToString(runtime.content.appPath + "list/start.txt")});
         creation.stage = CharacterCreationStage::EnterScene;
         return true;
     case CharacterCreationStage::EnterScene:
-        game.exploration.setScene(game.content.beginScene);
-        game.control.currentEvent = -1;
-        game.exploration.resetJumpGuard();
+        runtime.exploration.setScene(runtime.content.beginScene);
+        runtime.control.currentEvent = -1;
+        runtime.exploration.resetJumpGuard();
         creation.stage = CharacterCreationStage::Opening;
-        if (game.state.currentScene >= 0) beginSceneEntry(true);
-        else game.control.location = 0;
+        if (runtime.state.exploration.currentScene >= 0) beginSceneEntry(true);
+        else runtime.control.location = 0;
         return true;
     case CharacterCreationStage::Opening:
-        if (!game.state.sceneEntry && game.state.scriptContinuation.frames.empty())
+        if (!runtime.state.exploration.sceneEntry && runtime.state.scripts.scriptContinuation.frames.empty())
         {
-            game.control.campaignStarted = true;
-            game.control.characterCreation.reset();
+            runtime.control.campaignStarted = true;
+            runtime.control.characterCreation.reset();
             return true;
         }
         return false;
@@ -108,18 +108,18 @@ bool Game::advanceCreation()
     }
 }
 
-bool needsGameInput(const GameStateView& state)
+bool needsGameInput(ScriptStateView state)
 {
-    if (!std::holds_alternative<std::monostate>(state.scriptContinuation.decision)) return true;
-    if (state.battleOperation && state.battleOperation->stage == BattleOperationStage::Roster) return true;
-    if (state.battleControl && state.battleControl->stage == BattleControlStage::Command) return true;
-    return state.characterCreation && (state.characterCreation->stage == CharacterCreationStage::Name ||
-        state.characterCreation->stage == CharacterCreationStage::Stats);
+    if (!std::holds_alternative<std::monostate>(state.scripts.scriptContinuation.decision)) return true;
+    if (state.battle.battleOperation && state.battle.battleOperation->stage == BattleOperationStage::Roster) return true;
+    if (state.battle.battleControl && state.battle.battleControl->stage == BattleControlStage::Command) return true;
+    return state.control.characterCreation && (state.control.characterCreation->stage == CharacterCreationStage::Name ||
+        state.control.characterCreation->stage == CharacterCreationStage::Stats);
 }
-bool hasAutomaticWork(const GameStateView& state)
+bool hasAutomaticWork(ScriptStateView state)
 {
-    return !needsGameInput(state) && (!state.scriptContinuation.frames.empty() || state.sceneEntry || state.characterCreation ||
-        state.battleControl || state.battleOperation || state.battleAttack);
+    return !needsGameInput(state) && (!state.scripts.scriptContinuation.frames.empty() || state.exploration.sceneEntry || state.control.characterCreation ||
+        state.battle.battleControl || state.battle.battleOperation || state.battle.battleAttack);
 }
 
 } // namespace kysppc

@@ -1,3 +1,4 @@
+#include "kys_campaign.h"
 #include "kys_queries.h"
 #include "kys_save_slots.h"
 #include "kys_rule_execution.h"
@@ -45,8 +46,8 @@ const char *targeting(int area)
 
 RoleObservation inspectRole(const GameView& game, int id, bool raw)
 {
-    require(id >= 0 && id < game.state.roleCount, "Invalid role ID");
-    return inspectRole(game, id, game.state.roles[id], raw);
+    require(id >= 0 && id < game.state.campaign.roleCount, "Invalid role ID");
+    return inspectRole(game, id, game.state.campaign.roles[id], raw);
 }
 
 RoleObservation inspectRole(const GameView& game, int id, const TRole& role, bool raw)
@@ -73,8 +74,8 @@ RoleObservation inspectRole(const GameView& game, int id, const TRole& role, boo
                            {role.Medicine, role.MedPoi, role.UsePoi, role.DefPoi, role.Fist, role.Sword, role.Knife, role.Unusual,
                             role.HidWeapon, role.Knowledge}};
     for (int slot = 0; slot < 10; ++slot)
-        if (role.Magic[slot] > 0 && role.Magic[slot] < game.state.magicCount) result.magic.push_back(
-                {slot, role.Magic[slot], recordName(game.state.magics[role.Magic[slot]].Name), role.MagLevel[slot] / 100 + 1, role.MagLevel[slot]});
+        if (role.Magic[slot] > 0 && role.Magic[slot] < game.state.campaign.magicCount) result.magic.push_back(
+                {slot, role.Magic[slot], recordName(game.state.campaign.magics[role.Magic[slot]].Name), role.MagLevel[slot] / 100 + 1, role.MagLevel[slot]});
     if (raw) result.data = fields(role.Data);
     return result;
 }
@@ -122,18 +123,18 @@ RulesObservation inspectRules(const GameView& game)
 std::vector<InventoryEntry> inspectInventory(const GameView& game)
 {
     std::vector<InventoryEntry> result;
-    for (const auto &entry : game.state.inventory)
-        if (entry.Number >= 0 && entry.Amount > 0) result.push_back({entry.Number, recordName(game.state.items[entry.Number].Name), entry.Amount});
+    for (const auto &entry : game.state.campaign.inventory)
+        if (entry.Number >= 0 && entry.Amount > 0) result.push_back({entry.Number, recordName(game.state.campaign.items[entry.Number].Name), entry.Amount});
     return result;
 }
 
 BattleObservation inspectBattleState(const GameView& game)
 {
-    BattleObservation result{game.state.currentBattle, recordName(game.state.battleRecord.Name), game.state.battleRound, game.state.battleResult, game.state.battleRecord.ExpGot};
-    for (int index = 0; index < game.state.battleRoleCount; ++index)
+    BattleObservation result{game.state.battle.currentBattle, recordName(game.state.battle.battleRecord.Name), game.state.battle.battleRound, game.state.battle.battleResult, game.state.battle.battleRecord.ExpGot};
+    for (int index = 0; index < game.state.battle.battleRoleCount; ++index)
     {
-        const auto &actor = game.state.battleRoles[index];
-        const auto &role = game.state.roles[actor.rnum];
+        const auto &actor = game.state.battle.battleRoles[index];
+        const auto &role = game.state.campaign.roles[actor.rnum];
         result.actors.push_back({index,
                                  actor.rnum,
                                  recordName(role.Name),
@@ -153,25 +154,25 @@ BattleObservation inspectBattleState(const GameView& game)
 
 BattleInspection inspectBattle(const GameView& game, int actor, int x, int y, int radius)
 {
-    require(game.state.location == 2, "Battle inspection requires an active battle");
-    require(actor >= 0 && actor < game.state.battleRoleCount && !game.state.battleRoles[actor].Dead, "Choose a living battle actor index");
-    if (x == -1) x = game.state.battleRoles[actor].X;
-    if (y == -1) y = game.state.battleRoles[actor].Y;
+    require(game.state.control.location == 2, "Battle inspection requires an active battle");
+    require(actor >= 0 && actor < game.state.battle.battleRoleCount && !game.state.battle.battleRoles[actor].Dead, "Choose a living battle actor index");
+    if (x == -1) x = game.state.battle.battleRoles[actor].X;
+    if (y == -1) y = game.state.battle.battleRoles[actor].Y;
     require(x >= 0 && x < 64 && y >= 0 && y < 64 && radius >= 0 && radius <= 10, "Battle coordinates/radius out of range");
     BattleInspection result{};
     result.battle = inspectBattleState(game);
     result.actor = actor;
-    result.role = inspectRole(game, game.state.battleRoles[actor].rnum);
+    result.role = inspectRole(game, game.state.battle.battleRoles[actor].rnum);
     result.center = {x, y};
     result.radius = radius;
     for (const auto &tile : reachableBattleTiles(game, actor)) result.reachable.push_back({tile.x, tile.y, tile.cost});
     for (int nx = std::max(0, x - radius); nx <= std::min(63, x + radius); ++nx)
         for (int ny = std::max(0, y - radius); ny <= std::min(63, y + radius); ++ny)
-            result.tiles.push_back({nx, ny, game.state.battleField[0][nx][ny], game.state.battleField[1][nx][ny], game.state.battleField[2][nx][ny]});
-    const auto &role = game.state.roles[game.state.battleRoles[actor].rnum];
-    for (int slot : learnedMagicSlots(game.state, game.state.battleRoles[actor].rnum))
+            result.tiles.push_back({nx, ny, game.state.battle.battleField[0][nx][ny], game.state.battle.battleField[1][nx][ny], game.state.battle.battleField[2][nx][ny]});
+    const auto &role = game.state.campaign.roles[game.state.battle.battleRoles[actor].rnum];
+    for (int slot : learnedMagicSlots(game.state, game.state.battle.battleRoles[actor].rnum))
         {
-            const auto &magic = game.state.magics[role.Magic[slot]];
+            const auto &magic = game.state.campaign.magics[role.Magic[slot]];
             int level = role.MagLevel[slot] / 100 + 1;
             auto rule = battleRules(game).inspectMagic(&role, magic, level);
             auto action = evaluateBattleAction(game, actor, {BattleAction::Attack, -1, -1, slot}, false);
@@ -200,9 +201,9 @@ BattleInspection inspectBattle(const GameView& game, int actor, int x, int y, in
 
 SceneObservation inspectScene(const GameView& game, int id, bool inactive, int x, int y)
 {
-    if (id == -1) id = game.state.currentScene;
-    require(id >= 0 && id < game.state.sceneAmount, "Invalid scene ID");
-    const auto &scene = game.state.scenes[id];
+    if (id == -1) id = game.state.exploration.currentScene;
+    require(id >= 0 && id < game.state.campaign.sceneAmount, "Invalid scene ID");
+    const auto &scene = game.state.campaign.scenes[id];
     SceneObservation result{id,
                             recordName(scene.Name),
                             scene.EnCondition,
@@ -216,12 +217,12 @@ SceneObservation inspectScene(const GameView& game, int id, bool inactive, int x
     for (int index = 0; index < 3; ++index) result.exits[index] = {scene.ExitX[index], scene.ExitY[index]};
     for (int slot = 0; slot < 200; ++slot)
     {
-        const auto &event = game.state.sceneEvents[id][slot];
+        const auto &event = game.state.campaign.sceneEvents[id][slot];
         if (!inactive && event[2] <= 0 && event[3] <= 0 && event[4] <= 0 && event[5] <= 0) continue;
         SceneEventObservation entry{slot, {event[10], event[9]}, {}, event[0], event[2], event[3], event[4], event[5]};
         for (int nx = 0; nx < 64; ++nx)
             for (int ny = 0; ny < 64; ++ny)
-                if (game.state.sceneTiles[id][3][nx][ny] == slot) entry.tiles.push_back({nx, ny});
+                if (game.state.campaign.sceneTiles[id][3][nx][ny] == slot) entry.tiles.push_back({nx, ny});
         if (inactive) entry.raw = fields(event);
         result.events.push_back(std::move(entry));
     }
@@ -232,7 +233,7 @@ SceneObservation inspectScene(const GameView& game, int id, bool inactive, int x
         tile.xy = {x, y};
         tile.data_xy = {y, x};
         tile.keyboard_passable = sceneTilePassable(game, id, x, y);
-        for (int layer = 0; layer < 6; ++layer) tile.layers[layer] = game.state.sceneTiles[id][layer][x][y];
+        for (int layer = 0; layer < 6; ++layer) tile.layers[layer] = game.state.campaign.sceneTiles[id][layer][x][y];
         result.tile = std::move(tile);
     }
     return result;
@@ -240,8 +241,8 @@ SceneObservation inspectScene(const GameView& game, int id, bool inactive, int x
 
 WorldObservation inspectWorld(const GameView& game, int x, int y, int radius)
 {
-    if (x == -1) x = game.state.worldX;
-    if (y == -1) y = game.state.worldY;
+    if (x == -1) x = game.state.exploration.worldX;
+    if (y == -1) y = game.state.exploration.worldY;
     require(x >= 0 && x < 480 && y >= 0 && y < 480 && radius >= 0 && radius <= 3, "World coordinates/radius out of range");
     WorldObservation result{{x, y}, {y, x}};
     for (int nx = std::max(0, x - radius); nx <= std::min(479, x + radius); ++nx)
@@ -260,16 +261,16 @@ SearchObservation searchRecords(const GameView& game, const RecordQuery &query)
 {
     require(query.offset >= 0 && query.limit > 0 && query.limit <= 100, "Use offset >= 0 and limit 1..100");
     SearchObservation result{{}, 0, query.offset, query.limit};
-    int count = query.kind == RecordKind::Scene  ? game.state.sceneAmount
-                : query.kind == RecordKind::Item ? game.state.itemCount
-                : query.kind == RecordKind::Role ? game.state.roleCount
-                                                 : game.state.magicCount;
+    int count = query.kind == RecordKind::Scene  ? game.state.campaign.sceneAmount
+                : query.kind == RecordKind::Item ? game.state.campaign.itemCount
+                : query.kind == RecordKind::Role ? game.state.campaign.roleCount
+                                                 : game.state.campaign.magicCount;
     for (int id = 0; id < count; ++id)
     {
-        std::string name = query.kind == RecordKind::Scene  ? recordName(game.state.scenes[id].Name)
-                           : query.kind == RecordKind::Item ? recordName(game.state.items[id].Name)
-                           : query.kind == RecordKind::Role ? recordName(game.state.roles[id].Name)
-                                                            : recordName(game.state.magics[id].Name);
+        std::string name = query.kind == RecordKind::Scene  ? recordName(game.state.campaign.scenes[id].Name)
+                           : query.kind == RecordKind::Item ? recordName(game.state.campaign.items[id].Name)
+                           : query.kind == RecordKind::Role ? recordName(game.state.campaign.roles[id].Name)
+                                                            : recordName(game.state.campaign.magics[id].Name);
         if ((query.id >= 0 && id != query.id) || (!query.query.empty() && name.find(query.query) == std::string::npos)) continue;
         if (result.total++ < query.offset || result.results.size() >= query.limit) continue;
         if (query.id < 0)
@@ -289,12 +290,12 @@ SearchObservation searchRecords(const GameView& game, const RecordQuery &query)
         }
         if (query.kind == RecordKind::Item)
         {
-            const auto &item = game.state.items[id];
-            ItemObservation entry{id,         name,      recordName(item.Introduction), recordName(item.Name1), item.ItemType, ownedItemQuantity(game, {id}),
+            const auto &item = game.state.campaign.items[id];
+            ItemObservation entry{id,         name,      recordName(item.Introduction), recordName(item.Name1), item.ItemType, game.campaign.itemQuantity(id),
                                   item.Magic, item.User, fields(item.Data)};
             for (unsigned char character : item.Name) entry.name_bytes.push_back(character);
-            for (int role : game.state.teamList)
-                if (role >= 0) entry.eligibility.push_back({role, canEquip(game, role, id)});
+            for (int role : game.state.campaign.teamList)
+                if (role >= 0) entry.eligibility.push_back({role, game.campaign.canEquip(role, id)});
             entry.requirements = {item.OnlyPracRole, item.NeedMPType,   item.NeedMP,        item.NeedAttack,  item.NeedSpeed,
                                   item.NeedUsePoi,   item.NeedMedicine, item.NeedMedPoi,    item.NeedFist,    item.NeedSword,
                                   item.NeedKnife,    item.NeedUnusual,  item.NeedHidWeapon, item.NeedAptitude};
@@ -305,7 +306,7 @@ SearchObservation searchRecords(const GameView& game, const RecordQuery &query)
         }
         else
         {
-            const auto &magic = game.state.magics[id];
+            const auto &magic = game.state.campaign.magics[id];
             MagicObservation entry{id,
                                    name,
                                    fields(magic.Data),
@@ -334,27 +335,27 @@ SearchObservation searchRecords(const GameView& game, const RecordQuery &query)
 AuditObservation auditGameData(const GameView& game)
 {
     AuditObservation result;
-    for (int id = 0; id < game.state.itemCount; ++id)
+    for (int id = 0; id < game.state.campaign.itemCount; ++id)
     {
-        auto name = recordName(game.state.items[id].Name);
+        auto name = recordName(game.state.campaign.items[id].Name);
         if (name.find_first_of("\r\n\t") != std::string::npos) result.item_name_control_characters.push_back({id, name});
     }
-    for (int scene = 0; scene < game.state.sceneAmount; ++scene)
+    for (int scene = 0; scene < game.state.campaign.sceneAmount; ++scene)
     {
-        int x = game.state.scenes[scene].EntranceX, y = game.state.scenes[scene].EntranceY;
+        int x = game.state.campaign.scenes[scene].EntranceX, y = game.state.campaign.scenes[scene].EntranceY;
         if (x < 0 || x >= 64 || y < 0 || y >= 64)
-            result.entry_candidates.push_back({scene, recordName(game.state.scenes[scene].Name), {x, y}, "out of bounds"});
+            result.entry_candidates.push_back({scene, recordName(game.state.campaign.scenes[scene].Name), {x, y}, "out of bounds"});
         else if (!sceneTilePassable(game, scene, x, y))
             result.entry_candidates.push_back({scene,
-                                               recordName(game.state.scenes[scene].Name),
+                                               recordName(game.state.campaign.scenes[scene].Name),
                                                {x, y},
                                                "entry tile blocked; investigate triggers and exits before classifying",
-                                               game.state.sceneTiles[scene][1][x][y],
-                                               game.state.sceneTiles[scene][3][x][y]});
+                                               game.state.campaign.sceneTiles[scene][1][x][y],
+                                               game.state.campaign.sceneTiles[scene][3][x][y]});
         for (int slot = 0; slot < 200; ++slot)
             for (int trigger = 2; trigger <= 4; ++trigger)
-                if (game.state.sceneEvents[scene][slot][trigger] >= static_cast<int>(game.content.scriptOffsets.size()))
-                    result.invalid_script_references.push_back({scene, slot, trigger, game.state.sceneEvents[scene][slot][trigger]});
+                if (game.state.campaign.sceneEvents[scene][slot][trigger] >= static_cast<int>(game.content.scriptOffsets.size()))
+                    result.invalid_script_references.push_back({scene, slot, trigger, game.state.campaign.sceneEvents[scene][slot][trigger]});
     }
     return result;
 }
@@ -387,8 +388,8 @@ BattleTurnDecision inspectBattleTurn(const GameView& game, int actor)
 {
     BattleTurnDecision result{};
     result.actor = actor;
-    result.title = "Battle " + std::to_string(game.state.currentBattle) + " " + recordName(game.state.battleRecord.Name) + " round " + std::to_string(game.state.battleRound) +
-                   " actor " + recordName(game.state.roles[game.state.battleRoles[actor].rnum].Name);
+    result.title = "Battle " + std::to_string(game.state.battle.currentBattle) + " " + recordName(game.state.battle.battleRecord.Name) + " round " + std::to_string(game.state.battle.battleRound) +
+                   " actor " + recordName(game.state.campaign.roles[game.state.battle.battleRoles[actor].rnum].Name);
     for (auto [name, kind] : std::initializer_list<std::pair<const char *, BattleAction>>{{"move", BattleAction::Move},
                                                                                           {"attack", BattleAction::Attack},
                                                                                           {"poison", BattleAction::Poison},
@@ -413,41 +414,41 @@ StateObservation observeGame(const GameView& game, bool loaded, bool debug)
     result.save_availability = evaluateGameSave(game.state);
     result.debug_enabled = debug;
     if (!result.loaded) return result;
-    result.where = game.state.location;
-    result.scene = game.state.currentScene;
-    result.scene_name = game.state.currentScene >= 0 ? cp950toutf8(game.state.scenes[game.state.currentScene].Name, sizeof(game.state.scenes[game.state.currentScene].Name)) : "";
-    result.xy = game.state.location == 0 ? Coordinates{game.state.worldX, game.state.worldY} : Coordinates{game.state.sceneX, game.state.sceneY};
+    result.where = game.state.control.location;
+    result.scene = game.state.exploration.currentScene;
+    result.scene_name = game.state.exploration.currentScene >= 0 ? cp950toutf8(game.state.campaign.scenes[game.state.exploration.currentScene].Name, sizeof(game.state.campaign.scenes[game.state.exploration.currentScene].Name)) : "";
+    result.xy = game.state.control.location == 0 ? Coordinates{game.state.exploration.worldX, game.state.exploration.worldY} : Coordinates{game.state.exploration.sceneX, game.state.exploration.sceneY};
     result.data_xy = {result.xy[1], result.xy[0]};
-    result.face = game.state.location == 0 ? game.state.worldFacing : game.state.sceneFacing;
-    result.world_xy = {game.state.worldX, game.state.worldY};
-    result.world_face = game.state.worldFacing;
-    result.in_ship = game.state.inShip;
-    result.ship_xy = {game.state.shipY, game.state.shipX};
-    for (int role : game.state.teamList)
+    result.face = game.state.control.location == 0 ? game.state.exploration.worldFacing : game.state.exploration.sceneFacing;
+    result.world_xy = {game.state.exploration.worldX, game.state.exploration.worldY};
+    result.world_face = game.state.exploration.worldFacing;
+    result.in_ship = game.state.exploration.inShip;
+    result.ship_xy = {game.state.exploration.shipY, game.state.exploration.shipX};
+    for (int role : game.state.campaign.teamList)
         if (role >= 0)
         {
             auto member = inspectRole(game, role);
-            member.next_level_exp = nextLevelExperience(game, game.state.roles[role]);
+            member.next_level_exp = nextLevelExperience(game, game.state.campaign.roles[role]);
             result.party.push_back(std::move(member));
         }
     result.inventory = inspectInventory(game);
-    result.rng_state = game.state.gameRandomState;
+    result.rng_state = game.state.random;
     result.active_rules = inspectActiveRules(game);
-    if (game.state.location == 2) result.battle = inspectBattleState(game);
+    if (game.state.control.location == 2) result.battle = inspectBattleState(game);
     return result;
 }
 
 ChangeBaseline observeChangeBaseline(const GameView& game)
 {
     ChangeBaseline result;
-    for (int id = 0; id < game.state.roleCount; ++id)
-        result.roles.emplace_back(std::begin(game.state.roles[id].Data), std::end(game.state.roles[id].Data));
-    for (int id = 0; id < game.state.itemCount; ++id) result.quantities.push_back(ownedItemQuantity(game, {id}));
-    for (int scene = 0; scene < game.state.sceneAmount; ++scene)
+    for (int id = 0; id < game.state.campaign.roleCount; ++id)
+        result.roles.emplace_back(std::begin(game.state.campaign.roles[id].Data), std::end(game.state.campaign.roles[id].Data));
+    for (int id = 0; id < game.state.campaign.itemCount; ++id) result.quantities.push_back(game.campaign.itemQuantity(id));
+    for (int scene = 0; scene < game.state.campaign.sceneAmount; ++scene)
         for (int slot = 0; slot < 200; ++slot)
         {
             std::array<int16_t, 11> event;
-            std::copy(std::begin(game.state.sceneEvents[scene][slot]), std::end(game.state.sceneEvents[scene][slot]), event.begin());
+            std::copy(std::begin(game.state.campaign.sceneEvents[scene][slot]), std::end(game.state.campaign.sceneEvents[scene][slot]), event.begin());
             result.events.push_back(event);
         }
     return result;
@@ -455,24 +456,24 @@ ChangeBaseline observeChangeBaseline(const GameView& game)
 StateChanges inspectChanges(const GameView& game, const ChangeBaseline& before)
 {
     StateChanges result;
-    for (int id = 0; id < game.state.itemCount && id < static_cast<int>(before.quantities.size()); ++id)
-        if (ownedItemQuantity(game, {id}) != before.quantities[id])
-            result.items.push_back({id, recordName(game.state.items[id].Name), before.quantities[id], ownedItemQuantity(game, {id}), ownedItemQuantity(game, {id}) - before.quantities[id]});
-    for (int id = 0; id < game.state.roleCount && id < static_cast<int>(before.roles.size()); ++id)
+    for (int id = 0; id < game.state.campaign.itemCount && id < static_cast<int>(before.quantities.size()); ++id)
+        if (game.campaign.itemQuantity(id) != before.quantities[id])
+            result.items.push_back({id, recordName(game.state.campaign.items[id].Name), before.quantities[id], game.campaign.itemQuantity(id), game.campaign.itemQuantity(id) - before.quantities[id]});
+    for (int id = 0; id < game.state.campaign.roleCount && id < static_cast<int>(before.roles.size()); ++id)
     {
-        RoleChange change{id, recordName(game.state.roles[id].Name)};
-        for (int field = 0; field < static_cast<int>(std::size(game.state.roles[id].Data)); ++field)
-            if (game.state.roles[id].Data[field] != before.roles[id][field])
-                change.fields.push_back({field, before.roles[id][field], game.state.roles[id].Data[field]});
+        RoleChange change{id, recordName(game.state.campaign.roles[id].Name)};
+        for (int field = 0; field < static_cast<int>(std::size(game.state.campaign.roles[id].Data)); ++field)
+            if (game.state.campaign.roles[id].Data[field] != before.roles[id][field])
+                change.fields.push_back({field, before.roles[id][field], game.state.campaign.roles[id].Data[field]});
         if (!change.fields.empty()) result.roles.push_back(std::move(change));
     }
-    for (int scene = 0; scene < game.state.sceneAmount; ++scene)
+    for (int scene = 0; scene < game.state.campaign.sceneAmount; ++scene)
         for (int slot = 0; slot < 200; ++slot)
         {
             int index = scene * 200 + slot;
             if (index < static_cast<int>(before.events.size()) &&
-                !std::equal(before.events[index].begin(), before.events[index].end(), game.state.sceneEvents[scene][slot]))
-                result.events.push_back({scene, slot, {std::begin(game.state.sceneEvents[scene][slot]), std::end(game.state.sceneEvents[scene][slot])}});
+                !std::equal(before.events[index].begin(), before.events[index].end(), game.state.campaign.sceneEvents[scene][slot]))
+                result.events.push_back({scene, slot, {std::begin(game.state.campaign.sceneEvents[scene][slot]), std::end(game.state.campaign.sceneEvents[scene][slot])}});
         }
     return result;
 }

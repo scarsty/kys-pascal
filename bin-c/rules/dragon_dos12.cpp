@@ -64,7 +64,7 @@ int levelUp(RuleExecution inputs, TRole& role, const RulesRandom& random, int ro
         return 0;
     }
     int next = role.Level;
-    while (next < inputs.content.maxLevel && role.Exp >= inputs.state.ruleConfig.xpThresholds.at(next - 1))
+    while (next < inputs.content.maxLevel && role.Exp >= inputs.campaign.ruleConfig.xpThresholds.at(next - 1))
     {
         ++next;
     }
@@ -81,10 +81,10 @@ int levelUp(RuleExecution inputs, TRole& role, const RulesRandom& random, int ro
     auto mode = getGrowthMode(inputs);
     if (mode == GrowthMode::FixedRandom)
     {
-        seed = growth::readSeed(inputs.state.roles[0]);
+        seed = growth::readSeed(inputs.campaign.roles[0]);
         if (roleIndex < 0)
             for (int i = 0; i < 2032; ++i)
-                if (&role == &inputs.state.roles[i]) { roleIndex = i; break; }
+                if (&role == &inputs.campaign.roles[i]) { roleIndex = i; break; }
         if (roleIndex < 0) throw std::runtime_error("Fixed growth requires the role's array index");
     }
     while (role.Level < next)
@@ -106,17 +106,17 @@ int levelUp(RuleExecution inputs, TRole& role, const RulesRandom& random, int ro
         {
             return mode == GrowthMode::Average ? ((tier + 1) * factor + int(half)) / 2 : gain * factor * levels;
         };
-        int mpGain = mode == GrowthMode::Average ? ((17 - tier) * inputs.state.ruleConfig.growth.mp + int(!half)) / 2 : inputs.state.ruleConfig.growth.mp * (9 - gain) * levels;
-        role.MaxHP = std::min<int>(role.MaxHP + levels * inputs.state.ruleConfig.growth.hp * (role.IncLife + draw(1, 3)), inputs.content.maxHp);
+        int mpGain = mode == GrowthMode::Average ? ((17 - tier) * inputs.campaign.ruleConfig.growth.mp + int(!half)) / 2 : inputs.campaign.ruleConfig.growth.mp * (9 - gain) * levels;
+        role.MaxHP = std::min<int>(role.MaxHP + levels * inputs.campaign.ruleConfig.growth.hp * (role.IncLife + draw(1, 3)), inputs.content.maxHp);
         role.CurrentHP = role.MaxHP;
         role.Hurt = 0;
         role.Poison = 0;
         role.PhyPower = inputs.content.maxPhysicalPower;
         role.MaxMP = std::min<int>(role.MaxMP + mpGain, inputs.content.maxMp);
         role.CurrentMP = role.MaxMP;
-        role.Attack = word(role.Attack + statGain(inputs.state.ruleConfig.growth.attack));
-        role.Speed = word(role.Speed + statGain(inputs.state.ruleConfig.growth.speed));
-        role.Defence = word(role.Defence + statGain(inputs.state.ruleConfig.growth.defence));
+        role.Attack = word(role.Attack + statGain(inputs.campaign.ruleConfig.growth.attack));
+        role.Speed = word(role.Speed + statGain(inputs.campaign.ruleConfig.growth.speed));
+        role.Defence = word(role.Defence + statGain(inputs.campaign.ruleConfig.growth.defence));
         if (mode == GrowthMode::Average) growth::storeHalf(role, half != (tier % 2 == 0));
         for (int index : { 46, 47, 48, 50, 51, 52 })
         {
@@ -286,24 +286,24 @@ void roundStatus(RuleExecution inputs, TRole& r, bool dead)
 
 namespace rules
 {
-static dragon_dos12::HitContext hitContext(const GameView& inputs, int bnum1, int bnum2, int mnum)
+static dragon_dos12::HitContext hitContext(const BattleView& inputs, int bnum1, int bnum2, int mnum)
 {
     dragon_dos12::HitContext context;
-    auto& attacker = inputs.state.roles[inputs.state.battleRoles[bnum1].rnum];
-    auto& defender = inputs.state.roles[inputs.state.battleRoles[bnum2].rnum];
-    context.distance = abs(inputs.state.battleRoles[bnum1].X - inputs.state.battleRoles[bnum2].X) + abs(inputs.state.battleRoles[bnum1].Y - inputs.state.battleRoles[bnum2].Y);
+    auto& attacker = inputs.state.campaign.roles[inputs.state.battle.battleRoles[bnum1].rnum];
+    auto& defender = inputs.state.campaign.roles[inputs.state.battle.battleRoles[bnum2].rnum];
+    context.distance = abs(inputs.state.battle.battleRoles[bnum1].X - inputs.state.battle.battleRoles[bnum2].X) + abs(inputs.state.battle.battleRoles[bnum1].Y - inputs.state.battle.battleRoles[bnum2].Y);
     for (int id : attacker.Equip)
     {
         if (id >= 0 && id < 725)
         {
-            context.attackEquipment += inputs.state.items[id].AddAttack;
+            context.attackEquipment += inputs.state.campaign.items[id].AddAttack;
         }
     }
     for (int id : defender.Equip)
     {
         if (id >= 0 && id < 725)
         {
-            context.defenceEquipment += inputs.state.items[id].AddDefence;
+            context.defenceEquipment += inputs.state.campaign.items[id].AddDefence;
         }
     }
     for (int i = 0; i < inputs.content.maxWeaponMatch; ++i)
@@ -313,14 +313,14 @@ static dragon_dos12::HitContext hitContext(const GameView& inputs, int bnum1, in
             context.weaponMatch = inputs.content.matchList[i][2];
         }
     }
-    for (int i = 0; i < inputs.state.battleRoleCount; ++i)
+    for (int i = 0; i < inputs.state.battle.battleRoleCount; ++i)
     {
-        auto& role = inputs.state.roles[inputs.state.battleRoles[i].rnum];
-        if (inputs.state.battleRoles[i].Dead || role.CurrentHP <= 0 || role.Knowledge <= inputs.content.minKnowledge)
+        auto& role = inputs.state.campaign.roles[inputs.state.battle.battleRoles[i].rnum];
+        if (inputs.state.battle.battleRoles[i].Dead || role.CurrentHP <= 0 || role.Knowledge <= inputs.content.minKnowledge)
         {
             continue;
         }
-        if (inputs.state.battleRoles[i].Team == inputs.state.battleRoles[bnum1].Team)
+        if (inputs.state.battle.battleRoles[i].Team == inputs.state.battle.battleRoles[bnum1].Team)
         {
             context.attackKnowledge += role.Knowledge * 2;
         }
@@ -345,16 +345,16 @@ public:
                 39400, 43450, 47650, 52000 } };
     }
 
-    int nextExperience(const GameView& inputs, const TRole& role) const override { return inputs.state.ruleConfig.xpThresholds.at(role.Level - 1); }
+    int nextExperience(RuleView inputs, const TRole& role) const override { return inputs.campaign.ruleConfig.xpThresholds.at(role.Level - 1); }
 
     int advance(RuleExecution inputs, TRole& role) const override { return dragon_dos12::levelUp(inputs, role, [&inputs](int bound) { return rulesRandomDraw(inputs, bound); }); }
 
-    void describe(const GameView& inputs, GameRuleDescription& out) const override
+    void describe(RuleView inputs, GameRuleDescription& out) const override
     {
         out.cumulativeExperience = true;
         out.batchGrowth = getGrowthMode(inputs) == GrowthMode::Original;
-        out.xpThresholds = inputs.state.ruleConfig.xpThresholds;
-        out.growth = inputs.state.ruleConfig.growth;
+        out.xpThresholds = inputs.campaign.ruleConfig.xpThresholds;
+        out.growth = inputs.campaign.ruleConfig.growth;
         out.growthMode = growthModeName(getGrowthMode(inputs));
         out.growthMaxPriority = growthMaxPriorityName(getGrowthMaxPriority(inputs));
         out.levelStatCaps = "Medicine/use-poison/detox 100; attack/speed/defence/fist/sword/knife/hidden weapon retain original 16-bit growth without a 100 cap. Resistance/unusual do not grow.";
@@ -383,14 +383,14 @@ public:
     {
         int rnum = battle.policyActor(bnum).rnum;
         auto& attacker = battle.campaign_.policyRole(rnum);
-        auto& magic = battle.inputs().state.magics[mnum];
+        auto& magic = battle.inputs().state.campaign.magics[mnum];
         // Snapshot this cast's cost before MP recovery and independently of
         // whether it hits a target. The old DOS cache survives only in saves.
         int costTier = dragon_dos12::effectiveLevel(attacker, magic, level);
-        for (int i = 0; i < battle.inputs().state.battleRoleCount; ++i)
+        for (int i = 0; i < battle.inputs().state.battle.battleRoleCount; ++i)
         {
             battle.policyActor(i).ShowNumber = -1;
-            if (battle.inputs().state.battleField[4][battle.policyActor(i).X][battle.policyActor(i).Y] == 0 || battle.policyActor(bnum).Team == battle.policyActor(i).Team || battle.policyActor(i).Dead)
+            if (battle.inputs().state.battle.battleField[4][battle.policyActor(i).X][battle.policyActor(i).Y] == 0 || battle.policyActor(bnum).Team == battle.policyActor(i).Team || battle.policyActor(i).Dead)
             {
                 continue;
             }
@@ -398,7 +398,7 @@ public:
             if (magic.HurtType == 0)
             {
                 battle.policyActor(i).ShowNumber = dragon_dos12::applyHpHit(battle.policy(), attacker, defender, magic, level,
-                    hitContext(battle.policy(), bnum, i, mnum), battle.policyActor(bnum).ExpGot, [&battle](int bound) { return rulesRandomDraw(battle.policy(), bound); });
+                    hitContext(battle.inputs(), bnum, i, mnum), battle.policyActor(bnum).ExpGot, [&battle](int bound) { return rulesRandomDraw(battle.policy(), bound); });
             }
             else if (magic.HurtType == 1)
             {
@@ -412,8 +412,8 @@ public:
     int hpDamage(BattleSystem& battle, int attacker, int defender, int magic, int trained) const override
     {
         auto& role = battle.campaign_.policyRole(battle.policyActor(attacker).rnum);
-        return dragon_dos12::hpDamage(role, battle.campaign_.policyRole(battle.policyActor(defender).rnum), battle.inputs().state.magics[magic],
-            dragon_dos12::effectiveLevel(role, battle.inputs().state.magics[magic], trained), hitContext(battle.policy(), attacker, defender, magic), [&battle](int bound) { return rulesRandomDraw(battle.policy(), bound); });
+        return dragon_dos12::hpDamage(role, battle.campaign_.policyRole(battle.policyActor(defender).rnum), battle.inputs().state.campaign.magics[magic],
+            dragon_dos12::effectiveLevel(role, battle.inputs().state.campaign.magics[magic], trained), hitContext(battle.inputs(), attacker, defender, magic), [&battle](int bound) { return rulesRandomDraw(battle.policy(), bound); });
     }
 
     void roundEnd(BattleSystem& battle, int actor) const override { dragon_dos12::roundStatus(battle.policy(), battle.campaign_.policyRole(battle.policyActor(actor).rnum), battle.policyActor(actor).Dead != 0); }

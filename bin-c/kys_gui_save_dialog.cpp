@@ -80,7 +80,7 @@ int GuiMenus::menuSystem()
         case 2: menuSettings(); break;
         case 3: menuQuit(); break;
         }
-        if (view.state.location == 3)
+        if (view.state.control.location == 3)
         {
             break;
         }
@@ -125,9 +125,9 @@ void GuiMenus::menuLoad()
         session.resetPresentation();
         session.playGuiGameEvents();
 
-        if (view.state.location == 1)
+        if (view.state.control.location == 1)
         {
-            session.showSceneName(view.state.currentScene);
+            session.showSceneName(view.state.exploration.currentScene);
         }
         render.updateAllScreen();
     }

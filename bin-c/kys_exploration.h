@@ -76,9 +76,9 @@ public:
     void resetJumpGuard();
     void prepareScript();
 private:
-    std::unique_ptr<GameView> view_;
-    const GameView& inputs() const { return *view_; }
-    void bind(GameView view, std::vector<PresentationEvent>& events);
+    std::unique_ptr<ExplorationView> view_;
+    const ExplorationView& inputs() const { return *view_; }
+    void bind(ExplorationView view, std::vector<PresentationEvent>& events);
     std::vector<PresentationEvent>* events_ = nullptr;
     ExplorationTransfer transfer_;
     const GameContent& content_;

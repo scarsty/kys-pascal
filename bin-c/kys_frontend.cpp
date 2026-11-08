@@ -313,7 +313,7 @@ void GuiSession::playBattleMovement(const BattleMovementEvent& movement)
 
 void GuiSession::driveGuiGameStep()
 {
-    if (view.state.battleControl.has_value())
+    if (view.state.battle.battleControl.has_value())
     {
         input.poll();
         input.checkBasicEvent();
@@ -388,7 +388,7 @@ bool GuiSession::answerGuiScriptInput()
         GuiBattleAimResult result{false, request.originX, request.originY};
         {
             GuiBattleAim aim{request.actor, request.originX, request.originY, request.range};
-            std::memcpy(aim.selection.distance, view.state.battleField[3], sizeof(aim.selection.distance));
+            std::memcpy(aim.selection.distance, view.state.battle.battleField[3], sizeof(aim.selection.distance));
             result = menus.selectGuiBattleAim(aim);
         }
         owner.beginAction(AnswerScriptAim{request.id, result.x, result.y, !result.accepted});
@@ -407,6 +407,12 @@ void GuiSession::playGuiGameEvents(const std::vector<PresentationEvent>& events)
 {
     for (const auto& value : events)
         std::visit([&](const auto& cue) {
+            struct PresentationScope
+            {
+                GuiRenderer& render;
+                explicit PresentationScope(GuiRenderer& render) : render(render) { render.beginBattlePresentation(); }
+                ~PresentationScope() { render.endBattlePresentation(); }
+            } presentation(render);
             using T = std::decay_t<decltype(cue)>;
             if constexpr (std::is_same_v<T, DialogueEvent>) playDialogue(cue.text, cue.head, cue.mode);
             else if constexpr (std::is_same_v<T, PartySkillEffectEvent>)
@@ -593,7 +599,7 @@ int GuiSession::chooseGuiPartyMember(const std::vector<PartyMemberChoice>& membe
     {
         auto line = member.name;
         for (auto field : {primary, secondary, tertiary})
-            if (field) line += std::format(" {:4d}", view.state.roles[member.role].*field);
+            if (field) line += std::format(" {:4d}", view.state.campaign.roles[member.role].*field);
         options.push_back(std::move(line));
     }
     const int index = menus.commonMenu(80, 65, 280, options);
@@ -625,7 +631,7 @@ ActionResult GuiSession::useGuiItem(int item)
     {
         std::vector<PartyMemberChoice> members;
         for (const auto& recipient : choices.recipients) if (recipient.eligibility.accepted) members.push_back(recipient.member);
-        const auto name = cp950toutf8(view.state.items[item].Name, sizeof(view.state.items[item].Name));
+        const auto name = cp950toutf8(view.state.campaign.items[item].Name, sizeof(view.state.campaign.items[item].Name));
         const auto prompt = choices.type == 1 ? "誰要裝備 " : choices.type == 2 ? "誰要修煉 " : "誰要服用 ";
         action.recipient = chooseGuiPartyMember(members, prompt + name);
         if (action.recipient < 0) return {true, ActionStatus::Canceled, {}};

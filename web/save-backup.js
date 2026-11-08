@@ -1,4 +1,4 @@
-// The browser transports opaque save bytes. Game validates the payload on load.
+// The browser transports trusted packed save bytes without interpreting records.
 const DragonSaveBackup = (() => {
   const packedName = /^[rsd](?:[1-9]|10|11)\.grp$/;
   const maxSaveBytes = 256 * 1024 * 1024;

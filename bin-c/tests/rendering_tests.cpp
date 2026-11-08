@@ -283,6 +283,66 @@ void pixelTests()
         "PNG placement is zero based and transparent pixels retain the background");
     check(pixel(rasterTarget, 3, 3) == 0xff0f1faf, "PNG alpha blends the original RGB values without palette conversion");
 }
+void terrainInvalidationTests()
+{
+    Game game;
+    GuiSession session(game);
+    auto& render = GameFixtureAccess::renderer(session);
+    auto& cache = GameFixtureAccess::data(session);
+    auto& settings = GameFixtureAccess::preferences(session);
+    settings.centerX = settings.centerY = 32;
+    settings.expandGround = 0;
+    settings.sceneAnimationMode = 2;
+    cache.imageWidth = cache.imageHeight = 512;
+    cache.blockImg.resize(512 * 512);
+    cache.mutex = SDL_CreateMutex();
+    cache.palette = SDL_CreatePalette(256);
+    cache.surfaces().screen = SDL_CreateSurface(64, 64, SDL_PIXELFORMAT_ARGB8888);
+    cache.surfaces().mapGround = SDL_CreateSurface(512, 512, SDL_PIXELFORMAT_ARGB8888);
+    cache.surfaces().mapBuildings = SDL_CreateSurface(512, 512, SDL_PIXELFORMAT_ARGB8888);
+    cache.sSprites.resize(1);
+    cache.wSprites.resize(1);
+    render.refreshPalette();
+    SceneImage scene;
+    scene.scene = 0;
+    render.initialScene(scene, 0);
+    const size_t visible = 250 * 512 + 20;
+    cache.blockImg[0] = cache.blockImg[visible] = 123;
+    render.advanceSceneAnimation();
+    check(!cache.mapDirty && cache.sceneAnimationDirty && cache.blockImg[visible] == 123,
+        "Animation must be collected without rebuilding terrain before drawing");
+    render.drawScene(scene);
+    check(cache.blockImg[0] == 123 && cache.blockImg[visible] == 0 && !cache.sceneAnimationDirty,
+        "An animation-only draw must rebuild only the visible region once");
+    cache.blockImg[visible] = 123;
+    cache.aCol[0] = 1;
+    render.refreshPalette();
+    render.advanceSceneAnimation();
+    check(cache.mapDirty && cache.sceneAnimationDirty && cache.blockImg[visible] == 123,
+        "A palette and animation tick must leave both invalidations pending until drawing");
+    render.drawScene(scene);
+    check(cache.blockImg[0] == 0 && cache.blockImg[visible] == 0 && !cache.mapDirty && !cache.sceneAnimationDirty,
+        "A combined palette and animation draw must complete a single full rebuild");
+    BattleSceneImage snapshot;
+    snapshot.terrain = std::make_unique<BattleMapImage>();
+    render.beginBattlePresentation();
+    render.prepareBattleMap(snapshot);
+    cache.blockImg[0] = 123;
+    render.prepareBattleMap(snapshot);
+    check(cache.blockImg[0] == 123, "Repeated frames of a snapshot presentation must reuse terrain");
+    cache.aCol[0] = 2;
+    render.refreshPalette();
+    render.prepareBattleMap(snapshot);
+    check(cache.blockImg[0] == -1, "A palette change must rebuild snapshot terrain");
+    cache.blockImg[0] = 123;
+    render.endBattlePresentation();
+    render.beginBattlePresentation();
+    render.prepareBattleMap(snapshot);
+    check(cache.blockImg[0] == -1, "The next presentation must prepare its own terrain even if snapshot addresses are reused");
+    render.endBattlePresentation();
+    check(cache.mapDirty && !cache.battleSnapshotPrepared, "Ending a snapshot presentation must invalidate it for live rendering");
+}
+
 void assetTests(const std::filesystem::path& data)
 {
     const auto prefix = data.generic_string() + "/";
@@ -526,6 +586,7 @@ int main(int argc, char** argv)
     try
     {
         pixelTests();
+        terrainInvalidationTests();
         if (argc >= 2)
         {
             assetTests(argv[1]);

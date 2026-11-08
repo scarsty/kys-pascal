@@ -50,6 +50,8 @@ public:
     void nameCharacter(std::string_view name, std::string_view home, bool renameHome);
     void copyRole(int destination, int source);
     void initializeSceneAnimation(int scene);
+    void setSceneEntryCondition(int scene, int condition);
+    void clearPartySlot(int slot);
     void setMagicAttack(int magic, int level, int value);
     void setMagicMoveDistance(int magic, int level, int value);
     void setMagicAttackDistance(int magic, int level, int value);
@@ -76,10 +78,8 @@ public:
     void finishCharacterCreation(const std::string& name);
     void startGrowthCampaign(uint32_t seed);
 private:
-    std::unique_ptr<GameView> view_;
-    const GameView& inputs() const { return *view_; }
     RuleExecution policy() const;
-    void bind(GameView view, GameplayRandom& random, std::vector<PresentationEvent>& events);
+    void bind(GameplayRandom& random, std::vector<PresentationEvent>& events);
     GameplayRandom* random_ = nullptr;
     std::vector<PresentationEvent>* events_ = nullptr;
     const GameContent& content_;

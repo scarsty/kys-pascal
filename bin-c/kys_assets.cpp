@@ -276,8 +276,12 @@ void GuiRenderer::prepareBattleMap(const BattleSceneImage& scene)
 {
     if (scene.terrain)
     {
-        initialBFieldImage(*scene.terrain);
-        gui->displayedBattleMap = -1;
+        if (!gui->battleSnapshotPrepared || gui->mapDirty || gui->activeScene >= 0)
+        {
+            initialBFieldImage(*scene.terrain);
+            gui->displayedBattleMap = -1;
+            gui->battleSnapshotPrepared = true;
+        }
     }
     else if (scene.map >= 0 && (gui->displayedBattleMap != scene.map || gui->mapDirty || gui->activeScene >= 0))
     {
@@ -291,6 +295,21 @@ void GuiRenderer::prepareBattleMap(const BattleSceneImage& scene)
         initialBFieldImage(map);
         gui->displayedBattleMap = scene.map;
     }
+}
+
+void GuiRenderer::beginBattlePresentation() { gui->battleSnapshotPrepared = false; }
+void GuiRenderer::endBattlePresentation()
+{
+    // Snapshot terrain is valid only for the presentation that supplied it.
+    if (gui->battleSnapshotPrepared) gui->mapDirty = true;
+    gui->battleSnapshotPrepared = false;
+}
+
+void GuiRenderer::advanceSceneAnimation()
+{
+    ++animation.ambientFrame;
+    gui->sceneAnimationDirty |= preferences.sceneAnimationMode != 0;
+    changeCol();
 }
 
 void GuiRenderer::prepareBattleAssets(const BattleStartedEvent& started)

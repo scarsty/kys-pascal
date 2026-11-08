@@ -69,9 +69,9 @@ void GuiExplorationInput::findWay(int x1, int y1)
         for (int i = 0; i < 4; i++)
         {
             const int nx = curX + xinc[i], ny = curY + yinc[i];
-            const int size = view.state.location == 1 ? 64 : 480;
+            const int size = view.state.control.location == 1 ? 64 : 480;
             const bool canwalk = nx >= 0 && nx < size && ny >= 0 && ny < size && navigation->pathCost[nx][ny] < 0 &&
-                (view.state.location == 1 ? canWalkInScene(view, curX, curY, nx, ny) : worldPathTilePassable(view, nx, ny));
+                (view.state.control.location == 1 ? canWalkInScene(view, curX, curY, nx, ny) : worldPathTilePassable(view, nx, ny));
             if (canwalk)
             {
                 int nx = curX + xinc[i], ny = curY + yinc[i];
@@ -87,7 +87,7 @@ void GuiExplorationInput::findWay(int x1, int y1)
             }
         }
         curgrid++;
-        if (view.state.location == 0 && curX - view.state.worldX > 22 && curY - view.state.worldY > 22)
+        if (view.state.control.location == 0 && curX - view.state.exploration.worldX > 22 && curY - view.state.exploration.worldY > 22)
         {
             break;
         }

@@ -189,6 +189,9 @@ struct FixtureState
         nextBattleDecision(battle.nextBattleDecision),
         ruleConfig(records.ruleConfig) {}
     operator const GameStateView&() const { return projection; }
+    operator ScriptStateView() const { return projection; }
+    operator BattleStateView() const { return projection; }
+    operator SceneStateView() const { return projection; }
     operator GameControlData&() const { return live; }
     FixtureState& operator=(const FixtureState& source)
     {
@@ -408,6 +411,8 @@ void guiResourceOwnership(FixtureRuntime&)
 {
     static_assert(!std::is_convertible_v<RoleId, BattleActorIndex>);
     static_assert(!std::is_convertible_v<ItemId, MagicSlot>);
+    static_assert(!std::is_base_of_v<GameView, RuleExecution>);
+    static_assert(std::is_const_v<std::remove_reference_t<decltype(std::declval<RuleView>().campaign)>>);
     static_assert(!std::is_convertible_v<int, BattleActorIndex>);
 #ifdef KYS_GUI_TESTS
     static_assert(!std::is_copy_constructible_v<SurfaceHandle> && std::is_move_constructible_v<SurfaceHandle>);
@@ -1163,10 +1168,24 @@ void saveRoundTrip(FixtureRuntime&)
     { std::ofstream idx(directory / "save/ranger.idx", std::ios::binary); idx.write(reinterpret_cast<const char*>(badOffsets.data()), sizeof(badOffsets)); }
     check(!loadGameSlot(owned, 2).accepted, "Misaligned packed record layout must reject");
     { std::ofstream idx(directory / "save/ranger.idx", std::ios::binary); idx.write(reinterpret_cast<const char*>(offsets.data()), sizeof(offsets)); }
-    // Corrupt header and damaged reserved growth words also reject atomically.
-    auto corrupt=original[0]; corrupt[2]=127;
+    // Record values are trusted; loading does not scan their gameplay meaning.
+    auto corrupt = original[0];
+    PackedPosition editedPosition;
+    std::memcpy(&editedPosition, corrupt.data(), sizeof(editedPosition));
+    editedPosition.worldX = 512; editedPosition.sceneX = 80; editedPosition.worldFacing = 7;
+    std::memcpy(corrupt.data(), &editedPosition, sizeof(editedPosition));
+    const int16_t editedParty = 3000;
+    const TItemList editedItem{3000, -7};
+    std::memcpy(corrupt.data() + sizeof(PackedPosition), &editedParty, sizeof(editedParty));
+    std::memcpy(corrupt.data() + 36, &editedItem, sizeof(editedItem));
     { std::ofstream out(paths2[0],std::ios::binary);out.write(corrupt.data(),corrupt.size()); }
-    check(!loadGameSlot(owned,2).accepted && state.roles[0].CurrentHP==37, "Invalid scene header must reject");
+    check(loadGameSlot(owned, 2).accepted && state.worldX == 512 && state.sceneX == 80 && state.worldFacing == 7 &&
+        state.teamList[0] == 3000 && state.inventory[0].Number == 3000 && state.inventory[0].Amount == -7,
+        "Packed positions, party IDs and inventory values must load unchanged without content validation");
+    { std::ofstream out(paths2[0],std::ios::binary);out.write(original[0].data(),original[0].size()); }
+    check(loadGameSlot(owned, 2).accepted, "Restore the playable packed fixture after testing trusted values");
+    state.roles[0].CurrentHP = 37;
+    // Growth tags still identify and interpret the metadata in reserved words.
     corrupt=original[0]; corrupt[offsets[0]+offsetof(TRole,TakingItemAmount)]^=1;
     { std::ofstream out(paths2[0],std::ios::binary);out.write(corrupt.data(),corrupt.size()); }
     check(!loadGameSlot(owned,2).accepted && state.roles[0].CurrentHP==37, "Damaged growth metadata must reject");
@@ -1202,7 +1221,7 @@ void saveRoundTrip(FixtureRuntime&)
         "Idle world slots must round trip through the same codec");
     check(!saveGameSlot(owned,0).accepted && !loadGameSlot(owned,12).accepted, "Every entry point shares numeric slot bounds");
     Game first,second;
-    check(first.state().gameRandomState!=1 && first.state().gameRandomState!=second.state().gameRandomState,
+    check(first.state().random!=1 && first.state().random!=second.state().random,
         "Unseeded game instances must initialize RNG from system entropy");
 }
 
@@ -1664,22 +1683,22 @@ void returnedCompoundScripts(FixtureRuntime&)
         }
         check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.legalActions().answerChoice,
             "The script shop must return a decision without blocking in a menu");
-        const auto choice = *std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision);
+        const auto choice = *std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision);
         check(choice.effect == ScriptChoiceEffect::Shop && choice.values == std::vector<int>{1, 4} &&
                 choice.options[0].find("Medicine") != std::string::npos,
             "The shop decision must retain its sampled shop and actual stocked slots");
         auto saved = GameFixtureAccess::capture(game);
-        const auto rng = owned.state().gameRandomState;
-        check(!owned.beginAction(AnswerScriptChoice{choice.id, 2}).accepted && owned.state().gameRandomState == rng &&
-                owned.submitAndDrain(AnswerScriptChoice{choice.id, -1}).accepted && ownedItemQuantity(game, {0}) == 10,
+        const auto rng = owned.state().random;
+        check(!owned.beginAction(AnswerScriptChoice{choice.id, 2}).accepted && owned.state().random == rng &&
+                owned.submitAndDrain(AnswerScriptChoice{choice.id, -1}).accepted && game.campaign.itemQuantity(0) == 10,
             "An invalid shop choice must preserve state and canceling must spend nothing");
         check(GameFixtureAccess::restore(owned, saved).accepted && owned.submitAndDrain(AnswerScriptChoice{choice.id, 0}).accepted &&
-                ownedItemQuantity(game, {0}) == 5 && ownedItemQuantity(game, {1}) == 1 &&
-                owned.state().shops[choice.destination].Amount[1] == 1 && owned.state().gameRandomState == rng,
+                game.campaign.itemQuantity(0) == 5 && game.campaign.itemQuantity(1) == 1 &&
+                owned.state().campaign.shops[choice.destination].Amount[1] == 1 && owned.state().random == rng,
             "Restoring and buying must use the original shop, debit money and stock once, without resampling RNG");
         check(GameFixtureAccess::restore(owned, saved).accepted && owned.submitAndDrain(AnswerScriptChoice{choice.id, 1}).accepted &&
-                ownedItemQuantity(game, {0}) == 10 && ownedItemQuantity(game, {2}) == 0 &&
-                owned.state().shops[choice.destination].Amount[4] == 1,
+                game.campaign.itemQuantity(0) == 10 && game.campaign.itemQuantity(2) == 0 &&
+                owned.state().campaign.shops[choice.destination].Amount[4] == 1,
             "Insufficient money must preserve inventory and stock while finishing the shop script");
 
     }
@@ -1724,10 +1743,10 @@ void returnedCompoundScripts(FixtureRuntime&)
             if (round == 0)
             {
                 auto save = GameFixtureAccess::capture(game);
-                check(GameFixtureAccess::restore(owned, save).accepted && owned.state().scriptContinuation.frames.back().tournament->round == 0,
+                check(GameFixtureAccess::restore(owned, save).accepted && owned.state().scripts.scriptContinuation.frames.back().tournament->round == 0,
                     "Saving a tournament battle must preserve its compound script continuation");
             }
-            const auto decision = owned.state().battleControl->decision;
+            const auto decision = owned.state().battle.battleControl->decision;
             check(owned.beginAction(SubmitBattleAction{decision, {BattleAction::Rest}}).accepted,
                 "Tournament commands must use the shared battle action path");
             GameFixtureAccess::state(game).roles[victory ? 1 : 0].CurrentHP = 0;
@@ -1735,8 +1754,8 @@ void returnedCompoundScripts(FixtureRuntime&)
             check(advanced.state == (round + 1 == rounds ? WorkState::Idle : WorkState::NeedsInput),
                 "Tournament advancement must stop at the next roster or finish its explicit reward stage");
         }
-        check(owned.state().scriptContinuation.frames.empty() && !owned.state().battleOperation &&
-                owned.state().x50[1] == 99 && ownedItemQuantity(game, {0x8F}) == 1 && owned.state().location == (victory ? 1 : 4),
+        check(owned.state().scripts.scriptContinuation.frames.empty() && !owned.state().battle.battleOperation &&
+                owned.state().scripts.x50[1] == 99 && game.campaign.itemQuantity(0x8F) == 1 && owned.state().control.location == (victory ? 1 : 4),
             "Tournament completion must preserve all fifteen rounds and the original defeat/reward behavior before resuming its script");
     }
 }
@@ -1783,38 +1802,38 @@ void returnedScriptBattle(FixtureRuntime&)
         GameFixtureAccess::content(game).scriptBytes.resize(script.size() * 2);
         std::memcpy(GameFixtureAccess::content(game).scriptBytes.data(), script.data(), script.size() * 2);
         check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && owned.legalActions().answerBattleRoster &&
-                owned.state().scriptContinuation.frames.back().pc == 5,
+                owned.state().scripts.scriptContinuation.frames.back().pc == 5,
             "A script-started battle must return at roster selection with its parent instruction retained");
         auto roster = *owned.battleRoster();
-        const auto rng = owned.state().gameRandomState;
+        const auto rng = owned.state().random;
         check(roster.entries.size() == 2 && roster.entries[1].slot == 2 &&
                 !owned.beginAction(AnswerBattleRoster{roster.id, 0}).accepted &&
-                !owned.beginAction(AnswerBattleRoster{roster.id, 2}).accepted && owned.state().gameRandomState == rng,
+                !owned.beginAction(AnswerBattleRoster{roster.id, 2}).accepted && owned.state().random == rng,
             "Roster choices must preserve actual party slots and reject empty or unavailable selections before mutation");
         auto rosterSave = GameFixtureAccess::capture(game);
         check(GameFixtureAccess::restore(owned, rosterSave).accepted && owned.submitAndDrain(AnswerBattleRoster{roster.id, 1}).accepted &&
-                owned.legalActions().battleCommand && owned.state().x50[1] == 0,
+                owned.legalActions().battleCommand && owned.state().scripts.x50[1] == 0,
             "A restored roster answer must enter combat without resuming the script early");
-        const auto actor = owned.state().battleControl->actor;
-        check(owned.state().battleRoles[actor].rnum == 0, "The faster party member must receive the first returned turn in both schedulers");
+        const auto actor = owned.state().battle.battleControl->actor;
+        check(owned.state().battle.battleRoles[actor].rnum == 0, "The faster party member must receive the first returned turn in both schedulers");
 
         auto saved = GameFixtureAccess::capture(game);
 
-        check(GameFixtureAccess::restore(owned, saved).accepted && owned.state().battleOperation->returnToScript &&
-                owned.state().battleOperation->scriptDepth == 1,
+        check(GameFixtureAccess::restore(owned, saved).accepted && owned.state().battle.battleOperation->returnToScript &&
+                owned.state().battle.battleOperation->scriptDepth == 1,
             "A durable combat decision must preserve the battle's waiting script and return branches");
-        const auto turn = owned.state().battleControl->decision;
+        const auto turn = owned.state().battle.battleControl->decision;
         const auto command = victory ? BattleCommand{BattleAction::Attack, 20, 10, 0} : BattleCommand{BattleAction::Rest};
         check(owned.beginAction(SubmitBattleAction{turn, command}).accepted,
             "The returned combat action must use shared validation and execution");
         if (!victory) GameFixtureAccess::state(game).roles[0].CurrentHP = 0;
         auto settled = owned.advanceAutomatic({256});
         const int expectedExperience = victory ? 100 + GameFixtureAccess::state(game).battleRoles[actor].ExpGot : 0;
-        check(settled.state == WorkState::Idle && !owned.state().battleOperation && !owned.state().battleControl &&
-                owned.state().location == 1 && owned.state().battleResult == (victory ? 1 : 2) &&
-                owned.state().scriptContinuation.frames.empty() && owned.state().x50[1] == (victory ? 111 : 222),
+        check(settled.state == WorkState::Idle && !owned.state().battle.battleOperation && !owned.state().battle.battleControl &&
+                owned.state().control.location == 1 && owned.state().battle.battleResult == (victory ? 1 : 2) &&
+                owned.state().scripts.scriptContinuation.frames.empty() && owned.state().scripts.x50[1] == (victory ? 111 : 222),
             "Both battle results must settle and resume exactly the selected branch of the waiting script");
-        check(owned.state().roles[0].Exp == expectedExperience && owned.state().roles[1].CurrentHP == 100,
+        check(owned.state().campaign.roles[0].Exp == expectedExperience && owned.state().campaign.roles[1].CurrentHP == 100,
             "Settlement must retain victory experience, loss reward policy and restored enemy status");
         if (victory)
         {
@@ -1829,8 +1848,8 @@ void returnedScriptBattle(FixtureRuntime&)
                     for (const auto& image : numbers->scene.actors)
                         if (image.actor.rnum == 1) damageImage = image.role.CurrentHP == 0 && image.actor.ShowNumber > 0;
             }
-            check(actionImage && effectImage && damageImage && owned.state().battleRoles[actor].Pic == 0 &&
-                    owned.state().battleRoles[actor].ShowNumber == -1,
+            check(actionImage && effectImage && damageImage && owned.state().battle.battleRoles[actor].Pic == 0 &&
+                    owned.state().battle.battleRoles[actor].ShowNumber == -1,
                 "A native attack must return frozen animation/damage images while preserving script-visible picture/number cleanup");
         }
         check(owned.submitAndDrain(BeginBattleAction{0, 0}).accepted && owned.battleRoster()->id > roster.id &&
@@ -1873,30 +1892,30 @@ void returnedScriptedAttack(FixtureRuntime&)
     game.random.seed(42);
     GameFixtureAccess::beginBattleControl(game);
     owned.advanceAutomatic({256});
-    const auto turn = owned.state().battleControl->decision;
+    const auto turn = owned.state().battle.battleControl->decision;
     check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Attack, 20, 10, 0}}).accepted &&
-            owned.legalActions().answerChoice && owned.state().battleAttack->strike == 0 &&
-            owned.state().battleAttack->stage == BattleAttackStage::Return && owned.state().roles[0].MagLevel[0] == 0,
+            owned.legalActions().answerChoice && owned.state().battle.battleAttack->strike == 0 &&
+            owned.state().battle.battleAttack->stage == BattleAttackStage::Return && owned.state().campaign.roles[0].MagLevel[0] == 0,
         "A scripted strike must return at its child decision before paying post-strike proficiency or stamina");
-    const auto first = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
+    const auto first = std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision)->id;
 
     auto saved = GameFixtureAccess::capture(game);
 
-    check(owned.submitAndDrain(AnswerScriptChoice{first, 1}).accepted && owned.state().x50[10] == 1 &&
-            owned.state().battleAttack->strike == 1 && owned.state().roles[0].PhyPower == 100,
+    check(owned.submitAndDrain(AnswerScriptChoice{first, 1}).accepted && owned.state().scripts.x50[10] == 1 &&
+            owned.state().battle.battleAttack->strike == 1 && owned.state().campaign.roles[0].PhyPower == 100,
         "A returned child script must finish one strike and return at the second strike's decision");
-    const auto expectedRng = owned.state().gameRandomState;
+    const auto expectedRng = owned.state().random;
     check(GameFixtureAccess::restore(owned, saved).accepted && owned.submitAndDrain(AnswerScriptChoice{first, 1}).accepted &&
-            owned.state().gameRandomState == expectedRng && owned.state().x50[10] == 1,
+            owned.state().random == expectedRng && owned.state().scripts.x50[10] == 1,
         "Restoring a scripted strike must reproduce exactly one proficiency draw and the next pending child");
-    const auto second = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
+    const auto second = std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision)->id;
     check(!owned.beginAction(AnswerScriptChoice{first, 1}).accepted && second != first,
         "A first strike's reply must remain stale at the next child decision");
     check(owned.beginAction(AnswerScriptChoice{second, 1}).accepted, "The second scripted strike must accept its current answer");
     const auto completed = owned.advanceAutomatic({256});
-    check(completed.state == WorkState::Idle && !owned.state().battleAttack && !owned.state().battleControl &&
-            owned.state().scriptContinuation.frames.empty() && owned.state().x50[10] == 2 &&
-            owned.state().roles[0].PhyPower == 97 && owned.state().battleResult == 1,
+    check(completed.state == WorkState::Idle && !owned.state().battle.battleAttack && !owned.state().battle.battleControl &&
+            owned.state().scripts.scriptContinuation.frames.empty() && owned.state().scripts.x50[10] == 2 &&
+            owned.state().campaign.roles[0].PhyPower == 97 && owned.state().battle.battleResult == 1,
         "Both returned strikes must finish once, pay the final attack cost once and reach battle completion");
     bool resolved = false;
     GameFixtureAccess::state(game).roles[1].CurrentHP = 77;
@@ -1940,27 +1959,27 @@ void returnedBattleControl(FixtureRuntime&)
             "Auto-battle interruption must be an explicit backend request");
         auto waiting = owned.advanceAutomatic({256});
         check(waiting.state == WorkState::NeedsInput && owned.legalActions().battleCommand &&
-                owned.state().battleControl->actor == 0 && owned.state().battleRoles[0].Step == 6 &&
-                owned.state().battleRoles[0].Auto == 0 && !owned.state().battleControl->interruptAuto,
+                owned.state().battle.battleControl->actor == 0 && owned.state().battle.battleRoles[0].Step == 6 &&
+                owned.state().battle.battleRoles[0].Auto == 0 && !owned.state().battle.battleControl->interruptAuto,
             "Both schedulers must return a manual turn without a frontend callback or native waiting stack");
-        auto turn = owned.state().battleControl->decision;
-        auto rng = owned.state().gameRandomState;
+        auto turn = owned.state().battle.battleControl->decision;
+        auto rng = owned.state().random;
         check(!owned.beginAction(SubmitBattleAction{turn, {BattleAction::Move, 20, 10}}).accepted &&
-                owned.state().gameRandomState == rng && owned.state().battleControl->decision == turn,
+                owned.state().random == rng && owned.state().battle.battleControl->decision == turn,
             "Invalid battle commands must preserve the ready actor, decision and RNG");
         check(!owned.beginAction(SubmitBattleAction{turn, {static_cast<BattleAction>(999)}}).accepted,
             "Forged battle action enum values must reject before execution or presentation");
         BattleCommand modes{BattleAction::Auto}; modes.autoModes = {{0, 2}, {0, 1}};
-        check(!owned.beginAction(SubmitBattleAction{turn, modes}).accepted && owned.state().battleRoles[0].AutoMode == 0,
+        check(!owned.beginAction(SubmitBattleAction{turn, modes}).accepted && owned.state().battle.battleRoles[0].AutoMode == 0,
             "Duplicate auto-mode choices must reject without changing actor behavior");
         modes.autoModes = {{0, 2}};
         check(owned.validateAction(SubmitBattleAction{turn, modes}).accepted && battleAutoModeChoices(owned.state()).size() == 1,
             "The shared auto-mode query must expose exactly the living party actors accepted by submission");
         const auto mask = buildBattleEffectMask(owned.state(), 10, 10, 12, 10, 3, 2, 1);
-        check(mask.cells[12][10] > 0 && owned.state().gameRandomState == rng && owned.state().battleField[4][12][10] == 0,
+        check(mask.cells[12][10] > 0 && owned.state().random == rng && owned.state().battle.battleField[4][12][10] == 0,
             "A GUI effect preview must use local cells and leave live effect words and RNG unchanged");
         check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Move, 11, 10}}).accepted &&
-                owned.state().battleRoles[0].X == 11 && owned.state().battleRoles[0].Step == 5,
+                owned.state().battle.battleRoles[0].X == 11 && owned.state().battle.battleRoles[0].Step == 5,
             "Partial movement must return the same turn with remaining movement");
         auto pathEvents = owned.advanceAutomatic({0});
         check(std::any_of(pathEvents.events.begin(), pathEvents.events.end(), [](const auto& event) {
@@ -1969,19 +1988,19 @@ void returnedBattleControl(FixtureRuntime&)
 
         auto save = GameFixtureAccess::capture(runtime);
 
-        turn = owned.state().battleControl->decision;
+        turn = owned.state().battle.battleControl->decision;
         check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Move, 12, 10}}).accepted,
             "A partially moved actor must be able to continue the same movement allowance");
-        check(GameFixtureAccess::restore(owned, save).accepted && owned.state().battleRoles[0].X == 11 && owned.state().battleRoles[0].Step == 5,
+        check(GameFixtureAccess::restore(owned, save).accepted && owned.state().battle.battleRoles[0].X == 11 && owned.state().battle.battleRoles[0].Step == 5,
             "An in-memory fixture must restore the returned battle decision and remaining movement");
         check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Cancel}}).accepted &&
-                owned.state().battleRoles[0].X == 10 && owned.state().battleRoles[0].Y == 10 && owned.state().battleRoles[0].Step == 6,
+                owned.state().battle.battleRoles[0].X == 10 && owned.state().battle.battleRoles[0].Y == 10 && owned.state().battle.battleRoles[0].Step == 6,
             "Cancel after save/load must restore the original turn-start movement state in both schedulers");
 
         GameFixtureAccess::state(runtime).roles[1].CurrentHP = 0;
-        turn = owned.state().battleControl->decision;
+        turn = owned.state().battle.battleControl->decision;
         check(owned.submitAndDrain(SubmitBattleAction{turn, {BattleAction::Rest}}).accepted &&
-                !owned.state().battleControl && owned.state().battleResult == 1 && owned.state().battleRound == 2,
+                !owned.state().battle.battleControl && owned.state().battle.battleResult == 1 && owned.state().battle.battleRound == 2,
             "Battle completion must pass through the original end-of-round status processing");
     }
 }
@@ -2161,9 +2180,9 @@ void completeItemPartyCommands(FixtureRuntime&)
     check(!owned.beginAction(UseItemAction{0}).accepted && !owned.beginAction(UseItemAction{0, 1}).accepted &&
             !owned.beginAction(UsePartySkillAction{PartySkill::Medicine, 1, 2}).accepted &&
             !owned.beginAction(UsePartySkillAction{static_cast<PartySkill>(9), 0, 2}).accepted &&
-            state.currentItem == -1 && state.roles[2].CurrentHP == 30 && state.gameRandomState == 42 && ownedItemQuantity(runtime, {0}) == 3,
+            state.currentItem == -1 && state.roles[2].CurrentHP == 30 && state.gameRandomState == 42 && runtime.campaign.itemQuantity(0) == 3,
         "Incomplete and invalid complete commands must reject before any item, role or RNG mutation");
-    check(owned.beginAction(UseItemAction{0, 2}).accepted && state.roles[2].CurrentHP == 50 && ownedItemQuantity(runtime, {0}) == 2 &&
+    check(owned.beginAction(UseItemAction{0, 2}).accepted && state.roles[2].CurrentHP == 50 && runtime.campaign.itemQuantity(0) == 2 &&
             !needsGameInput(state) && !hasAutomaticWork(state),
         "A complete consumable command must apply immediately without a recipient continuation");
     const auto expectedRole = state.roles[2];
@@ -2202,7 +2221,7 @@ void completeItemPartyCommands(FixtureRuntime&)
         "Inventory sorting and selection must return the displayed item without changing gameplay records");
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
     check(GameFixtureAccess::useGuiItem(gui, 0).status == ActionStatus::Canceled && state.currentItem == -1 &&
-            ownedItemQuantity(runtime, {0}) == 3 && owned.saveAvailability().accepted && !needsGameInput(state),
+            runtime.campaign.itemQuantity(0) == 3 && owned.saveAvailability().accepted && !needsGameInput(state),
         "Canceling a GUI recipient menu must send no backend command and retain the idle save boundary");
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_ESCAPE);
@@ -2213,7 +2232,7 @@ void completeItemPartyCommands(FixtureRuntime&)
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     queueKey(SDL_EVENT_KEY_UP, SDLK_RETURN);
     check(GameFixtureAccess::useGuiItem(gui, 0).accepted && std::memcmp(&state.roles[2], &expectedRole, sizeof(TRole)) == 0 &&
-            ownedItemQuantity(runtime, {0}) == 2,
+            runtime.campaign.itemQuantity(0) == 2,
         "GUI recipient translation across a party-slot gap must execute the same complete item command");
 
     }
@@ -2479,6 +2498,39 @@ void capturedBattleMap(FixtureRuntime&)
 
 
 
+void scriptCampaignOperations(FixtureRuntime&)
+{
+    Game owned;
+    auto& runtime = GameFixtureAccess::runtime(owned);
+    auto& state = GameFixtureAccess::state(runtime);
+    runtime.random.seed(123);
+    state.location = 1; state.currentScene = 0; state.sceneAmount = 1; state.campaignStarted = true;
+    state.roleCount = 2;
+    state.roles[0] = role(); state.roles[1] = role();
+    std::fill(std::begin(state.teamList), std::end(state.teamList), -1);
+    state.teamList[0] = 0; state.teamList[1] = 1;
+    auto& hero = state.roles[0];
+    hero.Speed = 250; hero.Attack = 350; hero.Aptitude = 90; hero.Ethics = 90;
+    hero.CurrentHP = 7; hero.CurrentMP = 3; hero.Hurt = 20; hero.Poison = 0;
+    state.roles[1].Hurt = 34;
+    const std::vector<int16_t> words{
+        45, 0, 20, 46, 0, 50, 47, 0, 30, 48, 0, 40, 49, 0, 2,
+        23, 1, 77, 34, 0, 50, 35, 0, -1, 5, 123, 37, 25, 37, -200, 63, 1, 2, 22, 12, 7
+    };
+    auto& content = GameFixtureAccess::content(runtime);
+    content.scriptOffsets = {static_cast<int>(words.size() * 2)};
+    content.scriptBytes.resize(words.size() * 2);
+    std::memcpy(content.scriptBytes.data(), words.data(), words.size() * 2);
+    const auto borrowed = owned.view();
+    check(owned.submitAndDrain(InvokeScriptAction{0}).accepted, "Ordinary campaign instructions must complete through the interpreter");
+    check(borrowed.state.campaign.roles[0].Speed == 270 && hero.Attack == 380 && hero.MaxMP == 150 && hero.CurrentMP == 150 &&
+        hero.MaxHP == 140 && hero.CurrentHP == 140 && hero.MPType == 2 && hero.Aptitude == 100 && hero.Ethics == 0 &&
+        hero.Magic[0] == 5 && hero.MagLevel[0] == 123 && hero.Hurt == 0 && hero.PhyPower == content.maxPhysicalPower,
+        "Campaign methods must preserve script stat changes, refills, caps, magic slots and borrowed owner data");
+    check(state.roles[1].UsePoi == 77 && state.roles[1].Sexual == 2 && state.roles[1].CurrentMP == 0 && runtime.random.state() == 123,
+        "Party recovery must retain injury exclusions and ordinary script operations must not consume RNG");
+}
+
 void pendingDecisionQuery(FixtureRuntime&)
 {
     Game owned;
@@ -2584,34 +2636,34 @@ void returnedExtendedScriptInputs(FixtureRuntime&)
     std::memcpy(&GameFixtureAccess::state(runtime).x50[100], "One", 4);
     std::memcpy(&GameFixtureAccess::state(runtime).x50[105], "Two", 4);
     std::memcpy(&GameFixtureAccess::state(runtime).x50[120], "A*B", 4);
-    check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->options.size() == 8,
+    check(owned.submitAndDrain(InvokeScriptAction{0}).accepted && std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision)->options.size() == 8,
         "Legacy key reads must return a typed key choice without waiting for SDL");
-    auto decision = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
-    check(owned.submitAndDrain(AnswerScriptChoice{decision, 2}).accepted && owned.state().x50[4] == 154 && owned.legalActions().answerNumber,
+    auto decision = std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision)->id;
+    check(owned.submitAndDrain(AnswerScriptChoice{decision, 2}).accepted && owned.state().scripts.x50[4] == 154 && owned.legalActions().answerNumber,
         "An arrow key reply must write its Pascal key value and return at number input");
-    auto number = std::get_if<ScriptNumberDecision>(&owned.state().scriptContinuation.decision)->id;
-    check(!owned.beginAction(AnswerScriptNumber{number, -1}).accepted && owned.state().x50[5] == 0,
+    auto number = std::get_if<ScriptNumberDecision>(&owned.state().scripts.scriptContinuation.decision)->id;
+    check(!owned.beginAction(AnswerScriptNumber{number, -1}).accepted && owned.state().scripts.x50[5] == 0,
         "Number replies must validate before writing script variables");
     auto numberSave = GameFixtureAccess::capture(runtime);
     check(GameFixtureAccess::restore(owned, numberSave).accepted && owned.submitAndDrain(AnswerScriptNumber{number, 123}).accepted &&
-            owned.state().x50[5] == 123 && owned.legalActions().answerText,
+            owned.state().scripts.x50[5] == 123 && owned.legalActions().answerText,
         "A restored numeric decision must resume exactly at the following instruction");
-    auto text = std::get_if<ScriptTextDecision>(&owned.state().scriptContinuation.decision)->id;
+    auto text = std::get_if<ScriptTextDecision>(&owned.state().scripts.scriptContinuation.decision)->id;
     check(owned.submitAndDrain(AnswerScriptText{text, "ignored", true}).accepted &&
-            std::string(owned.state().roles[0].Name) == "Hero",
+            std::string(owned.state().campaign.roles[0].Name) == "Hero",
         "Canceling a script rename must retain the original packed name record");
-    auto menu = *std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision);
+    auto menu = *std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision);
     check(menu.options == std::vector<std::string>{"One", "Two"} &&
-            !owned.beginAction(AnswerScriptChoice{menu.id, 2}).accepted && owned.state().x50[6] == 0,
+            !owned.beginAction(AnswerScriptChoice{menu.id, 2}).accepted && owned.state().scripts.x50[6] == 0,
         "Script menus must expose their actual x50 strings and reject an invalid option");
     auto menuSave = GameFixtureAccess::capture(runtime);
-    check(GameFixtureAccess::restore(owned, menuSave).accepted && owned.submitAndDrain(AnswerScriptChoice{menu.id, 1}).accepted && owned.state().x50[6] == 2,
+    check(GameFixtureAccess::restore(owned, menuSave).accepted && owned.submitAndDrain(AnswerScriptChoice{menu.id, 1}).accepted && owned.state().scripts.x50[6] == 2,
         "A restored menu reply must preserve one-based legacy option storage");
-    const auto& yesNo = *std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision);
-    check(reinterpret_cast<const char*>(&owned.state().x50[120])[1] == 0,
+    const auto& yesNo = *std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision);
+    check(reinterpret_cast<const char*>(&owned.state().scripts.x50[120])[1] == 0,
         "The script-visible NUL written by string drawing must remain a backend mutation");
-    check(owned.submitAndDrain(AnswerScriptChoice{yesNo.id, 0}).accepted && owned.state().x50[0x7000] == 1 &&
-            owned.state().scriptContinuation.frames.empty(),
+    check(owned.submitAndDrain(AnswerScriptChoice{yesNo.id, 0}).accepted && owned.state().scripts.x50[0x7000] == 1 &&
+            owned.state().scripts.scriptContinuation.frames.empty(),
         "The yes/no flag and script return must continue through the same interpreter");
 }
 
@@ -2650,32 +2702,32 @@ void returnedCharacterCreation(FixtureRuntime&)
     std::memcpy(GameFixtureAccess::content(runtime).scriptBytes.data(), opening.data(), sizeof(opening));
     check(owned.beginAction(BeginNewGameAction{42}).accepted && owned.legalActions().answerName,
         "Beginning a game must return at a name decision without a frontend callback");
-    const auto nameDecision = owned.state().characterCreation->decision;
-    check(!owned.beginAction(AnswerCharacterName{nameDecision + 1, "Test"}).accepted && owned.state().gameRandomState == 42,
+    const auto nameDecision = owned.state().control.characterCreation->decision;
+    check(!owned.beginAction(AnswerCharacterName{nameDecision + 1, "Test"}).accepted && owned.state().random == 42,
         "Stale name replies must preserve the campaign seed");
     check(owned.submitAndDrain(AnswerCharacterName{nameDecision, "Test"}).accepted && owned.legalActions().answerStats,
         "Submitting a name must roll through shared automatic advancement and return at confirmation");
-    const auto firstDecision = owned.state().characterCreation->decision;
+    const auto firstDecision = owned.state().control.characterCreation->decision;
     check(owned.submitAndDrain(AnswerStartingStats{firstDecision, false}).accepted,
         "A displayed reroll must be accepted through the same backend action path");
-    check(owned.state().gameRandomState == 3630673804u,
+    check(owned.state().random == 3630673804u,
         "Seeded backend creation must match the native Dragon name/reroll scenario");
     auto statsSave = GameFixtureAccess::capture(runtime);
-    const auto statsDecision = owned.state().characterCreation->decision;
+    const auto statsDecision = owned.state().control.characterCreation->decision;
     check(!owned.beginAction(AnswerStartingStats{firstDecision, true}).accepted &&
-            owned.state().characterCreation->decision == statsDecision,
+            owned.state().control.characterCreation->decision == statsDecision,
         "A previous roll's confirmation must not accept the current stats");
     check(owned.submitAndDrain(AnswerStartingStats{statsDecision, true}).accepted &&
-            owned.state().characterCreation->stage == CharacterCreationStage::Opening && owned.legalActions().answerChoice,
+            owned.state().control.characterCreation->stage == CharacterCreationStage::Opening && owned.legalActions().answerChoice,
         "Accepting stats must return at the opening script's decision with creation continuation retained");
-    auto scriptDecision = std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision)->id;
-    check(owned.submitAndDrain(AnswerScriptChoice{scriptDecision, 0}).accepted && owned.state().campaignStarted &&
-            !owned.state().characterCreation && !owned.state().sceneEntry && owned.state().currentEvent == -1,
+    auto scriptDecision = std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision)->id;
+    check(owned.submitAndDrain(AnswerScriptChoice{scriptDecision, 0}).accepted && owned.state().control.campaignStarted &&
+            !owned.state().control.characterCreation && !owned.state().exploration.sceneEntry && owned.state().control.currentEvent == -1,
         "Finishing the opening choice must complete scene entry and character creation exactly once");
-    check(GameFixtureAccess::restore(owned, statsSave).accepted && owned.legalActions().answerStats && !owned.state().campaignStarted,
+    check(GameFixtureAccess::restore(owned, statsSave).accepted && owned.legalActions().answerStats && !owned.state().control.campaignStarted,
         "Restoring stats confirmation must restore its owned stage and choices");
     check(owned.submitAndDrain(AnswerStartingStats{statsDecision, true}).accepted &&
-            owned.state().gameRandomState == 3630673804u && std::get_if<ScriptChoiceDecision>(&owned.state().scriptContinuation.decision),
+            owned.state().random == 3630673804u && std::get_if<ScriptChoiceDecision>(&owned.state().scripts.scriptContinuation.decision),
         "Restoring and accepting character stats must reproduce the opening continuation without another random roll");
 }
 
@@ -2698,25 +2750,25 @@ void returnedScriptContinuation(FixtureRuntime&)
     std::memcpy(GameFixtureAccess::content(runtime).scriptBytes.data() + parent.size() * 2, child.data(), child.size() * 2);
     check(owned.beginAction(InvokeScriptAction{0}).accepted, "A native action must start the owned interpreter");
     auto first = owned.advanceAutomatic({1});
-    check(first.work == 1 && first.state == WorkState::Automatic && owned.state().x50[0] == 7,
+    check(first.work == 1 && first.state == WorkState::Automatic && owned.state().scripts.x50[0] == 7,
         "Work budgets must return after the requested instruction count");
     auto waiting = owned.advanceAutomatic({8});
-    const auto& continuation = owned.state().scriptContinuation;
+    const auto& continuation = owned.state().scripts.scriptContinuation;
     check(waiting.state == WorkState::NeedsInput && continuation.frames.size() == 2 && continuation.frames.back().pc == 8,
         "A nested choice must return with both script frames owned by the game");
     check(continuation.frames.back().words[11] == 7 && GameFixtureAccess::content(runtime).scriptBytes[parent.size() * 2 + 22] == 65,
         "Opcode 50 must retain modified frame words without modifying baseline content");
-    check(owned.state().x50[0x7100] == 11 && owned.state().x50[0x7103] == 44,
+    check(owned.state().scripts.x50[0x7100] == 11 && owned.state().scripts.x50[0x7103] == 44,
         "Nested dispatch must preserve legacy x50 argument writes");
     const auto decision = *std::get_if<ScriptChoiceDecision>(&continuation.decision);
     const auto pc = continuation.frames.back().pc;
-    const auto rng = owned.state().gameRandomState;
+    const auto rng = owned.state().random;
     check(owned.legalActions().answerChoice && !owned.legalActions().invokeScript,
         "Legal actions must describe the returned decision boundary");
     check(!owned.beginAction(AnswerScriptChoice{decision.id, 99}).accepted &&
             !owned.beginAction(AnswerScriptChoice{decision.id + 1, 1}).accepted,
         "Invalid and stale replies must be ordinary rejections");
-    check(continuation.frames.back().pc == pc && std::get_if<ScriptChoiceDecision>(&continuation.decision)->id == decision.id && owned.state().gameRandomState == rng,
+    check(continuation.frames.back().pc == pc && std::get_if<ScriptChoiceDecision>(&continuation.decision)->id == decision.id && owned.state().random == rng,
         "Rejected replies and legal-action queries must preserve continuation and RNG");
     // Persist the actual returned boundary, including the modified word buffer,
     // rule configuration and both random streams' campaign metadata.
@@ -2729,16 +2781,16 @@ void returnedScriptContinuation(FixtureRuntime&)
     GameFixtureAccess::state(runtime).ruleConfig.growthMode = GrowthMode::Maximum;
     GameFixtureAccess::state(runtime).roles[0].Data[90] = 0;
     check(GameFixtureAccess::restore(owned, loaded).accepted, "A saved pending nested choice must restore through the public game contract");
-    check(owned.state().scriptContinuation.frames.back().words[11] == 7 &&
-            owned.state().ruleConfig.growthMode == GrowthMode::Average && owned.state().roles[0].Data[90] == 231 &&
-            owned.state().gameRandomState == rng,
+    check(owned.state().scripts.scriptContinuation.frames.back().words[11] == 7 &&
+            owned.state().campaign.ruleConfig.growthMode == GrowthMode::Average && owned.state().campaign.roles[0].Data[90] == 231 &&
+            owned.state().random == rng,
         "In-memory operation replay must preserve modified scripts, metadata, rules and RNG");
 
     check(owned.submitAndDrain(AnswerScriptChoice{decision.id, 1}).accepted,
         "The displayed choice must validate and resume through shared advancement");
-    check(owned.state().scriptContinuation.frames.empty() && owned.state().x50[3] == 99 && owned.state().x50[4] == 0,
+    check(owned.state().scripts.scriptContinuation.frames.empty() && owned.state().scripts.x50[3] == 99 && owned.state().scripts.x50[4] == 0,
         "Modified child return must resume the parent's next instruction exactly once");
-    check(owned.state().needRefreshScene == 1, "Explicit event exit must preserve native refresh cleanup");
+    check(owned.state().exploration.needRefreshScene == 1, "Explicit event exit must preserve native refresh cleanup");
 }
 
 void ownedGameIsolation(FixtureRuntime&)
@@ -2758,12 +2810,12 @@ void ownedGameIsolation(FixtureRuntime&)
     left.random.seed(123);
     right.random.seed(456);
     check(advanceRoleLevels(left, GameFixtureAccess::state(left).roles[0]) == 1, "First owned game must use its own progression");
-    check(first.state().roles[0].Level == 2 && second.state().roles[0].Level == 1 && second.state().gameRandomState == 456,
+    check(first.state().campaign.roles[0].Level == 2 && second.state().campaign.roles[0].Level == 1 && second.state().random == 456,
         "Advancing one game must leave the other game's state and RNG alone");
     check(describeGameRules(left).profile == "dragon_dos12" && describeGameRules(right).profile == "remake",
         "Interleaved game queries must retain each game's mod and rule configuration");
     advanceRoleLevels(right, GameFixtureAccess::state(right).roles[0]);
-    check(first.state().gameRandomState == 123 && second.state().gameRandomState != 456,
+    check(first.state().random == 123 && second.state().random != 456,
         "Gameplay random draws must consume only their owner's stream");
 
     GameFixtureAccess::state(left).sceneAmount = 2;
@@ -2780,11 +2832,11 @@ void ownedGameIsolation(FixtureRuntime&)
     GameFixtureAccess::state(left).items[78].NeedMPType = 2;
     GameFixtureAccess::state(left).items[78].ItemType = 2;
     GameFixtureAccess::state(left).inventory = {{78, 1}};
-    const auto rng = first.state().gameRandomState;
-    check(canEquip(left, 0, 78), "Training eligibility must be available before the separate confirmation");
+    const auto rng = first.state().random;
+    check(left.campaign.canEquip(0, 78), "Training eligibility must be available before the separate confirmation");
     auto scene = inspectScene(left, 1, false, 10, 10);
     auto item = searchRecords(left, {RecordKind::Item, "", 78, 0, 1});
-    check(first.state().roles[0].Sexual == 0 && first.state().currentScene == 0 && first.state().gameRandomState == rng,
+    check(first.state().campaign.roles[0].Sexual == 0 && first.state().exploration.currentScene == 0 && first.state().random == rng,
         "Inspecting choices must not confirm an item effect, switch scenes, or consume RNG");
 }
 
@@ -2820,7 +2872,7 @@ int main(int argc, char** argv)
                  { "per-level growth", levelGrowth }, { "average and attainable maximum", averageAndMaximum },
                  { "fixed growth reload/order independence", fixedGrowth }, { "growth metadata storage", growthStorage },
                  { "complete packed persistence", saveRoundTrip }, { "growth INI options", configOptions },
-                 { "non-Dragon growth isolation", nonDragonIsolation },
+                 { "non-Dragon growth isolation", nonDragonIsolation }, { "script campaign operations", scriptCampaignOperations },
                  { "preserved DOS drain benefits", dosDrainBenefits }, { "per-cast MP costs", magicCosts },
                  { "resource bounds and zero-tier absorption", resourceBounds }, { "script mutation bounds", scriptMutationBounds }, { "shared gameplay commands", sharedCommands },
                  { "hidden weapon poison", hiddenPoison }, { "knockout experience", knockoutExperience },

@@ -38,7 +38,6 @@ add_library(kys_backend STATIC
     kys_game.cpp
     kys_party.cpp
     kys_campaign.cpp
-    kys_view.cpp
     kys_operations.cpp
     kys_exploration.cpp
     kys_effects.cpp
