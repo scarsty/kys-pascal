@@ -62,6 +62,7 @@ private:
     AudioPlayer& audio;
     std::function<UiTask<void>()> quitHandler;
     UiTask<void> confirmQuit();
+    UiTask<void> waitUntil(std::chrono::steady_clock::time_point deadline, bool retainInput);
     bool quitRequested = false;
     std::deque<UiLoop::Event> pendingInput;
     std::string inputText;

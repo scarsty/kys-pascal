@@ -1,14 +1,11 @@
 #include "kys_ui.h"
+#include <asio/post.hpp>
 #include <asio/redirect_error.hpp>
 #include <asio/steady_timer.hpp>
 #include <asio/this_coro.hpp>
 #include <asio/use_awaitable.hpp>
-#include <SDL3/SDL_timer.h>
 #include <algorithm>
 #include <stdexcept>
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
 
 namespace kysppc
 {
@@ -21,8 +18,9 @@ struct UiLoop::InputWait
 
 UiTask<void> UiLoop::delay(std::chrono::milliseconds duration)
 {
+    if (duration <= std::chrono::milliseconds::zero()) co_return;
     asio::steady_timer timer(co_await asio::this_coro::executor);
-    timer.expires_after(std::max(duration, std::chrono::milliseconds::zero()));
+    timer.expires_after(duration);
     co_await timer.async_wait(asio::use_awaitable);
 }
 
@@ -44,7 +42,7 @@ UiTask<std::optional<UiLoop::Event>> UiLoop::nextEvent(std::chrono::milliseconds
 {
     auto executor = co_await asio::this_coro::executor;
     if (&executor.context() != &context || !running)
-        throw std::logic_error("UI task must be launched through UiLoop::run");
+        throw std::logic_error("UI task must be launched through UiLoop::start");
     auto wait = std::make_shared<InputWait>(executor);
     if (timeout == std::chrono::milliseconds::max())
         wait->wake.expires_at(std::chrono::steady_clock::time_point::max());
@@ -63,6 +61,49 @@ UiTask<std::optional<UiLoop::Event>> UiLoop::nextEvent(std::chrono::milliseconds
 void UiLoop::cancel()
 {
     if (running) cancellation.emit(asio::cancellation_type::all);
+}
+
+void UiLoop::start(UiTask<void> task)
+{
+    if (running) throw std::logic_error("Compose UI tasks with co_await; UiLoop::start cannot nest");
+    stop(); // Drain the previous root's pending input handoffs before reuse.
+    context.restart();
+    error = nullptr;
+    running = true;
+    frameTime = std::chrono::steady_clock::now();
+    asio::co_spawn(context, std::move(task), asio::bind_cancellation_slot(cancellation.slot(),
+        [this](std::exception_ptr failure) { error = failure; running = false; }));
+}
+
+void UiLoop::stop()
+{
+    cancel();
+    running = false;
+    context.run(); // Finish cancellation before borrowed UI state is destroyed.
+    events.clear();
+}
+
+void UiLoop::enqueueEvent(const SDL_Event& event)
+{
+    Event copy{event, event.type == SDL_EVENT_TEXT_INPUT && event.text.text ? event.text.text : ""};
+    if (event.type == SDL_EVENT_TEXT_INPUT) copy.value.text.text = nullptr;
+    // SDL_AppEvent can run on the thread that pushed the event.
+    asio::post(context, [this, copy = std::move(copy)]() mutable
+    {
+        const bool idle = events.empty();
+        events.push_back(std::move(copy));
+        if (idle) dispatchNext();
+    });
+}
+
+void UiLoop::dispatchNext()
+{
+    if (!running || events.empty()) return;
+    auto& event = events.front();
+    if (event.value.type == SDL_EVENT_TEXT_INPUT) event.value.text.text = event.text.c_str();
+    dispatch(event.value);
+    // Resume the input consumer before dispatching another event.
+    asio::post(context, [this] { events.pop_front(); dispatchNext(); });
 }
 
 void UiLoop::dispatch(SDL_Event event)
@@ -94,30 +135,33 @@ void UiLoop::dispatch(SDL_Event event)
     }
 }
 
-void UiLoop::pump(const bool& done)
+void UiLoop::poll()
 {
-    // Run the newly started task before consuming input, then yield regularly so
-    // a busy coroutine producer cannot starve SDL or the browser event loop.
-    for (int i = 0; i < 64 && !done && context.poll_one(); ++i) {}
-    if (done) return;
-    auto now = std::chrono::steady_clock::now();
-    if (now >= frameTime)
+    for (int i = 0; i < 64 && running && context.poll_one(); ++i) {}
+}
+
+bool UiLoop::iterate()
+{
+    try
     {
-        frameTime = now + std::chrono::milliseconds(16);
-        if (frameHandler) frameHandler();
-        for (auto& entry : frames) if (auto wait = entry.lock()) wait->wake.cancel();
-        frames.clear();
+        const auto now = std::chrono::steady_clock::now();
+        // Only waiters from an earlier SDL iteration can receive this frame.
+        auto ready = now >= frameTime ? std::exchange(frames, {}) : decltype(frames){};
+        poll();
+        if (running && now >= frameTime)
+        {
+            frameTime = now + frameInterval;
+            if (frameHandler) frameHandler();
+            for (auto& entry : ready) if (auto wait = entry.lock()) wait->wake.cancel();
+            poll();
+        }
     }
-    SDL_Event event;
-    if (SDL_PollEvent(&event))
+    catch (...)
     {
-        dispatch(event);
-        return;
+        stop();
+        throw;
     }
-#ifdef __EMSCRIPTEN__
-    emscripten_sleep(4);
-#else
-    if (SDL_WaitEventTimeout(&event, 4)) dispatch(event);
-#endif
+    if (error) std::rethrow_exception(std::exchange(error, nullptr));
+    return running;
 }
 }

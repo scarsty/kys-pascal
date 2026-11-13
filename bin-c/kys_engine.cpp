@@ -118,33 +118,29 @@ bool GuiInput::confirmationHeld() const
 
 UiTask<void> GuiInput::delay(std::chrono::milliseconds duration)
 {
-    // A presentation step is visible for at least one frame, including steps
-    // whose historical delay was zero or shorter than the frame cadence.
-    const auto end = std::chrono::steady_clock::now() + duration;
+    const auto deadline = std::chrono::steady_clock::now() + duration;
     co_await ui.nextFrame();
-    do
-    {
-        co_await confirmQuit();
-        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now());
-        if (remaining <= std::chrono::milliseconds::zero()) break;
-        co_await ui.delay(std::min(remaining, std::chrono::milliseconds(16)));
-    } while (true);
+    co_await waitUntil(deadline, false);
 }
 
 UiTask<void> GuiInput::waitForInput(std::chrono::milliseconds duration)
 {
-    const auto end = std::chrono::steady_clock::now() + duration;
-    do
+    // Zero-speed ticks use a frame interval instead of a scheduling-only wait.
+    if (duration <= std::chrono::milliseconds::zero()) duration = UiLoop::frameInterval;
+    co_await waitUntil(std::chrono::steady_clock::now() + duration, true);
+}
+
+UiTask<void> GuiInput::waitUntil(std::chrono::steady_clock::time_point deadline, bool retainInput)
+{
+    for (;;)
     {
         co_await confirmQuit();
-        const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now());
-        if (remaining <= std::chrono::milliseconds::zero()) break;
+        const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (remaining <= std::chrono::milliseconds::zero()) co_return;
         auto event = co_await ui.nextEvent(remaining);
-        if (quitRequested) co_await confirmQuit();
-        else if (event && pendingInput.size() < 128) pendingInput.push_back(std::move(*event));
-    } while (true);
-    // Even a zero-speed setting must yield to SDL and sibling operations.
-    co_await ui.delay(std::chrono::milliseconds(0));
+        if (retainInput && event && !quitRequested && pendingInput.size() < 128)
+            pendingInput.push_back(std::move(*event));
+    }
 }
 
 void GuiRenderer::applyRenderScale()

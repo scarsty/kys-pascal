@@ -1,12 +1,9 @@
 #pragma once
-#include <string>
 
 namespace kysppc
 {
-struct TRole;
-struct ActionResult;
-// 程序入口
-void run(bool phoneMode = false);
+class Game;
+Game createGame(bool& phoneMode);
 [[noreturn]] void requestQuit();
 
 } // namespace kysppc

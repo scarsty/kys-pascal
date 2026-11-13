@@ -33,20 +33,25 @@ it with the path to a complete game-data directory as its first argument.
 It displays the real dialogue and menu widgets without starting a campaign or
 saving anything. It needs the same runtime DLLs as the normal game executable.
 
-An embedding caller initializes a session, then enters a flow once:
+An embedding caller owns its game and session in SDL's application state:
 
 ```cpp
-Game game(contentDirectory);
-GuiSession ui(game);
-ui.initialize();
-int selected = ui.runFlow(shopFlow(ui));
+// SDL_AppInit: initialize, then schedule a root UiTask<void> and return.
+app.ui.initialize();
+app.ui.startFlow(applicationFlow(app.ui));
+// SDL_AppEvent: copy events onto the UI executor.
+app.ui.enqueueEvent(*event);
+// SDL_AppIterate: advance ready work and return to SDL.
+return app.ui.iterate() ? SDL_APP_CONTINUE : SDL_APP_SUCCESS;
 ```
 
 The session must outlive its flow. `initialize()` is called once per session.
-Normal gameplay uses `run(phoneMode)`, which initializes and enters the
-title/game coroutine. Within a coroutine, compose child operations with `co_await`.
-`runFlow()` is the synchronous boundary, and returns the result or rethrows an
-exception.
+Normal gameplay uses `start(phoneMode)`, which initializes and schedules the
+title/game coroutine. Within a coroutine, compose child operations and receive
+their results with `co_await`. The root returns void; handle its result inside
+that coroutine. `iterate()` returns false when the root finishes and rethrows
+its exception on failure. Destroy the session in `SDL_AppQuit`; it cancels and
+finishes the root before destroying the UI objects borrowed by its frames.
 
 `animate(SceneAnimationEvent)` owns an exclusive scene snapshot and awaits its
 camera, walking or sprite animation. `present(vector<PresentationEvent>)` owns
@@ -58,18 +63,24 @@ alive while waiting and remove their layers when the coroutine exits.
 ## SDL and scheduling
 
 `GuiInput` owns one `UiLoop` and one Asio `io_context` for the session.
-Normal gameplay enters it once around the title/game coroutine. Menus, character
+Normal gameplay starts the title/game coroutine once. Menus, character
 creation, exploration, item/party flows, text/number entry and battle selection
-all compose with `co_await`; they never start child event pumps. Nested `runFlow`
-calls are rejected. An embedding caller can run another root flow after the
-previous root finishes, reusing the same executor.
+all compose with `co_await`; they never start child event pumps. Starting a second
+root while one is running is rejected. An embedding caller can start another
+root after the previous root finishes, reusing the same executor.
 
-The main-thread pump runs a bounded number of Asio handlers, services a frame
-clock, dispatches SDL events and yields when idle. Native idle waits use
-`SDL_WaitEventTimeout` with a four-millisecond ceiling. The browser uses
-`emscripten_sleep(4)` and the existing Asyncify build; its Asio target defines
-`ASIO_DISABLE_THREADS`. Asyncify still yields to JavaScript for browser event
-and resource delivery. SDL rendering and coroutine resumption stay on the main
+SDL owns the native and browser loops through `SDL_MAIN_USE_CALLBACKS`.
+`SDL_AppInit` schedules work without executing the UI flow. `SDL_AppEvent`
+posts owning event copies, including text bytes, to Asio. The input queue belongs
+to the UI executor; each delivery posts the next delivery so the input consumer
+can resume between events. `SDL_AppIterate` runs bounded batches of ready handlers
+around a frame update before returning to SDL. Frame waiters registered during
+an iteration wait until a later iteration, allowing SDL to deliver pending input
+before an animation continues into the next interaction.
+Native callbacks are limited to 60 Hz; the browser uses SDL's animation-frame
+driver. There is no application-owned SDL polling or sleep loop. The browser
+retains Asyncify for synchronous resource reads; its Asio target defines
+`ASIO_DISABLE_THREADS`. Rendering and coroutine resumption stay on the main
 thread. No worker touches UI state.
 
 Window and normalized controller events pass through the global handler once.
@@ -79,10 +90,16 @@ should not compete for input. Text input is copied out of SDL-owned memory
 before suspension. Exploration retains input between movement ticks, while
 presentation delays discard input so a key pressed during animation cannot
 silently dismiss the next dialogue. Quit confirmation is awaited by the active
-flow at input/timer suspension points, with no nested event pump.
+flow at input/timer suspension points, with no nested event pump. Presentation
+delays await an input event or their remaining deadline, discarding ordinary
+input and handling quit requests as soon as they arrive. They do not poll a quit
+flag on short timer slices. Movement waits use the same operation and retain
+input; a zero movement-delay setting uses one 16 ms frame interval. A low-level
+`UiLoop::delay(0ms)` completes immediately;
+use `nextFrame()` explicitly when a flow needs a presentation boundary.
 
 Cancellation and exceptions unwind frame-local painter guards before escaping
-the root boundary. `UiLoop::cancel()` cancels the root and reports
+the iteration boundary. `UiLoop::cancel()` cancels the root and reports
 `operation_aborted`. Operations must honor Asio cancellation; the adapter cannot
 make an arbitrary third-party awaitable cancellable.
 
@@ -167,7 +184,8 @@ saveable game continuations.
 
 With `BUILD_TESTING=ON`, CTest's `ui_coroutines` covers sequential return values,
 semantic action translation, concurrent timers/input, worker event wakeups,
-main-thread resumption, timeouts,
+main-thread resumption, callback event batching/text ownership, deferred startup,
+shutdown cleanup, timeouts,
 discarding animation input, cancellation/frame destruction, event-handler
 exceptions, awaited modal input routing and the session frame clock continuing
 during timer and input waits. `rendering_regressions` checks existing rendering

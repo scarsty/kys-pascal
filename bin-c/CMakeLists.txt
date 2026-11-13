@@ -119,7 +119,7 @@ if(KYS_BUILD_GUI)
         target_compile_definitions(kys_ui PUBLIC _WIN32_WINNT=0x0601)
     endif()
     if(EMSCRIPTEN)
-        # The browser build has one SDL/Asio thread and yields through Asyncify.
+        # SDL's app callbacks drive the browser's single UI executor.
         target_compile_definitions(kys_ui PUBLIC ASIO_DISABLE_THREADS)
     endif()
     add_library(kys_gui STATIC
@@ -166,7 +166,7 @@ endif()
 include(CTest)
 if(BUILD_TESTING AND KYS_BUILD_GUI AND NOT EMSCRIPTEN)
     add_executable(kys_ui_tests tests/ui_tests.cpp)
-    target_link_libraries(kys_ui_tests PRIVATE kys_ui)
+    target_link_libraries(kys_ui_tests PRIVATE kys_gui)
     add_test(NAME ui_coroutines COMMAND kys_ui_tests)
     set_tests_properties(ui_coroutines PROPERTIES TIMEOUT 20)
     add_executable(kys_rendering_tests tests/rendering_tests.cpp)

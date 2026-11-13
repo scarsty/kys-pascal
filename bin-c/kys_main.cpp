@@ -57,62 +57,51 @@ namespace kysppc
 
 // ---- 实现 ----
 
-void run(bool phoneMode)
+Game createGame(bool& phoneMode)
 {
-    try
-    {
-        std::string appPath;
+    std::string appPath;
 #ifdef _WIN32
-        SetConsoleOutputCP(65001);
-        appPath = "";
+    SetConsoleOutputCP(65001);
 #elif defined(__ANDROID__)
-        appPath = "/sdcard/kys-pascal/";
-        if (!filefunc::fileExist(appPath + "kysmod.ini") && !filefunc::fileExist(appPath + "games.ini"))
+    appPath = "/sdcard/kys-pascal/";
+    if (!filefunc::fileExist(appPath + "kysmod.ini") && !filefunc::fileExist(appPath + "games.ini"))
+    {
+        const char* extPath = SDL_GetAndroidExternalStoragePath();
+        if (extPath && extPath[0] != '\0')
         {
-            const char* extPath = SDL_GetAndroidExternalStoragePath();
-            if (extPath && extPath[0] != '\0')
-            {
-                appPath = std::string(extPath) + "/";
-            }
+            appPath = std::string(extPath) + "/";
         }
-
-        SDL_Log("[kys] AppPath=%s", appPath.c_str());
-        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-        phoneMode = true;
-#else
-        appPath = "";
+    }
+    SDL_Log("[kys] AppPath=%s", appPath.c_str());
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    phoneMode = true;
 #endif
 
-        //CellPhone = 1;    //仅调试使用
-
-        if (filefunc::fileExist(appPath + "games.ini"))
-        {
-            INIReaderNormal ini;
-            ini.loadFile(appPath + "games.ini");
-            int current = ini.getInt("games", "current", 0);
-            std::string str = ini.getString("games", std::to_string(current), "yuan:kys-pascal");
-            current = str.find("kys");
-            str = str.substr(current, 20);
-            appPath = appPath + str + '/';
-        }
-
-        SDL_Log("[kys] New AppPath=%s", appPath.c_str());
-
-        Game ownedGame(appPath.empty() ? "." : appPath, appPath + "../kys-pascal/");
-        GuiSession game(ownedGame);
-        game.run(phoneMode);
+    if (filefunc::fileExist(appPath + "games.ini"))
+    {
+        INIReaderNormal ini;
+        ini.loadFile(appPath + "games.ini");
+        int current = ini.getInt("games", "current", 0);
+        std::string str = ini.getString("games", std::to_string(current), "yuan:kys-pascal");
+        current = str.find("kys");
+        str = str.substr(current, 20);
+        appPath = appPath + str + '/';
     }
-    catch (const GuiExit&) {}
+    SDL_Log("[kys] New AppPath=%s", appPath.c_str());
+    return Game(appPath.empty() ? "." : appPath, appPath + "../kys-pascal/");
 }
 
-void GuiSession::run(bool phoneMode)
+void GuiSession::start(bool phoneMode)
 {
     initialize(phoneMode);
-    runFlow(start());
+    startFlow(start());
 }
 
 void GuiSession::initialize(bool phoneMode)
 {
+#ifndef __EMSCRIPTEN__
+    SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "60");
+#endif
     preferences.cellPhone = phoneMode ? 1 : 0;
 
     menus.readFiles();

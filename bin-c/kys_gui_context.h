@@ -8,17 +8,20 @@ class GuiSession
 {
 public:
     explicit GuiSession(Game& game);
+    ~GuiSession() { input.tasks().stop(); }
     void initialize(bool phoneMode = false);
-    void run(bool phoneMode);
+    void start(bool phoneMode);
     // Owning arguments remain valid across suspension, including string literals
-    // and temporary option lists. Only the application boundary uses runFlow().
+    // and temporary option lists. Only SDL's application boundary starts a flow.
     UiTask<void> dialogue(std::string text, int portrait = -1, int mode = 2);
     UiTask<int> menu(std::vector<std::string> options, int selected = 0);
     UiTask<void> fade(bool out);
     UiTask<void> animate(SceneAnimationEvent animation);
     UiTask<void> present(std::vector<PresentationEvent> events);
     UiTask<void> delay(std::chrono::milliseconds duration) { return input.delay(duration); }
-    template<class T> T runFlow(UiTask<T> task) { return input.tasks().run(std::move(task)); }
+    void startFlow(UiTask<void> task) { input.tasks().start(std::move(task)); }
+    bool iterate() { return input.tasks().iterate(); }
+    void enqueueEvent(const SDL_Event& event) { input.tasks().enqueueEvent(event); }
 private:
     // Construction order keeps borrowed collaborators alive until their users die.
     GameView view;

@@ -82,9 +82,10 @@ closing a scope removes its layer. Animation playback registers its captured sce
 and current frame as a scoped background. Repainting composes that background,
 script graphics and visible layers in order, without saving or restoring pixels.
 
-One session-lived Asio executor drives UI coroutines on the SDL thread. The outer
-title/game flow enters it once; child menus, exploration, text/number entry and
-battle selection suspend with `co_await`. Nested event pumps are rejected. The
+One session-lived Asio executor drives UI coroutines on the SDL thread. SDL app
+callbacks own the native and browser loops, queue events and advance the root
+title/game flow; child menus, exploration, text/number entry and battle selection
+suspend with `co_await`. Nested root flows are rejected. The
 session frame driver advances decorative clocks independently of gameplay and
 owns screen presentation. Layer lifetime changes invalidate the frame; existing
 UI models use `requestFrame()` after changing their values. These requests are
@@ -125,8 +126,7 @@ Menu and recipient cancellation stay local. Loading invalidates path and ambient
 animation caches without changing gameplay state.
 
 Awaitable UI operations use standalone Asio and keep transient presentation
-models in coroutine frames. The main-thread SDL pump, synchronous migration
-boundaries and a buildable example are described in
+models in coroutine frames. The SDL callback boundary and a buildable example are described in
 [SDL UI coroutines](cpp-ui-coroutines.md).
 
 Use methods for domain operations, state transitions, stable collaboration and
