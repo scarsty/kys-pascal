@@ -113,7 +113,6 @@ void GuiSession::initialize(bool phoneMode)
     audio.setVolume(preferences.volume, preferences.soundVolume);
     audio.initialize(view.content.appPath, view.content.appPathCommon);
 
-    input.watchEvents();
 }
 
 [[noreturn]] void requestQuit() { throw GuiExit{}; }

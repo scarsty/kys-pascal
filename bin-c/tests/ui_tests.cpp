@@ -1,7 +1,7 @@
 #include "kys_ui.h"
 #include "kys_ui_actions.h"
 #include "kys_backend.h"
-#include "kys_gui_input.h"
+#include "kys_gui_context.h"
 #include <asio/experimental/awaitable_operators.hpp>
 #include <asio/post.hpp>
 #include <asio/this_coro.hpp>
@@ -245,6 +245,8 @@ struct InputFixture
     GuiDisplayState display;
     GuiRenderer render{game.view(), display, animation, preferences, audio};
     GuiInput input{render, preferences, audio};
+    GuiSessionCallbacks callbacks;
+    GuiMenus menus{game, render, input, preferences, audio, callbacks};
 };
 
 void enqueue(UiLoop& ui, uint32_t type, SDL_Keycode key = SDLK_ESCAPE)
@@ -328,6 +330,150 @@ void inputWaits()
     runUi(ui, discardPresentationInput(input));
 }
 
+UiTask<void> menuResult(UiTask<int> task, int& result)
+{
+    result = co_await std::move(task);
+}
+
+void menuInput()
+{
+    InputFixture fixture;
+    fixture.preferences.resolutionX = fixture.render.screenWidth();
+    fixture.preferences.resolutionY = fixture.render.screenHeight();
+    auto& ui = fixture.input.tasks();
+    auto& menus = fixture.menus;
+    const std::string options[] = {"First", "Second", "Third", "Fourth", "Fifth"};
+    const bool disabled[] = {false, true, false, false, false};
+    int result = -2;
+    auto open = [&](UiTask<int> task)
+    {
+        result = -2;
+        ui.start(menuResult(std::move(task), result));
+        check(ui.iterate(), "menu opens and awaits input");
+    };
+    auto pointer = [&](float x, float y, uint32_t type = SDL_EVENT_MOUSE_BUTTON_UP)
+    {
+        SDL_Event event{};
+        event.type = type;
+        if (type == SDL_EVENT_MOUSE_MOTION) { event.motion.x = x; event.motion.y = y; }
+        else { event.button.button = SDL_BUTTON_LEFT; event.button.x = x; event.button.y = y; }
+        fixture.input.enqueueEvent(event);
+    };
+
+    open(menus.commonMenu(100, 100, 100, options));
+    pointer(110, 126);
+    check(!ui.iterate() && result == 1, "basic menu selects the clicked row without preceding motion");
+    open(menus.commonMenu(100, 100, 100, options, 2));
+    pointer(20, 20);
+    check(ui.iterate() && result == -2, "a click outside the basic menu leaves it open");
+    enqueue(ui, SDL_EVENT_KEY_UP, SDLK_RETURN);
+    check(!ui.iterate() && result == 2, "keyboard confirmation preserves the selected row");
+
+    const std::span<const std::string, 2> pair(options, 2);
+    open(menus.commonMenu2(100, 100, 100, pair));
+    pointer(110, 110, SDL_EVENT_MOUSE_MOTION);
+    pointer(175, 110);
+    check(!ui.iterate() && result == 1, "horizontal menu uses click coordinates instead of the earlier hover");
+    open(menus.commonMenu2(100, 100, 100, pair));
+    pointer(200, 110);
+    check(ui.iterate(), "horizontal menu rejects its outside edge");
+    pointer(175, 110, SDL_EVENT_MOUSE_MOTION);
+    enqueue(ui, SDL_EVENT_KEY_UP, SDLK_RETURN);
+    check(!ui.iterate() && result == 1, "horizontal hover and keyboard confirmation still work");
+
+    open(menus.commonGridMenu(100, 100, 2, 50, 2, options, disabled));
+    pointer(175, 110);
+    check(ui.iterate() && result == -2, "clicking a disabled grid item cannot activate the prior selection");
+    pointer(110, 132);
+    check(!ui.iterate() && result == 2, "grid menu selects the clicked cell without preceding motion");
+    open(menus.commonGridMenu(100, 100, 2, 50, 2, options));
+    enqueue(ui, SDL_EVENT_KEY_DOWN, SDLK_PAGEDOWN);
+    check(ui.iterate(), "grid menu scrolls to its next page");
+    pointer(175, 132);
+    pointer(110, 147);
+    check(ui.iterate() && result == -2, "grid menu rejects empty cells and padding below the visible rows");
+    pointer(175, 110);
+    check(!ui.iterate() && result == 3, "grid click selection includes the current scroll offset");
+
+    fixture.preferences.cellPhone = 1;
+    open(menus.commonGridMenu(100, 100, 2, 50, 2, options));
+    pointer(175, 110);
+    check(ui.iterate() && result == -2, "phone-mode grid still ignores pointer confirmation");
+    enqueue(ui, SDL_EVENT_KEY_DOWN, SDLK_RIGHT);
+    enqueue(ui, SDL_EVENT_KEY_UP, SDLK_RETURN);
+    check(!ui.iterate() && result == 1, "phone-mode grid keeps keyboard navigation and confirmation");
+    check(fixture.display.layers.empty(), "finished menus release their paint layers");
+}
+
+void frameOwnership()
+{
+    UiLoop owner, other;
+    for (const bool active : {false, true})
+    {
+        if (active) { owner.start(owner.nextFrame()); owner.iterate(); }
+        other.start(owner.nextFrame());
+        bool rejected = false;
+        try { other.iterate(); }
+        catch (const std::logic_error&) { rejected = true; }
+        check(rejected, "frame waits reject a foreign executor, including while the owning loop is running");
+        other.stop();
+        owner.stop();
+    }
+}
+
+void inputLifecycle()
+{
+    InputFixture fixture;
+    auto& input = fixture.input;
+    auto& ui = input.tasks();
+    bool destroyed = false;
+    ui.start(waiting(ui, destroyed));
+    check(ui.iterate(), "lifecycle test keeps a root suspended");
+    for (const auto type : {SDL_EVENT_DID_ENTER_BACKGROUND, SDL_EVENT_DID_ENTER_FOREGROUND})
+    {
+        SDL_Event event{};
+        event.type = type;
+        input.setEventType(SDL_EVENT_USER);
+        input.enqueueEvent(event);
+        check(ui.iterate() && input.event().type == SDL_EVENT_USER,
+            "SDL-thread lifecycle handling is immediate and is not replayed through the UI queue");
+        std::jthread worker([&] { input.enqueueEvent(event); });
+        worker.join();
+        check(input.event().type == SDL_EVENT_USER, "worker lifecycle delivery leaves UI-owned state untouched");
+        check(ui.iterate() && input.event().type == type, "worker lifecycle delivery runs through the UI executor");
+    }
+    ui.stop();
+    check(destroyed, "lifecycle notifications leave the suspended root cancellable");
+}
+
+UiTask<void> closeFlow(GuiInput& input, bool& destroyed)
+{
+    Lifetime lifetime{destroyed};
+    co_await input.nextEvent();
+}
+
+void repeatedClose()
+{
+    InputFixture fixture;
+    auto& input = fixture.input;
+    auto& ui = input.tasks();
+    input.setQuitHandler([&] { return fixture.menus.quitConfirm(); });
+    bool destroyed = false;
+    ui.start(closeFlow(input, destroyed));
+    check(ui.iterate(), "close test keeps a root suspended");
+    enqueue(ui, SDL_EVENT_QUIT);
+    check(ui.iterate() && !fixture.display.layers.empty(), "first close opens a confirmation");
+    enqueue(ui, SDL_EVENT_KEY_UP, SDLK_ESCAPE);
+    check(ui.iterate() && fixture.display.layers.empty(), "cancelling close removes the prompt");
+    enqueue(ui, SDL_EVENT_QUIT);
+    check(ui.iterate(), "close confirmation can be reopened");
+    enqueue(ui, SDL_EVENT_QUIT);
+    bool exited = false;
+    try { ui.iterate(); }
+    catch (const GuiExit&) { exited = true; }
+    check(exited && destroyed && fixture.display.layers.empty(), "a second close exits and unwinds modal layers");
+}
+
 int main()
 {
     try
@@ -336,6 +482,10 @@ int main()
         actionTranslation();
         callbackLifecycle();
         inputWaits();
+        menuInput();
+        frameOwnership();
+        inputLifecycle();
+        repeatedClose();
         {
             UiLoop ui;
             runUi(ui, concurrentFlow(ui));

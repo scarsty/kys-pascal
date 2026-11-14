@@ -72,6 +72,11 @@ UiTask<int> GuiMenus::menu(int x, int y, int w, std::vector<std::string> options
     }
 
     int menuH = max * rowHeight + 29;
+    auto hit = [&](float px, float py)
+    {
+        if (px < x || px >= x + w || py <= y || py >= y + menuH) return -1;
+        return std::clamp((int(py) - y - 2) / rowHeight, 0, max);
+    };
 
     auto showCommonMenu = [&]()
     {
@@ -109,14 +114,18 @@ UiTask<int> GuiMenus::menu(int x, int y, int w, std::vector<std::string> options
             menu = (menu + action->dy + max + 1) % (max + 1);
             render.requestFrame();
             break;
-        case UiActionKind::Confirm: co_return finishCommonMenu(menu);
+        case UiActionKind::Confirm:
+            if (action->fromPointer())
+            {
+                const int selected = hit(action->x, action->y);
+                if (selected < 0) break;
+                menu = selected;
+            }
+            co_return finishCommonMenu(menu);
         case UiActionKind::Cancel: co_return finishCommonMenu(-1);
         case UiActionKind::PointerMove:
-            if (action->x >= x && action->x < x + w && action->y > y && action->y < y + menuH)
-            {
-                int selected = std::clamp((int(action->y) - y - 2) / rowHeight, 0, max);
-                if (selected != menu) { menu = selected; render.requestFrame(); }
-            }
+            if (const int selected = hit(action->x, action->y); selected >= 0 && selected != menu)
+            { menu = selected; render.requestFrame(); }
             break;
         default: break;
         }
@@ -129,6 +138,11 @@ UiTask<int> GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::stri
 {
 
     int menu = 0;
+    auto hit = [&](float px, float py)
+    {
+        if (px < x || px >= x + w || py <= y || py >= y + 29) return -1;
+        return std::clamp((int(px) - x - 2) / 50, 0, 1);
+    };
 
     auto showCommonMenu2 = [&]()
     {
@@ -159,89 +173,22 @@ UiTask<int> GuiMenus::commonMenu2(int x, int y, int w, std::span<const std::stri
             if (action->dx) { menu = 1 - menu; render.requestFrame(); }
             break;
         case UiActionKind::Confirm:
-            if (!action->fromPointer() ||
-                (action->x >= x && action->x < x + w && action->y > y && action->y < y + 29))
-                co_return finishCommonMenu2(menu);
-            break;
+            if (action->fromPointer())
+            {
+                const int selected = hit(action->x, action->y);
+                if (selected < 0) break;
+                menu = selected;
+            }
+            co_return finishCommonMenu2(menu);
         case UiActionKind::Cancel: co_return finishCommonMenu2(-1);
         case UiActionKind::PointerMove:
-            if (action->x >= x && action->x < x + w && action->y > y && action->y < y + 29)
-            {
-                int selected = std::clamp((int(action->x) - x - 2) / 50, 0, 1);
-                if (selected != menu) { menu = selected; render.requestFrame(); }
-            }
+            if (const int selected = hit(action->x, action->y); selected >= 0 && selected != menu)
+            { menu = selected; render.requestFrame(); }
             break;
         default: break;
         }
     }
     co_return finishCommonMenu2(-1);
-}
-
-// 卷动选单 - 严格按Pascal版
-UiTask<int> GuiMenus::commonScrollMenu(int x, int y, int w, int maxshow, std::span<const std::string> menuString)
-{
-    if (menuString.empty()) co_return -1;
-    const int max = static_cast<int>(menuString.size()) - 1;
-
-    int menu = 0, menutop = 0;
-    if (max + 1 < maxshow)
-    {
-        maxshow = max + 1;
-    }
-
-    auto showCommonScrollMenu = [&]()
-    {
-
-        render.drawRectangle(render.surfaces().screen, x, y, w, maxshow * 22 + 6, 0, render.colColor(0xFF), 50);
-        for (int i = menutop; i <= menutop + maxshow - 1 && i <= max; i++)
-        {
-            uint32_t col1 = (i == menu) ? render.colColor(0x64) : render.colColor(0x05);
-            uint32_t col2 = (i == menu) ? render.colColor(0x66) : render.colColor(0x07);
-            render.drawShadowText(menuString[i], x + 3, y + 3 + 22 * (i - menutop), col1, col2);
-        }
-    };
-    auto showCommonScrollMenuLayer = render.layer(showCommonScrollMenu);
-    render.requestFrame();
-
-    auto finishCommonScrollMenu = [&](int result)
-    {
-        input.setKey(0);
-        input.setButton(0);
-        return result;
-    };
-
-    while (auto action = co_await input.nextAction())
-    {
-        switch (action->kind)
-        {
-        case UiActionKind::Navigate:
-            if (!action->dy) break;
-            menu = (menu + action->dy + max + 1) % (max + 1);
-            menutop = std::clamp(menutop, std::max(0, menu - maxshow + 1), menu);
-            render.requestFrame();
-            break;
-        case UiActionKind::PageSelection:
-            menu = std::clamp(menu + action->dy * maxshow, 0, max);
-            menutop = std::clamp(menutop + action->dy * maxshow, 0, std::max(0, max - maxshow + 1));
-            render.requestFrame();
-            break;
-        case UiActionKind::Confirm:
-            if (!action->fromPointer() ||
-                (action->x >= x && action->x < x + w && action->y > y && action->y < y + max * 22 + 29))
-                co_return finishCommonScrollMenu(menu);
-            break;
-        case UiActionKind::Cancel: co_return finishCommonScrollMenu(-1);
-        case UiActionKind::PointerMove:
-            if (action->x >= x && action->x < x + w && action->y > y && action->y < y + max * 22 + 29)
-            {
-                int selected = std::clamp((int(action->y) - y - 2) / 22 + menutop, 0, max);
-                if (selected != menu) { menu = selected; render.requestFrame(); }
-            }
-            break;
-        default: break;
-        }
-    }
-    co_return finishCommonScrollMenu(-1);
 }
 
 UiTask<int> GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows, std::span<const std::string> menuString, std::span<const bool> disabled)
@@ -254,8 +201,13 @@ UiTask<int> GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxS
     }
     int menu = 0, topRow = 0;
     int totalRows = (maxItem + cols) / cols;
-    int areaW = cols * cellW + 1;
-    int areaH = maxShowRows * 22 + 7;
+    auto hit = [&](float px, float py)
+    {
+        if (preferences.cellPhone == 1 || px < x || px >= x + cols * cellW ||
+            py < y + 3 || py >= y + 3 + maxShowRows * 22) return -1;
+        const int item = (topRow + (int(py) - y - 3) / 22) * cols + (int(px) - x) / cellW;
+        return item <= maxItem ? item : -1;
+    };
 
     auto showGrid = [&]()
     {
@@ -309,16 +261,18 @@ UiTask<int> GuiMenus::commonGridMenu(int x, int y, int cols, int cellW, int maxS
             input.cleanKeyValue();
             co_return -1;
         case UiActionKind::Confirm:
-            if (action->fromPointer() && (preferences.cellPhone == 1 || action->x < x || action->x >= x + cols * cellW || action->y < y || action->y >= y + areaH)) break;
+            if (action->fromPointer())
+            {
+                const int selected = hit(action->x, action->y);
+                if (selected < 0) break;
+                if (selected != menu) { menu = selected; render.requestFrame(); }
+            }
             if (static_cast<size_t>(menu) < disabled.size() && disabled[menu]) break;
             input.cleanKeyValue();
             co_return menu;
         case UiActionKind::PointerMove:
-            if (preferences.cellPhone != 1 && action->x >= x && action->x < x + cols * cellW && action->y >= y + 3 && action->y < y + areaH)
-            {
-                int hit = (topRow + (int(action->y) - y - 3) / 22) * cols + (int(action->x) - x) / cellW;
-                if (hit >= 0 && hit <= maxItem && hit != menu) { menu = hit; render.requestFrame(); }
-            }
+            if (const int selected = hit(action->x, action->y); selected >= 0 && selected != menu)
+            { menu = selected; render.requestFrame(); }
             break;
         default: break;
         }

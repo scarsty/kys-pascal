@@ -21,7 +21,7 @@ public:
     UiTask<void> delay(std::chrono::milliseconds duration) { return input.delay(duration); }
     void startFlow(UiTask<void> task) { input.tasks().start(std::move(task)); }
     bool iterate() { return input.tasks().iterate(); }
-    void enqueueEvent(const SDL_Event& event) { input.tasks().enqueueEvent(event); }
+    void enqueueEvent(const SDL_Event& event) { input.enqueueEvent(event); }
 private:
     // Construction order keeps borrowed collaborators alive until their users die.
     GameView view;

@@ -26,7 +26,10 @@ UiTask<void> UiLoop::delay(std::chrono::milliseconds duration)
 
 UiTask<void> UiLoop::nextFrame()
 {
-    auto wait = std::make_shared<InputWait>(co_await asio::this_coro::executor);
+    auto executor = co_await asio::this_coro::executor;
+    if (&executor.context() != &context || !running)
+        throw std::logic_error("UI task must be launched through UiLoop::start");
+    auto wait = std::make_shared<InputWait>(executor);
     wait->wake.expires_at(std::chrono::steady_clock::time_point::max());
     std::erase_if(frames, [](const auto& entry) { return entry.expired(); });
     frames.push_back(wait);

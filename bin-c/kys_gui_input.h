@@ -13,10 +13,9 @@ class GuiInput
 public:
     GuiInput(GuiRenderer& renderer, GuiPreferences& settings, AudioPlayer& player)
         : render(renderer), preferences(settings), audio(player) {}
-    ~GuiInput();
     GuiInput(const GuiInput&) = delete;
     GuiInput& operator=(const GuiInput&) = delete;
-    void watchEvents();
+    void enqueueEvent(const SDL_Event& event);
     void setQuitHandler(std::function<UiTask<void>()> handler) { quitHandler = std::move(handler); }
     const SDL_Event& event() const { return event_; }
     const std::string& text() const { return inputText; }
@@ -55,8 +54,7 @@ public:
     bool mouseInRegion(int x, int y, int w, int h);
     bool mouseInRegion(int x, int y, int w, int h, int& x1, int& y1);
 private:
-    static bool eventFilter(void* context, SDL_Event* event);
-    bool filter(SDL_Event* event);
+    bool handleLifecycleEvent(uint32_t type);
     GuiRenderer& render;
     GuiPreferences& preferences;
     AudioPlayer& audio;
@@ -66,7 +64,6 @@ private:
     bool quitRequested = false;
     std::deque<UiLoop::Event> pendingInput;
     std::string inputText;
-    bool watching = false;
     int destinationEvent = -1;
     DialogueAdvanceState dialogueAdvance;
     SDL_Event event_ = { };

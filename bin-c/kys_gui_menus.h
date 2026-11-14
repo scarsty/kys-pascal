@@ -27,7 +27,6 @@ public:
     UiTask<int> commonMenu(int x, int y, int w, std::span<const std::string> menuString, int default_ = 0, std::function<void(int)> fn = {});
     UiTask<int> menu(int x, int y, int w, std::vector<std::string> options, int default_ = 0, std::function<void(int)> fn = {});
     UiTask<int> commonMenu2(int x, int y, int w, std::span<const std::string, 2> menuString);
-    UiTask<int> commonScrollMenu(int x, int y, int w, int maxshow, std::span<const std::string> menuString);
     UiTask<int> commonGridMenu(int x, int y, int cols, int cellW, int maxShowRows, std::span<const std::string> menuString, std::span<const bool> disabled = {});
     UiTask<int> selectOneTeamMember(int x, int y, const std::string& str, int list1, int list2, int list3 = -1);
     UiTask<void> menuEsc();

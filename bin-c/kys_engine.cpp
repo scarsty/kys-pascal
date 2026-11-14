@@ -305,34 +305,27 @@ uint32_t GuiInput::inVirtualKey(int x, int y, uint32_t& key)
     return result;
 }
 
-bool GuiInput::eventFilter(void* p, SDL_Event* event)
+void GuiInput::enqueueEvent(const SDL_Event& event)
 {
-    return static_cast<GuiInput*>(p)->filter(event);
+    // SDL delivers mobile lifecycle events before suspending its event pump.
+    // Handle them now on the SDL thread; worker callbacks use the UI executor.
+    if (SDL_IsMainThread() && handleLifecycleEvent(event.type)) return;
+    ui.enqueueEvent(event);
 }
-bool GuiInput::filter(SDL_Event* e)
+
+bool GuiInput::handleLifecycleEvent(uint32_t type)
 {
-    switch (e->type)
+    switch (type)
     {
-    case SDL_EVENT_FINGER_UP:
-    case SDL_EVENT_FINGER_DOWN:
-    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-    case SDL_EVENT_GAMEPAD_BUTTON_UP:
-        return false;
-    case SDL_EVENT_FINGER_MOTION:
-        if (preferences.cellPhone == 0)
-        {
-            return false;
-        }
-        return true;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
         audio.playMusic(audio.currentMusic(), -1, 0);
         return true;
     case SDL_EVENT_DID_ENTER_BACKGROUND:
-        audio.stopMusic();
+        audio.stopMusic(0);
         return true;
+    default:
+        return false;
     }
-    return true;
 }
 
 uint32_t GuiInput::checkBasicEvent()
@@ -422,10 +415,8 @@ uint32_t GuiInput::checkBasicEvent()
         render.requestFrame();
         break;
     case SDL_EVENT_DID_ENTER_FOREGROUND:
-        audio.playMusic(audio.currentMusic(), -1, 0);
-        break;
     case SDL_EVENT_DID_ENTER_BACKGROUND:
-        audio.stopMusic(0);
+        handleLifecycleEvent(event_.type);
         break;
     case SDL_EVENT_FINGER_MOTION:
         /*if (CellPhone == 1)
@@ -527,13 +518,10 @@ uint32_t GuiInput::checkBasicEvent()
 
 UiTask<void> GuiMenus::quitConfirm()
 {
+    // A second close request while the prompt is open exits immediately.
     if (preferences.exitGame == 0 || askingQuit)
     {
         requestQuit();
-        co_return;
-    }
-    if (askingQuit)
-    {
         co_return;
     }
     askingQuit = true;
@@ -595,18 +583,6 @@ int GuiInput::angleToDirection(double y, double x)
         }
     }
     return result;
-}
-
-GuiInput::~GuiInput()
-{
-    if (watching) SDL_RemoveEventWatch(eventFilter, this);
-}
-void GuiInput::watchEvents()
-{
-    if (watching) SDL_RemoveEventWatch(eventFilter, this);
-    watching = false;
-    if (!SDL_AddEventWatch(eventFilter, this)) throw std::runtime_error(SDL_GetError());
-    watching = true;
 }
 
 } // namespace kysppc
