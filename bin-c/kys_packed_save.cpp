@@ -1,7 +1,8 @@
-#include "kys_game_impl.h"
 #include "kys_packed_save.h"
-#include "kys_save_slots.h"
+#include "kys_content.h"
+#include "kys_view.h"
 #include "rules/growth_state.h"
+
 #include <algorithm>
 #include <bit>
 #include <fstream>
@@ -9,6 +10,7 @@
 
 namespace kysppc
 {
+
 namespace fs = std::filesystem;
 namespace
 {
@@ -156,58 +158,5 @@ void writePackedCampaign(const GameView& game, const fs::path& directory, int sl
     for (size_t i = 0; i < paths.size(); ++i)
         if (backedUp[i]) { std::error_code ignored; fs::remove(previous[i], ignored); }
 }
-void Game::restorePackedCampaign(PackedCampaign loaded, bool started)
-{
-    auto& runtime = *runtime_;
-    // Prepare allocations and entropy before committing any live state.
-    auto empty = std::make_unique<ExplorationData>();
-    std::vector<PresentationEvent> events;
-    events.emplace_back(SceneRefreshEvent{});
-    const auto seed = systemRandomSeed();
-    // Assign in place so borrowed field references keep their bindings.
-    *runtime.campaign.state_ = std::move(*loaded.records);
-    auto& e = *runtime.exploration.data_;
-    e = std::move(*empty);
-    runtime.exploration.transfer_ = {};
-    const auto& p = loaded.position;
-    e.inShip = p.inShip;
-    e.worldX = p.worldX; e.worldY = p.worldY; e.sceneX = p.sceneX; e.sceneY = p.sceneY;
-    e.worldFacing = p.worldFacing; e.shipX = p.shipX; e.shipY = p.shipY;
-    e.shipX1 = p.shipX1; e.shipY1 = p.shipY1; e.shipFace = p.shipFace;
-    runtime.exploration.setScene(p.savedSceneIndex - 1);
-    e.cameraX = p.sceneX; e.cameraY = p.sceneY; e.sceneRolePic = runtime.content.beginWalkPic;
-    *runtime.scripts.data_ = {};
-    runtime.scripts.transfer_ = {};
-    runtime.battle.reset();
-    runtime.control = {};
-    runtime.control.location = p.savedSceneIndex ? 1 : 0;
-    runtime.control.campaignStarted = started;
-    runtime.random.seed(seed);
-    runtime.exploration.rebuildEntrances();
-    runtime.presentationEvents = std::move(events);
-}
-void Game::loadInitialCampaign()
-{
-    auto& runtime = *runtime_;
-    auto loaded = readPackedCampaign(runtime.content, runtime.campaign.view(), fs::path(runtime.content.appPath) / "save", 0);
-    restorePackedCampaign(std::move(loaded), false);
-}
-ActionResult Game::saveSlot(const fs::path& directory, int slot) const
-{
-    const auto availability = saveAvailability();
-    if (!availability.accepted) return availability;
-    try { packedSlotPaths(directory, slot); writePackedCampaign(view(), directory, slot); return {}; }
-    catch (const std::exception& error) { return rejectAction(error.what()); }
-}
-ActionResult Game::loadSlot(const fs::path& directory, int slot)
-{
-    try
-    {
-        packedSlotPaths(directory, slot);
-        auto loaded = readPackedCampaign(runtime_->content, runtime_->campaign.view(), directory, slot);
-        restorePackedCampaign(std::move(loaded), true);
-        return {};
-    }
-    catch (const std::exception& error) { return rejectAction(error.what()); }
-}
+
 } // namespace kysppc

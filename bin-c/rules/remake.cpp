@@ -1,6 +1,6 @@
 #include "kys_campaign.h"
 #include "kys_rule_execution.h"
-#include "rules_internal.h"
+#include "remake.h"
 #include <algorithm>
 
 namespace kysppc

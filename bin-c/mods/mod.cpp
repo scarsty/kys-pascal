@@ -1,8 +1,9 @@
+#include "mod.h"
 #include "kys_view.h"
 #include "kys_content.h"
 #include "definitions.h"
 #include "INIReader.h"
-#include "rules/rules_internal.h"
+#include "rules/remake.h"
 #include <array>
 #include <cerrno>
 #include <climits>
@@ -92,6 +93,21 @@ void loadDefinition(GameContent& content, const std::string& iniPath)
         selected = &dragon();
     }
     content.modVersion = selected->version();
+}
+
+const Definition& find(int version)
+{
+    using Factory = const Definition& (*)();
+    static constexpr std::array<Factory, 14> definitions{
+        base, xiaozhu, dragon, tianshuQixia, boluoSanguo, xiaomeng, zaizhan,
+        ptt, weizheng, tianshuJie, shakeWorld, zhenlong, wenqing, other
+    };
+    for (auto definition : definitions)
+    {
+        const auto& mod = definition();
+        if (mod.version() == version) return mod;
+    }
+    return unspecified(version);
 }
 }    //namespace mods
 

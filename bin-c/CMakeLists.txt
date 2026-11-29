@@ -36,13 +36,12 @@ message(STATUS "Using mlcc from: ${MLCC_DIR}")
 add_library(kys_backend STATIC
     kys_backend.cpp
     kys_character.cpp
+    kys_continuation.cpp
     kys_presentation.cpp
     kys_game.cpp
-    kys_party.cpp
+    kys_random.cpp
     kys_campaign.cpp
-    kys_operations.cpp
     kys_exploration.cpp
-    kys_effects.cpp
     kys_queries.cpp
     kys_observation.cpp
     kys_save.cpp
@@ -56,7 +55,6 @@ add_library(kys_backend STATIC
     kys_battle_control.cpp
     kys_rules.cpp
     mods/mod.cpp
-    mods/registry.cpp
     mods/base.cpp
     mods/xiaozhu.cpp
     mods/dragon.cpp
@@ -123,11 +121,10 @@ if(KYS_BUILD_GUI)
         target_compile_definitions(kys_ui PUBLIC ASIO_DISABLE_THREADS)
     endif()
     add_library(kys_gui STATIC
-        kys_frontend.cpp kys_gui_context.cpp kys_gui_resources.cpp kys_script_gui.cpp
-        kys_engine.cpp kys_draw.cpp kys_main.cpp kys_battle_gui.cpp
-        kys_gui_settings.cpp kys_gui_exploration.cpp kys_gui_path.cpp
-        kys_gui_menu.cpp kys_gui_status.cpp kys_gui_save_dialog.cpp kys_gui_travel.cpp
-        kys_presenter.cpp kys_sprite.cpp kys_audio.cpp kys_assets.cpp kys_engine_draw.cpp kys_engine_text.cpp kys_gui_utils.cpp)
+        kys_frontend.cpp kys_gui_context.cpp kys_gui_resources.cpp kys_gui_renderer.cpp
+        kys_gui_input.cpp kys_gui_menus.cpp kys_gui_exploration.cpp kys_gui_travel.cpp
+        kys_draw.cpp kys_main.cpp kys_presenter.cpp kys_sprite.cpp
+        kys_audio.cpp kys_assets.cpp kys_gui_utils.cpp)
     target_link_libraries(kys_gui PUBLIC kys_backend kys_ui SDL3::SDL3 SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf SDL3_mixer::SDL3_mixer)
     add_executable(kys main.cpp)
     target_link_libraries(kys PRIVATE kys_gui)

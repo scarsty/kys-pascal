@@ -19,7 +19,7 @@
 | 91 | 问情 | `wenqing.cpp` |
 | 100 | 其他 | `other.cpp` |
 
-`mod.h` 定义引擎使用的行为接口，`registry.cpp` 注册各 MOD，`mod.cpp` 提供共享默认行为并解析配置。引擎通过 `mods::Active()` 使用当前 MOD，不在角色创建、移动、菜单或事件代码中检查 MOD 编号。`version()` 对应 INI 中的 `MODVersion`，`name()` 提供 MOD 名称。
+`mod.h` 定义引擎使用的行为接口，`mod.cpp` 注册各 MOD、提供共享默认行为并解析配置。引擎通过 `mods::Active()` 使用当前 MOD，不在角色创建、移动、菜单或事件代码中检查 MOD 编号。`version()` 对应 INI 中的 `MODVersion`，`name()` 提供 MOD 名称。
 
 没有专属行为的方法继承共享默认实现；特殊行为在对应 MOD 文件中覆盖。原版与编号 100 共享的角色奖励由 `base.cpp` 的 `ApplyBaseCharacterSetup` 提供。未列出的非负编号仍保留各自编号，使用 `other.cpp` 中的默认行为，不会自动继承编号 100 的姓名奖励。
 

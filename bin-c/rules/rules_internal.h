@@ -35,10 +35,6 @@ public:
     virtual void describe(RuleView inputs, GameRuleDescription&) const = 0;
 };
 
-const ProgressionRules& remakeProgression();
-const CombatRules& remakeCombat();
-const ProgressionRules& dragonDos12Progression();
-const CombatRules& dragonDos12Combat();
 }    //namespace rules
 
 } // namespace kysppc

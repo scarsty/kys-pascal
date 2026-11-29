@@ -138,14 +138,9 @@
     <ClCompile Include="C:\project\mlcc\strfunc.cpp" />
     <ClCompile Include="kys_battle.cpp" />
     <ClCompile Include="kys_campaign.cpp" />
-    <ClCompile Include="kys_operations.cpp" />
-    <ClCompile Include="kys_party.cpp" />
     <ClCompile Include="kys_exploration.cpp" />
-    <ClCompile Include="kys_effects.cpp" />
-    <ClCompile Include="kys_battle_gui.cpp" />
     <ClCompile Include="kys_rules.cpp" />
     <ClCompile Include="mods\mod.cpp" />
-    <ClCompile Include="mods\registry.cpp" />
     <ClCompile Include="mods\base.cpp" />
     <ClCompile Include="mods\xiaozhu.cpp" />
     <ClCompile Include="mods\dragon.cpp" />
@@ -164,26 +159,21 @@
     <ClCompile Include="rules\dragon_dos12.cpp" />
     <ClCompile Include="rules\growth_state.cpp" />
     <ClCompile Include="kys_draw.cpp" />
-    <ClCompile Include="kys_engine.cpp" />
+    <ClCompile Include="kys_gui_input.cpp" />
     <ClCompile Include="kys_event.cpp" />
     <ClCompile Include="kys_main.cpp" />
-    <ClCompile Include="kys_gui_settings.cpp" />
     <ClCompile Include="kys_gui_exploration.cpp" />
-    <ClCompile Include="kys_gui_path.cpp" />
-    <ClCompile Include="kys_gui_menu.cpp" />
-    <ClCompile Include="kys_gui_status.cpp" />
-    <ClCompile Include="kys_gui_save_dialog.cpp" />
+    <ClCompile Include="kys_gui_menus.cpp" />
     <ClCompile Include="kys_gui_travel.cpp" />
     <ClCompile Include="kys_audio.cpp" />
     <ClCompile Include="kys_assets.cpp" />
     <ClCompile Include="kys_presenter.cpp" />
     <ClCompile Include="kys_sprite.cpp" />
-    <ClCompile Include="kys_engine_draw.cpp" />
-    <ClCompile Include="kys_engine_text.cpp" />
+    <ClCompile Include="kys_gui_renderer.cpp" />
     <ClCompile Include="kys_gui_utils.cpp" />
     <ClCompile Include="kys_frontend.cpp" />
     <ClCompile Include="kys_game.cpp" />
-    <ClCompile Include="kys_view.cpp" />
+    <ClCompile Include="kys_random.cpp" />
     <ClCompile Include="kys_backend.cpp" />
     <ClCompile Include="kys_queries.cpp" />
     <ClCompile Include="kys_observation.cpp" />
@@ -191,6 +181,7 @@
     <ClCompile Include="kys_script.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="kys_character.cpp" />
+    <ClCompile Include="kys_continuation.cpp" />
     <ClCompile Include="kys_battle_control.cpp" />
     <ClCompile Include="kys_packed_save.cpp" />
     <ClCompile Include="kys_text.cpp" />
@@ -199,7 +190,6 @@
     <ClCompile Include="kys_save_slots.cpp" />
     <ClCompile Include="kys_gui_context.cpp" />
     <ClCompile Include="kys_gui_resources.cpp" />
-    <ClCompile Include="kys_script_gui.cpp" />
     <ClCompile Include="kys_ui.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -213,6 +203,7 @@
     <ClInclude Include="kys_rules.h" />
     <ClInclude Include="mods\mod.h" />
     <ClInclude Include="mods\definitions.h" />
+    <ClInclude Include="rules\remake.h" />
     <ClInclude Include="rules\rules_internal.h" />
     <ClInclude Include="rules\dragon_dos12.h" />
     <ClInclude Include="rules\growth_state.h" />
@@ -220,7 +211,6 @@
     <ClInclude Include="kys_assets.h" />
     <ClInclude Include="kys_audio.h" />
     <ClInclude Include="kys_dialogue_input.h" />
-    <ClInclude Include="kys_engine_draw.h" />
     <ClInclude Include="kys_gui_exploration.h" />
     <ClInclude Include="kys_gui_travel.h" />
     <ClInclude Include="kys_gui_utils.h" />
@@ -237,7 +227,6 @@
     <ClInclude Include="kys_presentation_events.h" />
     <ClInclude Include="kys_records.h" />
     <ClInclude Include="kys_content.h" />
-    <ClInclude Include="kys_game_impl.h" />
     <ClInclude Include="kys_queries.h" />
 
     <ClInclude Include="kys_script.h" />

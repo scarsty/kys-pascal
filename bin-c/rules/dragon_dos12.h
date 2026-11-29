@@ -6,6 +6,13 @@ namespace kysppc
 {
 struct RuleExecution;
 
+namespace rules
+{
+class ProgressionRules;
+const ProgressionRules& dragonDos12Progression();
+const CombatRules& dragonDos12Combat();
+} // namespace rules
+
 // Regression tests exercise pure effects directly. Production uses the common
 // interfaces; all profile-specific integration lives in this module.
 namespace rules::dragon_dos12

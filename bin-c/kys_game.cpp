@@ -1,67 +1,15 @@
-#include "kys_script_campaign.h"
-#include "kys_operations.h"
-#include "kys_queries.h"
-#include "kys_content_io.h"
-#include "kys_game_impl.h"
 #include "kys_game.h"
-#include "kys_backend.h"
-#include "kys_battle.h"
-#include "kys_battle_control.h"
-#include "kys_script.h"
-#include "kys_text.h"
-#include "kys_event.h"
+#include "kys_campaign.h"
+#include "kys_queries.h"
 #include "kys_rules.h"
+#include "kys_view.h"
 #include "mods/mod.h"
+
 #include <algorithm>
-#include <array>
-#include <cstring>
-#include <stdexcept>
-#include <queue>
-#include <variant>
-#include <random>
-#include <chrono>
-#include <atomic>
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
-#include <type_traits>
+#include <cmath>
 
 namespace kysppc
 {
-
-uint32_t systemRandomSeed()
-{
-#ifdef __EMSCRIPTEN__
-    return EM_ASM_INT({
-        try { return globalThis.crypto.getRandomValues(new Uint32Array(1))[0]; }
-        catch (error) {
-            // No cryptographic source (for example an older, insecure browser).
-            // Mix wall time, high-resolution time and a per-process serial.
-            Module.kysSeedSerial = ((Module.kysSeedSerial || 0) + 1) >>> 0;
-            return (Date.now() ^ Math.floor(performance.now() * 1000000) ^
-                Math.imul(Module.kysSeedSerial, 0x9e3779b9)) >>> 0;
-        }
-    });
-#else
-    try
-    {
-        std::random_device source;
-        return (uint32_t(source()) << 16) ^ uint32_t(source());
-    }
-    catch (...)
-    {
-        static std::atomic<uint32_t> serial{0};
-        const auto ticks = std::chrono::high_resolution_clock::now().time_since_epoch().count();
-        return uint32_t(ticks) ^ uint32_t(uint64_t(ticks) >> 32) ^ (++serial * 0x9e3779b9u);
-    }
-#endif
-}
-
-int GameplayRandom::next()
-{
-    state_ = state_ * 1664525u + 1013904223u;
-    return static_cast<int>(state_ >> 1);
-}
 
 std::vector<BattleTile> reachableBattleTiles(const BattleView& game, int actor)
 {
@@ -189,53 +137,9 @@ BattleActionInfo evaluateBattleAction(const BattleView& game, int actor, const B
     return info;
 }
 
-DismissResult Game::dismiss(int role)
-{
-    auto& runtime = *runtime_;
-    DismissResult result{role};
-    result.outcome = evaluateExplorationAction(runtime);
-    if (!result.outcome.accepted) return result;
-    if ((runtime.control.location != 0 && runtime.control.location != 1) || role <= 0 || role >= runtime.state.campaign.roleCount || !runtime.campaign.isPartyMember(role))
-    {
-        result.outcome = rejectAction("Choose a non-protagonist party member outside battle");
-        return result;
-    }
-    auto leave = std::find(std::begin(runtime.content.leaveList), std::end(runtime.content.leaveList), role);
-    if (leave == std::end(runtime.content.leaveList)) result.outcome = rejectAction("Role has no native leave event");
-    else
-    {
-        invokeScript({runtime.content.beginLeaveEvent + static_cast<int>(leave - std::begin(runtime.content.leaveList)) * 2, -1, true});
-
-    }
-    return result;
-}
-DebugResult Game::debug(const DebugCommand &command)
-{
-    auto& runtime = *runtime_;
-    const auto availability = evaluateExplorationAction(runtime);
-    if (!availability.accepted) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", availability};
-    int scene = command.scene == -1 ? runtime.state.exploration.currentScene : command.scene;
-    if (!(scene >= 0 && scene < runtime.state.campaign.sceneAmount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid scene")};
-    int x = command.x == -1 ? runtime.state.campaign.scenes[scene].EntranceX : command.x;
-    int y = command.y == -1 ? runtime.state.campaign.scenes[scene].EntranceY : command.y;
-    if (!(x >= 0 && x < 64 && y >= 0 && y < 64)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid coordinates")};
-    if (!(command.role >= 0 && command.role < runtime.state.campaign.roleCount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid role")};
-    if (!(command.field >= -1 && command.field < static_cast<int>(std::size(runtime.state.campaign.roles[0].Data)) && command.value >= -32768 &&
-                command.value <= 32767)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid role field/value")};
-    if (!(command.script >= -1 && command.script < static_cast<int>(runtime.content.scriptOffsets.size()))) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid script")};
-    runtime.exploration.setScene(scene);
-    runtime.control.location = 1;
-    runtime.exploration.setScenePosition(x, y);
-    runtime.exploration.setCamera(x, y);
-    runtime.exploration.resetJumpGuard();
-    if (command.field >= 0) ScriptCampaignAccess(runtime.campaign).role(command.role).Data[command.field] = command.value;
-    if (command.script >= 0) invokeScript({command.script});
-    return {};
-}
 bool validAimTarget(const BattleView& game, int x, int y, int range)
 {
     return x >= 0 && x < 64 && y >= 0 && y < 64 && std::abs(x - game.state.battle.battleCursorX) + std::abs(y - game.state.battle.battleCursorY) <= range && game.state.battle.battleField[3][x][y] >= 0;
 }
-
 
 } // namespace kysppc

@@ -1,48 +1,14 @@
-#include "kys_gui_resources.h"
-#include "kys_battle_gui.h"
-#include "kys_queries.h"
-#include "kys_gui_context.h"
-#include "kys_content_io.h"
-#include "kys_frontend.h"
-#include "kys_presenter.h"
-
-#include "INIReader.h"
-#include "filefunc.h"
-#include "kys_draw.h"
-#include "kys_audio.h"
-#include "kys_engine_draw.h"
 #include "kys_gui_exploration.h"
-#include "kys_gui_travel.h"
-#include "kys_rules.h"
+#include "kys_draw.h"
+#include "kys_frontend.h"
+#include "kys_gui_resources.h"
+#include "kys_gui_utils.h"
+#include "kys_queries.h"
 #include "mods/mod.h"
-#include "rules/growth_state.h"
-
-#include <SDL3/SDL.h>
-#include <SDL3_mixer/SDL_mixer.h>
-#include <SDL3_ttf/SDL_ttf.h>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <ctime>
 #include <format>
-#include <array>
-#include <fstream>
-#include <filesystem>
-#include <memory>
-#include <random>
-#include <stdexcept>
-#include <string>
-#include <vector>
-
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 
 namespace kysppc
 {
@@ -75,27 +41,6 @@ UiTask<InteractionReport> GuiExplorationInput::interactGuiGame()
     co_return result;
 }
 // ---- 等待按键 ----
-
-UiTask<int> GuiMenus::waitAnyKey()
-{
-    co_return co_await key();
-}
-
-UiTask<int> GuiMenus::key()
-{
-    input.cleanKeyValue();
-    while (co_await input.nextEvent())
-    {
-        if (auto key = input.releasedKey())
-        {
-            input.cleanKeyValue();
-            co_return *key;
-        }
-    }
-    co_return 0;
-}
-
-// ---- 行走（严格按Pascal版: 连续按键+速度加速+动画+鼠标寻路） ----
 
 void GuiExplorationInput::drawCursor()
 {
@@ -412,13 +357,6 @@ UiTask<void> GuiExplorationInput::walk()
 
 // ---- 场景行走（严格按Pascal版: 连续按键+出口/跳转+NPC动画+鼠标寻路） ----
 
-UiTask<bool> GuiSession::startNewGame()
-{
-    owner.beginAction(BeginNewGameAction{});
-    co_await driveGuiGameOperation();
-    co_return view.state.control.campaignStarted;
-}
-
 UiTask<int> GuiExplorationInput::walkInScene()
 {
     uint32_t next_time = SDL_GetTicks();
@@ -720,6 +658,78 @@ UiTask<void> GuiExplorationInput::sceneName(int snum)
         audio.playMusic(view.state.campaign.scenes[snum].EntranceMusic, -1);
     }
     co_await input.tasks().delay(std::chrono::milliseconds(500));
+}
+
+// 严格按Pascal版: BFS寻路
+void GuiExplorationInput::findWay(int x1, int y1)
+{
+    int16_t xlist[4097], Ylist[4097];
+    int16_t steplist[4097];
+    int xinc[4] = { 0, 1, -1, 0 };
+    int yinc[4] = { -1, 0, 0, 1 };
+    int curgrid = 0, totalgrid = 1;
+    xlist[0] = x1;
+    Ylist[0] = y1;
+    steplist[0] = 0;
+    navigation->pathCost[x1][y1] = 0;
+
+    while (curgrid < totalgrid)
+    {
+        int curX = xlist[curgrid];
+        int curY = Ylist[curgrid];
+        int curstep = steplist[curgrid];
+        for (int i = 0; i < 4; i++)
+        {
+            const int nx = curX + xinc[i], ny = curY + yinc[i];
+            const int size = view.state.control.location == 1 ? 64 : 480;
+            const bool canwalk = nx >= 0 && nx < size && ny >= 0 && ny < size && navigation->pathCost[nx][ny] < 0 &&
+                (view.state.control.location == 1 ? canWalkInScene(view, curX, curY, nx, ny) : worldPathTilePassable(view, nx, ny));
+            if (canwalk)
+            {
+                int nx = curX + xinc[i], ny = curY + yinc[i];
+                xlist[totalgrid] = nx;
+                Ylist[totalgrid] = ny;
+                steplist[totalgrid] = curstep + 1;
+                navigation->pathCost[nx][ny] = steplist[totalgrid];
+                totalgrid++;
+                if (totalgrid > 4096)
+                {
+                    return;
+                }
+            }
+        }
+        curgrid++;
+        if (view.state.control.location == 0 && curX - view.state.exploration.worldX > 22 && curY - view.state.exploration.worldY > 22)
+        {
+            break;
+        }
+    }
+}
+
+// 严格按Pascal版: 从目标回溯路径
+void GuiExplorationInput::moveman(int x1, int y1, int x2, int y2)
+{
+    if (navigation->pathCost[x2][y2] > 0)
+    {
+        int xinc[4] = { 0, 1, -1, 0 };
+        int yinc[4] = { -1, 0, 0, 1 };
+        navigation->pathX[0] = x2;
+        navigation->pathY[0] = y2;
+        for (int a = 1; a <= navigation->pathCost[x2][y2]; a++)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                int tempx = navigation->pathX[a - 1] + xinc[i];
+                int tempy = navigation->pathY[a - 1] + yinc[i];
+                if (tempx >= 0 && tempx < 480 && tempy >= 0 && tempy < 480 && navigation->pathCost[tempx][tempy] == navigation->pathCost[navigation->pathX[a - 1]][navigation->pathY[a - 1]] - 1)
+                {
+                    navigation->pathX[a] = tempx;
+                    navigation->pathY[a] = tempy;
+                    break;
+                }
+            }
+        }
+    }
 }
 
 } // namespace kysppc

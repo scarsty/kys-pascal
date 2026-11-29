@@ -1,6 +1,5 @@
 #include "kys_campaign.h"
 #include "kys_rule_execution.h"
-#include "kys_character.h"
 #include "kys_rules.h"
 #include "INIReader.h"
 #include "mods/mod.h"
@@ -149,49 +148,5 @@ GameRuleDescription describeGameRules(RuleView inputs)
 
 
 int rulesRandomDraw(RuleExecution inputs, int bound) { return bound <= 1 || bound > 30000 ? 0 : inputs.random.next() % bound; }
-
-namespace
-{
-ActionResult evaluateSettingValue(RuleView inputs, const ChangeGameSettingAction& action)
-{
-    int maximum = 1, minimum = 0;
-    switch (action.setting)
-    {
-    case GameSetting::ExperienceRate: minimum = 1; maximum = 100; break;
-    case GameSetting::ProgressBattle:
-    case GameSetting::MaximumGrowth: break;
-    case GameSetting::GrowthMode:
-    case GameSetting::GrowthPriority:
-        if (!hasConfigurableGrowth(inputs)) return rejectAction("This mod does not offer configurable growth");
-        maximum = action.setting == GameSetting::GrowthMode ? 3 : 1;
-        break;
-    default: return rejectAction("Unknown gameplay setting");
-    }
-    if (action.value < minimum || action.value > maximum) return rejectAction("Gameplay setting value is out of range");
-    return {};
-}
-}
-ActionResult evaluateGameSetting(const ExplorationView& inputs, const ChangeGameSettingAction& action)
-{
-    // Scheduler and growth choices are campaign settings, changed only between
-    // operations. A pending battle/script cannot change rules underneath itself.
-    if (inputs.state.control.location == 2 || hasAutomaticWork(inputs.state) || needsGameInput(inputs.state))
-        return rejectAction("Finish the active inputs operation before changing gameplay settings");
-    return evaluateSettingValue(inputs, action);
-}
-ActionResult Campaign::changeSetting(const ChangeGameSettingAction& action)
-{
-    const auto validation = evaluateSettingValue(policy(), action);
-    if (!validation.accepted) return validation;
-    switch (action.setting)
-    {
-    case GameSetting::ExperienceRate: setExperienceRate(action.value); break;
-    case GameSetting::ProgressBattle: setProgressBattle(action.value); break;
-    case GameSetting::MaximumGrowth: setMaximumGrowth(action.value); break;
-    case GameSetting::GrowthMode: setGrowthMode(static_cast<GrowthMode>(action.value)); break;
-    case GameSetting::GrowthPriority: setGrowthMaxPriority(static_cast<GrowthMaxPriority>(action.value)); break;
-    }
-    return {};
-}
 
 } // namespace kysppc

@@ -1,43 +1,12 @@
-#include "kys_gui_resources.h"
-#include "kys_gui_context.h"
-#include "kys_frontend.h"
-// kys_engine.cpp - 基础引擎实现
-// 对应 kys_engine.pas
-
-#include "PotConv.h"
-#include "SimpleCC.h"
-#include "filefunc.h"
-#include "kys_draw.h"
-#include "kys_text.h"
-#include "kys_content_io.h"
-#include "kys_audio.h"
-#include "kys_engine_draw.h"
+#include "kys_gui_input.h"
 #include "kys_gui_utils.h"
 #include "kys_main.h"
-#include "kys_presenter.h"
 
-#include <SDL3/SDL.h>
-#include <SDL3_mixer/SDL_mixer.h>
-#include <SDL3_ttf/SDL_ttf.h>
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-#endif
-
-#include <algorithm>
 #include <cmath>
 #include <numbers>
-#include <cstdarg>
-#include <cstdio>
-#include <cstring>
-#include <format>
-#include <map>
-#include <string>
-#include <vector>
 
 namespace kysppc
 {
-
-// ---- 屏幕管理 ----
 
 UiTask<void> GuiInput::confirmQuit()
 {
@@ -141,59 +110,6 @@ UiTask<void> GuiInput::waitUntil(std::chrono::steady_clock::time_point deadline,
         if (retainInput && event && !quitRequested && pendingInput.size() < 128)
             pendingInput.push_back(std::move(*event));
     }
-}
-
-void GuiRenderer::applyRenderScale()
-{
-    gui->presenter.setScaleMode(preferences.smooth == 0 ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
-}
-
-void GuiRenderer::presentFrame()
-{
-    if (display.painting || !gui->renderer || !gui->surfaces().screen)
-    {
-        return;
-    }
-    audio.poll();
-    if (!display.frameRequested) return;
-    display.frameRequested = false;
-    repaint();
-    if (!gui->presenter.present(gui->renderer))
-    {
-        return;
-    }
-    SDL_RenderPresent(gui->renderer);
-#ifdef __EMSCRIPTEN__
-    EM_ASM({ Module.gamePresented(); });
-#endif
-}
-
-void GuiRenderer::transBlackScreen()
-{
-
-    drawRectangleWithoutFrame(gui->surfaces().screen, 0, 0, preferences.centerX * 2, preferences.centerY * 2, 0, 50);
-}
-
-void GuiRenderer::resizeWindow(int w, int h)
-{
-    auto& gui = *this->gui;
-    preferences.resolutionX = w;
-    preferences.resolutionY = h;
-}
-
-void GuiRenderer::switchFullscreen()
-{
-    if (!gui->window)
-    {
-        return;
-    }
-    bool targetFullscreen = (preferences.fullscreen == 0);
-    SDL_SetWindowFullscreen(gui->window, targetFullscreen);
-
-    uint64_t flags = SDL_GetWindowFlags(gui->window);
-    preferences.fullscreen = (flags & SDL_WINDOW_FULLSCREEN) ? 1 : 0;
-    SDL_GetWindowSize(gui->window, &preferences.resolutionX, &preferences.resolutionY);
-    requestFrame();
 }
 
 void GuiInput::getMouseState(int& x, int& y)
@@ -514,31 +430,6 @@ uint32_t GuiInput::checkBasicEvent()
         break;
     }
     return result;
-}
-
-UiTask<void> GuiMenus::quitConfirm()
-{
-    // A second close request while the prompt is open exits immediately.
-    if (preferences.exitGame == 0 || askingQuit)
-    {
-        requestQuit();
-        co_return;
-    }
-    askingQuit = true;
-    auto dimmer = render.layer([&]
-        {
-            render.drawRectangleWithoutFrame(render.surfaces().screen, 0, 0, render.screenWidth(), render.screenHeight(), 0, 50);
-        });
-    std::string menuStr[2] = { "取消", "確認" };
-    if (co_await commonMenu(preferences.centerX * 2 - 50, 2, 45, menuStr) == 1)
-    {
-        requestQuit();
-    }
-    dimmer.hide();
-    render.requestFrame();
-
-    askingQuit = false;
-    co_return;
 }
 
 int GuiInput::angleToDirection(double y, double x)

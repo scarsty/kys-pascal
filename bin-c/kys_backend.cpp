@@ -1,15 +1,63 @@
 #include "kys_backend.h"
-#include "kys_game_impl.h"
-#include "kys_content_io.h"
-#include "kys_save_slots.h"
-#include "kys_script.h"
-#include "kys_character.h"
 #include "kys_battle_control.h"
-#include "kys_battle.h"
+#include "kys_campaign.h"
+#include "kys_character.h"
+#include "kys_content_io.h"
+#include "kys_control.h"
+#include "kys_packed_save.h"
+#include "kys_rule_execution.h"
+#include "kys_save_slots.h"
+#include "kys_script_campaign.h"
+#include "kys_text.h"
+#include "kys_view.h"
+#include "mods/mod.h"
+#include "filefunc.h"
+
+#include <algorithm>
+#include <chrono>
+#include <stdexcept>
 #include <type_traits>
 
 namespace kysppc
 {
+
+// Private Game composition. No gameplay helper accepts or retrieves this type.
+
+struct Game::Impl
+{
+private:
+    GameContent contentStorage_;
+    friend class Game;
+public:
+    const GameContent& content = contentStorage_;
+    Campaign campaign{contentStorage_};
+    ScriptMachine scripts{contentStorage_};
+    Exploration exploration{contentStorage_, campaign};
+    GameplayRandom random;
+    std::vector<PresentationEvent> presentationEvents;
+    BattleSystem battle{campaign, random, presentationEvents};
+    GameControlData control;
+    GameStateView state{control, campaign.view(), scripts.view(), exploration.view(), battle.view(), random.state()};
+    ChineseConversion conversion;
+    std::chrono::steady_clock::time_point clockOrigin = std::chrono::steady_clock::now();
+    Impl()
+    {
+        campaign.bind(random, presentationEvents);
+        scripts.bind(view(), campaign, random, presentationEvents, exploration, battle, clockOrigin);
+        battle.bind(view(), scripts);
+        exploration.bind(view(), presentationEvents);
+    }
+    Impl(const Impl&) = delete;
+    Impl& operator=(const Impl&) = delete;
+    CampaignDerivedData derived{exploration.entrances()};
+    operator RuleExecution() { return {view(), random}; }
+    operator RuleView() const { return {campaign.view(), content}; }
+    operator ScriptView() const { return {state, content}; }
+    operator BattleView() const { return {state, campaign, content}; }
+    operator ExplorationView() const { return {state, campaign, content, derived}; }
+    operator GameView() const { return view(); }
+    GameView view() const { return {state, campaign, content, derived}; }
+};
 
 Game::Game() : runtime_(std::make_unique<Impl>()) {}
 Game::Game(const std::filesystem::path& contentDirectory, const std::filesystem::path& commonDirectory) : Game()
@@ -306,6 +354,216 @@ ActionResult Game::submitAndDrain(const GameAction& action)
         for (unsigned work = 0; work < 256 && advanceOperation(); ++work) {}
     }
     return result;
+}
+
+void Game::beginCreation(std::optional<uint32_t> seed)
+{
+    auto& runtime = *runtime_;
+    loadInitialCampaign();
+    runtime.random.seed(seed.value_or(systemRandomSeed()));
+    runtime.control.location = 3;
+    runtime.control.campaignStarted = false;
+    runtime.exploration.resetEntry();
+    runtime.control.characterCreation = CharacterCreationContinuation{};
+    runtime.control.characterCreation->name = mods::active(runtime).defaultPlayerName(cp950toutf8(runtime.state.campaign.roles[0].Name, sizeof(runtime.state.campaign.roles[0].Name)));
+}
+
+ActionResult Game::answerCreation(const AnswerCharacterName& answer)
+{
+    auto& runtime = *runtime_;
+    auto validation = validateCharacterName(runtime, answer);
+    if (!validation.accepted) return validation;
+    if (answer.cancel)
+    {
+        runtime.control.characterCreation.reset();
+        return {true, ActionStatus::Canceled, "Character creation canceled"};
+    }
+    auto& creation = *runtime.control.characterCreation;
+    if (!answer.text.empty()) creation.name = answer.text;
+    creation.name = runtime.conversion.toTraditional(runtime, creation.name);
+    const auto name = utf8tocp950(creation.name);
+    const auto home = utf8tocp950(name.size() >= 1 && name.size() <= 7 && creation.name != " " ? creation.name + "居" : "主角的家");
+    runtime.campaign.nameCharacter(name, home, mods::active(runtime).renameHomeScene());
+    creation.stage = CharacterCreationStage::Roll;
+    return {};
+}
+ActionResult Game::answerCreation(const AnswerStartingStats& answer)
+{
+    auto& runtime = *runtime_;
+    auto validation = validateStartingStats(runtime, answer);
+    if (!validation.accepted) return validation;
+    runtime.control.characterCreation->stage = answer.accept ? CharacterCreationStage::Finish : CharacterCreationStage::Roll;
+    return {};
+}
+
+bool Game::advanceCreation()
+{
+    auto& runtime = *runtime_;
+    if (!runtime.control.characterCreation) return false;
+    auto& creation = *runtime.control.characterCreation;
+    switch (creation.stage)
+    {
+    case CharacterCreationStage::Roll:
+    {
+        creation.fixedStats = runtime.campaign.rollStartingStats(creation.name);
+        creation.decision = creation.nextDecision++;
+        creation.stage = CharacterCreationStage::Stats;
+        return true;
+    }
+    case CharacterCreationStage::Finish:
+        runtime.campaign.finishCharacterCreation(creation.name);
+        runtime.presentationEvents.emplace_back(IntroductionEvent{filefunc::readFileToString(runtime.content.appPath + "list/start.txt")});
+        creation.stage = CharacterCreationStage::EnterScene;
+        return true;
+    case CharacterCreationStage::EnterScene:
+        runtime.exploration.setScene(runtime.content.beginScene);
+        runtime.control.currentEvent = -1;
+        runtime.exploration.resetJumpGuard();
+        creation.stage = CharacterCreationStage::Opening;
+        if (runtime.state.exploration.currentScene >= 0) beginSceneEntry(true);
+        else runtime.control.location = 0;
+        return true;
+    case CharacterCreationStage::Opening:
+        if (!runtime.state.exploration.sceneEntry && runtime.state.scripts.scriptContinuation.frames.empty())
+        {
+            runtime.control.campaignStarted = true;
+            runtime.control.characterCreation.reset();
+            return true;
+        }
+        return false;
+    default: return false;
+    }
+}
+
+DismissResult Game::dismiss(int role)
+{
+    auto& runtime = *runtime_;
+    DismissResult result{role};
+    result.outcome = evaluateExplorationAction(runtime);
+    if (!result.outcome.accepted) return result;
+    if ((runtime.control.location != 0 && runtime.control.location != 1) || role <= 0 || role >= runtime.state.campaign.roleCount || !runtime.campaign.isPartyMember(role))
+    {
+        result.outcome = rejectAction("Choose a non-protagonist party member outside battle");
+        return result;
+    }
+    auto leave = std::find(std::begin(runtime.content.leaveList), std::end(runtime.content.leaveList), role);
+    if (leave == std::end(runtime.content.leaveList)) result.outcome = rejectAction("Role has no native leave event");
+    else
+    {
+        invokeScript({runtime.content.beginLeaveEvent + static_cast<int>(leave - std::begin(runtime.content.leaveList)) * 2, -1, true});
+
+    }
+    return result;
+}
+DebugResult Game::debug(const DebugCommand &command)
+{
+    auto& runtime = *runtime_;
+    const auto availability = evaluateExplorationAction(runtime);
+    if (!availability.accepted) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", availability};
+    int scene = command.scene == -1 ? runtime.state.exploration.currentScene : command.scene;
+    if (!(scene >= 0 && scene < runtime.state.campaign.sceneAmount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid scene")};
+    int x = command.x == -1 ? runtime.state.campaign.scenes[scene].EntranceX : command.x;
+    int y = command.y == -1 ? runtime.state.campaign.scenes[scene].EntranceY : command.y;
+    if (!(x >= 0 && x < 64 && y >= 0 && y < 64)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid coordinates")};
+    if (!(command.role >= 0 && command.role < runtime.state.campaign.roleCount)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid role")};
+    if (!(command.field >= -1 && command.field < static_cast<int>(std::size(runtime.state.campaign.roles[0].Data)) && command.value >= -32768 &&
+                command.value <= 32767)) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid role field/value")};
+    if (!(command.script >= -1 && command.script < static_cast<int>(runtime.content.scriptOffsets.size()))) return {"DEBUG state mutation / script invocation; excludes normal progression evidence", rejectAction("Invalid script")};
+    runtime.exploration.setScene(scene);
+    runtime.control.location = 1;
+    runtime.exploration.setScenePosition(x, y);
+    runtime.exploration.setCamera(x, y);
+    runtime.exploration.resetJumpGuard();
+    if (command.field >= 0) ScriptCampaignAccess(runtime.campaign).role(command.role).Data[command.field] = command.value;
+    if (command.script >= 0) invokeScript({command.script});
+    return {};
+}
+
+ActionResult Game::useItem(const UseItemAction& action)
+{
+    auto& runtime = *runtime_;
+    auto evaluation = evaluateItemUse(runtime, action);
+    if (!evaluation.accepted) return evaluation;
+    const auto choices = queryItemUse(runtime, action.item);
+    auto& item = runtime.state.campaign.items[action.item];
+    runtime.control.currentItem = action.item;
+    if (choices.type == 0)
+    {
+        if (choices.script >= 0)
+        {
+            if (choices.event >= 0) { runtime.control.currentEvent = choices.event; runtime.exploration.setCamera(runtime.state.exploration.sceneX, runtime.state.exploration.sceneY); }
+            invokeScript({choices.script, -1, true});
+
+        }
+        return {};
+    }
+    if (choices.type == 4) return {true, ActionStatus::NoEffect, "Hidden weapons require battle"};
+    auto& recipient = runtime.state.campaign.roles[action.recipient];
+    if (choices.type == 3)
+    {
+        const auto before = recipient;
+        runtime.campaign.applyItem(action.recipient, action.item);
+        runtime.campaign.changeItemQuantity(action.item, -1);
+        runtime.presentationEvents.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, action.recipient, recipient, 1,
+            cp950toutf8(item.Name, sizeof(item.Name)), before});
+        return {};
+    }
+    return runtime.campaign.equip(action);
+}
+
+void Game::restorePackedCampaign(PackedCampaign loaded, bool started)
+{
+    auto& runtime = *runtime_;
+    // Prepare allocations and entropy before committing any live state.
+    auto empty = std::make_unique<ExplorationData>();
+    std::vector<PresentationEvent> events;
+    events.emplace_back(SceneRefreshEvent{});
+    const auto seed = systemRandomSeed();
+    // Assign in place so borrowed field references keep their bindings.
+    *runtime.campaign.state_ = std::move(*loaded.records);
+    auto& e = *runtime.exploration.data_;
+    e = std::move(*empty);
+    runtime.exploration.transfer_ = {};
+    const auto& p = loaded.position;
+    e.inShip = p.inShip;
+    e.worldX = p.worldX; e.worldY = p.worldY; e.sceneX = p.sceneX; e.sceneY = p.sceneY;
+    e.worldFacing = p.worldFacing; e.shipX = p.shipX; e.shipY = p.shipY;
+    e.shipX1 = p.shipX1; e.shipY1 = p.shipY1; e.shipFace = p.shipFace;
+    runtime.exploration.setScene(p.savedSceneIndex - 1);
+    e.cameraX = p.sceneX; e.cameraY = p.sceneY; e.sceneRolePic = runtime.content.beginWalkPic;
+    *runtime.scripts.data_ = {};
+    runtime.scripts.transfer_ = {};
+    runtime.battle.reset();
+    runtime.control = {};
+    runtime.control.location = p.savedSceneIndex ? 1 : 0;
+    runtime.control.campaignStarted = started;
+    runtime.random.seed(seed);
+    runtime.exploration.rebuildEntrances();
+    runtime.presentationEvents = std::move(events);
+}
+void Game::loadInitialCampaign()
+{
+    auto& runtime = *runtime_;
+    auto loaded = readPackedCampaign(runtime.content, runtime.campaign.view(), std::filesystem::path(runtime.content.appPath) / "save", 0);
+    restorePackedCampaign(std::move(loaded), false);
+}
+ActionResult Game::saveSlot(const std::filesystem::path& directory, int slot) const
+{
+    const auto availability = saveAvailability();
+    if (!availability.accepted) return availability;
+    try { packedSlotPaths(directory, slot); writePackedCampaign(view(), directory, slot); return {}; }
+    catch (const std::exception& error) { return rejectAction(error.what()); }
+}
+ActionResult Game::loadSlot(const std::filesystem::path& directory, int slot)
+{
+    try
+    {
+        packedSlotPaths(directory, slot);
+        auto loaded = readPackedCampaign(runtime_->content, runtime_->campaign.view(), directory, slot);
+        restorePackedCampaign(std::move(loaded), true);
+        return {};
+    }
+    catch (const std::exception& error) { return rejectAction(error.what()); }
 }
 
 } // namespace kysppc

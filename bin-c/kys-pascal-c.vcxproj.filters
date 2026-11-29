@@ -24,6 +24,9 @@
     <ClCompile Include="kys_game.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="kys_random.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="kys_observation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -40,19 +43,7 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_campaign.cpp" />
-    <ClCompile Include="kys_operations.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_party.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="kys_exploration.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_effects.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_battle_gui.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="rules\remake.cpp">
@@ -68,9 +59,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="mods\mod.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="mods\registry.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="mods\base.cpp">
@@ -115,22 +103,10 @@
     <ClCompile Include="mods\other.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="kys_gui_settings.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="kys_gui_exploration.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="kys_gui_path.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_gui_menu.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_gui_status.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_gui_save_dialog.cpp">
+    <ClCompile Include="kys_gui_menus.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_gui_travel.cpp">
@@ -142,10 +118,7 @@
     <ClCompile Include="kys_assets.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="kys_engine_draw.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_engine_text.cpp">
+    <ClCompile Include="kys_gui_renderer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_gui_utils.cpp">
@@ -154,7 +127,7 @@
     <ClCompile Include="kys_draw.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="kys_engine.cpp">
+    <ClCompile Include="kys_gui_input.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_event.cpp">
@@ -178,9 +151,6 @@
     <ClCompile Include="C:\project\mlcc\strfunc.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="kys_view.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="kys_backend.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -191,6 +161,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_character.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="kys_continuation.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_packed_save.cpp">
@@ -212,9 +185,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_gui_resources.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="kys_script_gui.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="kys_ui.cpp">
@@ -243,6 +213,9 @@
     <ClInclude Include="kys_battle_gui.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="rules\remake.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="rules\rules_internal.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -268,9 +241,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_dialogue_input.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="kys_engine_draw.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_gui_exploration.h">
@@ -322,9 +292,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_content.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="kys_game_impl.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="kys_continuation.h">
