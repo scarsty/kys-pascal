@@ -1,553 +1,139 @@
-﻿// kys_battle.cpp - 战斗系统实现
-// 对应 kys_battle.pas
-
 #include "kys_battle.h"
-#include "kys_draw.h"
-#include "kys_engine.h"
+#include "kys_battle_control.h"
+#include "kys_campaign.h"
 #include "kys_event.h"
-#include "kys_main.h"
-#include "kys_type.h"
+#include "kys_queries.h"
+#include "kys_rule_execution.h"
+#include "kys_rules.h"
+#include "kys_script.h"
+#include "kys_text.h"
+#include "mods/mod.h"
 
-#include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <format>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
-// 辅助：将战场格子坐标转为屏幕像素坐标
-static int GetPositionOnBField(int gridX, int gridY, int coord)
+namespace kysppc
 {
-    TPosition pos = GetPositionOnScreen(gridX, gridY, Bx, By);
-    return (coord == 0) ? pos.x : pos.y;
-}
 
-static std::vector<TPosition> movetable;
-static int maxdelaypicnum;
-
-// ---- 战斗主控制----
-
-bool Battle(int battlenum, int getexp)
+bool BattleSystem::initialBField()
 {
-    BattleResult = 0;
-    CurrentBattle = battlenum;
-    BattleRound = 1;
-    bool autoTeam = InitialBField();
-    if (autoTeam)
-    {
-        int SelectTeamList = SelectTeamMembers();
-        for (int i = 0; i < 6; i++)
-        {
-            int x = WarSta.TeamX[i], y = WarSta.TeamY[i];
-            if (SelectTeamList & (1 << i))
-            {
-                InitialBRole(BRoleAmount, TeamList[i], 0, x, y);
-                BRoleAmount++;
-            }
-        }
-        for (int i = 0; i < 6; i++)
-        {
-            int x = WarSta.TeamX[i], y = WarSta.TeamY[i] + 1;
-            if (WarSta.TeamMate[i] > 0 && instruct_16(WarSta.TeamMate[i], 1, 0) == 0)
-            {
-                InitialBRole(BRoleAmount, WarSta.TeamMate[i], 0, x, y);
-                BRoleAmount++;
-            }
-        }
-    }
-    instruct_14();
-    Where = 2;
-    InitialBFieldImage();
-
-    int PreMusic = NowMusic;
-    StopMP3();
-    PlayMP3(WarSta.MusicNum, -1);
-
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        Brole[i].AutoMode = 1;
-    }
-
-    // 载入战斗所需的额外贴图
-    if (SEMIREAL == 1)
-    {
-        BHead.resize(BRoleAmount);
-        for (int i = 0; i < BRoleAmount; i++)
-        {
-            int hn = Rrole[Brole[i].rnum].HeadNum;
-            if (!HeadSurface[hn])
-            {
-                auto path = std::format("{}head/{}.png", AppPath, hn);
-                HeadSurface[hn] = LoadSurfaceFromFile(path);
-            }
-            BHead[i] = HeadSurface[hn];
-            if (!BHead[i])
-            {
-                BHead[i] = SDL_CreateSurface(56, 71, SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
-                SDL_FillSurfaceRect(BHead[i], nullptr, 1);
-                SDL_SetSurfaceColorKey(BHead[i], true, 1);
-                DrawHeadPic(hn, 0, 0, BHead[i]);
-            }
-            Brole[i].BHead = i;
-        }
-    }
-
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        int hn = Rrole[Brole[i].rnum].HeadNum;
-        auto sp = std::format("{}fight/fight{:03d}", AppPath, hn);
-        FPicAmount = LoadIdxGrp(sp + ".idx", sp + ".grp", FIdx[hn], FPic[hn]);
-    }
-
-    BattleMainControl();
-    RestoreRoleStatus();
-    event.key.key = 0;
-    event.button.button = 0;
-
-    if (BattleResult == 1 || (BattleResult == 2 && getexp != 0))
-    {
-        AddExp();
-        CheckLevelUp();
-        CheckBook();
-    }
-    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-
-    if (SEMIREAL == 1)
-    {
-        BHead.clear();
-    }
-
-    if (Rscene[CurScene].EntranceMusic >= 0)
-    {
-        StopMP3();
-        PlayMP3(Rscene[CurScene].EntranceMusic, -1);
-    }
-    else
-    {
-        PlayMP3(PreMusic, -1);
-    }
-
-    Where = 1;
-    return BattleResult == 1;
-}
-
-bool InitialBField()
-{
-    FILE* sta = fopen((AppPath + "resource/war.sta").c_str(), "rb");
-    int offset = CurrentBattle * (int)sizeof(TWarData);
-    fseek(sta, offset, SEEK_SET);
-    fread(&WarSta, sizeof(TWarData), 1, sta);
-    fclose(sta);
-
-    int fieldnum = WarSta.BFieldNum;
-    offset = 0;
-    if (fieldnum != 0)
-    {
-        FILE* idx = fopen((AppPath + "resource/warfld.idx").c_str(), "rb");
-        fseek(idx, (fieldnum - 1) * 4, SEEK_SET);
-        fread(&offset, 4, 1, idx);
-        fclose(idx);
-    }
-    FILE* grp = fopen((AppPath + "resource/warfld.grp").c_str(), "rb");
-    fseek(grp, offset, SEEK_SET);
-    fread(&BField[0][0][0], 2, 64 * 64 * 2, grp);
-    fclose(grp);
+    const auto validation = validateBattleEntry(inputs(), data_->currentBattle);
+    if (!validation.accepted) throw std::runtime_error(validation.reason);
+    data_->battleRecord = inputs().content.battles[data_->currentBattle];
+    const int field = data_->battleRecord.BFieldNum;
+    const int offset = field ? inputs().content.battleFieldOffsets[field - 1] / 2 : 0;
+    std::memcpy(data_->battleField[0], inputs().content.battleFields.data() + offset, 64 * 64 * 2 * sizeof(int16_t));
 
     for (int i1 = 0; i1 < 64; i1++)
     {
         for (int i2 = 0; i2 < 64; i2++)
         {
-            BField[2][i1][i2] = -1;
+            data_->battleField[2][i1][i2] = -1;
         }
     }
-    BRoleAmount = 0;
+    data_->battleRoleCount = 0;
     bool result = true;
 
     for (int i = 0; i < 6; i++)
     {
-        int x = WarSta.TeamX[i], y = WarSta.TeamY[i];
-        if (WarSta.AutoTeamMate[i] >= 0)
+        int x = data_->battleRecord.TeamX[i], y = data_->battleRecord.TeamY[i];
+        if (data_->battleRecord.AutoTeamMate[i] >= 0)
         {
-            InitialBRole(BRoleAmount, WarSta.AutoTeamMate[i], 0, x, y);
-            BRoleAmount++;
+            initialBRole({data_->battleRoleCount}, {data_->battleRecord.AutoTeamMate[i]}, 0, {x, y});
+            data_->battleRoleCount++;
         }
     }
-    if (BRoleAmount > 0)
+    if (data_->battleRoleCount > 0)
     {
         result = false;
     }
 
     for (int i = 0; i < 20; i++)
     {
-        int x = WarSta.EnemyX[i], y = WarSta.EnemyY[i];
-        if (WarSta.Enemy[i] >= 0)
+        int x = data_->battleRecord.EnemyX[i], y = data_->battleRecord.EnemyY[i];
+        if (data_->battleRecord.Enemy[i] >= 0)
         {
-            InitialBRole(BRoleAmount, WarSta.Enemy[i], 1, x, y);
-            BRoleAmount++;
+            initialBRole({data_->battleRoleCount}, {data_->battleRecord.Enemy[i]}, 1, {x, y});
+            data_->battleRoleCount++;
         }
     }
     return result;
 }
 
-void InitialBRole(int i, int rnum, int team, int x, int y)
+void BattleSystem::initialBRole(BattleActorIndex actor, RoleId role, int team, BattlePosition position)
 {
+    const int i = actor.value, rnum = role.value, x = position.x, y = position.y;
     if (i < 0 || i >= 200)
     {
         return;
     }
-    Brole[i].rnum = rnum;
-    Brole[i].Team = team;
-    Brole[i].Y = y;
-    Brole[i].X = x;
-    Brole[i].Face = (team == 0) ? 2 : 1;
-    Brole[i].Dead = 0;
-    Brole[i].Step = 0;
-    Brole[i].Acted = 0;
-    Brole[i].ExpGot = 0;
-    Brole[i].Auto = 0;
-    Brole[i].RealSpeed = 0;
-    Brole[i].RealProgress = rand() % 7000;
+    data_->battleRoles[i].rnum = rnum;
+    data_->battleRoles[i].Team = team;
+    data_->battleRoles[i].Y = y;
+    data_->battleRoles[i].X = x;
+    data_->battleRoles[i].Face = (team == 0) ? 2 : 1;
+    data_->battleRoles[i].Dead = 0;
+    data_->battleRoles[i].Step = 0;
+    data_->battleRoles[i].Acted = 0;
+    data_->battleRoles[i].ExpGot = 0;
+    data_->battleRoles[i].Auto = 0;
+    data_->battleRoles[i].RealSpeed = 0;
+    data_->battleRoles[i].RealProgress = random_.next() % 7000;
 }
 
-int SelectTeamMembers()
+void BattleSystem::calMoveAbility()
 {
-    int result = 0, max = 1, menu = 0;
-    std::string menuStr[9];
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < data_->battleRoleCount; i++)
     {
-        if (TeamList[i] >= 0)
-        {
-            menuStr[i + 1] = cp950toutf8(Rrole[TeamList[i]].Name);
-            max++;
-        }
-    }
-    menuStr[0] = "   全員參戰";
-    menuStr[max] = "   開始戰鬥";
-    std::string str = "選擇參戰人物";
-    DrawTextWithRect(str, CENTER_X - 63, 100, 126, ColColor(0x21), ColColor(0x23));
-    UpdateAllScreen();
-    RecordFreshScreen(0, 0, CENTER_X * 2, CENTER_Y * 2);
-
-    auto ShowMultiMenu = [&]()
-    {
-        int x = CENTER_X - 105, y = 150;
-        LoadFreshScreen(x + 30, y, 151, max * 22 + 29);
-        std::string str1 = "參戰";
-        DrawRectangle(screen, x + 30, y, 150, max * 22 + 28, 0, ColColor(255), 50);
-        for (int i = 0; i <= max; i++)
-        {
-            uint32_t c1 = (i == menu) ? ColColor(0x64) : ColColor(0x05);
-            uint32_t c2 = (i == menu) ? ColColor(0x66) : ColColor(0x07);
-            DrawShadowText(menuStr[i], x + 33, y + 3 + 22 * i, c1, c2);
-            if (i > 0 && i < max && (result & (1 << (i - 1))))
-            {
-                uint32_t cs1 = (i == menu) ? ColColor(0x64) : ColColor(0x21);
-                uint32_t cs2 = (i == menu) ? ColColor(0x66) : ColColor(0x23);
-                DrawShadowText(str1, x + 133, y + 3 + 22 * i, cs1, cs2);
-            }
-        }
-        UpdateScreen(screen, x + 30, y, 151, max * 22 + 29);
-    };
-
-    ShowMultiMenu();
-    while (SDL_WaitEvent(&event))
-    {
-        CheckBasicEvent();
-        if (event.type == SDL_EVENT_KEY_UP)
-        {
-            if ((event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE) && menu != max)
-            {
-                if (menu > 0)
-                {
-                    result ^= (1 << (menu - 1));
-                }
-                else if (result < (int)(pow(2, max - 1) - 1))
-                {
-                    result = (int)(pow(2, max - 1) - 1);
-                }
-                else
-                {
-                    result = 0;
-                }
-                ShowMultiMenu();
-            }
-            if ((event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE) && menu == max)
-            {
-                if (result != 0)
-                {
-                    break;
-                }
-            }
-            if (event.key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu < 0)
-                {
-                    menu = max;
-                }
-                ShowMultiMenu();
-            }
-            if (event.key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu > max)
-                {
-                    menu = 0;
-                }
-                ShowMultiMenu();
-            }
-        }
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            float mx = event.button.x / (RESOLUTIONX / (float)screen->w);
-            float my = event.button.y / (RESOLUTIONY / (float)screen->h);
-            if (mx >= CENTER_X - 75 && mx < CENTER_X + 75 && my >= 150 && my < max * 22 + 178)
-            {
-                if (event.button.button == SDL_BUTTON_LEFT && menu != max)
-                {
-                    if (menu > 0)
-                    {
-                        result ^= (1 << (menu - 1));
-                    }
-                    else if (result < (int)(pow(2, max - 1) - 1))
-                    {
-                        result = (int)(pow(2, max - 1) - 1);
-                    }
-                    else
-                    {
-                        result = 0;
-                    }
-                    ShowMultiMenu();
-                }
-                if (event.button.button == SDL_BUTTON_LEFT && menu == max && result != 0)
-                {
-                    break;
-                }
-            }
-        }
-        if (event.type == SDL_EVENT_MOUSE_MOTION)
-        {
-            float mx = event.motion.x / (RESOLUTIONX / (float)screen->w);
-            float my = event.motion.y / (RESOLUTIONY / (float)screen->h);
-            if (mx >= CENTER_X - 75 && mx < CENTER_X + 75 && my >= 150 && my < max * 22 + 178)
-            {
-                int menup = menu;
-                menu = (int)((my - 152) / 22);
-                if (menup != menu)
-                {
-                    ShowMultiMenu();
-                }
-            }
-        }
-    }
-    return result;
-}
-
-void BattleMainControl()
-{
-    uint32_t delaytime = 5;
-    Bx = Brole[0].X;
-    By = Brole[0].Y;
-    int i = 0;
-    while (BattleResult == 0)
-    {
-        CalMoveAbility();
-        if (SEMIREAL == 0)
-        {
-            ReArrangeBRole();
-        }
-        ClearDeadRolePic();
-        for (int j = 0; j < BRoleAmount; j++)
-        {
-            Brole[j].Acted = 0;
-            Brole[j].ShowNumber = 0;
-        }
-        memset(&BField[4][0][0], 0, sizeof(BField[4]));
-
-        if (SEMIREAL == 1)
-        {
-            DrawBField(0);
-            RecordFreshScreen(0, 0, screen->w, screen->h);
-            DrawProgress();
-            int act = 0;
-            while (SDL_PollEvent(&event) || true)
-            {
-                for (i = 0; i < BRoleAmount; i++)
-                {
-                    Brole[i].RealProgress += Brole[i].RealSpeed;
-                    if (Brole[i].RealProgress >= 10000)
-                    {
-                        Brole[i].RealProgress -= 10000;
-                        act = 1;
-                        break;
-                    }
-                }
-                if (act)
-                {
-                    break;
-                }
-                LoadFreshScreen(0, 0, screen->w, screen->h);
-                DrawProgress();
-                UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                SDL_Delay(delaytime);
-                CheckBasicEvent();
-            }
-        }
-        if (SEMIREAL == 0)
-        {
-            i = 0;
-        }
-
-        TBattleRole tempBrole = {};
-        while (i < BRoleAmount && BattleResult == 0)
-        {
-            while (SDL_PollEvent(&event) || true)
-            {
-                CheckBasicEvent();
-                if (BattleAutoEscapePressed || event.key.key == SDLK_ESCAPE || event.button.button == SDL_BUTTON_RIGHT)
-                {
-                    BattleAutoEscapePressed = false;
-                    Brole[i].Auto = 0;
-                    event.button.button = 0;
-                    event.key.key = 0;
-                }
-                break;
-            }
-            x50[28005] = i;
-            if (Brole[i].Dead == 0)
-            {
-                Bx = Brole[i].X;
-                By = Brole[i].Y;
-                Redraw();
-                if (Brole[i].Team == 0 && Brole[i].Auto == 0)
-                {
-                    if (Brole[i].Acted == 0)
-                    {
-                        tempBrole = Brole[i];
-                    }
-                    int menuResult = BattleMenu(i);
-                    switch (menuResult)
-                    {
-                    case 0: MoveRole(i); break;
-                    case 1: Attack(i); break;
-                    case 2: UsePoison(i); break;
-                    case 3: MedPoison(i); break;
-                    case 4: Medicine(i); break;
-                    case 5: BattleMenuItem(i); break;
-                    case 6: Wait(i); break;
-                    case 7: MenuStatus(); break;
-                    case 8: Rest(i); break;
-                    case 9:
-                        if (MODVersion == 51)
-                        {
-                            CallEvent(1077);
-                        }
-                        else
-                        {
-                            if (TeamModeMenu(i))
-                            {
-                                for (int j = 0; j < BRoleAmount; j++)
-                                {
-                                    if (Brole[j].Team == 0 && Brole[j].Dead == 0)
-                                    {
-                                        Brole[j].Auto = (Brole[j].AutoMode > 0) ? 1 : (Brole[j].AutoMode < 0) ? -1 :
-                                                                                                                0;
-                                    }
-                                }
-                            }
-                        }
-                        break;
-                    default:
-                        if (tempBrole.rnum == Brole[i].rnum)
-                        {
-                            if (tempBrole.X >= 0 && tempBrole.X <= 63 && tempBrole.Y >= 0 && tempBrole.Y <= 63)
-                            {
-                                BField[2][tempBrole.X][tempBrole.Y] = i;
-                            }
-                            if ((Brole[i].X != tempBrole.X || Brole[i].Y != tempBrole.Y) &&
-                                Brole[i].X >= 0 && Brole[i].X <= 63 && Brole[i].Y >= 0 && Brole[i].Y <= 63)
-                            {
-                                BField[2][Brole[i].X][Brole[i].Y] = -1;
-                            }
-                            Brole[i] = tempBrole;
-                        }
-                        break;
-                    }
-                }
-                else
-                {
-                    AutoBattle(i);
-                    Brole[i].Acted = 1;
-                }
-            }
-            else
-            {
-                Brole[i].Acted = 1;
-            }
-
-            ClearDeadRolePic();
-            Redraw();
-            BattleResult = BattleStatus();
-            if (Brole[i].Acted == 1)
-            {
-                i++;
-                if (SEMIREAL == 1)
-                {
-                    break;
-                }
-            }
-        }
-        BattleRound++;
-        CalPoiHurtLife();
-    }
-}
-
-void CalMoveAbility()
-{
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        int rnum = Brole[i].rnum;
+        int rnum = data_->battleRoles[i].rnum;
         int addspeed = 0;
-        if (Rrole[rnum].Equip[0] >= 0)
+        if (inputs().state.campaign.roles[rnum].Equip[0] >= 0)
         {
-            addspeed += Ritem[Rrole[rnum].Equip[0]].AddSpeed;
+            addspeed += inputs().state.campaign.items[inputs().state.campaign.roles[rnum].Equip[0]].AddSpeed;
         }
-        if (Rrole[rnum].Equip[1] >= 0)
+        if (inputs().state.campaign.roles[rnum].Equip[1] >= 0)
         {
-            addspeed += Ritem[Rrole[rnum].Equip[1]].AddSpeed;
+            addspeed += inputs().state.campaign.items[inputs().state.campaign.roles[rnum].Equip[1]].AddSpeed;
         }
-        Brole[i].Step = (Rrole[rnum].Speed + addspeed) / 15;
-        if (Brole[i].Step > 15)
+        data_->battleRoles[i].Step = (inputs().state.campaign.roles[rnum].Speed + addspeed) / 15;
+        if (data_->battleRoles[i].Step > 15)
         {
-            Brole[i].Step = 15;
+            data_->battleRoles[i].Step = 15;
         }
-        if (SEMIREAL == 1)
+        if (inputs().state.campaign.semiRealTime == 1)
         {
-            Brole[i].RealSpeed = (int)((Rrole[rnum].Speed + addspeed) / (log10((double)MaxProList[44 - 43]) - 1)) - Rrole[rnum].Hurt / 10 - Rrole[rnum].Poison / 30;
-            if (Brole[i].RealSpeed > 200)
+            data_->battleRoles[i].RealSpeed = (int)((inputs().state.campaign.roles[rnum].Speed + addspeed) / (log10((double)inputs().content.maxProList[44 - 43]) - 1)) - inputs().state.campaign.roles[rnum].Hurt / 10 - inputs().state.campaign.roles[rnum].Poison / 30;
+            if (data_->battleRoles[i].RealSpeed > 200)
             {
-                Brole[i].RealSpeed = 200 + (Brole[i].RealSpeed - 200) / 3;
+                data_->battleRoles[i].RealSpeed = 200 + (data_->battleRoles[i].RealSpeed - 200) / 3;
             }
-            if (Brole[i].Step > 7)
+            if (data_->battleRoles[i].Step > 7)
             {
-                Brole[i].Step = 7;
+                data_->battleRoles[i].Step = 7;
             }
         }
     }
 }
 
-void ReArrangeBRole()
+void BattleSystem::reArrangeBRole()
 {
-    for (int i1 = 0; i1 < BRoleAmount - 1; i1++)
+    for (int i1 = 0; i1 < data_->battleRoleCount - 1; i1++)
     {
-        for (int i2 = i1 + 1; i2 < BRoleAmount; i2++)
+        for (int i2 = i1 + 1; i2 < data_->battleRoleCount; i2++)
         {
-            if (Rrole[Brole[i1].rnum].Speed * 10 + rand() % 10 < Rrole[Brole[i2].rnum].Speed * 10 + rand() % 10)
+            // Keep the baseline tie-break draw order explicit across owner changes.
+            const int leftTie = random_.next() % 10;
+            const int rightTie = random_.next() % 10;
+            if (inputs().state.campaign.roles[data_->battleRoles[i1].rnum].Speed * 10 + leftTie < inputs().state.campaign.roles[data_->battleRoles[i2].rnum].Speed * 10 + rightTie)
             {
-                std::swap(Brole[i1], Brole[i2]);
+                std::swap(data_->battleRoles[i1], data_->battleRoles[i2]);
             }
         }
     }
@@ -555,25 +141,25 @@ void ReArrangeBRole()
     {
         for (int i2 = 0; i2 < 64; i2++)
         {
-            BField[2][i1][i2] = -1;
+            data_->battleField[2][i1][i2] = -1;
         }
     }
-    for (int i = 0; i < BRoleAmount; i++)
+    for (int i = 0; i < data_->battleRoleCount; i++)
     {
-        BField[2][Brole[i].X][Brole[i].Y] = (Brole[i].Dead == 0) ? i : -1;
+        data_->battleField[2][data_->battleRoles[i].X][data_->battleRoles[i].Y] = (data_->battleRoles[i].Dead == 0) ? i : -1;
     }
 }
 
-int BattleStatus()
+int BattleSystem::battleStatus()
 {
     int sum0 = 0, sum1 = 0;
-    for (int i = 0; i < BRoleAmount; i++)
+    for (int i = 0; i < data_->battleRoleCount; i++)
     {
-        if (Brole[i].Team == 0 && Brole[i].Dead == 0)
+        if (data_->battleRoles[i].Team == 0 && data_->battleRoles[i].Dead == 0)
         {
             sum0++;
         }
-        if (Brole[i].Team == 1 && Brole[i].Dead == 0)
+        if (data_->battleRoles[i].Team == 1 && data_->battleRoles[i].Dead == 0)
         {
             sum1++;
         }
@@ -589,1635 +175,449 @@ int BattleStatus()
     return 2;
 }
 
-int BattleMenu(int bnum)
+bool BattleSystem::moveBattleActor(int bnum)
 {
-    static const char* word[] = { "移動", "攻擊", "用毒", "解毒", "醫療", "物品", "等待", "狀態", "休息", "自動" };
-    int MenuStat = 0x3E0, max = 4, rnum = Brole[bnum].rnum;
-    if (Brole[bnum].Step > 0)
+    bool result = abs(data_->battleAimX - data_->battleCursorX) + abs(data_->battleAimY - data_->battleCursorY) > 0;
+    if (data_->battleField[3][data_->battleAimX][data_->battleAimY] > 0)
     {
-        MenuStat |= 1;
-        max++;
-    }
-    if (Rrole[rnum].PhyPower >= 10)
-    {
-        int p = 0;
-        for (int i = 0; i < 10; i++)
-        {
-            if (Rrole[rnum].Magic[i] > 0)
-            {
-                p = 1;
-                break;
-            }
-        }
-        if (p)
-        {
-            MenuStat |= 2;
-            max++;
-        }
-    }
-    if (Rrole[rnum].UsePoi > 0 && Rrole[rnum].PhyPower >= 30)
-    {
-        MenuStat |= 4;
-        max++;
-    }
-    if (Rrole[rnum].MedPoi > 0 && Rrole[rnum].PhyPower >= 50)
-    {
-        MenuStat |= 8;
-        max++;
-    }
-    if (Rrole[rnum].Medicine > 0 && Rrole[rnum].PhyPower >= 50)
-    {
-        MenuStat |= 16;
-        max++;
-    }
-    if (SEMIREAL == 1)
-    {
-        MenuStat &= ~64;
-        max--;
-    }
-
-    int menu = 0;
-    Redraw();
-    ShowSimpleStatus(Brole[bnum].rnum, CENTER_X + 100, 50);
-    auto buf = std::format("回合{}", BattleRound);
-    std::string s(buf);
-    DrawTextWithRect(s, 160, 50, DrawLength(s) * 10 + 6, ColColor(0x21), ColColor(0x23));
-    RecordFreshScreen(0, 0, screen->w, screen->h);
-
-    auto ShowBMenu = [&]()
-    {
-        LoadFreshScreen(100, 50, 48, max * 22 + 29);
-        DrawRectangle(screen, 100, 50, 47, max * 22 + 28, 0, ColColor(255), 50);
-        int p2 = 0;
-        for (int i2 = 0; i2 < 10; i2++)
-        {
-            if (MenuStat & (1 << i2))
-            {
-                uint32_t c1 = (p2 == menu) ? ColColor(0x66) : ColColor(0x23);
-                uint32_t c2 = (p2 == menu) ? ColColor(0x64) : ColColor(0x21);
-                DrawShadowText(word[i2], 103, 53 + 22 * p2, c1, c2);
-                p2++;
-            }
-        }
-        UpdateScreen(screen, 100, 50, 48, max * 22 + 29);
-    };
-
-    ShowBMenu();
-    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-    while (SDL_WaitEvent(&event))
-    {
-        CheckBasicEvent();
-        if (event.type == SDL_EVENT_KEY_UP)
-        {
-            if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
-            {
-                break;
-            }
-            if (event.key.key == SDLK_ESCAPE)
-            {
-                menu = -1;
-                break;
-            }
-            if (event.key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu < 0)
-                {
-                    menu = max;
-                }
-                ShowBMenu();
-            }
-            if (event.key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu > max)
-                {
-                    menu = 0;
-                }
-                ShowBMenu();
-            }
-        }
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            float mx = event.button.x / (RESOLUTIONX / (float)screen->w);
-            float my = event.button.y / (RESOLUTIONY / (float)screen->h);
-            if (event.button.button == SDL_BUTTON_LEFT && mx >= 100 && mx < 147 && my >= 50 && my < max * 22 + 78)
-            {
-                break;
-            }
-            if (event.button.button == SDL_BUTTON_RIGHT)
-            {
-                menu = -1;
-                break;
-            }
-        }
-        if (event.type == SDL_EVENT_MOUSE_MOTION)
-        {
-            float mx = event.button.x / (RESOLUTIONX / (float)screen->w);
-            float my = event.button.y / (RESOLUTIONY / (float)screen->h);
-            if (mx >= 100 && mx < 147 && my >= 50 && my < max * 22 + 78)
-            {
-                int menup = menu;
-                menu = (int)((my - 52) / 22);
-                if (menu > max)
-                {
-                    menu = max;
-                }
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menup != menu)
-                {
-                    ShowBMenu();
-                }
-            }
-        }
-    }
-    if (menu == -1)
-    {
-        return -1;
-    }
-    int p = 0;
-    int idx = 0;
-    for (int i = 0; i < 10; i++)
-    {
-        if (MenuStat & (1 << i))
-        {
-            p++;
-            if (p > menu)
-            {
-                idx = i;
-                break;
-            }
-        }
-    }
-    return idx;
-}
-
-void MoveRole(int bnum)
-{
-    CalCanSelect(bnum, 0, Brole[bnum].Step);
-    if (SelectAim(bnum, Brole[bnum].Step))
-    {
-        MoveAnimation(bnum);
-    }
-}
-
-bool MoveAnimation(int bnum)
-{
-    bool result = abs(Ax - Bx) + abs(Ay - By) > 0;
-    if (BField[3][Ax][Ay] > 0)
-    {
-        int Xinc[] = { 0, 1, -1, 0, 0 }, Yinc[] = { 0, 0, 0, 1, -1 };
+        int xinc[] = { 0, 1, -1, 0, 0 }, yinc[] = { 0, 0, 0, 1, -1 };
         int16_t linebx[4097], lineby[4097];
-        linebx[0] = Bx;
-        lineby[0] = By;
-        linebx[BField[3][Ax][Ay]] = Ax;
-        lineby[BField[3][Ax][Ay]] = Ay;
-        int a = BField[3][Ax][Ay] - 1;
+        linebx[0] = data_->battleCursorX;
+        lineby[0] = data_->battleCursorY;
+        linebx[data_->battleField[3][data_->battleAimX][data_->battleAimY]] = data_->battleAimX;
+        lineby[data_->battleField[3][data_->battleAimX][data_->battleAimY]] = data_->battleAimY;
+        int a = data_->battleField[3][data_->battleAimX][data_->battleAimY] - 1;
         while (a >= 0)
         {
             bool seekError = true;
             for (int i = 1; i <= 4; i++)
             {
-                int tx = linebx[a + 1] + Xinc[i], ty = lineby[a + 1] + Yinc[i];
-                if (tx >= 0 && tx < 64 && ty >= 0 && ty < 64 && BField[3][tx][ty] == BField[3][linebx[a + 1]][lineby[a + 1]] - 1)
+                int tx = linebx[a + 1] + xinc[i], ty = lineby[a + 1] + yinc[i];
+                if (tx >= 0 && tx < 64 && ty >= 0 && ty < 64 && data_->battleField[3][tx][ty] == data_->battleField[3][linebx[a + 1]][lineby[a + 1]] - 1)
                 {
                     linebx[a] = tx;
                     lineby[a] = ty;
                     seekError = false;
-                    break;
+                    // Equal-distance paths may enter an enemy's adjacency.
+                    // Prefer a predecessor that can be traversed without
+                    // stopping, as in Pascal MoveAmination.
+                    if (data_->battleField[7][tx][ty] == 0 || (data_->battleField[7][tx][ty] == 1 && tx == data_->battleAimX && ty == data_->battleAimY))
+                    {
+                        break;
+                    }
                 }
             }
             if (seekError)
             {
-                break;
+                return false;
             }
             a--;
         }
+        BattleMovementEvent movement{bnum, {{data_->battleCursorX, data_->battleCursorY}}, captureBattleScene()};
         int j = 1;
-        while (SDL_PollEvent(&event) || true)
+        while (true)
         {
-            CheckBasicEvent();
-            if (Brole[bnum].Step == 0 || (Bx == Ax && By == Ay))
+            if (data_->battleRoles[bnum].Step == 0 || (data_->battleCursorX == data_->battleAimX && data_->battleCursorY == data_->battleAimY))
             {
                 break;
             }
-            if (linebx[j] > Bx && lineby[j] == By)
+            if (linebx[j] > data_->battleCursorX && lineby[j] == data_->battleCursorY)
             {
-                Brole[bnum].Face = 3;
+                data_->battleRoles[bnum].Face = 3;
             }
-            else if (linebx[j] < Bx && lineby[j] == By)
+            else if (linebx[j] < data_->battleCursorX && lineby[j] == data_->battleCursorY)
             {
-                Brole[bnum].Face = 0;
+                data_->battleRoles[bnum].Face = 0;
             }
-            else if (linebx[j] == Bx && lineby[j] < By)
+            else if (linebx[j] == data_->battleCursorX && lineby[j] < data_->battleCursorY)
             {
-                Brole[bnum].Face = 2;
+                data_->battleRoles[bnum].Face = 2;
             }
             else
             {
-                Brole[bnum].Face = 1;
+                data_->battleRoles[bnum].Face = 1;
             }
-            if (BField[2][Bx][By] == bnum)
+            if (data_->battleField[2][data_->battleCursorX][data_->battleCursorY] == bnum)
             {
-                BField[2][Bx][By] = -1;
+                data_->battleField[2][data_->battleCursorX][data_->battleCursorY] = -1;
             }
-            Bx = linebx[j];
-            By = lineby[j];
-            if (BField[2][Bx][By] == -1)
+            data_->battleCursorX = linebx[j];
+            data_->battleCursorY = lineby[j];
+            if (data_->battleField[2][data_->battleCursorX][data_->battleCursorY] == -1)
             {
-                BField[2][Bx][By] = bnum;
+                data_->battleField[2][data_->battleCursorX][data_->battleCursorY] = bnum;
             }
             j++;
-            Brole[bnum].Step--;
-            Redraw();
-            UpdateScreen(screen, 0, 0, screen->w, screen->h);
-            SDL_Delay(BATTLE_SPEED);
+            data_->battleRoles[bnum].Step--;
+            movement.path.push_back({data_->battleCursorX, data_->battleCursorY});
         }
-        Brole[bnum].X = Bx;
-        Brole[bnum].Y = By;
-        BField[2][Bx][By] = bnum;
-        Brole[bnum].Acted = 2;
+        data_->battleRoles[bnum].X = data_->battleCursorX;
+        data_->battleRoles[bnum].Y = data_->battleCursorY;
+        data_->battleField[2][data_->battleCursorX][data_->battleCursorY] = bnum;
+        data_->battleRoles[bnum].Acted = 2;
+        events_.emplace_back(std::move(movement));
     }
     return result;
 }
 
-bool SelectAim(int bnum, int step, int AreaType, int AreaRange)
+void BattleSystem::calCanSelect(int bnum, BattleSelectionMode mode, int step)
 {
-    Ax = Bx;
-    Ay = By;
-    BattleSelecting = true;
-    Redraw();
-    SetAnimationPosition(AreaType, step, AreaRange);
-    DrawBFieldWithCursor(step);
-    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-    while (SDL_WaitEvent(&event))
+    auto selection = buildBattleSelection(inputs().state, bnum, mode, step);
+    std::memcpy(data_->battleField[3], selection.distance, sizeof(selection.distance));
+    if (mode == BattleSelectionMode::Movement)
     {
-        CheckBasicEvent();
-        if (event.type == SDL_EVENT_KEY_UP)
-        {
-            if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
-            {
-                if (Ax >= 0 && Ax <= 63 && Ay >= 0 && Ay <= 63 && abs(Ax - Bx) + abs(Ay - By) <= step && BField[3][Ax][Ay] >= 0)
-                {
-                    x50[28927] = 1;
-                    BattleSelecting = false;
-                    return true;
-                }
-            }
-            if (event.key.key == SDLK_ESCAPE)
-            {
-                x50[28927] = 0;
-                BattleSelecting = false;
-                return false;
-            }
-        }
-        if (event.type == SDL_EVENT_KEY_DOWN)
-        {
-            int px = Ax, py = Ay;
-            if (event.key.key == SDLK_LEFT)
-            {
-                Ay--;
-            }
-            else if (event.key.key == SDLK_RIGHT)
-            {
-                Ay++;
-            }
-            else if (event.key.key == SDLK_DOWN)
-            {
-                Ax++;
-            }
-            else if (event.key.key == SDLK_UP)
-            {
-                Ax--;
-            }
-            if (Ax < 0 || Ax > 63 || Ay < 0 || Ay > 63 || abs(Ax - Bx) + abs(Ay - By) > step || BField[3][Ax][Ay] < 0)
-            {
-                Ax = px;
-                Ay = py;
-            }
-            event.key.key = SDLK_UNKNOWN;
-        }
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            if (event.button.button == SDL_BUTTON_RIGHT)
-            {
-                event.button.button = 0;
-                BattleSelecting = false;
-                return false;
-            }
-            if (TouchWalk && event.button.button == SDL_BUTTON_LEFT)
-            {
-                BattleSelecting = false;
-                return true;
-            }
-        }
-        if (event.type == SDL_EVENT_MOUSE_MOTION)
-        {
-            if (TouchWalk)
-            {
-                int axp = (int)(-(event.button.x / (RESOLUTIONX / (float)screen->w)) + CENTER_X + 2 * (event.button.y / (RESOLUTIONY / (float)screen->h)) - 2 * CENTER_Y + 18) / 36 + Bx;
-                int ayp = (int)((event.button.x / (RESOLUTIONX / (float)screen->w)) - CENTER_X + 2 * (event.button.y / (RESOLUTIONY / (float)screen->h)) - 2 * CENTER_Y + 18) / 36 + By;
-                if (axp >= 0 && axp <= 63 && ayp >= 0 && ayp <= 63 && abs(axp - Bx) + abs(ayp - By) <= step && BField[3][axp][ayp] >= 0)
-                {
-                    Ax = axp;
-                    Ay = ayp;
-                }
-            }
-        }
-        SetAnimationPosition(AreaType, step, AreaRange);
-        DrawBFieldWithCursor(step);
-        if (Ax >= 0 && Ax <= 63 && Ay >= 0 && Ay <= 63 && BField[2][Ax][Ay] >= 0 && BField[2][Ax][Ay] < BRoleAmount)
-        {
-            ShowSimpleStatus(Brole[BField[2][Ax][Ay]].rnum, CENTER_X + 100, 50);
-        }
-        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-    }
-    BattleSelecting = false;
-    return false;
-}
-
-bool SelectDirector(int bnum, int step)
-{
-    Ax = Bx;
-    Ay = By;
-    BattleSelecting = true;
-    switch (Brole[bnum].Face)
-    {
-    case 0: Ax = Ax - 1; break;
-    case 1: Ay = Ay + 1; break;
-    case 2: Ay = Ay - 1; break;
-    case 3: Ax = Ax + 1; break;
-    }
-
-    SetAnimationPosition(1, step);
-    DrawBFieldWithCursor(-1);
-
-    std::string str = "選擇攻擊方向";
-    DrawTextWithRect(str, 280, 200, 125, ColColor(0x23), ColColor(0x21));
-    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-    bool result = false;
-    while (SDL_WaitEvent(&event))
-    {
-        CheckBasicEvent();
-        if (event.type == SDL_EVENT_KEY_UP)
-        {
-            if (event.key.key == SDLK_ESCAPE)
-            {
-                result = false;
-                break;
-            }
-            if (event.key.key == SDLK_LEFT)
-            {
-                Ay = By - 1;
-                Ax = Bx;
-            }
-            if (event.key.key == SDLK_RIGHT)
-            {
-                Ay = By + 1;
-                Ax = Bx;
-            }
-            if (event.key.key == SDLK_DOWN)
-            {
-                Ax = Bx + 1;
-                Ay = By;
-            }
-            if (event.key.key == SDLK_UP)
-            {
-                Ax = Bx - 1;
-                Ay = By;
-            }
-            if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
-            {
-                if (Ax != Bx || Ay != By)
-                {
-                    result = true;
-                    break;
-                }
-            }
-        }
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            if (event.button.button == SDL_BUTTON_RIGHT)
-            {
-                result = false;
-                break;
-            }
-            if (TouchWalk && event.button.button == SDL_BUTTON_LEFT)
-            {
-                if (Ax != Bx || Ay != By)
-                {
-                    result = true;
-                    break;
-                }
-            }
-        }
-        if (event.type == SDL_EVENT_MOUSE_MOTION)
-        {
-            if (TouchWalk)
-            {
-                Ax = Bx;
-                Ay = By;
-                float mx = event.button.x / ((float)RESOLUTIONX / screen->w);
-                float my = event.button.y / ((float)RESOLUTIONY / screen->h);
-                if (mx < CENTER_X && my < CENTER_Y)
-                {
-                    Ay = By - 1;
-                }
-                if (mx < CENTER_X && my >= CENTER_Y)
-                {
-                    Ax = Bx + 1;
-                }
-                if (mx >= CENTER_X && my < CENTER_Y)
-                {
-                    Ax = Bx - 1;
-                }
-                if (mx >= CENTER_X && my >= CENTER_Y)
-                {
-                    Ay = By + 1;
-                }
-            }
-        }
-        SetAnimationPosition(1, step);
-        DrawBFieldWithCursor(-1);
-        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-    }
-    BattleSelecting = false;
-    return result;
-}
-
-void SeekPath2(int x, int y, int step, int myteam, int mode)
-{
-    // BFS寻路
-    struct QNode
-    {
-        int x, y, s;
-    };
-    std::vector<QNode> queue;
-    queue.push_back({ x, y, 0 });
-    BField[3][x][y] = 0;
-    int dx[] = { 1, -1, 0, 0 }, dy[] = { 0, 0, 1, -1 };
-    int head = 0;
-    while (head < (int)queue.size())
-    {
-        auto cur = queue[head++];
-        if (cur.s >= step)
-        {
-            continue;
-        }
-        for (int d = 0; d < 4; d++)
-        {
-            int nx = cur.x + dx[d], ny = cur.y + dy[d];
-            if (nx < 0 || nx >= 64 || ny < 0 || ny >= 64)
-            {
-                continue;
-            }
-            if (BField[3][nx][ny] >= 0)
-            {
-                continue;
-            }
-            bool canPass = true;
-            if (mode == 0)
-            {
-                if (BField[1][nx][ny] > 0 || (BField[2][nx][ny] >= 0 && BField[2][nx][ny] != -1))
-                {
-                    canPass = false;
-                }
-            }
-            if (canPass)
-            {
-                BField[3][nx][ny] = cur.s + 1;
-                queue.push_back({ nx, ny, cur.s + 1 });
-            }
-        }
+        std::memcpy(data_->battleField[6], selection.initialRange, sizeof(selection.initialRange));
+        std::memcpy(data_->battleField[7], selection.adjacent, sizeof(selection.adjacent));
     }
 }
 
-void CalCanSelect(int bnum, int mode, int step)
+void BattleSystem::beginBattleAttack(size_t scriptDepth, int bnum, int i, int mnum, int level)
 {
-    for (int i = 0; i < 64; i++)
-    {
-        for (int j = 0; j < 64; j++)
-        {
-            BField[3][i][j] = -1;
-        }
-    }
-    int x = Brole[bnum].X, y = Brole[bnum].Y;
-
-    if (mode == 0)
-    {
-        BField[3][x][y] = 0;
-        SeekPath2(x, y, step, Brole[bnum].Team, mode);
-    }
-
-    if (mode == 1)
-    {
-        for (int i1 = 0; i1 < 64; i1++)
-        {
-            for (int i2 = 0; i2 < 64; i2++)
-            {
-                if (abs(i1 - x) + abs(i2 - y) <= step)
-                {
-                    BField[3][i1][i2] = 0;
-                }
-            }
-        }
-    }
-
-    if (mode == 2)
-    {
-        for (int i1 = 0; i1 < 64; i1++)
-        {
-            for (int i2 = 0; i2 < 64; i2++)
-            {
-                if (BField[2][i1][i2] >= 0)
-                {
-                    BField[3][i1][i2] = 0;
-                }
-            }
-        }
-    }
-}
-
-void Attack(int bnum)
-{
-    int rnum = Brole[bnum].rnum;
-
-    while (true)
-    {
-        int mnum = SelectMagic(rnum);
-        if (mnum < 0)
-        {
-            break;
-        }
-
-        // 找到mnum对应的索引i
-        int magIdx = 0;
-        for (int i = 0; i < 10; i++)
-        {
-            if (Rrole[rnum].Magic[i] == mnum)
-            {
-                magIdx = i;
-                break;
-            }
-        }
-        int level = Rrole[rnum].MagLevel[magIdx] / 100 + 1;
-
-        int AreaType = Rmagic[mnum].AttAreaType;
-        int step = Rmagic[mnum].MoveDistance[level - 1];
-        bool selected = false;
-
-        switch (AreaType)
-        {
-        case 0:
-        case 3:
-            CalCanSelect(bnum, 1, step);
-            if (SelectAim(bnum, step, AreaType, Rmagic[mnum].AttDistance[level - 1]))
-            {
-                Brole[bnum].Acted = 1;
-            }
-            break;
-        case 1:
-            if (SelectDirector(bnum, Rmagic[mnum].MoveDistance[level - 1]))
-            {
-                Brole[bnum].Acted = 1;
-            }
-            break;
-        case 2:
-            SetAnimationPosition(AreaType, Rmagic[mnum].MoveDistance[level - 1], Rmagic[mnum].AttDistance[level - 1]);
-            DrawBFieldWithCursor(-1);
-            UpdateScreen(screen, 0, 0, screen->w, screen->h);
-            {
-                int key = 0;
-                while (key != SDLK_RETURN && key != SDLK_SPACE && key != SDLK_ESCAPE)
-                {
-                    key = WaitAnyKey();
-                }
-                if (key != SDLK_ESCAPE)
-                {
-                    Brole[bnum].Acted = 1;
-                }
-            }
-            break;
-        }
-
-        if (Brole[bnum].Acted == 1)
-        {
-            AttackAction(bnum, magIdx, mnum, level);
-            break;
-        }
-    }
-}
-
-void AttackAction(int bnum, int i, int mnum, int level)
-{
-    int rnum = Brole[bnum].rnum;
-    if (i < 0 || i >= 10 || Brole[bnum].Acted != 1)
+    int rnum = data_->battleRoles[bnum].rnum;
+    if (i < 0 || i >= 10 || data_->battleRoles[bnum].Acted != 1)
     {
         return;
     }
-
-    for (int i1 = 0; i1 <= (Rrole[rnum].AttTwice > 0 ? 1 : 0); i1++)
-    {
-        Rrole[rnum].MagLevel[i] += rand() % 2 + 1;
-        if (Rrole[rnum].MagLevel[i] > 999)
-        {
-            Rrole[rnum].MagLevel[i] = 999;
-        }
-        if (Rmagic[mnum].Unknown[4] > 0)
-        {
-            CallEvent(Rmagic[mnum].Unknown[4]);
-        }
-        else
-        {
-            AttackAction(bnum, mnum, level);
-        }
-    }
+    if (data_->battleAttack) throw std::runtime_error("A battle attack is already executing");
+    data_->battleAttack = BattleAttackContinuation{bnum, i, mnum, level, 0,
+        scriptDepth, BattleAttackStage::Strike};
 }
 
-void AttackAction(int bnum, int mnum, int level)
+void BattleSystem::attackAction(int bnum, int mnum, int level)
 {
-    ShowMagicName(mnum);
-    PlayActionAnimation(bnum, Rmagic[mnum].MagicType, mnum);
-    PlayMagicAnimation(bnum, Rmagic[mnum].AmiNum);
-    CalHurtRole(bnum, mnum, level);
-    ShowHurtValue(Rmagic[mnum].HurtType);
+    emitBattleCaption(mnum);
+    prepareBattleActionAnimation(bnum, inputs().state.campaign.magics[mnum].MagicType, mnum);
+    emitBattleEffect(bnum, inputs().state.campaign.magics[mnum].AmiNum);
+    calHurtRole(bnum, mnum, level);
+    emitBattleNumbers(inputs().state.campaign.magics[mnum].HurtType);
 }
 
-void AttackActionAll(int bnum, int mnum, int level)
+void BattleSystem::emitBattleCaption(int record, int mode)
 {
-    PlayMagicAnimation(bnum, Rmagic[mnum].AmiNum);
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        if (Brole[i].Dead == 0 && BField[4][Brole[i].X][Brole[i].Y] > 0)
-        {
-            AttackAction(bnum, i, mnum, level);
-        }
-    }
+    const auto text = mode == 1 ? cp950toutf8(inputs().state.campaign.items[record].Name, sizeof(inputs().state.campaign.items[record].Name))
+        : cp950toutf8(inputs().state.campaign.magics[record].Name, sizeof(inputs().state.campaign.magics[record].Name));
+    events_.emplace_back(BattleCaptionEvent{captureBattleScene(), text});
 }
 
-void ShowMagicName(int mnum, int mode)
+void BattleSystem::setAnimationPosition(int mode, int step, int range)
 {
-    Redraw();
-    std::string str;
-    if (mode == 1)
-    {
-        str = cp950toutf8(Ritem[mnum].Name);
-    }
-    else
-    {
-        str = cp950toutf8(Rmagic[mnum].Name);
-    }
-    int l = DrawLength(str);
-    DrawTextWithRectNoUpdate(str, CENTER_X - l * 5, CENTER_Y - 150, l * 10 + 7, ColColor(0x14), ColColor(0x16));
-    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-    SDL_Delay(500);
+    setAnimationPosition2(data_->battleCursorX, data_->battleCursorY, data_->battleAimX, data_->battleAimY, mode, step, range);
 }
 
-int SelectMagic(int rnum)
+void BattleSystem::setAnimationPosition2(int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
 {
-    // Pascal: custom menu at (100, 50), width 167, shows magic name + level number
-    int menuStatus = 0;
-    int maxMenu = 0;
-    std::string menuString[10], menuEngString[10];
-
-    for (int i = 0; i < 10; i++)
-    {
-        if (Rrole[rnum].Magic[i] > 0)
-        {
-            menuStatus |= (1 << i);
-            menuString[i] = cp950toutf8(Rmagic[Rrole[rnum].Magic[i]].Name);
-            menuEngString[i] = std::format("{:3d}", Rrole[rnum].MagLevel[i] / 100 + 1);
-            maxMenu++;
-        }
-    }
-    if (maxMenu == 0)
-    {
-        return -1;
-    }
-    maxMenu--;
-
-    int menu = 0;
-
-    // ShowMagicMenu lambda
-    auto ShowMagicMenu = [&]()
-    {
-        Redraw();
-        DrawRectangle(screen, 100, 50, 167, maxMenu * 22 + 28, 0, ColColor(255), 30);
-        int p2 = 0;
-        for (int i2 = 0; i2 < 10; i2++)
-        {
-            if (menuStatus & (1 << i2))
-            {
-                if (p2 == menu)
-                {
-                    DrawShadowText(menuString[i2], 103, 53 + 22 * p2, ColColor(0x66), ColColor(0x64));
-                    DrawEngShadowText(menuEngString[i2], 223, 53 + 22 * p2, ColColor(0x66), ColColor(0x64));
-                }
-                else
-                {
-                    DrawShadowText(menuString[i2], 103, 53 + 22 * p2, ColColor(0x23), ColColor(0x21));
-                    DrawEngShadowText(menuEngString[i2], 223, 53 + 22 * p2, ColColor(0x23), ColColor(0x21));
-                }
-                p2++;
-            }
-        }
-        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-    };
-
-    Redraw();
-    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-    ShowMagicMenu();
-
-    int result = 0;
-    while (SDL_WaitEvent(&event))
-    {
-        CheckBasicEvent();
-        if (event.type == SDL_EVENT_KEY_UP)
-        {
-            if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
-            {
-                break;
-            }
-            if (event.key.key == SDLK_ESCAPE)
-            {
-                result = -1;
-                break;
-            }
-            if (event.key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu < 0)
-                {
-                    menu = maxMenu;
-                }
-                ShowMagicMenu();
-            }
-            if (event.key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu > maxMenu)
-                {
-                    menu = 0;
-                }
-                ShowMagicMenu();
-            }
-        }
-        else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            if (event.button.button == SDL_BUTTON_LEFT)
-            {
-                break;
-            }
-            if (event.button.button == SDL_BUTTON_RIGHT)
-            {
-                result = -1;
-                break;
-            }
-        }
-        else if (event.type == SDL_EVENT_MOUSE_MOTION)
-        {
-            int xm, ym;
-            if (MouseInRegion(100, 50, 167, maxMenu * 22 + 28, xm, ym))
-            {
-                int menup = menu;
-                menu = (ym - 52) / 22;
-                if (menu > maxMenu)
-                {
-                    menu = maxMenu;
-                }
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menup != menu)
-                {
-                    ShowMagicMenu();
-                }
-            }
-        }
-    }
-
-    if (result >= 0)
-    {
-        // Convert menu position back to magic index -> magic number
-        int p = 0;
-        int i = 0;
-        for (i = 0; i < 10; i++)
-        {
-            if (menuStatus & (1 << i))
-            {
-                if (p == menu)
-                {
-                    break;
-                }
-                p++;
-            }
-        }
-        return Rrole[rnum].Magic[i];
-    }
-    Redraw();
-    return -1;
+    const auto mask = buildBattleEffectMask(inputs().state, bx1, by1, ax1, ay1, mode, step, range);
+    std::memcpy(data_->battleField[4], mask.cells, sizeof(mask.cells));
 }
 
-void SetAnimationPosition(int mode, int step, int range)
+void BattleSystem::emitBattleEffect(int actor, int effect, int forTeam)
 {
-    SetAnimationPosition2(Bx, By, Ax, Ay, mode, step, range);
+    data_->battleRoles[actor].Pic = 0;
+    if (effect < 0 || effect >= std::size(inputs().content.effectList)) return;
+    BattleEffectEvent event{captureBattleScene(), actor, effect, forTeam};
+    for (int x = 0; x < 64; ++x)
+        for (int y = 0; y < 64; ++y)
+            if (data_->battleField[4][x][y] > 0) event.cells.push_back({x, y, data_->battleField[4][x][y]});
+    events_.emplace_back(std::move(event));
 }
 
-void SetAnimationPosition2(int bx1, int by1, int ax1, int ay1, int mode, int step, int range)
+void BattleSystem::calHurtRole(int bnum, int mnum, int level)
 {
-    memset(&BField[4][0][0], 0, sizeof(BField[4]));
-    switch (mode)
-    {
-    case 0:    // 单点
-        BField[4][ax1][ay1] = 1;
-        break;
-    case 3:    // 范围 (以Ax,Ay为中心, range为半径)
-        for (int i1 = std::max(ax1 - range, 0); i1 <= std::min(ax1 + range, 63); i1++)
-        {
-            for (int i2 = std::max(ay1 - range, 0); i2 <= std::min(ay1 + range, 63); i2++)
-            {
-                BField[4][i1][i2] = (abs(i1 - bx1) + abs(i2 - by1)) * 1 + rand() % 24 + 1;
-            }
-        }
-        break;
-    case 1:
-    {    // 线
-        int i = 1;
-        int i1 = (ax1 > bx1) ? 1 : (ax1 < bx1) ? -1 :
-                                                 0;
-        int i2 = (ay1 > by1) ? 1 : (ay1 < by1) ? -1 :
-                                                 0;
-        if (i1 > 0)
-        {
-            step = std::min(63 - bx1, step);
-        }
-        if (i2 > 0)
-        {
-            step = std::min(63 - by1, step);
-        }
-        if (i1 < 0)
-        {
-            step = std::min(bx1, step);
-        }
-        if (i2 < 0)
-        {
-            step = std::min(by1, step);
-        }
-        if (i1 == 0 && i2 == 0)
-        {
-            step = 0;
-        }
-        while (i <= step)
-        {
-            BField[4][bx1 + i1 * i][by1 + i2 * i] = i * 2;
-            i++;
-        }
-    }
-    break;
-    case 2:    // 十字 (以Bx,By为中心)
-        for (int i1 = std::max(bx1 - step, 0); i1 <= std::min(bx1 + step, 63); i1++)
-        {
-            BField[4][i1][by1] = abs(i1 - bx1) * 2;
-        }
-        for (int i2 = std::max(by1 - step, 0); i2 <= std::min(by1 + step, 63); i2++)
-        {
-            BField[4][bx1][i2] = abs(i2 - by1) * 2;
-        }
-        break;
-    }
-    switch (mode)
-    {
-    case 0: maxdelaypicnum = 1; break;
-    case 3: maxdelaypicnum = 24; break;
-    case 1: maxdelaypicnum = step * 4; break;
-    case 2: maxdelaypicnum = step * 4; break;
-    }
+    battleRules(policy()).resolveMagic(*this, bnum, mnum, level);
 }
 
-void PlayMagicAnimation(int bnum, int enumv, int ForTeam, int mode)
+int BattleSystem::calHurtValue(int bnum1, int bnum2, int mnum, int level)
 {
-    if (enumv < 0 || enumv > 199)
-    {
-        return;
-    }
-
-    uint32_t color1, color2;
-    std::string str;
-    SelectModeColor(mode, color1, color2, str, 1);
-
-    int min_ = 1000, max_ = 0;
-    for (int i1 = 0; i1 <= 63; i1++)
-    {
-        for (int i2 = 0; i2 <= 63; i2++)
-        {
-            if (BField[4][i1][i2] > 0)
-            {
-                if (BField[4][i1][i2] > max_)
-                {
-                    max_ = BField[4][i1][i2];
-                }
-                if (BField[4][i1][i2] < min_)
-                {
-                    min_ = BField[4][i1][i2];
-                }
-            }
-        }
-    }
-
-    int beginPic = 0;
-    // 播放音效
-    TPosition posA = GetPositionOnScreen(Ax, Ay, CENTER_X, CENTER_Y);
-    TPosition posB = GetPositionOnScreen(Bx, By, CENTER_X, CENTER_Y);
-    int sx = posA.x - posB.x;
-    int sy = posB.y - posA.y;
-    int sz = -((Ax + Ay) - (Bx + By)) * 9;
-    PlaySound(enumv, 0, sx, sy, sz);
-
-    for (int i = 0; i < enumv; i++)
-    {
-        beginPic += EffectList[i];
-    }
-    int endPic = beginPic + EffectList[enumv] - 1;
-
-    int p = beginPic;
-    while (SDL_PollEvent(&event) || true)
-    {
-        CheckBasicEvent();
-        DrawBFieldWithEft(p, beginPic, endPic, min_, bnum, ForTeam, 1, 0xFFFFFFFF);
-        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-        SDL_Delay(BATTLE_SPEED);
-        p++;
-        if (p > endPic + max_ - min_)
-        {
-            break;
-        }
-    }
-    Brole[bnum].Pic = 0;
+    return battleRules(policy()).hpDamage(*this, bnum1, bnum2, mnum, level);
 }
 
-void CalHurtRole(int bnum, int mnum, int level)
+int BattleSystem::calHurtValue2(int bnum1, int bnum2, int mnum, int level)
 {
-    int rnum = Brole[bnum].rnum;
-    Rrole[rnum].PhyPower -= 3;
-    // 根据内力调整等级
-    if (Rrole[rnum].CurrentMP < Rmagic[mnum].NeedMP * ((level + 1) / 2))
-    {
-        level = Rrole[rnum].CurrentMP / Rmagic[mnum].NeedMP * 2;
-    }
-    if (level > 10)
-    {
-        level = 10;
-    }
-    Rrole[rnum].CurrentMP -= Rmagic[mnum].NeedMP * ((level + 1) / 2);
-
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        Brole[i].ShowNumber = -1;
-        if (BField[4][Brole[i].X][Brole[i].Y] != 0 && Brole[bnum].Team != Brole[i].Team && Brole[i].Dead == 0)
-        {
-            // 生命伤害
-            if (Rmagic[mnum].HurtType == 0)
-            {
-                int hurt = CalHurtValue(bnum, i, mnum, level);
-                Brole[i].ShowNumber = hurt;
-                Rrole[Brole[i].rnum].CurrentHP -= hurt;
-                Rrole[Brole[i].rnum].Hurt += hurt / LIFE_HURT;
-                if (Rrole[Brole[i].rnum].Hurt > 99)
-                {
-                    Rrole[Brole[i].rnum].Hurt = 99;
-                }
-                Brole[bnum].ExpGot += hurt / 2;
-                if (Rrole[Brole[i].rnum].CurrentHP <= 0)
-                {
-                    Brole[bnum].ExpGot += hurt / 2;
-                }
-                if (Brole[bnum].ExpGot < 0)
-                {
-                    Brole[bnum].ExpGot = 32767;
-                }
-            }
-            // 内力伤害
-            if (Rmagic[mnum].HurtType == 1)
-            {
-                int hurt = Rmagic[mnum].HurtMP[level - 1] + rand() % 5 - rand() % 5;
-                Brole[i].ShowNumber = hurt;
-                Rrole[Brole[i].rnum].CurrentMP -= hurt;
-                if (Rrole[Brole[i].rnum].CurrentMP <= 0)
-                {
-                    Rrole[Brole[i].rnum].CurrentMP = 0;
-                }
-                // 增加己方内力及最大值
-                Rrole[rnum].CurrentMP += hurt;
-                Brole[bnum].ExpGot += hurt;
-                Rrole[rnum].MaxMP += rand() % (hurt / 2 + 1);
-                if (Rrole[rnum].MaxMP > MAX_MP)
-                {
-                    Rrole[rnum].MaxMP = MAX_MP;
-                }
-                if (Rrole[rnum].CurrentMP > Rrole[rnum].MaxMP)
-                {
-                    Rrole[rnum].CurrentMP = Rrole[rnum].MaxMP;
-                }
-            }
-            // 中毒
-            int addpoi = Rrole[rnum].AttPoi / 5 + Rmagic[mnum].Poison * level / 2 * (100 - Rrole[Brole[i].rnum].DefPoi) / 100;
-            if (addpoi + Rrole[Brole[i].rnum].Poison > 99)
-            {
-                addpoi = 99 - Rrole[Brole[i].rnum].Poison;
-            }
-            if (addpoi < 0)
-            {
-                addpoi = 0;
-            }
-            if (Rrole[Brole[i].rnum].DefPoi >= 99)
-            {
-                addpoi = 0;
-            }
-            Rrole[Brole[i].rnum].Poison += addpoi;
-        }
-    }
-}
-
-int CalHurtValue(int bnum1, int bnum2, int mnum, int level)
-{
-    int rnum1 = Brole[bnum1].rnum, rnum2 = Brole[bnum2].rnum;
-
-    // 计算双方武学常识
-    int k1 = 0, k2 = 0;
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        if (Brole[i].Team == Brole[bnum1].Team && Brole[i].Dead == 0 && Rrole[Brole[i].rnum].Knowledge > MIN_KNOWLEDGE)
-        {
-            k1 += Rrole[Brole[i].rnum].Knowledge;
-        }
-        if (Brole[i].Team == Brole[bnum2].Team && Brole[i].Dead == 0 && Rrole[Brole[i].rnum].Knowledge > MIN_KNOWLEDGE)
-        {
-            k2 += Rrole[Brole[i].rnum].Knowledge;
-        }
-    }
-
-    int mhurt = 0;
-    if (level > 0)
-    {
-        mhurt = Rmagic[mnum].Attack[level - 1];
-    }
-
-    int att = Rrole[rnum1].Attack + k1 * 3 / 2 + mhurt / 3;
-    int def = Rrole[rnum2].Defence * 2 + k2 * 3;
-
-    // 武功类型加成
-    switch (Rmagic[mnum].MagicType)
-    {
-    case 1:
-        att += Rrole[rnum1].Fist;
-        def += Rrole[rnum2].Fist;
-        break;
-    case 2:
-        att += Rrole[rnum1].Sword;
-        def += Rrole[rnum2].Sword;
-        break;
-    case 3:
-        att += Rrole[rnum1].Knife;
-        def += Rrole[rnum2].Knife;
-        break;
-    case 4:
-        att += Rrole[rnum1].Unusual;
-        def += Rrole[rnum2].Unusual;
-        break;
-    }
-
-    // 按受伤折扣
-    att = att * (100 - Rrole[rnum1].Hurt / 2) / 100;
-    def = def * (100 - Rrole[rnum2].Hurt / 2) / 100;
-
-    // 武器加攻击 + 配合列表
-    if (Rrole[rnum1].Equip[0] >= 0)
-    {
-        att += Ritem[Rrole[rnum1].Equip[0]].AddAttack;
-        for (int i = 0; i < MAX_WEAPON_MATCH; i++)
-        {
-            if (Rrole[rnum1].Equip[0] == MatchList[i][0] && mnum == MatchList[i][1])
-            {
-                att += MatchList[i][2] * 2 / 3;
-                break;
-            }
-        }
-    }
-    // 防具加攻击
-    if (Rrole[rnum1].Equip[1] >= 0)
-    {
-        att += Ritem[Rrole[rnum1].Equip[1]].AddAttack;
-    }
-    // 对方武器防具加防御
-    if (Rrole[rnum2].Equip[0] >= 0)
-    {
-        def += Ritem[Rrole[rnum2].Equip[0]].AddDefence;
-    }
-    if (Rrole[rnum2].Equip[1] >= 0)
-    {
-        def += Ritem[Rrole[rnum2].Equip[1]].AddDefence;
-    }
-
-    int result = att - def + rand() % 20 - rand() % 20;
-    int dis = abs(Brole[bnum1].X - Brole[bnum2].X) + abs(Brole[bnum1].Y - Brole[bnum2].Y);
-    if (dis > 10)
-    {
-        dis = 10;
-    }
-
-    result = std::max(result, att / 10 + rand() % 10 - rand() % 10);
-    result = result * (100 - (dis - 1) * 3) / 100;
-    if (result <= 0 || level <= 0)
-    {
-        result = rand() % 10 + 1;
-    }
-    if (result > 9999)
-    {
-        result = 9999;
-    }
-    return result;
-}
-
-int CalHurtValue2(int bnum1, int bnum2, int mnum, int level)
-{
-    int result = CalHurtValue(bnum1, bnum2, mnum, level);
-    if (result >= Rrole[Brole[bnum2].rnum].CurrentHP)
+    int result = calHurtValue(bnum1, bnum2, mnum, level);
+    if (result >= inputs().state.campaign.roles[data_->battleRoles[bnum2].rnum].CurrentHP)
     {
         result = result * 3 / 2;
     }
-    if (Rmagic[mnum].HurtType == 1)
+    if (inputs().state.campaign.magics[mnum].HurtType == 1)
     {
-        result = Rmagic[mnum].HurtMP[level - 1] * 3 / 2;
+        result = inputs().state.campaign.magics[mnum].HurtMP[level - 1] * 3 / 2;
     }
     return result;
 }
 
-void SelectModeColor(int mode, uint32_t& color1, uint32_t& color2, std::string& str, int trans)
+void BattleSystem::emitBattleNumbers(int mode)
 {
-    switch (mode)
+    events_.emplace_back(BattleNumbersEvent{captureBattleScene(), mode});
+    for (int actor = 0; actor < data_->battleRoleCount; ++actor) data_->battleRoles[actor].ShowNumber = -1;
+}
+
+void BattleSystem::calPoiHurtLife()
+{
+    for (int i = 0; i < data_->battleRoleCount; ++i)
     {
-    case 0:
-        color1 = ColColor(0x10);
-        color2 = ColColor(0x14);
-        str = "-%d";
-        break;
-    case 1:
-        color1 = ColColor(0x50);
-        color2 = ColColor(0x53);
-        str = "-%d";
-        break;
-    case 2:
-        color1 = ColColor(0x30);
-        color2 = ColColor(0x32);
-        str = "+%d";
-        break;
-    case 3:
-        color1 = ColColor(0x07);
-        color2 = ColColor(0x05);
-        str = "+%d";
-        break;
-    case 4:
-        color1 = ColColor(0x91);
-        color2 = ColColor(0x93);
-        str = "-%d";
-        break;
-    default:
-        color1 = ColColor(0x10);
-        color2 = ColColor(0x14);
-        str = "-%d";
-        break;
+        data_->battleRoles[i].ShowNumber = -1;
+        battleRules(policy()).roundEnd(*this, i);
     }
 }
 
-void ShowHurtValue(int mode)
-{
-    uint32_t color1, color2;
-    std::string str;
-    SelectModeColor(mode, color1, color2, str);
-    std::vector<std::string> word(BRoleAmount);
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        if (Brole[i].ShowNumber > 0)
-        {
-            char buf[32];
-            snprintf(buf, sizeof(buf), str.c_str(), Brole[i].ShowNumber);
-            word[i] = buf;
-        }
-        Brole[i].ShowNumber = -1;
-    }
-    int i1 = 0;
-    while (SDL_PollEvent(&event) || true)
-    {
-        CheckBasicEvent();
-        Redraw();
-        for (int i = 0; i < BRoleAmount; i++)
-        {
-            if (!word[i].empty())
-            {
-                int x = -(Brole[i].X - Bx) * 18 + (Brole[i].Y - By) * 18 + CENTER_X - 10;
-                int y = (Brole[i].X - Bx) * 9 + (Brole[i].Y - By) * 9 + CENTER_Y - 40;
-                DrawEngShadowText(word[i], x, y - i1 * 2, color1, color2);
-            }
-        }
-        SDL_Delay(BATTLE_SPEED);
-        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-        i1++;
-        if (i1 > 10)
-        {
-            break;
-        }
-    }
-    Redraw();
-    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-}
-
-void CalPoiHurtLife()
-{
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        Brole[i].ShowNumber = -1;
-        if (Rrole[Brole[i].rnum].Poison > 0 && Brole[i].Dead == 0 && Brole[i].Acted == 1)
-        {
-            if (POISON_HURT != 0)
-            {
-                Rrole[Brole[i].rnum].CurrentHP -= Rrole[Brole[i].rnum].Poison / POISON_HURT + 1;
-            }
-            if (Rrole[Brole[i].rnum].CurrentHP <= 0)
-            {
-                Rrole[Brole[i].rnum].CurrentHP = 1;
-            }
-        }
-    }
-}
-
-void ClearDeadRolePic()
+void BattleSystem::clearDeadRolePic()
 {
     // Pascal: 先检查是否有HP<=0的存活角色需要播放撤退效果
     bool needeffect = false;
-    for (int i = 0; i < BRoleAmount; i++)
+    for (int i = 0; i < data_->battleRoleCount; i++)
     {
-        if (Rrole[Brole[i].rnum].CurrentHP <= 0 && Brole[i].Dead == 0)
+        if (inputs().state.campaign.roles[data_->battleRoles[i].rnum].CurrentHP <= 0 && data_->battleRoles[i].Dead == 0)
         {
             needeffect = true;
             break;
         }
     }
-    // 撤退渐变效果
-    if (needeffect)
+    if (needeffect) events_.emplace_back(BattleDeathsEvent{captureBattleScene()});
+    // 设置Dead并清除位置
+    for (int i = 0; i < data_->battleRoleCount; i++)
     {
-        int fade = 0;
-        while ((SDL_PollEvent(&event) || true) && needeffect)
+        if (inputs().state.campaign.roles[data_->battleRoles[i].rnum].CurrentHP <= 0)
         {
-            CheckBasicEvent();
-            DrawBfieldWithoutRole();
-            for (int i1 = 0; i1 <= 63; i1++)
+            data_->battleRoles[i].Dead = 1;
+            data_->battleField[2][data_->battleRoles[i].X][data_->battleRoles[i].Y] = -1;
+        }
+    }
+    // 刷新BField[2]
+    for (int i = 0; i < data_->battleRoleCount; i++)
+    {
+        if (data_->battleRoles[i].Dead == 0)
+        {
+            data_->battleField[2][data_->battleRoles[i].X][data_->battleRoles[i].Y] = i;
+        }
+    }
+}
+
+void BattleSystem::wait(int bnum)
+{
+    data_->battleRoles[bnum].Acted = 0;
+    data_->battleRoles[data_->battleRoleCount] = data_->battleRoles[bnum];
+
+    for (int i = bnum; i < data_->battleRoleCount; i++)
+    {
+        data_->battleRoles[i] = data_->battleRoles[i + 1];
+    }
+
+    for (int i = 0; i < data_->battleRoleCount; i++)
+    {
+        if (data_->battleRoles[i].Dead == 0)
+        {
+            data_->battleField[2][data_->battleRoles[i].X][data_->battleRoles[i].Y] = i;
+        }
+        else
+        {
+            data_->battleField[2][data_->battleRoles[i].X][data_->battleRoles[i].Y] = -1;
+        }
+    }
+}
+
+void BattleSystem::restoreRoleStatus()
+{
+    for (int i = 0; i < data_->battleRoleCount; i++)
+    {
+        int rnum = data_->battleRoles[i].rnum;
+        // 我方恢复部分生命、内力；敌方恢复全部
+        if (data_->battleRoles[i].Team == 0)
+        {
+            campaign_.setRoleStat(rnum, RoleStat::CurrentHP, inputs().state.campaign.roles[rnum].CurrentHP + inputs().state.campaign.roles[rnum].MaxHP / 2);
+            if (inputs().state.campaign.roles[rnum].CurrentHP <= 0)
             {
-                for (int i2 = 0; i2 <= 63; i2++)
-                {
-                    if (BField[2][i1][i2] >= 0 && Brole[BField[2][i1][i2]].Dead == 0)
-                    {
-                        int rnum = Brole[BField[2][i1][i2]].rnum;
-                        if (Rrole[rnum].CurrentHP <= 0)
-                        {
-                            DrawRoleOnBfield(i1, i2, 0, fade, fade * 256 + 75);
-                        }
-                        else
-                        {
-                            DrawRoleOnBfield(i1, i2);
-                        }
-                    }
-                }
+                campaign_.setRoleStat(rnum, RoleStat::CurrentHP, 1);
             }
-            DrawProgress();
-            UpdateScreen(screen, 0, 0, screen->w, screen->h);
-            SDL_Delay(BATTLE_SPEED / 2);
-            fade += 5;
-            if (fade > 100)
+            if (inputs().state.campaign.roles[rnum].CurrentHP > inputs().state.campaign.roles[rnum].MaxHP)
             {
+                campaign_.setRoleStat(rnum, RoleStat::CurrentHP, inputs().state.campaign.roles[rnum].MaxHP);
+            }
+            campaign_.setRoleStat(rnum, RoleStat::CurrentMP, inputs().state.campaign.roles[rnum].CurrentMP + inputs().state.campaign.roles[rnum].MaxMP / 20);
+            if (inputs().state.campaign.roles[rnum].CurrentMP > inputs().state.campaign.roles[rnum].MaxMP)
+            {
+                campaign_.setRoleStat(rnum, RoleStat::CurrentMP, inputs().state.campaign.roles[rnum].MaxMP);
+            }
+            campaign_.setRoleStat(rnum, RoleStat::PhyPower, inputs().state.campaign.roles[rnum].PhyPower + inputs().content.maxPhysicalPower / 10);
+            if (inputs().state.campaign.roles[rnum].PhyPower > inputs().content.maxPhysicalPower)
+            {
+                campaign_.setRoleStat(rnum, RoleStat::PhyPower, inputs().content.maxPhysicalPower);
+            }
+        }
+        else
+        {
+            campaign_.setRoleStat(rnum, RoleStat::Hurt, 0);
+            campaign_.setRoleStat(rnum, RoleStat::Poison, 0);
+            campaign_.setRoleStat(rnum, RoleStat::CurrentHP, inputs().state.campaign.roles[rnum].MaxHP);
+            campaign_.setRoleStat(rnum, RoleStat::CurrentMP, inputs().state.campaign.roles[rnum].MaxMP);
+            campaign_.setRoleStat(rnum, RoleStat::PhyPower, inputs().content.maxPhysicalPower * 9 / 10);
+        }
+    }
+}
+
+void BattleSystem::awardBattleExperience(int i)
+{
+    const int pmax = 65535;
+    const int amount = calRNum(inputs().state, 0);
+    int rnum = data_->battleRoles[i].rnum;
+    int basicvalue = data_->battleRoles[i].ExpGot;
+    int p = std::min(inputs().state.campaign.roles[rnum].Exp + basicvalue, pmax);
+    campaign_.setRoleStat(rnum, RoleStat::Exp, p);
+    p = std::min(inputs().state.campaign.roles[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
+    campaign_.setRoleStat(rnum, RoleStat::ExpForBook, p);
+    p = std::min(inputs().state.campaign.roles[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
+    campaign_.setRoleStat(rnum, RoleStat::ExpForMakeItem, p);
+
+    if (amount > 0)
+    {
+        basicvalue = data_->battleRecord.ExpGot / amount;
+    }
+    else
+    {
+        basicvalue = 0;
+    }
+    basicvalue = (int)(basicvalue * inputs().state.campaign.expRate);
+    if (data_->battleRoles[i].Team == 0 && data_->battleRoles[i].Dead == 0)
+    {
+        p = std::min(inputs().state.campaign.roles[rnum].Exp + basicvalue, pmax);
+        campaign_.setRoleStat(rnum, RoleStat::Exp, p);
+        p = std::min(inputs().state.campaign.roles[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
+        campaign_.setRoleStat(rnum, RoleStat::ExpForBook, p);
+        p = std::min(inputs().state.campaign.roles[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
+        campaign_.setRoleStat(rnum, RoleStat::ExpForMakeItem, p);
+        events_.emplace_back(RoleProgressEvent{RoleProgressKind::Experience, rnum,
+            inputs().state.campaign.roles[rnum], data_->battleRoles[i].ExpGot + basicvalue});
+    }
+}
+
+bool BattleSystem::advanceBattleLevel(int actor)
+{
+    const int role = data_->battleRoles[actor].rnum;
+    const int levels = campaign_.advanceRoleLevels(role);
+    if (levels > 0 && data_->battleRoles[actor].Team == 0)
+        events_.emplace_back(RoleProgressEvent{RoleProgressKind::Level, role, inputs().state.campaign.roles[role], levels});
+    return levels > 0;
+}
+
+void BattleSystem::advanceBattleBook(int i)
+{
+    int rnum = data_->battleRoles[i].rnum;
+    int inum = inputs().state.campaign.roles[rnum].PracticeBook;
+    if (inum < 0)
+    {
+        return;
+    }
+    int mnum = inputs().state.campaign.items[inum].Magic;
+    int mlevel = 0;
+    if (mnum > 0)
+    {
+        for (int m = 0; m < 10; m++)
+        {
+            if (inputs().state.campaign.roles[rnum].Magic[m] == mnum)
+            {
+                mlevel = inputs().state.campaign.roles[rnum].MagLevel[m] / 100 + 1;
                 break;
             }
         }
     }
-    // 设置Dead并清除位置
-    for (int i = 0; i < BRoleAmount; i++)
+    int ap = 7 - inputs().state.campaign.roles[rnum].Aptitude / 15;
+    int times = 0;
+    // 如果可以练出武功则计算次数
+    if (mnum > 0)
     {
-        if (Rrole[Brole[i].rnum].CurrentHP <= 0)
+        int p = 0;
+        while (mlevel < 10)
         {
-            Brole[i].Dead = 1;
-            BField[2][Brole[i].X][Brole[i].Y] = -1;
-        }
-    }
-    // 刷新BField[2]
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        if (Brole[i].Dead == 0)
-        {
-            BField[2][Brole[i].X][Brole[i].Y] = i;
-        }
-    }
-}
-
-void Wait(int bnum)
-{
-    Brole[bnum].Acted = 0;
-    Brole[BRoleAmount] = Brole[bnum];
-
-    for (int i = bnum; i < BRoleAmount; i++)
-    {
-        Brole[i] = Brole[i + 1];
-    }
-
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        if (Brole[i].Dead == 0)
-        {
-            BField[2][Brole[i].X][Brole[i].Y] = i;
-        }
-        else
-        {
-            BField[2][Brole[i].X][Brole[i].Y] = -1;
-        }
-    }
-}
-
-void RestoreRoleStatus()
-{
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        int rnum = Brole[i].rnum;
-        // 我方恢复部分生命、内力；敌方恢复全部
-        if (Brole[i].Team == 0)
-        {
-            Rrole[rnum].CurrentHP = Rrole[rnum].CurrentHP + Rrole[rnum].MaxHP / 2;
-            if (Rrole[rnum].CurrentHP <= 0)
+            int needexp = mlevel * inputs().state.campaign.items[inum].NeedExp * ap;
+            if (mlevel == 0)
             {
-                Rrole[rnum].CurrentHP = 1;
+                needexp = inputs().state.campaign.items[inum].NeedExp * ap;
             }
-            if (Rrole[rnum].CurrentHP > Rrole[rnum].MaxHP)
+            if (inputs().state.campaign.roles[rnum].ExpForBook >= needexp && mlevel < 10)
             {
-                Rrole[rnum].CurrentHP = Rrole[rnum].MaxHP;
+                campaign_.changeRoleStat(rnum, RoleStat::ExpForBook, -(needexp));
+                campaign_.learnMagic(rnum, mnum);
+                mlevel++;
+                times++;
             }
-            Rrole[rnum].CurrentMP = Rrole[rnum].CurrentMP + Rrole[rnum].MaxMP / 20;
-            if (Rrole[rnum].CurrentMP > Rrole[rnum].MaxMP)
+            else
             {
-                Rrole[rnum].CurrentMP = Rrole[rnum].MaxMP;
+                break;
             }
-            Rrole[rnum].PhyPower = Rrole[rnum].PhyPower + MAX_PHYSICAL_POWER / 10;
-            if (Rrole[rnum].PhyPower > MAX_PHYSICAL_POWER)
+            p++;
+            if (p >= 10 || mlevel > 10)
             {
-                Rrole[rnum].PhyPower = MAX_PHYSICAL_POWER;
+                break;
             }
         }
-        else
+        if (times > 0)
         {
-            Rrole[rnum].Hurt = 0;
-            Rrole[rnum].Poison = 0;
-            Rrole[rnum].CurrentHP = Rrole[rnum].MaxHP;
-            Rrole[rnum].CurrentMP = Rrole[rnum].MaxMP;
-            Rrole[rnum].PhyPower = MAX_PHYSICAL_POWER * 9 / 10;
+            const auto before = inputs().state.campaign.roles[rnum];
+            campaign_.applyItem(rnum, inum, times);
+            events_.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
+                inputs().state.campaign.roles[rnum], times, cp950toutf8(inputs().state.campaign.items[inum].Name, sizeof(inputs().state.campaign.items[inum].Name)), before});
         }
     }
-}
-
-void AddExp()
-{
-    int pmax = 65535;
-    int amount = CalRNum(0);
-    for (int i = 0; i < BRoleAmount; i++)
+    else
     {
-        int rnum = Brole[i].rnum;
-        int basicvalue = Brole[i].ExpGot;
-        int p = std::min(Rrole[rnum].Exp + basicvalue, pmax);
-        Rrole[rnum].Exp = p;
-        p = std::min(Rrole[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
-        Rrole[rnum].ExpForBook = p;
-        p = std::min(Rrole[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
-        Rrole[rnum].ExpForMakeItem = p;
-
-        if (amount > 0)
+        // 无武功的书：直接消耗经验吃
+        int needexp_val = std::max(1, inputs().state.campaign.items[inum].NeedExp * ap);
+        times = inputs().state.campaign.roles[rnum].ExpForBook / needexp_val;
+        if (times > 0)
         {
-            basicvalue = WarSta.ExpGot / amount;
-        }
-        else
-        {
-            basicvalue = 0;
-        }
-        basicvalue = (int)(basicvalue * EXP_RATE);
-        if (Brole[i].Team == 0 && Brole[i].Dead == 0)
-        {
-            Redraw();
-            p = std::min(Rrole[rnum].Exp + basicvalue, pmax);
-            Rrole[rnum].Exp = p;
-            p = std::min(Rrole[rnum].ExpForBook + basicvalue / 5 * 4, pmax);
-            Rrole[rnum].ExpForBook = p;
-            p = std::min(Rrole[rnum].ExpForMakeItem + basicvalue / 5 * 3, pmax);
-            Rrole[rnum].ExpForMakeItem = p;
-            ShowSimpleStatus(rnum, 100, 50);
-            DrawRectangle(screen, 100, 235, 145, 25, 0, ColColor(255), 50);
-            std::string str = "得經驗";
-            DrawShadowText(str, 103, 237, ColColor(0x23), ColColor(0x21));
-            auto buf2 = std::format("{:5d}", Brole[i].ExpGot + basicvalue);
-            DrawEngShadowText(buf2, 188, 237, ColColor(0x66), ColColor(0x64));
-            UpdateScreen(screen, 0, 0, screen->w, screen->h);
-            WaitAnyKey();
+            const auto before = inputs().state.campaign.roles[rnum];
+            int actual = campaign_.applyItem(rnum, inum, times);
+            events_.emplace_back(RoleProgressEvent{RoleProgressKind::Practice, rnum,
+                inputs().state.campaign.roles[rnum], actual, cp950toutf8(inputs().state.campaign.items[inum].Name, sizeof(inputs().state.campaign.items[inum].Name)), before});
+            campaign_.changeRoleStat(rnum, RoleStat::ExpForBook, -(inputs().state.campaign.items[inum].NeedExp * ap * actual));
         }
     }
-}
-
-void CheckLevelUp()
-{
-    Redraw();
-    RecordFreshScreen(0, 0, screen->w, screen->h);
-    for (int i = 0; i < BRoleAmount; i++)
+    // 是否能够炼出物品
+    if (inputs().state.campaign.roles[rnum].ExpForMakeItem >= inputs().state.campaign.items[inum].NeedExpForItem
+        && inputs().state.campaign.items[inum].NeedExpForItem > 0
+        && data_->battleRoles[i].Team == 0)
     {
-        int rnum = Brole[i].rnum;
-        while ((uint16_t)Rrole[rnum].Exp >= (uint16_t)LevelUpList[Rrole[rnum].Level - 1] && Rrole[rnum].Level < MAX_LEVEL)
+        int p2 = 0;
+        for (int i2 = 0; i2 < 5; i2++)
         {
-            Rrole[rnum].Exp -= LevelUpList[Rrole[rnum].Level - 1];
-            Rrole[rnum].Level++;
-            LevelUp(i);
-        }
-    }
-}
-
-void LevelUp(int bnum)
-{
-    int rnum = Brole[bnum].rnum;
-    // MaxHP: IncLife * 3 + random(6)
-    Rrole[rnum].MaxHP = Rrole[rnum].MaxHP + Rrole[rnum].IncLife * 3 + rand() % 6;
-    Rrole[rnum].MaxHP = std::min((int)Rrole[rnum].MaxHP, MAX_HP);
-    Rrole[rnum].CurrentHP = Rrole[rnum].MaxHP;
-
-    int add = Rrole[rnum].Aptitude / 15 + 1;
-    if (MAX_ADD_PRO == 0)
-    {
-        add = rand() % add + 1;
-    }
-
-    // MaxMP: (9 - add) * 3
-    Rrole[rnum].MaxMP = Rrole[rnum].MaxMP + (9 - add) * 3;
-    Rrole[rnum].MaxMP = std::min((int)Rrole[rnum].MaxMP, MAX_MP);
-    Rrole[rnum].CurrentMP = Rrole[rnum].MaxMP;
-
-    Rrole[rnum].Attack += add;
-    Rrole[rnum].Speed += add;
-    Rrole[rnum].Defence += add;
-
-    // 抗性成长 Data[46..54]
-    for (int j = 46; j <= 54; j++)
-    {
-        if (Rrole[rnum].Data[j] > 0)
-        {
-            Rrole[rnum].Data[j] += rand() % 3 + 1;
-        }
-    }
-    // 属性上限 Data[43..58]
-    for (int j = 43; j <= 58; j++)
-    {
-        Rrole[rnum].Data[j] = std::min((int)Rrole[rnum].Data[j], MaxProList[j - 43]);
-    }
-
-    Rrole[rnum].PhyPower = MAX_PHYSICAL_POWER;
-    Rrole[rnum].Hurt = 0;
-    Rrole[rnum].Poison = 0;
-
-    if (Brole[bnum].Team == 0)
-    {
-        ShowStatus(rnum);
-        std::string str = "昇級";
-        DrawTextWithRect(str, 58, CENTER_Y - 150, 46, ColColor(0x23), ColColor(0x21));
-        WaitAnyKey();
-    }
-}
-
-void CheckBook()
-{
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        int rnum = Brole[i].rnum;
-        int inum = Rrole[rnum].PracticeBook;
-        if (inum < 0)
-        {
-            continue;
-        }
-        int mnum = Ritem[inum].Magic;
-        int mlevel = 0;
-        if (mnum > 0)
-        {
-            for (int m = 0; m < 10; m++)
+            if (inputs().state.campaign.items[inum].GetItem[i2] >= 0)
             {
-                if (Rrole[rnum].Magic[m] == mnum)
+                p2++;
+            }
+        }
+        p2 = random_.next() % std::max(1, p2);
+        int needitem = inputs().state.campaign.items[inum].NeedMaterial;
+        if (inputs().state.campaign.items[inum].GetItem[p2] >= 0)
+        {
+            int needitemamount = inputs().state.campaign.items[inum].NeedMatAmount[p2];
+            int itemamount = 0;
+            for (int i2 = 0; i2 < inputs().content.maxItemAmount; i2++)
+            {
+                if (inputs().state.campaign.inventory[i2].Number == needitem)
                 {
-                    mlevel = Rrole[rnum].MagLevel[m] / 100 + 1;
+                    itemamount = inputs().state.campaign.inventory[i2].Amount;
                     break;
                 }
             }
-        }
-        int ap = 7 - Rrole[rnum].Aptitude / 15;
-        int times = 0;
-        // 如果可以练出武功则计算次数
-        if (mnum > 0)
-        {
-            int p = 0;
-            while (mlevel < 10)
+            if (needitemamount <= itemamount)
             {
-                int needexp = mlevel * Ritem[inum].NeedExp * ap;
-                if (mlevel == 0)
-                {
-                    needexp = Ritem[inum].NeedExp * ap;
-                }
-                if (Rrole[rnum].ExpForBook >= needexp && mlevel < 10)
-                {
-                    Rrole[rnum].ExpForBook -= needexp;
-                    instruct_33(rnum, mnum, 1);
-                    mlevel++;
-                    times++;
-                }
-                else
-                {
-                    break;
-                }
-                p++;
-                if (p >= 10 || mlevel > 10)
-                {
-                    break;
-                }
-            }
-            if (times > 0)
-            {
-                Redraw();
-                EatOneItem(rnum, inum, times);
-                WaitAnyKey();
-            }
-        }
-        else
-        {
-            // 无武功的书：直接消耗经验吃
-            int needexp_val = std::max(1, Ritem[inum].NeedExp * ap);
-            times = Rrole[rnum].ExpForBook / needexp_val;
-            if (times > 0)
-            {
-                Redraw();
-                int actual = EatOneItem(rnum, inum, times);
-                Rrole[rnum].ExpForBook -= Ritem[inum].NeedExp * ap * actual;
-                WaitAnyKey();
-            }
-        }
-        // 是否能够炼出物品
-        if (Rrole[rnum].ExpForMakeItem >= Ritem[inum].NeedExpForItem
-            && Ritem[inum].NeedExpForItem > 0
-            && Brole[i].Team == 0)
-        {
-            Redraw();
-            int p2 = 0;
-            for (int i2 = 0; i2 < 5; i2++)
-            {
-                if (Ritem[inum].GetItem[i2] >= 0)
-                {
-                    p2++;
-                }
-            }
-            p2 = rand() % std::max(1, p2);
-            int needitem = Ritem[inum].NeedMaterial;
-            if (Ritem[inum].GetItem[p2] >= 0)
-            {
-                int needitemamount = Ritem[inum].NeedMatAmount[p2];
-                int itemamount = 0;
-                for (int i2 = 0; i2 < MAX_ITEM_AMOUNT; i2++)
-                {
-                    if (RItemList[i2].Number == needitem)
-                    {
-                        itemamount = RItemList[i2].Amount;
-                        break;
-                    }
-                }
-                if (needitemamount <= itemamount)
-                {
-                    ShowSimpleStatus(rnum, 350, 50);
-                    DrawRectangle(screen, 115, 63, 145, 25, 0, ColColor(255), 50);
-                    std::string str = "製藥成功";
-                    DrawShadowText(str, 147, 65, ColColor(0x23), ColColor(0x21));
-                    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                    instruct_2(Ritem[inum].GetItem[p2], 1 + rand() % 5);
-                    instruct_32(needitem, -needitemamount);
-                    Rrole[rnum].ExpForMakeItem = 0;
-                    WaitAnyKey();
-                }
+                const int item = inputs().state.campaign.items[inum].GetItem[p2];
+                const int quantity = 1 + random_.next() % 5;
+                campaign_.changeItemQuantity(item, quantity);
+                events_.emplace_back(RoleProgressEvent{RoleProgressKind::Crafted, rnum,
+                    inputs().state.campaign.roles[rnum], quantity, cp950toutf8(inputs().state.campaign.items[item].Name, sizeof(inputs().state.campaign.items[item].Name))});
+                campaign_.changeItemQuantity(needitem, -needitemamount);
+                campaign_.setRoleStat(rnum, RoleStat::ExpForMakeItem, 0);
             }
         }
     }
 }
 
-int CalRNum(int team)
+int calRNum(BattleStateView state, int team)
 {
     int cnt = 0;
-    for (int i = 0; i < BRoleAmount; i++)
+    for (int i = 0; i < state.battle.battleRoleCount; i++)
     {
-        if (Brole[i].Team == team && Brole[i].Dead == 0)
+        if (state.battle.battleRoles[i].Team == team && state.battle.battleRoles[i].Dead == 0)
         {
             cnt++;
         }
@@ -2225,45 +625,23 @@ int CalRNum(int team)
     return cnt;
 }
 
-void BattleMenuItem(int bnum)
+void BattleSystem::prepareBattleActionAnimation(int bnum, int mode, int mnum)
 {
-    // Pascal: call MenuItem() UI, then handle CurItem for ItemType 3 (food) and ItemType 4 (hidden weapon)
-    if (MenuItem())
-    {
-        int inum = CurItem;
-        int rnum = Brole[bnum].rnum;
-        int mode = Ritem[inum].ItemType;
-        switch (mode)
-        {
-        case 3:
-            EatOneItem(rnum, inum);
-            instruct_32(inum, -1);
-            Brole[bnum].Acted = 1;
-            WaitAnyKey();
-            break;
-        case 4:
-            UseHiddenWeapon(bnum, inum);
-            break;
-        }
-    }
-}
-
-void PlayActionAnimation(int bnum, int mode, int mnum)
-{
-    int rnum = Brole[bnum].rnum;
+    if (mode < 0 || mode >= 5) throw std::runtime_error("Invalid battle animation mode");
+    int rnum = data_->battleRoles[bnum].rnum;
 
     // 方向至少朝向一个将被打中的敌人
-    int Ax1 = Ax, Ay1 = Ay;
-    for (int i = 0; i < BRoleAmount; i++)
+    int ax1 = data_->battleAimX, ay1 = data_->battleAimY;
+    for (int i = 0; i < data_->battleRoleCount; i++)
     {
-        if (Brole[i].Team != Brole[bnum].Team && Brole[i].Dead == 0 && BField[4][Brole[i].X][Brole[i].Y] > 0)
+        if (data_->battleRoles[i].Team != data_->battleRoles[bnum].Team && data_->battleRoles[i].Dead == 0 && data_->battleField[4][data_->battleRoles[i].X][data_->battleRoles[i].Y] > 0)
         {
-            Ax1 = Brole[i].X;
-            Ay1 = Brole[i].Y;
+            ax1 = data_->battleRoles[i].X;
+            ay1 = data_->battleRoles[i].Y;
             break;
         }
     }
-    int d1 = Ax1 - Bx, d2 = Ay1 - By;
+    int d1 = ax1 - data_->battleCursorX, d2 = ay1 - data_->battleCursorY;
     int dm = abs(d1) - abs(d2);
     if (d1 != 0 || d2 != 0)
     {
@@ -2271,28 +649,27 @@ void PlayActionAnimation(int bnum, int mode, int mnum)
         {
             if (d1 < 0)
             {
-                Brole[bnum].Face = 0;
+                data_->battleRoles[bnum].Face = 0;
             }
             else
             {
-                Brole[bnum].Face = 3;
+                data_->battleRoles[bnum].Face = 3;
             }
         }
         else
         {
             if (d2 < 0)
             {
-                Brole[bnum].Face = 2;
+                data_->battleRoles[bnum].Face = 2;
             }
             else
             {
-                Brole[bnum].Face = 1;
+                data_->battleRoles[bnum].Face = 1;
             }
         }
     }
 
-    Redraw();
-    if (Rrole[rnum].AmiFrameNum[mode] > 0)
+    if (inputs().state.campaign.roles[rnum].AmiFrameNum[mode] > 0)
     {
         int beginPic = 0;
         for (int i = 0; i < 5; i++)
@@ -2301,235 +678,193 @@ void PlayActionAnimation(int bnum, int mode, int mnum)
             {
                 break;
             }
-            beginPic += Rrole[rnum].AmiFrameNum[i] * 4;
+            beginPic += inputs().state.campaign.roles[rnum].AmiFrameNum[i] * 4;
         }
-        beginPic += Brole[bnum].Face * Rrole[rnum].AmiFrameNum[mode];
-        int endPic = beginPic + Rrole[rnum].AmiFrameNum[mode] - 1;
+        beginPic += data_->battleRoles[bnum].Face * inputs().state.campaign.roles[rnum].AmiFrameNum[mode];
+        int endPic = beginPic + inputs().state.campaign.roles[rnum].AmiFrameNum[mode] - 1;
         if (beginPic < 0 || beginPic > endPic)
         {
             beginPic = 0;
             endPic = 0;
         }
 
-        int spic = beginPic + Rrole[rnum].SoundDelay[mode] - 1;
-
-        int p = beginPic;
-        while (SDL_PollEvent(&event) || true)
-        {
-            CheckBasicEvent();
-            DrawBFieldWithAction(bnum, p);
-            if (p == spic && mnum >= 0)
-            {
-                PlaySoundA(Rmagic[mnum].SoundNum, 0);
-            }
-            UpdateScreen(screen, 0, 0, screen->w, screen->h);
-            SDL_Delay(BATTLE_SPEED);
-            p++;
-            if (p > endPic)
-            {
-                Brole[bnum].Pic = endPic;
-                break;
-            }
-        }
+        data_->battleRoles[bnum].Pic = endPic;
+        events_.emplace_back(BattleActionAnimationEvent{captureBattleScene(), bnum, beginPic, endPic,
+            beginPic + inputs().state.campaign.roles[rnum].SoundDelay[mode] - 1, mnum >= 0 ? inputs().state.campaign.magics[mnum].SoundNum : -1});
     }
 }
 
-void UsePoison(int bnum)
+void BattleSystem::usePoison(int bnum, bool targeted)
 {
-    int rnum = Brole[bnum].rnum;
-    int poi = Rrole[rnum].UsePoi;
+    int rnum = data_->battleRoles[bnum].rnum;
+    int poi = inputs().state.campaign.roles[rnum].UsePoi;
     int step = poi / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    CalCanSelect(bnum, 1, step);
-    bool select = false;
-    if (Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
-    {
-        select = SelectAim(bnum, step);
-    }
-    else
+    calCanSelect(bnum, BattleSelectionMode::TargetInRange, step);
+    bool select = targeted;
+    if (!targeted)
     {
         // AI选择: 选防毒最低且未满毒的敌人
         int minDefPoi = 99;
-        for (int i = 0; i < BRoleAmount; i++)
+        for (int i = 0; i < data_->battleRoleCount; i++)
         {
-            if (Brole[i].Dead == 0 && Brole[i].Team != Brole[bnum].Team)
+            if (data_->battleRoles[i].Dead == 0 && data_->battleRoles[i].Team != data_->battleRoles[bnum].Team)
             {
-                if (Rrole[Brole[i].rnum].DefPoi <= minDefPoi && Rrole[Brole[i].rnum].Poison < 99 && BField[3][Brole[i].X][Brole[i].Y] >= 0)
+                if (inputs().state.campaign.roles[data_->battleRoles[i].rnum].DefPoi <= minDefPoi && inputs().state.campaign.roles[data_->battleRoles[i].rnum].Poison < 99 && data_->battleField[3][data_->battleRoles[i].X][data_->battleRoles[i].Y] >= 0)
                 {
-                    minDefPoi = Rrole[Brole[i].rnum].DefPoi;
+                    minDefPoi = inputs().state.campaign.roles[data_->battleRoles[i].rnum].DefPoi;
                     select = true;
-                    Ax = Brole[i].X;
-                    Ay = Brole[i].Y;
+                    data_->battleAimX = data_->battleRoles[i].X;
+                    data_->battleAimY = data_->battleRoles[i].Y;
                 }
             }
         }
     }
-    if (BField[2][Ax][Ay] >= 0 && select)
+    if (data_->battleField[2][data_->battleAimX][data_->battleAimY] >= 0 && select)
     {
-        Brole[bnum].Acted = 1;
-        Rrole[rnum].PhyPower -= 3;
-        int bnum1 = BField[2][Ax][Ay];
-        if (Brole[bnum1].Team != Brole[bnum].Team)
+        data_->battleRoles[bnum].Acted = 1;
+        campaign_.paySkillCost(rnum, BattleSkill::Poison);
+        int bnum1 = data_->battleField[2][data_->battleAimX][data_->battleAimY];
+        if (data_->battleRoles[bnum1].Team != data_->battleRoles[bnum].Team)
         {
-            int rnum1 = Brole[bnum1].rnum;
-            int addpoi = Rrole[rnum].UsePoi / 3 - Rrole[rnum1].DefPoi / 4;
-            if (addpoi < 0)
-            {
-                addpoi = 0;
-            }
-            if (addpoi + Rrole[rnum1].Poison > 99)
-            {
-                addpoi = 99 - Rrole[rnum1].Poison;
-            }
-            Rrole[rnum1].Poison += addpoi;
-            Brole[bnum1].ShowNumber = addpoi;
-            Brole[bnum1].ExpGot += addpoi;
-            SetAnimationPosition(0, 0);
-            PlayActionAnimation(bnum, 0);
-            PlayMagicAnimation(bnum, 30, 0, 2);
-            ShowHurtValue(2);
+            int rnum1 = data_->battleRoles[bnum1].rnum;
+            int addpoi = campaign_.poison(rnum, rnum1);
+            battleRules(policy()).awardSkillExperience(*this, bnum, bnum1, addpoi);
+            data_->battleRoles[bnum1].ShowNumber = addpoi;
+            setAnimationPosition(0, 0);
+            prepareBattleActionAnimation(bnum, 0);
+            emitBattleEffect(bnum, 30, 0);
+            emitBattleNumbers(2);
         }
     }
 }
 
-void Medicine(int bnum)
+void BattleSystem::medicine(int bnum, bool targeted)
 {
-    int rnum = Brole[bnum].rnum;
-    int med = Rrole[rnum].Medicine;
+    int rnum = data_->battleRoles[bnum].rnum;
+    int med = inputs().state.campaign.roles[rnum].Medicine;
     int step = med / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    CalCanSelect(bnum, 1, step);
-    bool select = false;
-    if (Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
+    calCanSelect(bnum, BattleSelectionMode::TargetInRange, step);
+    bool select = targeted;
+    if (!targeted)
     {
-        select = SelectAim(bnum, step);
-    }
-    else
-    {
-        if (BField[3][Ax][Ay] >= 0)
+        if (data_->battleField[3][data_->battleAimX][data_->battleAimY] >= 0)
         {
             select = true;
         }
     }
-    if (BField[2][Ax][Ay] >= 0 && select)
+    if (data_->battleField[2][data_->battleAimX][data_->battleAimY] >= 0 && select)
     {
-        Brole[bnum].Acted = 1;
-        Rrole[rnum].PhyPower -= 5;
-        int bnum1 = BField[2][Ax][Ay];
-        if (Brole[bnum1].Team == Brole[bnum].Team)
+        data_->battleRoles[bnum].Acted = 1;
+        campaign_.paySkillCost(rnum, BattleSkill::Medicine);
+        int bnum1 = data_->battleField[2][data_->battleAimX][data_->battleAimY];
+        if (data_->battleRoles[bnum1].Team == data_->battleRoles[bnum].Team)
         {
-            int rnum1 = Brole[bnum1].rnum;
-            int addlife = EffectMedcine(rnum, rnum1);
-            Brole[bnum1].ShowNumber = addlife;
-            Brole[bnum1].ExpGot += addlife;
-            SetAnimationPosition(0, 0);
-            PlayActionAnimation(bnum, 0);
-            PlayMagicAnimation(bnum, 0, 1, 3);
-            ShowHurtValue(3);
+            int rnum1 = data_->battleRoles[bnum1].rnum;
+            int addlife = campaign_.heal(rnum, rnum1);
+            data_->battleRoles[bnum1].ShowNumber = addlife;
+            battleRules(policy()).awardSkillExperience(*this, bnum, bnum1, addlife);
+            setAnimationPosition(0, 0);
+            prepareBattleActionAnimation(bnum, 0);
+            emitBattleEffect(bnum, 0, 1);
+            emitBattleNumbers(3);
         }
     }
 }
 
-void MedPoison(int bnum)
+void BattleSystem::medPoison(int bnum, bool targeted)
 {
-    int rnum = Brole[bnum].rnum;
-    int medpoi = Rrole[rnum].MedPoi;
+    int rnum = data_->battleRoles[bnum].rnum;
+    int medpoi = inputs().state.campaign.roles[rnum].MedPoi;
     int step = medpoi / 15 + 1;
     if (step > 15)
     {
         step = 15;
     }
-    CalCanSelect(bnum, 1, step);
-    bool select = false;
-    if (Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
+    calCanSelect(bnum, BattleSelectionMode::TargetInRange, step);
+    bool select = targeted;
+    if (!targeted)
     {
-        select = SelectAim(bnum, step);
-    }
-    else
-    {
-        if (BField[3][Ax][Ay] >= 0)
+        if (data_->battleField[3][data_->battleAimX][data_->battleAimY] >= 0)
         {
             select = true;
         }
     }
-    if (BField[2][Ax][Ay] >= 0 && select)
+    if (data_->battleField[2][data_->battleAimX][data_->battleAimY] >= 0 && select)
     {
-        Brole[bnum].Acted = 1;
-        Rrole[rnum].PhyPower -= 5;
-        int bnum1 = BField[2][Ax][Ay];
-        if (Brole[bnum1].Team == Brole[bnum].Team)
+        data_->battleRoles[bnum].Acted = 1;
+        campaign_.paySkillCost(rnum, BattleSkill::Detox);
+        int bnum1 = data_->battleField[2][data_->battleAimX][data_->battleAimY];
+        if (data_->battleRoles[bnum1].Team == data_->battleRoles[bnum].Team)
         {
-            int rnum1 = Brole[bnum1].rnum;
-            int minuspoi = EffectMedPoison(rnum, rnum1);
-            Brole[bnum1].ShowNumber = minuspoi;
-            Brole[bnum1].ExpGot += minuspoi;
-            SetAnimationPosition(0, 0);
-            PlayActionAnimation(bnum, 0);
-            PlayMagicAnimation(bnum, 36, 1, 4);
-            ShowHurtValue(4);
+            int rnum1 = data_->battleRoles[bnum1].rnum;
+            int minuspoi = campaign_.detox(rnum, rnum1);
+            data_->battleRoles[bnum1].ShowNumber = minuspoi;
+            battleRules(policy()).awardSkillExperience(*this, bnum, bnum1, minuspoi);
+            setAnimationPosition(0, 0);
+            prepareBattleActionAnimation(bnum, 0);
+            emitBattleEffect(bnum, 36, 1);
+            emitBattleNumbers(4);
         }
     }
 }
 
-void UseHiddenWeapon(int bnum, int inum)
+void BattleSystem::useHiddenWeapon(int bnum, int inum, bool targeted)
 {
-    int rnum = Brole[bnum].rnum;
-    int hidden = Rrole[rnum].HidWeapon;
+    int rnum = data_->battleRoles[bnum].rnum;
+    int hidden = inputs().state.campaign.roles[rnum].HidWeapon;
     int step = hidden / 15 + 1;
-    CalCanSelect(bnum, 1, step);
-    bool select = false;
-    int eventnum = (inum < 0) ? -1 : Ritem[inum].Unknown7;
+    calCanSelect(bnum, BattleSelectionMode::TargetInRange, step);
+    bool select = targeted;
+    int eventnum = (inum < 0) ? -1 : inputs().state.campaign.items[inum].Unknown7;
     if (eventnum > 0)
     {
-        CallEvent(eventnum);
+        transfer_.script = ScriptInvocation{eventnum};
         return;
     }
 
-    if (Brole[bnum].Team == 0 && Brole[bnum].Auto == 0)
-    {
-        select = SelectAim(bnum, step);
-    }
-    else if (BField[3][Ax][Ay] >= 0)
+    if (!targeted && data_->battleField[3][data_->battleAimX][data_->battleAimY] >= 0)
     {
         select = true;
     }
 
-    if (BField[2][Ax][Ay] >= 0 && select && Brole[BField[2][Ax][Ay]].Team != Brole[bnum].Team)
+    if (data_->battleField[2][data_->battleAimX][data_->battleAimY] >= 0 && select && data_->battleRoles[data_->battleField[2][data_->battleAimX][data_->battleAimY]].Team != data_->battleRoles[bnum].Team)
     {
-        if (Brole[bnum].Team == 0 && Brole[bnum].Auto != 0)
+        if (data_->battleRoles[bnum].Team == 0 && data_->battleRoles[bnum].Auto != 0)
         {
             inum = -1;
             int maxhurt = 0;
-            for (int i = 0; i < MAX_ITEM_AMOUNT; i++)
+            for (int i = 0; i < inputs().content.maxItemAmount; i++)
             {
-                if (RItemList[i].Amount > 0 && RItemList[i].Number >= 0)
+                if (inputs().state.campaign.inventory[i].Amount > 0 && inputs().state.campaign.inventory[i].Number >= 0)
                 {
-                    if (Ritem[RItemList[i].Number].ItemType == 4 && Ritem[RItemList[i].Number].AddCurrentHP < maxhurt)
+                    if (inputs().state.campaign.items[inputs().state.campaign.inventory[i].Number].ItemType == 4 && inputs().state.campaign.items[inputs().state.campaign.inventory[i].Number].AddCurrentHP < maxhurt)
                     {
-                        maxhurt = Ritem[RItemList[i].Number].AddCurrentHP;
-                        inum = RItemList[i].Number;
+                        maxhurt = inputs().state.campaign.items[inputs().state.campaign.inventory[i].Number].AddCurrentHP;
+                        inum = inputs().state.campaign.inventory[i].Number;
                     }
                 }
             }
         }
-        if (Brole[bnum].Team != 0)
+        if (data_->battleRoles[bnum].Team != 0)
         {
             inum = -1;
             int maxhurt = 0;
             for (int i = 0; i < 4; i++)
             {
-                if (Rrole[rnum].TakingItemAmount[i] > 0 && Rrole[rnum].TakingItem[i] >= 0)
+                if (inputs().state.campaign.roles[rnum].TakingItemAmount[i] > 0 && inputs().state.campaign.roles[rnum].TakingItem[i] >= 0)
                 {
-                    int itemNum = Rrole[rnum].TakingItem[i];
-                    if (Ritem[itemNum].ItemType == 4 && Ritem[itemNum].AddCurrentHP < maxhurt)
+                    int itemNum = inputs().state.campaign.roles[rnum].TakingItem[i];
+                    if (inputs().state.campaign.items[itemNum].ItemType == 4 && inputs().state.campaign.items[itemNum].AddCurrentHP < maxhurt)
                     {
-                        maxhurt = Ritem[itemNum].AddCurrentHP;
+                        maxhurt = inputs().state.campaign.items[itemNum].AddCurrentHP;
                         inum = itemNum;
                     }
                 }
@@ -2538,373 +873,198 @@ void UseHiddenWeapon(int bnum, int inum)
 
         if (inum >= 0)
         {
-            Brole[bnum].Acted = 1;
-            if (Brole[bnum].Team == 0)
+            data_->battleRoles[bnum].Acted = 1;
+            if (data_->battleRoles[bnum].Team == 0)
             {
-                instruct_32(inum, -1);
+                campaign_.changeItemQuantity(inum, -1);
             }
             else
             {
-                instruct_41(rnum, inum, -1);
+                campaign_.changePersonalItemQuantity(rnum, inum, -1);
             }
 
-            int bnum1 = BField[2][Ax][Ay];
-            if (Brole[bnum1].Team != Brole[bnum].Team)
+            int bnum1 = data_->battleField[2][data_->battleAimX][data_->battleAimY];
+            if (data_->battleRoles[bnum1].Team != data_->battleRoles[bnum].Team)
             {
-                int rnum1 = Brole[bnum1].rnum;
-                int hurt = hidden / 2 - Ritem[inum].AddCurrentHP / 3 - Rrole[rnum1].HidWeapon;
-                hurt = std::max(hurt * (Rrole[rnum1].Hurt / 33 + 1), 1 + rand() % 10);
-                Rrole[rnum1].CurrentHP -= hurt;
-                Brole[bnum1].ShowNumber = hurt;
-                Brole[bnum1].ExpGot += hurt;
-                Rrole[rnum1].Hurt = std::min<int>(Rrole[rnum1].Hurt + hurt / LIFE_HURT, 99);
-                Rrole[rnum1].Poison = std::min<int>(Rrole[rnum1].Poison + Ritem[inum].AddPoi * (100 - Rrole[rnum1].DefPoi) / 100, 99);
-                SetAnimationPosition(0, 0);
-                ShowMagicName(inum, 1);
-                PlayActionAnimation(bnum, 0);
-                PlayMagicAnimation(bnum, Ritem[inum].AmiNum);
-                ShowHurtValue(0);
+                int hurt = battleRules(policy()).hiddenWeapon(*this, bnum, bnum1, inputs().state.campaign.items[inum]);
+                data_->battleRoles[bnum1].ShowNumber = hurt;
+                setAnimationPosition(0, 0);
+                emitBattleCaption(inum, 1);
+                prepareBattleActionAnimation(bnum, 0);
+                emitBattleEffect(bnum, inputs().state.campaign.items[inum].AmiNum);
+                emitBattleNumbers(0);
             }
         }
     }
 }
 
-void Rest(int bnum)
+void BattleSystem::rest(int bnum)
 {
-    int rnum = Brole[bnum].rnum;
-    Brole[bnum].Acted = 1;
-    Rrole[rnum].CurrentHP = std::min<int>(Rrole[rnum].CurrentHP + (5 + Brole[bnum].Step) * Rrole[rnum].MaxHP / 200, Rrole[rnum].MaxHP);
-    Rrole[rnum].CurrentMP = std::min<int>(Rrole[rnum].CurrentMP + (5 + Brole[bnum].Step) * Rrole[rnum].MaxMP / 200, Rrole[rnum].MaxMP);
-    Rrole[rnum].PhyPower = std::min<int>(Rrole[rnum].PhyPower + (5 + Brole[bnum].Step) * MAX_PHYSICAL_POWER / 200, MAX_PHYSICAL_POWER);
-}
-
-bool TeamModeMenu(int bnum)
-{
-    // Pascal: per-character auto mode selection
-    int x = 160, y = 82, w = 160;
-    std::string modestring[4] = { "手動", "全攻", "平衡", "混子" };
-    std::string confirmStr = " 確認";
-
-    // Collect alive team 0 members
-    int amount = 0;
-    std::vector<std::string> namestr;
-    std::vector<int> a;    // brole indices
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        if (Brole[i].Team == 0 && Brole[i].Dead == 0)
-        {
-            namestr.push_back(std::string(" ") + cp950toutf8(Rrole[Brole[i].rnum].Name));
-            a.push_back(i);
-            amount++;
-        }
-    }
-    int h = amount * 22 + 28;
-
-    // Save current modes in case of cancel
-    std::vector<int> tempmode(BRoleAmount);
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        tempmode[i] = Brole[i].AutoMode;
-    }
-
-    int menu = 0;
-
-    auto ShowTeamModeMenu = [&]()
-    {
-        LoadFreshScreen(x, y, w + 1, h + 1);
-        DrawRectangle(screen, x, y, w, h, 0, ColColor(255), 50);
-        for (int i = 0; i < amount; i++)
-        {
-            if (i == menu)
-            {
-                DrawShadowText(namestr[i], x + 3, y + 3 + 22 * i, ColColor(0x64), ColColor(0x66));
-                DrawShadowText(modestring[Brole[a[i]].AutoMode], x + 120 - 17, y + 3 + 22 * i, ColColor(0x64), ColColor(0x66));
-            }
-            else
-            {
-                DrawShadowText(namestr[i], x + 3, y + 3 + 22 * i, ColColor(0x21), ColColor(0x23));
-                DrawShadowText(modestring[Brole[a[i]].AutoMode], x + 120 - 17, y + 3 + 22 * i, ColColor(0x21), ColColor(0x23));
-            }
-        }
-        if (menu == -2)
-        {
-            DrawShadowText(confirmStr, x + 3, y + 3 + 22 * amount, ColColor(0x64), ColColor(0x66));
-        }
-        else
-        {
-            DrawShadowText(confirmStr, x + 3, y + 3 + 22 * amount, ColColor(0x21), ColColor(0x23));
-        }
-        UpdateScreen(screen, x, y, w + 1, h + 1);
-    };
-
-    bool result = true;
-    RecordFreshScreen(0, 0, screen->w, screen->h);
-    ShowTeamModeMenu();
-
-    while (SDL_WaitEvent(&event))
-    {
-        CheckBasicEvent();
-        if (event.type == SDL_EVENT_KEY_UP)
-        {
-            if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
-            {
-                break;
-            }
-            if (event.key.key == SDLK_ESCAPE)
-            {
-                result = false;
-                break;
-            }
-            if (event.key.key == SDLK_UP)
-            {
-                menu--;
-                if (menu == -1)
-                {
-                    menu = -2;
-                }
-                if (menu == -3)
-                {
-                    menu = amount - 1;
-                }
-                ShowTeamModeMenu();
-            }
-            if (event.key.key == SDLK_DOWN)
-            {
-                menu++;
-                if (menu == amount)
-                {
-                    menu = -2;
-                }
-                if (menu == -1)
-                {
-                    menu = 0;
-                }
-                ShowTeamModeMenu();
-            }
-            if (event.key.key == SDLK_LEFT && menu >= 0 && menu < amount)
-            {
-                Brole[a[menu]].AutoMode--;
-                if (Brole[a[menu]].AutoMode < 0)
-                {
-                    Brole[a[menu]].AutoMode = 3;
-                }
-                ShowTeamModeMenu();
-            }
-            if (event.key.key == SDLK_RIGHT && menu >= 0 && menu < amount)
-            {
-                Brole[a[menu]].AutoMode++;
-                if (Brole[a[menu]].AutoMode > 3)
-                {
-                    Brole[a[menu]].AutoMode = 0;
-                }
-                ShowTeamModeMenu();
-            }
-        }
-        else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-        {
-            if (event.button.button == SDL_BUTTON_LEFT)
-            {
-                int xm, ym;
-                if (MouseInRegion(x, y, w, amount * 22 + 28, xm, ym))
-                {
-                    if (menu >= 0 && menu < amount)
-                    {
-                        Brole[a[menu]].AutoMode++;
-                        if (Brole[a[menu]].AutoMode > 3)
-                        {
-                            Brole[a[menu]].AutoMode = 0;
-                        }
-                        ShowTeamModeMenu();
-                    }
-                    else if (menu == -2)
-                    {
-                        break;
-                    }
-                }
-            }
-            if (event.button.button == SDL_BUTTON_RIGHT)
-            {
-                result = false;
-                break;
-            }
-        }
-        else if (event.type == SDL_EVENT_MOUSE_MOTION)
-        {
-            int xm, ym;
-            if (MouseInRegion(x, y, w, amount * 22 + 28, xm, ym))
-            {
-                int menup = menu;
-                menu = (ym - y) / 22;
-                if (menu < 0)
-                {
-                    menu = 0;
-                }
-                if (menu >= amount)
-                {
-                    menu = -2;
-                }
-                if (menup != menu)
-                {
-                    ShowTeamModeMenu();
-                }
-            }
-        }
-    }
-
-    Redraw();
-    if (!result)
-    {
-        for (int i = 0; i < BRoleAmount; i++)
-        {
-            Brole[i].AutoMode = tempmode[i];
-        }
-    }
-    return result;
+    data_->battleRoles[bnum].Acted = 1;
+    battleRules(policy()).rest(*this, bnum);
 }
 
 // ---- AI ----
 
-void AutoBattle(int bnum)
+void BattleSystem::autoBattle(int bnum)
 {
-    int rnum = Brole[bnum].rnum;
-    ShowSimpleStatus(rnum, CENTER_X + 100, 50);
-    SDL_Delay(450);
+    int rnum = data_->battleRoles[bnum].rnum;
+    events_.emplace_back(BattleActorReadyEvent{captureBattleScene(), bnum});
 
-    if (((Brole[bnum].Team == 0) && (Brole[bnum].AutoMode == 2)) || (Brole[bnum].Team != 0))
+    if (((data_->battleRoles[bnum].Team == 0) && (data_->battleRoles[bnum].AutoMode == 2)) || (data_->battleRoles[bnum].Team != 0))
     {
-        if (Brole[bnum].Acted != 1 && Rrole[rnum].CurrentHP < Rrole[rnum].MaxHP / 5)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.campaign.roles[rnum].CurrentHP < inputs().state.campaign.roles[rnum].MaxHP / 5)
         {
-            if (rand() % 100 < 70)
+            if (random_.next() % 100 < 70)
             {
-                if (Rrole[rnum].Medicine >= 50 && Rrole[rnum].PhyPower >= 50 && rand() % 100 < 50)
+                if (inputs().state.campaign.roles[rnum].Medicine >= 50 && inputs().state.campaign.roles[rnum].PhyPower >= 50 && random_.next() % 100 < 50)
                 {
-                    Medicine(bnum);
+                    medicine(bnum);
                 }
                 else
                 {
-                    AutoUseItem(bnum, 45);
+                    autoUseItem(bnum, &TItem::AddCurrentHP);
                 }
             }
         }
 
-        if (Brole[bnum].Acted != 1 && Rrole[rnum].CurrentMP < Rrole[rnum].MaxMP / 5)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.campaign.roles[rnum].CurrentMP < inputs().state.campaign.roles[rnum].MaxMP / 5)
         {
-            if (rand() % 100 < 60)
+            if (random_.next() % 100 < 60)
             {
-                AutoUseItem(bnum, 50);
+                autoUseItem(bnum, &TItem::AddCurrentMP);
             }
         }
 
-        if (Brole[bnum].Acted != 1 && Rrole[rnum].PhyPower < 20)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.campaign.roles[rnum].PhyPower < 20)
         {
-            if (rand() % 100 < 80)
+            if (random_.next() % 100 < 80)
             {
-                AutoUseItem(bnum, 48);
+                autoUseItem(bnum, &TItem::AddPhyPower);
             }
         }
     }
 
-    if (((Brole[bnum].Team == 0) && (Brole[bnum].AutoMode == 2)) || (Brole[bnum].Team != 0))
+    if (((data_->battleRoles[bnum].Team == 0) && (data_->battleRoles[bnum].AutoMode == 2)) || (data_->battleRoles[bnum].Team != 0))
     {
-        int moveX = Ax;
-        int moveY = Ay;
+        int moveX = data_->battleAimX;
+        int moveY = data_->battleAimY;
         int targetX = -1;
         int targetY = -1;
 
-        if (Brole[bnum].Acted != 1 && Rrole[rnum].Medicine > 50 && Rrole[rnum].PhyPower >= 70)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.campaign.roles[rnum].Medicine > 50 && inputs().state.campaign.roles[rnum].PhyPower >= 70)
         {
-            if (rand() % 100 < 50)
+            if (random_.next() % 100 < 50)
             {
-                NearestMoveByPro(moveX, moveY, targetX, targetY, bnum, 1, 0, 17, -1, 1);
+                const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Ally, 0, 17, PropertyPreference::Lowest, TargetCondition::NeedsHealing});
+                moveX = choice.move.x;
+                moveY = choice.move.y;
+                targetX = choice.target.x;
+                targetY = choice.target.y;
                 if (targetX != -1)
                 {
-                    Ax = moveX;
-                    Ay = moveY;
-                    MoveAnimation(bnum);
-                    Ax = targetX;
-                    Ay = targetY;
-                    Medicine(bnum);
+                    data_->battleAimX = moveX;
+                    data_->battleAimY = moveY;
+                    moveBattleActor(bnum);
+                    data_->battleAimX = targetX;
+                    data_->battleAimY = targetY;
+                    medicine(bnum);
                 }
             }
         }
 
-        if (Brole[bnum].Acted != 1 && Rrole[rnum].MedPoi > 50 && Rrole[rnum].PhyPower >= 70)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.campaign.roles[rnum].MedPoi > 50 && inputs().state.campaign.roles[rnum].PhyPower >= 70)
         {
-            if (rand() % 100 < 50)
+            if (random_.next() % 100 < 50)
             {
-                NearestMoveByPro(moveX, moveY, targetX, targetY, bnum, 1, 0, 20, 1, 2);
+                const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Ally, 0, 20, PropertyPreference::Highest, TargetCondition::NeedsDetox});
+                moveX = choice.move.x;
+                moveY = choice.move.y;
+                targetX = choice.target.x;
+                targetY = choice.target.y;
                 if (targetX != -1)
                 {
-                    Ax = moveX;
-                    Ay = moveY;
-                    MoveAnimation(bnum);
-                    Ax = targetX;
-                    Ay = targetY;
-                    MedPoison(bnum);
+                    data_->battleAimX = moveX;
+                    data_->battleAimY = moveY;
+                    moveBattleActor(bnum);
+                    data_->battleAimX = targetX;
+                    data_->battleAimY = targetY;
+                    medPoison(bnum);
                 }
             }
         }
 
-        if (Brole[bnum].Acted != 1 && Rrole[rnum].UsePoi > Rrole[rnum].Attack && Rrole[rnum].PhyPower >= 60)
+        if (data_->battleRoles[bnum].Acted != 1 && inputs().state.campaign.roles[rnum].UsePoi > inputs().state.campaign.roles[rnum].Attack && inputs().state.campaign.roles[rnum].PhyPower >= 60)
         {
-            if (rand() % 100 < 50)
+            if (random_.next() % 100 < 50)
             {
-                NearestMoveByPro(moveX, moveY, targetX, targetY, bnum, 0, std::min(Rrole[rnum].UsePoi / 15 + 1, 15), 49, -1, 0);
+                const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Enemy, std::min(inputs().state.campaign.roles[rnum].UsePoi / 15 + 1, 15), 49, PropertyPreference::Lowest, TargetCondition::Any});
+                moveX = choice.move.x;
+                moveY = choice.move.y;
+                targetX = choice.target.x;
+                targetY = choice.target.y;
                 if (targetX != -1)
                 {
-                    Ax = moveX;
-                    Ay = moveY;
-                    MoveAnimation(bnum);
-                    Ax = targetX;
-                    Ay = targetY;
-                    UsePoison(bnum);
+                    data_->battleAimX = moveX;
+                    data_->battleAimY = moveY;
+                    moveBattleActor(bnum);
+                    data_->battleAimX = targetX;
+                    data_->battleAimY = targetY;
+                    usePoison(bnum);
                 }
             }
         }
-
     }
 
     // 暗器：HidWeapon > Attack 或没有攻击武功时使用暗器
     // 适用于策略型(AutoMode==2)、全攻型(AutoMode==1)及敌方
-    if ((((Brole[bnum].Team == 0) && ((Brole[bnum].AutoMode == 1) || (Brole[bnum].AutoMode == 2))) || (Brole[bnum].Team != 0))
-        && Brole[bnum].Acted != 1 && Rrole[rnum].HidWeapon > 0 && Rrole[rnum].PhyPower >= 30)
+    if ((((data_->battleRoles[bnum].Team == 0) && ((data_->battleRoles[bnum].AutoMode == 1) || (data_->battleRoles[bnum].AutoMode == 2))) || (data_->battleRoles[bnum].Team != 0))
+        && data_->battleRoles[bnum].Acted != 1 && inputs().state.campaign.roles[rnum].HidWeapon > 0 && inputs().state.campaign.roles[rnum].PhyPower >= 30)
     {
         bool hasNoMagic = true;
         for (int i = 0; i < 10; i++)
         {
-            if (Rrole[rnum].Magic[i] > 0) { hasNoMagic = false; break; }
+            if (inputs().state.campaign.roles[rnum].Magic[i] > 0)
+            {
+                hasNoMagic = false;
+                break;
+            }
         }
-        if (Rrole[rnum].HidWeapon > Rrole[rnum].Attack || hasNoMagic)
+        if (inputs().state.campaign.roles[rnum].HidWeapon > inputs().state.campaign.roles[rnum].Attack || hasNoMagic)
         {
-            int moveX = Ax, moveY = Ay, targetX = -1, targetY = -1;
-            NearestMoveByPro(moveX, moveY, targetX, targetY, bnum, 0, 1, 17, -1, 0);
+            int moveX = data_->battleAimX, moveY = data_->battleAimY, targetX = -1, targetY = -1;
+            const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Enemy, 1, 17, PropertyPreference::Lowest, TargetCondition::Any});
+            moveX = choice.move.x;
+            moveY = choice.move.y;
+            targetX = choice.target.x;
+            targetY = choice.target.y;
             if (targetX != -1)
             {
-                Ax = moveX;
-                Ay = moveY;
-                MoveAnimation(bnum);
-                Ax = targetX;
-                Ay = targetY;
-                UseHiddenWeapon(bnum, -1);
+                data_->battleAimX = moveX;
+                data_->battleAimY = moveY;
+                moveBattleActor(bnum);
+                data_->battleAimX = targetX;
+                data_->battleAimY = targetY;
+                useHiddenWeapon(bnum, -1);
             }
         }
     }
 
-    if ((((Brole[bnum].Team == 0) && ((Brole[bnum].AutoMode == 1) || (Brole[bnum].AutoMode == 2))) || (Brole[bnum].Team != 0))
-        && Brole[bnum].Acted != 1 && Rrole[rnum].PhyPower >= 10)
+    if ((((data_->battleRoles[bnum].Team == 0) && ((data_->battleRoles[bnum].AutoMode == 1) || (data_->battleRoles[bnum].AutoMode == 2))) || (data_->battleRoles[bnum].Team != 0))
+        && data_->battleRoles[bnum].Acted != 1 && inputs().state.campaign.roles[rnum].PhyPower >= 10)
     {
-        CalCanSelect(bnum, 0, Brole[bnum].Step);
+        calCanSelect(bnum, BattleSelectionMode::Movement, data_->battleRoles[bnum].Step);
         int curBx1 = -1, curBy1 = -1, curAx1 = -1, curAy1 = -1;
         int curMnum = -1, curMaxHurt = 0, curlevel = 0, chosenMagicIndex = -1;
         for (int magicIndex = 0; magicIndex < 10; magicIndex++)
         {
-            int mnum = Rrole[rnum].Magic[magicIndex];
+            int mnum = inputs().state.campaign.roles[rnum].Magic[magicIndex];
             if (mnum > 0)
             {
-                int level = Rrole[rnum].MagLevel[magicIndex] / 100 + 1;
-                if (Rrole[rnum].CurrentMP < Rmagic[mnum].NeedMP * ((level + 1) / 2))
+                int level = inputs().state.campaign.roles[rnum].MagLevel[magicIndex] / 100 + 1;
+                if (inputs().state.campaign.roles[rnum].CurrentMP < inputs().state.campaign.magics[mnum].NeedMP * ((level + 1) / 2))
                 {
-                    level = (Rrole[rnum].CurrentMP / Rmagic[mnum].NeedMP) * 2;
+                    level = (inputs().state.campaign.roles[rnum].CurrentMP / inputs().state.campaign.magics[mnum].NeedMP) * 2;
                 }
                 if (level > 10)
                 {
@@ -2914,17 +1074,16 @@ void AutoBattle(int bnum)
                 {
                     level = 1;
                 }
-                int moveX = -1, moveY = -1, targetX = -1, targetY = -1, tempmaxhurt = -1;
-                TryMoveAttack(moveX, moveY, targetX, targetY, tempmaxhurt, bnum, mnum, level);
-                if (tempmaxhurt > curMaxHurt)
+                const auto choice = tryMoveAttack({{bnum}, mnum, level});
+                if (choice.damage > curMaxHurt)
                 {
-                    curBx1 = moveX;
-                    curBy1 = moveY;
-                    curAx1 = targetX;
-                    curAy1 = targetY;
+                    curBx1 = choice.move.x;
+                    curBy1 = choice.move.y;
+                    curAx1 = choice.target.x;
+                    curAy1 = choice.target.y;
                     curMnum = mnum;
                     curlevel = level;
-                    curMaxHurt = tempmaxhurt;
+                    curMaxHurt = choice.damage;
                     chosenMagicIndex = magicIndex;
                 }
             }
@@ -2932,43 +1091,45 @@ void AutoBattle(int bnum)
 
         if (curMaxHurt > 0)
         {
-            Ax = curBx1;
-            Ay = curBy1;
-            MoveAnimation(bnum);
-            Ax = curAx1;
-            Ay = curAy1;
-            SetAnimationPosition(Rmagic[curMnum].AttAreaType, Rmagic[curMnum].MoveDistance[curlevel - 1], Rmagic[curMnum].AttDistance[curlevel - 1]);
-            Brole[bnum].Acted = 1;
-            AttackAction(bnum, chosenMagicIndex, curMnum, curlevel);
+            data_->battleAimX = curBx1;
+            data_->battleAimY = curBy1;
+            moveBattleActor(bnum);
+            data_->battleAimX = curAx1;
+            data_->battleAimY = curAy1;
+            setAnimationPosition(inputs().state.campaign.magics[curMnum].AttAreaType, inputs().state.campaign.magics[curMnum].MoveDistance[curlevel - 1], inputs().state.campaign.magics[curMnum].AttDistance[curlevel - 1]);
+            data_->battleRoles[bnum].Acted = 1;
+            beginBattleAttack(scriptDepth(), bnum, chosenMagicIndex, curMnum, curlevel);
         }
     }
 
-    if (Brole[bnum].Acted != 1)
+    if (data_->battleRoles[bnum].Acted != 1)
     {
-        if (((Brole[bnum].Team == 0) && ((Brole[bnum].AutoMode == 1) || (Brole[bnum].AutoMode == 2))) || (Brole[bnum].Team != 0))
+        if (((data_->battleRoles[bnum].Team == 0) && ((data_->battleRoles[bnum].AutoMode == 1) || (data_->battleRoles[bnum].AutoMode == 2))) || (data_->battleRoles[bnum].Team != 0))
         {
-            NearestMove(Ax, Ay, bnum);
-            MoveAnimation(bnum);
+            const auto choice = nearestMoveByPro({{bnum}, TargetTeam::Enemy, 1, 0, PropertyPreference::Nearest, TargetCondition::Any});
+            data_->battleAimX = choice.move.x;
+            data_->battleAimY = choice.move.y;
+            moveBattleActor(bnum);
         }
-        Rest(bnum);
+        rest(bnum);
     }
 }
 
-void AutoUseItem(int bnum, int list)
+void BattleSystem::autoUseItem(int bnum, int16_t TItem::*field)
 {
-    int rnum = Brole[bnum].rnum;
+    int rnum = data_->battleRoles[bnum].rnum;
     int p = -1;
     int temp = 10;
 
-    if (Brole[bnum].Team != 0)
+    if (data_->battleRoles[bnum].Team != 0)
     {
         for (int i = 0; i < 4; i++)
         {
-            if (Rrole[rnum].TakingItem[i] >= 0)
+            if (inputs().state.campaign.roles[rnum].TakingItem[i] >= 0)
             {
-                if (Ritem[Rrole[rnum].TakingItem[i]].Data[list] > temp)
+                if (inputs().state.campaign.items[inputs().state.campaign.roles[rnum].TakingItem[i]].*field > temp)
                 {
-                    temp = Ritem[Rrole[rnum].TakingItem[i]].Data[list];
+                    temp = inputs().state.campaign.items[inputs().state.campaign.roles[rnum].TakingItem[i]].*field;
                     p = i;
                 }
             }
@@ -2976,13 +1137,13 @@ void AutoUseItem(int bnum, int list)
     }
     else
     {
-        for (int i = 0; i < MAX_ITEM_AMOUNT; i++)
+        for (int i = 0; i < inputs().content.maxItemAmount; i++)
         {
-            if (RItemList[i].Amount > 0 && Ritem[RItemList[i].Number].ItemType == 3)
+            if (inputs().state.campaign.inventory[i].Amount > 0 && inputs().state.campaign.items[inputs().state.campaign.inventory[i].Number].ItemType == 3)
             {
-                if (Ritem[RItemList[i].Number].Data[list] > temp)
+                if (inputs().state.campaign.items[inputs().state.campaign.inventory[i].Number].*field > temp)
                 {
-                    temp = Ritem[RItemList[i].Number].Data[list];
+                    temp = inputs().state.campaign.items[inputs().state.campaign.inventory[i].Number].*field;
                     p = i;
                 }
             }
@@ -2991,45 +1152,42 @@ void AutoUseItem(int bnum, int list)
 
     if (p >= 0)
     {
-        int inum = (Brole[bnum].Team != 0) ? Rrole[rnum].TakingItem[p] : RItemList[p].Number;
-        Redraw();
-        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-        EatOneItem(rnum, inum);
-        if (Brole[bnum].Team != 0)
+        int inum = (data_->battleRoles[bnum].Team != 0) ? inputs().state.campaign.roles[rnum].TakingItem[p] : inputs().state.campaign.inventory[p].Number;
+        const auto before = inputs().state.campaign.roles[rnum];
+        campaign_.applyItem(rnum, inum, 1);
+        events_.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, rnum, inputs().state.campaign.roles[rnum], 1,
+            cp950toutf8(inputs().state.campaign.items[inum].Name, sizeof(inputs().state.campaign.items[inum].Name)), before, false});
+        if (data_->battleRoles[bnum].Team != 0)
         {
-            instruct_41(rnum, Rrole[rnum].TakingItem[p], -1);
+            campaign_.changePersonalItemQuantity(rnum, inputs().state.campaign.roles[rnum].TakingItem[p], -1);
         }
         else
         {
-            instruct_32(RItemList[p].Number, -1);
+            campaign_.changeItemQuantity(inputs().state.campaign.inventory[p].Number, -1);
         }
-        Brole[bnum].Acted = 1;
-        SDL_Delay(500);
+        data_->battleRoles[bnum].Acted = 1;
     }
 }
 
-void TryMoveAttack(int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int bnum, int mnum, int level)
+AttackSearchResult BattleSystem::tryMoveAttack(const AttackSearch& search)
 {
-    int step = Brole[bnum].Step;
-    Mx1 = -1;
-    My1 = -1;
-    Ax1 = -1;
-    Ay1 = -1;
-    tempmaxhurt = -1;
+    const int bnum = search.actor.value, mnum = search.magicId, level = search.level;
+    AttackSearchResult result;
+    int step = data_->battleRoles[bnum].Step;
 
     int aimHurt[64][64];
     memset(aimHurt, 0xFF, sizeof(aimHurt));
 
-    int areaType = Rmagic[mnum].AttAreaType;
-    int distance = Rmagic[mnum].MoveDistance[level - 1];
-    int range = Rmagic[mnum].AttDistance[level - 1];
-    int myteam = Brole[bnum].Team;
+    int areaType = inputs().state.campaign.magics[mnum].AttAreaType;
+    int distance = inputs().state.campaign.magics[mnum].MoveDistance[level - 1];
+    int range = inputs().state.campaign.magics[mnum].AttDistance[level - 1];
+    int myteam = data_->battleRoles[bnum].Team;
 
     for (int curX = 0; curX < 64; curX++)
     {
         for (int curY = 0; curY < 64; curY++)
         {
-            if (BField[3][curX][curY] >= 0 && BField[3][curX][curY] <= step)
+            if (data_->battleField[static_cast<int>(BattleLayer::Selection)][curX][curY] >= 0 && data_->battleField[static_cast<int>(BattleLayer::Selection)][curX][curY] <= step)
             {
                 int dis = 0;
                 switch (areaType)
@@ -3055,7 +1213,7 @@ void TryMoveAttack(int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int
                     {
                         if (areaType != 3)
                         {
-                            SetAnimationPosition2(curX, curY, i1, i2, areaType, distance, range);
+                            setAnimationPosition2(curX, curY, i1, i2, areaType, distance, range);
                         }
 
                         int temphurt = 0;
@@ -3063,151 +1221,89 @@ void TryMoveAttack(int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int
                         {
                             if (aimHurt[i1][i2] > 0)
                             {
-                                temphurt = aimHurt[i1][i2] + rand() % 5 - rand() % 5;
+                                temphurt = aimHurt[i1][i2] + random_.next() % 5 - random_.next() % 5;
                             }
                         }
                         else
                         {
-                            for (int i = 0; i < BRoleAmount; i++)
+                            for (int i = 0; i < data_->battleRoleCount; i++)
                             {
-                                if (Brole[i].Team != myteam && Brole[i].Dead == 0
-                                    && (((areaType != 3) && (BField[4][Brole[i].X][Brole[i].Y] > 0))
-                                        || ((areaType == 3) && (abs(i1 - Brole[i].X) <= range) && (abs(i2 - Brole[i].Y) <= range))))
+                                if (data_->battleRoles[i].Team != myteam && data_->battleRoles[i].Dead == 0
+                                    && (((areaType != 3) && (data_->battleField[static_cast<int>(BattleLayer::Effect)][data_->battleRoles[i].X][data_->battleRoles[i].Y] > 0))
+                                        || ((areaType == 3) && (abs(i1 - data_->battleRoles[i].X) <= range) && (abs(i2 - data_->battleRoles[i].Y) <= range))))
                                 {
-                                    temphurt += CalHurtValue2(bnum, i, mnum, level);
+                                    temphurt += calHurtValue2(bnum, i, mnum, level);
                                 }
                             }
                             aimHurt[i1][i2] = temphurt;
                         }
 
-                        if (temphurt > tempmaxhurt)
+                        if (temphurt > result.damage)
                         {
-                            tempmaxhurt = temphurt;
-                            Mx1 = curX;
-                            My1 = curY;
-                            Ax1 = i1;
-                            Ay1 = i2;
+                            result.damage = temphurt;
+                            result.move.x = curX;
+                            result.move.y = curY;
+                            result.target.x = i1;
+                            result.target.y = i2;
                         }
                     }
                 }
             }
         }
     }
+    return result;
 }
 
-void CalPoint(int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
+MovementSearchResult BattleSystem::nearestMoveByPro(const MovementSearch& search)
 {
-    int step = Rmagic[mnum].MoveDistance[level - 1];
-    int targetTeam = (Brole[bnum].Team == 0) ? 1 : 0;
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        if (Brole[i].Team == targetTeam && Brole[i].Dead == 0)
-        {
-            int dist = abs(Brole[i].X - curX) + abs(Brole[i].Y - curY);
-            if (dist <= step)
-            {
-                int hurt = CalHurtValue2(bnum, i, mnum, level);
-                if (hurt > tempmaxhurt)
-                {
-                    tempmaxhurt = hurt;
-                    Mx1 = curX;
-                    My1 = curY;
-                    Ax1 = Brole[i].X;
-                    Ay1 = Brole[i].Y;
-                }
-            }
-        }
-    }
-}
-
-void calline(int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
-{
-    CalPoint(Mx1, My1, Ax1, Ay1, tempmaxhurt, curX, curY, bnum, mnum, level);
-}
-
-void calcross(int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
-{
-    CalPoint(Mx1, My1, Ax1, Ay1, tempmaxhurt, curX, curY, bnum, mnum, level);
-}
-
-void CalArea(int& Mx1, int& My1, int& Ax1, int& Ay1, int& tempmaxhurt, int curX, int curY, int bnum, int mnum, int level)
-{
-    int step = Rmagic[mnum].MoveDistance[level - 1];
-    int targetTeam = (Brole[bnum].Team == 0) ? 1 : 0;
-    int totalHurt = 0;
-    for (int i = 0; i < BRoleAmount; i++)
-    {
-        if (Brole[i].Team == targetTeam && Brole[i].Dead == 0)
-        {
-            int dist = abs(Brole[i].X - curX) + abs(Brole[i].Y - curY);
-            if (dist <= step)
-            {
-                totalHurt += CalHurtValue2(bnum, i, mnum, level);
-            }
-        }
-    }
-    if (totalHurt > tempmaxhurt)
-    {
-        tempmaxhurt = totalHurt;
-        Mx1 = curX;
-        My1 = curY;
-        Ax1 = curX;
-        Ay1 = curY;
-    }
-}
-
-void NearestMove(int& Mx1, int& My1, int bnum)
-{
-    int temp1 = -1;
-    int temp2 = -1;
-    NearestMoveByPro(Mx1, My1, temp1, temp2, bnum, 0, 1, 0, 0, 0);
-}
-
-void NearestMoveByPro(int& Mx1, int& My1, int& Ax1, int& Ay1, int bnum, int TeamMate, int KeepDis, int Prolist, int MaxMinPro, int mode)
-{
-    CalCanSelect(bnum, 0, Brole[bnum].Step);
-    int myteam = Brole[bnum].Team;
+    const int bnum = search.actor.value;
+    const int prolist = search.property;
+    int keepDis = search.distance;
+    const auto preference = search.preference;
+    MovementSearchResult result;
+    calCanSelect(bnum, BattleSelectionMode::Movement, data_->battleRoles[bnum].Step);
+    int myteam = data_->battleRoles[bnum].Team;
     int mindis = 9999;
-    int tempPro = (MaxMinPro < 0) ? 10000 : 0;
+    int tempPro = (preference == PropertyPreference::Lowest) ? 10000 : 0;
     bool select = false;
-    if (KeepDis < 0)
+    if (keepDis < 0)
     {
-        KeepDis = 0;
+        keepDis = 0;
     }
 
-    Mx1 = Bx;
-    My1 = By;
+    result.move.x = data_->battleCursorX;
+    result.move.y = data_->battleCursorY;
     int aimX = -1;
     int aimY = -1;
 
-    if (MaxMinPro != 0 && Prolist >= 0 && Prolist < (int)(sizeof(Rrole[0].Data) / sizeof(Rrole[0].Data[0])))
+    if (preference != PropertyPreference::Nearest && prolist >= 0 && prolist < (int)(sizeof(inputs().state.campaign.roles[0].Data) / sizeof(inputs().state.campaign.roles[0].Data[0])))
     {
-        for (int i = 0; i < BRoleAmount; i++)
+        for (int i = 0; i < data_->battleRoleCount; i++)
         {
-            int rnum = Brole[i].rnum;
-            bool teamMatch = ((TeamMate == 0) && (myteam != Brole[i].Team)) || ((TeamMate != 0) && (myteam == Brole[i].Team));
-            if (teamMatch && Brole[i].Dead == 0 && Rrole[rnum].Data[Prolist] * (MaxMinPro > 0 ? 1 : -1) > tempPro * (MaxMinPro > 0 ? 1 : -1))
+            int rnum = data_->battleRoles[i].rnum;
+            bool teamMatch = (search.team == TargetTeam::Enemy) ? myteam != data_->battleRoles[i].Team : myteam == data_->battleRoles[i].Team;
+            if (teamMatch && data_->battleRoles[i].Dead == 0 && inputs().state.campaign.roles[rnum].Data[prolist] * (preference == PropertyPreference::Highest ? 1 : -1) > tempPro * (preference == PropertyPreference::Highest ? 1 : -1))
             {
-                if (abs(Brole[i].X - Bx) + abs(Brole[i].Y - By) <= KeepDis + Brole[bnum].Step)
+                if (abs(data_->battleRoles[i].X - data_->battleCursorX) + abs(data_->battleRoles[i].Y - data_->battleCursorY) <= keepDis + data_->battleRoles[bnum].Step)
                 {
                     bool check = false;
-                    switch (mode)
+                    switch (search.condition)
                     {
-                    case 0:
+                    case TargetCondition::Any:
                         check = true;
                         break;
-                    case 1:
-                        check = (Rrole[rnum].CurrentHP < Rrole[rnum].MaxHP * 2 / 3);
+                    case TargetCondition::NeedsHealing:
+                        check = (inputs().state.campaign.roles[rnum].CurrentHP < inputs().state.campaign.roles[rnum].MaxHP * 2 / 3);
                         break;
-                    case 2:
-                        check = (Rrole[rnum].Poison > 33);
+                    case TargetCondition::NeedsDetox:
+                        check = (inputs().state.campaign.roles[rnum].Poison > 33);
                         break;
                     }
                     if (check)
                     {
-                        aimX = Brole[i].X;
-                        aimY = Brole[i].Y;
-                        tempPro = Rrole[rnum].Data[Prolist];
+                        aimX = data_->battleRoles[i].X;
+                        aimY = data_->battleRoles[i].Y;
+                        tempPro = inputs().state.campaign.roles[rnum].Data[prolist];
                         select = true;
                     }
                 }
@@ -3215,19 +1311,19 @@ void NearestMoveByPro(int& Mx1, int& My1, int& Ax1, int& Ay1, int bnum, int Team
         }
     }
 
-    if (!select && mode == 0)
+    if (!select && search.condition == TargetCondition::Any)
     {
-        for (int i = 0; i < BRoleAmount; i++)
+        for (int i = 0; i < data_->battleRoleCount; i++)
         {
-            bool teamMatch = ((TeamMate == 0) && (myteam != Brole[i].Team)) || ((TeamMate != 0) && (myteam == Brole[i].Team));
-            if (teamMatch && Brole[i].Dead == 0)
+            bool teamMatch = (search.team == TargetTeam::Enemy) ? myteam != data_->battleRoles[i].Team : myteam == data_->battleRoles[i].Team;
+            if (teamMatch && data_->battleRoles[i].Dead == 0)
             {
-                int tempdis = abs(Brole[i].X - Bx) + abs(Brole[i].Y - By);
+                int tempdis = abs(data_->battleRoles[i].X - data_->battleCursorX) + abs(data_->battleRoles[i].Y - data_->battleCursorY);
                 if (tempdis < mindis)
                 {
                     mindis = tempdis;
-                    aimX = Brole[i].X;
-                    aimY = Brole[i].Y;
+                    aimX = data_->battleRoles[i].X;
+                    aimY = data_->battleRoles[i].Y;
                 }
             }
         }
@@ -3235,25 +1331,483 @@ void NearestMoveByPro(int& Mx1, int& My1, int& Ax1, int& Ay1, int bnum, int Team
 
     if (aimX >= 0)
     {
-        KeepDis = std::min(KeepDis, abs(Bx - aimX) + abs(By - aimY) + Brole[bnum].Step);
+        keepDis = std::min(keepDis, abs(data_->battleCursorX - aimX) + abs(data_->battleCursorY - aimY) + data_->battleRoles[bnum].Step);
         mindis = 9999;
         for (int curX = 0; curX < 64; curX++)
         {
             for (int curY = 0; curY < 64; curY++)
             {
-                if (BField[3][curX][curY] >= 0)
+                if (data_->battleField[static_cast<int>(BattleLayer::Selection)][curX][curY] >= 0)
                 {
                     int tempdis = abs(curX - aimX) + abs(curY - aimY);
-                    if (tempdis < mindis && tempdis >= KeepDis)
+                    if (tempdis < mindis && tempdis >= keepDis)
                     {
                         mindis = tempdis;
-                        Mx1 = curX;
-                        My1 = curY;
+                        result.move.x = curX;
+                        result.move.y = curY;
                     }
                 }
             }
         }
     }
-    Ax1 = aimX;
-    Ay1 = aimY;
+    result.target.x = aimX;
+    result.target.y = aimY;
+    return result;
 }
+
+
+namespace
+{
+// The frontend command is a flat transport envelope. Once validated, convert
+// it to a payload that only carries fields meaningful for its action.
+struct MoveCommand { BattlePosition destination; };
+struct AttackCommand { BattlePosition target; MagicSlot slot; };
+enum class BattleSkill { Poison, Detox, Medicine };
+struct SkillCommand { BattlePosition target; BattleSkill skill; };
+struct UseBattleItemCommand { BattlePosition target; ItemId item; };
+struct AutoBattleCommand { bool fullBattle; std::vector<BattleAutoMode> modes; };
+enum class SimpleBattleAction { Wait, Status, Rest, Cancel, AiTurn, Special, None };
+struct SimpleBattleCommand { SimpleBattleAction action; };
+using TypedBattleCommand = std::variant<MoveCommand, AttackCommand, SkillCommand,
+    UseBattleItemCommand, AutoBattleCommand, SimpleBattleCommand>;
+
+TypedBattleCommand typedBattleCommand(const BattleCommand& command)
+{
+    const BattlePosition target{command.x, command.y};
+    switch (command.action)
+    {
+    case BattleAction::Move: return MoveCommand{target};
+    case BattleAction::Attack: return AttackCommand{target, {command.magicSlot}};
+    case BattleAction::Poison: return SkillCommand{target, BattleSkill::Poison};
+    case BattleAction::Detox: return SkillCommand{target, BattleSkill::Detox};
+    case BattleAction::Medicine: return SkillCommand{target, BattleSkill::Medicine};
+    case BattleAction::Item: return UseBattleItemCommand{target, {command.item}};
+    case BattleAction::Auto: return AutoBattleCommand{false, command.autoModes};
+    case BattleAction::AiBattle: return AutoBattleCommand{true, command.autoModes};
+    case BattleAction::Wait: return SimpleBattleCommand{SimpleBattleAction::Wait};
+    case BattleAction::Status: return SimpleBattleCommand{SimpleBattleAction::Status};
+    case BattleAction::Rest: return SimpleBattleCommand{SimpleBattleAction::Rest};
+    case BattleAction::Cancel: return SimpleBattleCommand{SimpleBattleAction::Cancel};
+    case BattleAction::AiTurn: return SimpleBattleCommand{SimpleBattleAction::AiTurn};
+    case BattleAction::Special: return SimpleBattleCommand{SimpleBattleAction::Special};
+    case BattleAction::None: return SimpleBattleCommand{SimpleBattleAction::None};
+    }
+    // evaluateBattleAction has rejected invalid tags before this conversion.
+    return SimpleBattleCommand{SimpleBattleAction::None};
+}
+BattleAction commandAction(const TypedBattleCommand& command)
+{
+    return std::visit([](const auto& payload) -> BattleAction {
+        using T = std::decay_t<decltype(payload)>;
+        if constexpr (std::is_same_v<T, MoveCommand>) return BattleAction::Move;
+        else if constexpr (std::is_same_v<T, AttackCommand>) return BattleAction::Attack;
+        else if constexpr (std::is_same_v<T, UseBattleItemCommand>) return BattleAction::Item;
+        else if constexpr (std::is_same_v<T, AutoBattleCommand>) return payload.fullBattle ? BattleAction::AiBattle : BattleAction::Auto;
+        else if constexpr (std::is_same_v<T, SkillCommand>)
+        {
+            switch (payload.skill)
+            {
+            case BattleSkill::Poison: return BattleAction::Poison;
+            case BattleSkill::Detox: return BattleAction::Detox;
+            case BattleSkill::Medicine: return BattleAction::Medicine;
+            }
+        }
+        else
+        {
+            switch (payload.action)
+            {
+            case SimpleBattleAction::Wait: return BattleAction::Wait;
+            case SimpleBattleAction::Status: return BattleAction::Status;
+            case SimpleBattleAction::Rest: return BattleAction::Rest;
+            case SimpleBattleAction::Cancel: return BattleAction::Cancel;
+            case SimpleBattleAction::AiTurn: return BattleAction::AiTurn;
+            case SimpleBattleAction::Special: return BattleAction::Special;
+            case SimpleBattleAction::None: return BattleAction::None;
+            }
+        }
+        return BattleAction::None;
+    }, command);
+}
+} // namespace
+
+ActionResult BattleSystem::executeBattleCommand(int actor, const BattleCommand &c)
+{
+    auto info = evaluateBattleAction(inputs(), actor, c);
+    if (!info.available) return rejectAction(info.reason);
+    if (c.action == BattleAction::Status || c.action == BattleAction::None)
+        return {true, c.action == BattleAction::None ? ActionStatus::Canceled : ActionStatus::Completed, {}};
+    const auto command = typedBattleCommand(c);
+    auto &b = data_->battleRoles[actor];
+    int role = b.rnum;
+    data_->battleCursorX = b.X;
+    data_->battleCursorY = b.Y;
+    BattlePosition target{c.x, c.y};
+    if (const auto* move = std::get_if<MoveCommand>(&command)) target = move->destination;
+    else if (const auto* attack = std::get_if<AttackCommand>(&command)) target = attack->target;
+    else if (const auto* skill = std::get_if<SkillCommand>(&command)) target = skill->target;
+    else if (const auto* item = std::get_if<UseBattleItemCommand>(&command)) target = item->target;
+    data_->battleAimX = target.x >= 0 ? target.x : data_->battleCursorX;
+    data_->battleAimY = target.y >= 0 ? target.y : data_->battleCursorY;
+    switch (commandAction(command))
+    {
+    case BattleAction::Move:
+        calCanSelect(actor, BattleSelectionMode::Movement, b.Step);
+        moveBattleActor(actor);
+        break;
+    case BattleAction::Attack: {
+        setAnimationPosition(info.area, info.range, info.radius);
+        b.Acted = 1;
+        const auto slot = std::get<AttackCommand>(command).slot.value;
+        beginBattleAttack(scriptDepth(), actor, slot, inputs().state.campaign.roles[role].Magic[slot], inputs().state.campaign.roles[role].MagLevel[slot] / 100 + 1);
+        break;
+    }
+    case BattleAction::Poison:
+        usePoison(actor, true);
+        break;
+    case BattleAction::Detox:
+        medPoison(actor, true);
+        break;
+    case BattleAction::Medicine:
+        medicine(actor, true);
+        break;
+    case BattleAction::Item: {
+        const auto item = std::get<UseBattleItemCommand>(command).item.value;
+        transfer_.item = item;
+        if (inputs().state.campaign.items[item].ItemType == static_cast<int>(BattleItemCategory::MedicineOrFood))
+        {
+            const auto before = inputs().state.campaign.roles[role];
+            campaign_.applyItem(role, item, 1);
+            events_.emplace_back(RoleProgressEvent{RoleProgressKind::Consumed, role, inputs().state.campaign.roles[role], 1,
+                cp950toutf8(inputs().state.campaign.items[item].Name, sizeof(inputs().state.campaign.items[item].Name)), before});
+            campaign_.changeItemQuantity(item, -1);
+            b.Acted = 1;
+        }
+        else useHiddenWeapon(actor, item, true);
+        break;
+    }
+    case BattleAction::Wait:
+        wait(actor);
+        break;
+    case BattleAction::Rest:
+        rest(actor);
+        break;
+    case BattleAction::Status:
+        break;
+    case BattleAction::Special:
+        transfer_.script = ScriptInvocation{mods::active(policy()).battleSpecialEvent()};
+        break;
+    case BattleAction::AiTurn:
+        b.Auto = 1;
+        autoBattle(actor);
+        if (data_->battleControl) data_->battleControl->restoreAutoAfterAction = true;
+        else b.Auto = 0;
+        b.Acted = 1;
+        break;
+    case BattleAction::Auto:
+    case BattleAction::AiBattle: {
+        const auto& autoCommand = std::get<AutoBattleCommand>(command);
+        for (const auto& choice : autoCommand.modes) data_->battleRoles[choice.actor].AutoMode = choice.mode;
+        for (int i = 0; i < data_->battleRoleCount; ++i)
+            if (data_->battleRoles[i].Team == 0 && !data_->battleRoles[i].Dead)
+                data_->battleRoles[i].Auto = autoCommand.fullBattle ? 1 : (data_->battleRoles[i].AutoMode > 0 ? 1 : data_->battleRoles[i].AutoMode < 0 ? -1 : 0);
+        break;
+    }
+    case BattleAction::Cancel:
+        break; // Turn-start movement restoration belongs to the controller.
+    case BattleAction::None:
+        break;
+    }
+    return {true, c.action == BattleAction::Cancel || c.action == BattleAction::None ? ActionStatus::Canceled : ActionStatus::Completed, {}};
+}
+
+
+BattleSystem::BattleSystem(Campaign& campaign, GameplayRandom& random, std::vector<PresentationEvent>& events)
+    : campaign_(campaign), random_(random), events_(events), data_(std::make_unique<BattleData>()) {}
+void BattleSystem::bind(BattleView view, ScriptMachine& scripts)
+{
+    view_ = std::make_unique<BattleView>(view); scripts_ = &scripts;
+}
+RuleExecution BattleSystem::policy() const { return {inputs(), random_}; }
+size_t BattleSystem::scriptDepth() const { return scripts_->view().scriptContinuation.frames.size(); }
+bool BattleSystem::blocksScript(size_t depth) const
+{
+    return (data_->battleOperation && depth <= data_->battleOperation->scriptDepth) ||
+        (data_->battleAttack && depth <= data_->battleAttack->scriptDepth);
+}
+BattleSystem::~BattleSystem() = default;
+void BattleSystem::reset()
+{
+    *data_ = {};
+    transfer_ = {};
+}
+void BattleSystem::setScriptAim(int x, int y) { data_->battleAimX = x; data_->battleAimY = y; }
+
+void BattleSystem::beginBattleOperation(int battle, int getexp, bool returnToScript, int winJump, int lossJump)
+{
+    if (data_->battleOperation || data_->battleControl) throw std::runtime_error("A battle is already active");
+    const auto validation = validateBattleEntry(inputs(), battle);
+    if (!validation.accepted) throw std::runtime_error(validation.reason);
+    BattleOperationContinuation operation;
+    operation.battle = battle;
+    operation.getexp = getexp;
+    operation.scriptDepth = scriptDepth();
+    operation.returnToScript = returnToScript;
+    operation.winJump = winJump;
+    operation.lossJump = lossJump;
+    data_->battleOperation = operation;
+}
+
+ActionResult BattleSystem::submitBattleRoster(const AnswerBattleRoster& answer)
+{
+    const auto validation = validateBattleRoster(inputs(), answer);
+    if (!validation.accepted) return validation;
+    for (int slot = 0; slot < 6; ++slot)
+        if (answer.mask & (1 << slot))
+            initialBRole({data_->battleRoleCount++}, {inputs().state.campaign.teamList[slot]}, 0, {data_->battleRecord.TeamX[slot], data_->battleRecord.TeamY[slot]});
+    for (int slot = 0; slot < 6; ++slot)
+        if (data_->battleRecord.TeamMate[slot] > 0 && !campaign_.isPartyMember(data_->battleRecord.TeamMate[slot]))
+            initialBRole({data_->battleRoleCount++}, {data_->battleRecord.TeamMate[slot]}, 0, {data_->battleRecord.TeamX[slot], data_->battleRecord.TeamY[slot] + 1});
+    data_->battleOperation->stage = BattleOperationStage::Enter;
+    return {};
+}
+
+bool BattleSystem::advanceBattleOperation()
+{
+    if (!data_->battleOperation) return false;
+    auto& operation = *data_->battleOperation;
+    switch (operation.stage)
+    {
+    case BattleOperationStage::Initialize:
+        data_->currentBattle = operation.battle;
+        data_->battleResult = 0;
+        data_->battleRound = 1;
+        if (initialBField())
+        {
+            operation.decision = data_->nextBattleDecision++;
+            operation.stage = BattleOperationStage::Roster;
+        }
+        else operation.stage = BattleOperationStage::Enter;
+        return true;
+    case BattleOperationStage::Roster: return false;
+    case BattleOperationStage::Enter:
+        transfer_.location = 2;
+        for (int actor = 0; actor < data_->battleRoleCount; ++actor) { data_->battleRoles[actor].AutoMode = 1; data_->battleRoles[actor].BHead = actor; }
+        events_.emplace_back(BattleStartedEvent{data_->currentBattle, data_->battleRecord.MusicNum, inputs().state.campaign.semiRealTime == 1, captureBattleScene()});
+        beginBattleControl();
+        operation.stage = BattleOperationStage::Combat;
+        return true;
+    case BattleOperationStage::Combat:
+        if (data_->battleControl) return advanceBattleControl();
+        operation.stage = BattleOperationStage::Restore;
+        return true;
+    case BattleOperationStage::Restore:
+        restoreRoleStatus();
+        operation.actor = 0;
+        operation.stage = data_->battleResult == 1 || (data_->battleResult == 2 && operation.getexp != 0)
+            ? BattleOperationStage::Experience : BattleOperationStage::Finish;
+        return true;
+    case BattleOperationStage::Experience:
+        if (operation.actor < data_->battleRoleCount) awardBattleExperience(operation.actor++);
+        else { operation.actor = 0; operation.stage = BattleOperationStage::Levels; }
+        return true;
+    case BattleOperationStage::Levels:
+        if (operation.actor >= data_->battleRoleCount) { operation.actor = 0; operation.stage = BattleOperationStage::Books; }
+        else if (!advanceBattleLevel(operation.actor)) ++operation.actor;
+        return true;
+    case BattleOperationStage::Books:
+        if (operation.actor < data_->battleRoleCount) advanceBattleBook(operation.actor++);
+        else operation.stage = BattleOperationStage::Finish;
+        return true;
+    case BattleOperationStage::Finish:
+        if (operation.returnToScript)
+        {
+            transfer_.returned = BattleScriptReturn{operation.scriptDepth, data_->battleResult == 1, operation.winJump, operation.lossJump};
+        }
+        events_.emplace_back(BattleFinishedEvent{data_->battleResult,
+            inputs().state.exploration.currentScene >= 0 ? inputs().state.campaign.scenes[inputs().state.exploration.currentScene].EntranceMusic : -1});
+        transfer_.location = 1;
+        data_->battleOperation.reset();
+        return true;
+    }
+    return false;
+}
+
+BattleSceneImage BattleSystem::captureBattleScene()
+{
+    const auto& state = inputs().state;
+    BattleSceneImage image;
+    image.cameraX = state.battle.battleCursorX;
+    image.cameraY = state.battle.battleCursorY;
+    image.aimX = state.battle.battleAimX;
+    image.aimY = state.battle.battleAimY;
+    image.actors = captureBattleImages(state);
+    image.progress = state.campaign.semiRealTime == 1;
+    image.map = state.battle.battleRecord.BFieldNum;
+    const auto& content = inputs().content;
+    const int offset = image.map > 0 && image.map <= int(content.battleFieldOffsets.size()) ? content.battleFieldOffsets[image.map - 1] / 2 : 0;
+    const size_t words = sizeof(BattleMapImage) / sizeof(int16_t);
+    if (image.map < 0 || image.map >= int(content.battleFieldOffsets.size()) || offset < 0 || size_t(offset) + words > content.battleFields.size() || std::memcmp(content.battleFields.data() + offset, state.battle.battleField, sizeof(BattleMapImage)) != 0)
+    {
+        auto terrain = std::make_unique<BattleMapImage>();
+        std::memcpy(terrain->tiles, state.battle.battleField, sizeof(terrain->tiles));
+        image.terrain = std::move(terrain);
+    }
+    return image;
+}
+
+void BattleSystem::beginBattleControl()
+{
+    if (data_->battleRoleCount <= 0) throw std::runtime_error("Battle has no participants");
+    data_->battleCursorX = data_->battleRoles[0].X;
+    data_->battleCursorY = data_->battleRoles[0].Y;
+    data_->battleControl = BattleControlContinuation{};
+}
+
+ActionResult BattleSystem::interruptBattleAuto()
+{
+    if (!data_->battleControl) return rejectAction("No active battle controller");
+    data_->battleControl->interruptAuto = true;
+    return {};
+}
+
+ActionResult BattleSystem::submitBattleCommand(const SubmitBattleAction& action)
+{
+    auto validation = validateBattleCommand(inputs(), action);
+    if (!validation.accepted) return validation;
+    auto& control = *data_->battleControl;
+    auto& actor = data_->battleRoles[control.actor];
+    control.command = action.command;
+    control.before = captureBattleImages(inputs().state);
+    ActionResult result;
+    if (action.command.action == BattleAction::Cancel)
+    {
+        if (control.turnStart.rnum == actor.rnum)
+        {
+            data_->battleField[2][actor.X][actor.Y] = -1;
+            actor = control.turnStart;
+            data_->battleField[2][actor.X][actor.Y] = control.actor;
+        }
+        result.status = ActionStatus::Canceled;
+    }
+    else result = executeBattleCommand(control.actor, action.command);
+    if (result.accepted) control.stage = BattleControlStage::AfterAction;
+    return result;
+}
+
+bool BattleSystem::advanceBattleControl()
+{
+    if (!data_->battleControl) return false;
+    auto& control = *data_->battleControl;
+    switch (control.stage)
+    {
+    case BattleControlStage::Cycle:
+        calMoveAbility();
+        if (inputs().state.campaign.semiRealTime == 0) reArrangeBRole();
+        clearDeadRolePic();
+        for (int actor = 0; actor < data_->battleRoleCount; ++actor) { data_->battleRoles[actor].Acted = 0; data_->battleRoles[actor].ShowNumber = 0; }
+        std::memset(data_->battleField[4], 0, sizeof(data_->battleField[4]));
+        control.actor = 0;
+        control.stage = inputs().state.campaign.semiRealTime == 1 ? BattleControlStage::Progress : BattleControlStage::Actor;
+        return true;
+    case BattleControlStage::Progress:
+        // One original progress scan is a bounded unit; work budgets do not
+        // change the scheduler's clock or skip slower participants.
+        for (int actor = 0; actor < data_->battleRoleCount; ++actor)
+        {
+            data_->battleRoles[actor].RealProgress += data_->battleRoles[actor].RealSpeed;
+            if (data_->battleRoles[actor].RealProgress >= 10000)
+            {
+                data_->battleRoles[actor].RealProgress -= 10000;
+                control.actor = actor;
+                control.stage = BattleControlStage::Actor;
+                break;
+            }
+        }
+        if (control.stage == BattleControlStage::Progress)
+            events_.emplace_back(BattleProgressEvent{captureBattleScene()});
+        return true;
+    case BattleControlStage::Actor:
+    {
+        if (control.actor >= data_->battleRoleCount || data_->battleResult != 0) { control.stage = BattleControlStage::RoundEnd; return true; }
+        transfer_.actor = control.actor;
+        auto& actor = data_->battleRoles[control.actor];
+        if (control.interruptAuto) { actor.Auto = 0; control.interruptAuto = false; }
+        if (actor.Dead) { actor.Acted = 1; control.stage = BattleControlStage::AfterAction; return true; }
+        data_->battleCursorX = actor.X; data_->battleCursorY = actor.Y;
+        if (actor.Team == 0 && actor.Auto == 0)
+        {
+            if (actor.Acted == 0) control.turnStart = actor;
+            control.decision = data_->nextBattleDecision++;
+            control.stage = BattleControlStage::Command;
+        }
+        else
+        {
+            control.command = BattleCommand{BattleAction::AiTurn};
+            control.before = captureBattleImages(inputs().state);
+            autoBattle(control.actor);
+            actor.Acted = 1;
+            control.stage = BattleControlStage::AfterAction;
+        }
+        return true;
+    }
+    case BattleControlStage::Command: return false;
+    case BattleControlStage::AfterAction:
+        if (control.restoreAutoAfterAction) { data_->battleRoles[control.actor].Auto = 0; control.restoreAutoAfterAction = false; }
+        if (control.command)
+        {
+            const auto command = *control.command;
+            events_.emplace_back(BattleCommandResolvedEvent{control.actor, command,
+                command.item >= 0 && command.item < inputs().state.campaign.itemCount && inputs().state.campaign.items[command.item].ItemType == 3,
+                std::move(control.before), captureBattleImages(inputs().state)});
+            control.command.reset();
+        }
+        clearDeadRolePic();
+        data_->battleResult = battleStatus();
+        if (data_->battleRoles[control.actor].Acted == 1)
+        {
+            ++control.actor;
+            control.stage = inputs().state.campaign.semiRealTime == 1 ? BattleControlStage::RoundEnd : BattleControlStage::Actor;
+        }
+        else control.stage = BattleControlStage::Actor;
+        return true;
+    case BattleControlStage::RoundEnd:
+        ++data_->battleRound;
+        calPoiHurtLife();
+        if (data_->battleResult == 0) control.stage = BattleControlStage::Cycle;
+        else data_->battleControl.reset();
+        return true;
+    }
+    return false;
+}
+
+bool BattleSystem::advanceBattleAttack()
+{
+    if (!data_->battleAttack || scriptDepth() > data_->battleAttack->scriptDepth) return false;
+    auto& attack = *data_->battleAttack;
+    auto& role = inputs().state.campaign.roles[data_->battleRoles[attack.actor].rnum];
+    const auto& rules = battleRules(policy());
+    switch (attack.stage)
+    {
+    case BattleAttackStage::Strike:
+        if (attack.strike >= rules.strikeCount(role)) { attack.stage = BattleAttackStage::Finish; return true; }
+        {
+            const int tier = campaign_.beginStrike(data_->battleRoles[attack.actor].rnum, attack.slot, attack.level);
+            if (inputs().state.campaign.magics[attack.magic].Unknown[4] > 0) transfer_.script = ScriptInvocation{inputs().state.campaign.magics[attack.magic].Unknown[4]};
+            else attackAction(attack.actor, attack.magic, tier);
+            attack.stage = BattleAttackStage::Return;
+        }
+        return true;
+    case BattleAttackStage::Return:
+        campaign_.finishStrike(data_->battleRoles[attack.actor].rnum, attack.slot);
+        ++attack.strike;
+        attack.stage = BattleAttackStage::Strike;
+        return true;
+    case BattleAttackStage::Finish:
+        campaign_.finishAttack(data_->battleRoles[attack.actor].rnum);
+        data_->battleAttack.reset();
+        return true;
+    }
+    return false;
+}
+
+} // namespace kysppc

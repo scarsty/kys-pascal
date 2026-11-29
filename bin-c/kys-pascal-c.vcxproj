@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -62,7 +62,9 @@
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
-  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Label="UserMacros">
+    <VcpkgManifestFeatures>gui;$(VcpkgManifestFeatures)</VcpkgManifestFeatures>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <LinkIncremental>true</LinkIncremental>
   </PropertyGroup>
@@ -77,6 +79,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>Level3</WarningLevel>
     </ClCompile>
@@ -89,7 +92,7 @@
     <ClCompile>
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>Level3</WarningLevel>
-      <AdditionalIncludeDirectories>C:\project\mlcc</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);C:\project\mlcc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <SDLCheck>false</SDLCheck>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
@@ -101,6 +104,7 @@
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>Level3</WarningLevel>
     </ClCompile>
@@ -115,7 +119,7 @@
     <ClCompile>
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>Level3</WarningLevel>
-      <AdditionalIncludeDirectories>C:\project\mlcc</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir);C:\project\mlcc;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <SDLCheck>false</SDLCheck>
       <AdditionalOptions>/FS /utf-8 %(AdditionalOptions)</AdditionalOptions>
@@ -133,12 +137,60 @@
     <ClCompile Include="C:\project\mlcc\SimpleCC.cpp" />
     <ClCompile Include="C:\project\mlcc\strfunc.cpp" />
     <ClCompile Include="kys_battle.cpp" />
+    <ClCompile Include="kys_campaign.cpp" />
+    <ClCompile Include="kys_exploration.cpp" />
+    <ClCompile Include="kys_rules.cpp" />
+    <ClCompile Include="mods\mod.cpp" />
+    <ClCompile Include="mods\base.cpp" />
+    <ClCompile Include="mods\xiaozhu.cpp" />
+    <ClCompile Include="mods\dragon.cpp" />
+    <ClCompile Include="mods\tianshu_qixia.cpp" />
+    <ClCompile Include="mods\boluo_sanguo.cpp" />
+    <ClCompile Include="mods\xiaomeng.cpp" />
+    <ClCompile Include="mods\zaizhan.cpp" />
+    <ClCompile Include="mods\ptt.cpp" />
+    <ClCompile Include="mods\weizheng.cpp" />
+    <ClCompile Include="mods\tianshu_jie.cpp" />
+    <ClCompile Include="mods\shake_world.cpp" />
+    <ClCompile Include="mods\zhenlong.cpp" />
+    <ClCompile Include="mods\wenqing.cpp" />
+    <ClCompile Include="mods\other.cpp" />
+    <ClCompile Include="rules\remake.cpp" />
+    <ClCompile Include="rules\dragon_dos12.cpp" />
+    <ClCompile Include="rules\growth_state.cpp" />
     <ClCompile Include="kys_draw.cpp" />
-    <ClCompile Include="kys_engine.cpp" />
+    <ClCompile Include="kys_gui_input.cpp" />
     <ClCompile Include="kys_event.cpp" />
     <ClCompile Include="kys_main.cpp" />
-    <ClCompile Include="kys_type.cpp" />
+    <ClCompile Include="kys_gui_exploration.cpp" />
+    <ClCompile Include="kys_gui_menus.cpp" />
+    <ClCompile Include="kys_gui_travel.cpp" />
+    <ClCompile Include="kys_audio.cpp" />
+    <ClCompile Include="kys_assets.cpp" />
+    <ClCompile Include="kys_presenter.cpp" />
+    <ClCompile Include="kys_sprite.cpp" />
+    <ClCompile Include="kys_gui_renderer.cpp" />
+    <ClCompile Include="kys_gui_utils.cpp" />
+    <ClCompile Include="kys_frontend.cpp" />
+    <ClCompile Include="kys_game.cpp" />
+    <ClCompile Include="kys_random.cpp" />
+    <ClCompile Include="kys_backend.cpp" />
+    <ClCompile Include="kys_queries.cpp" />
+    <ClCompile Include="kys_observation.cpp" />
+    <ClCompile Include="kys_save.cpp" />
+    <ClCompile Include="kys_script.cpp" />
     <ClCompile Include="main.cpp" />
+    <ClCompile Include="kys_character.cpp" />
+    <ClCompile Include="kys_continuation.cpp" />
+    <ClCompile Include="kys_battle_control.cpp" />
+    <ClCompile Include="kys_packed_save.cpp" />
+    <ClCompile Include="kys_text.cpp" />
+    <ClCompile Include="kys_content_io.cpp" />
+    <ClCompile Include="kys_presentation.cpp" />
+    <ClCompile Include="kys_save_slots.cpp" />
+    <ClCompile Include="kys_gui_context.cpp" />
+    <ClCompile Include="kys_gui_resources.cpp" />
+    <ClCompile Include="kys_ui.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="C:\project\mlcc\filefunc.h" />
@@ -147,11 +199,71 @@
     <ClInclude Include="C:\project\mlcc\SimpleCC.h" />
     <ClInclude Include="C:\project\mlcc\strfunc.h" />
     <ClInclude Include="kys_battle.h" />
+    <ClInclude Include="kys_battle_gui.h" />
+    <ClInclude Include="kys_rules.h" />
+    <ClInclude Include="mods\mod.h" />
+    <ClInclude Include="mods\definitions.h" />
+    <ClInclude Include="rules\remake.h" />
+    <ClInclude Include="rules\rules_internal.h" />
+    <ClInclude Include="rules\dragon_dos12.h" />
+    <ClInclude Include="rules\growth_state.h" />
     <ClInclude Include="kys_draw.h" />
-    <ClInclude Include="kys_engine.h" />
+    <ClInclude Include="kys_assets.h" />
+    <ClInclude Include="kys_audio.h" />
+    <ClInclude Include="kys_dialogue_input.h" />
+    <ClInclude Include="kys_gui_exploration.h" />
+    <ClInclude Include="kys_gui_travel.h" />
+    <ClInclude Include="kys_gui_utils.h" />
+    <ClInclude Include="kys_operations.h" />
     <ClInclude Include="kys_event.h" />
     <ClInclude Include="kys_main.h" />
-    <ClInclude Include="kys_type.h" />
+    <ClInclude Include="kys_frontend.h" />
+    <ClInclude Include="kys_game.h" />
+    <ClInclude Include="kys_control.h" />
+    <ClInclude Include="kys_backend.h" />
+    <ClInclude Include="kys_continuation.h" />
+    <ClInclude Include="kys_actions.h" />
+    <ClInclude Include="kys_battle_image.h" />
+    <ClInclude Include="kys_presentation_events.h" />
+    <ClInclude Include="kys_records.h" />
+    <ClInclude Include="kys_content.h" />
+    <ClInclude Include="kys_queries.h" />
+
+    <ClInclude Include="kys_script.h" />
+    <ClInclude Include="kys_character.h" />
+    <ClInclude Include="kys_battle_control.h" />
+    <ClInclude Include="kys_packed_save.h" />
+    <ClInclude Include="kys_text.h" />
+    <ClInclude Include="kys_content_io.h" />
+    <ClInclude Include="kys_script_battle.h" />
+    <ClInclude Include="kys_campaign.h" />
+    <ClInclude Include="kys_campaign_data.h" />
+    <ClInclude Include="kys_script_campaign.h" />
+    <ClInclude Include="kys_exploration.h" />
+    <ClInclude Include="kys_failure_reporting.h" />
+    <ClInclude Include="kys_gui_context.h" />
+    <ClInclude Include="kys_ui.h" />
+    <ClInclude Include="kys_ui_actions.h" />
+    <ClInclude Include="kys_gui_display.h" />
+    <ClInclude Include="kys_sprite.h" />
+    <ClInclude Include="kys_presenter.h" />
+    <ClInclude Include="kys_gui_input.h" />
+    <ClInclude Include="kys_gui_menus.h" />
+    <ClInclude Include="kys_gui_preferences.h" />
+    <ClInclude Include="kys_gui_renderer.h" />
+    <ClInclude Include="kys_gui_resources.h" />
+    <ClInclude Include="kys_mcp_json.h" />
+    <ClInclude Include="kys_observation.h" />
+    <ClInclude Include="kys_presentation.h" />
+    <ClInclude Include="kys_random.h" />
+    <ClInclude Include="kys_resource_handle.h" />
+    <ClInclude Include="kys_rule_execution.h" />
+    <ClInclude Include="kys_save.h" />
+    <ClInclude Include="kys_save_slots.h" />
+    <ClInclude Include="kys_script_memory.h" />
+    <ClInclude Include="kys_types.h" />
+    <ClInclude Include="kys_view.h" />
+    <ClInclude Include="kys_web.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

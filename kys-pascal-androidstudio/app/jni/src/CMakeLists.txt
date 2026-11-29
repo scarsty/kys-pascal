@@ -44,13 +44,60 @@ endif()
 
 set(KYS_GAME_SOURCES
     "${KYS_CPP_DIR}/main.cpp"
-    "${KYS_CPP_DIR}/kys_type.cpp"
-    "${KYS_CPP_DIR}/kys_engine.cpp"
+    "${KYS_CPP_DIR}/kys_frontend.cpp"
+    "${KYS_CPP_DIR}/kys_gui_context.cpp"
+    "${KYS_CPP_DIR}/kys_gui_resources.cpp"
+    "${KYS_CPP_DIR}/kys_gui_renderer.cpp"
+    "${KYS_CPP_DIR}/kys_gui_input.cpp"
+    "${KYS_CPP_DIR}/kys_gui_menus.cpp"
+    "${KYS_CPP_DIR}/kys_gui_exploration.cpp"
+    "${KYS_CPP_DIR}/kys_gui_travel.cpp"
     "${KYS_CPP_DIR}/kys_draw.cpp"
     "${KYS_CPP_DIR}/kys_main.cpp"
+    "${KYS_CPP_DIR}/kys_presenter.cpp"
+    "${KYS_CPP_DIR}/kys_sprite.cpp"
+    "${KYS_CPP_DIR}/kys_audio.cpp"
+    "${KYS_CPP_DIR}/kys_assets.cpp"
+    "${KYS_CPP_DIR}/kys_gui_utils.cpp"
+    "${KYS_CPP_DIR}/kys_ui.cpp"
+    "${KYS_CPP_DIR}/kys_backend.cpp"
+    "${KYS_CPP_DIR}/kys_character.cpp"
+    "${KYS_CPP_DIR}/kys_continuation.cpp"
+    "${KYS_CPP_DIR}/kys_presentation.cpp"
+    "${KYS_CPP_DIR}/kys_game.cpp"
+    "${KYS_CPP_DIR}/kys_random.cpp"
+    "${KYS_CPP_DIR}/kys_campaign.cpp"
+    "${KYS_CPP_DIR}/kys_exploration.cpp"
+    "${KYS_CPP_DIR}/kys_queries.cpp"
+    "${KYS_CPP_DIR}/kys_observation.cpp"
+    "${KYS_CPP_DIR}/kys_save.cpp"
+    "${KYS_CPP_DIR}/kys_save_slots.cpp"
+    "${KYS_CPP_DIR}/kys_packed_save.cpp"
+    "${KYS_CPP_DIR}/kys_text.cpp"
+    "${KYS_CPP_DIR}/kys_content_io.cpp"
+    "${KYS_CPP_DIR}/kys_script.cpp"
     "${KYS_CPP_DIR}/kys_event.cpp"
     "${KYS_CPP_DIR}/kys_battle.cpp"
-    "${KYS_CPP_DIR}/kys_script.cpp"
+    "${KYS_CPP_DIR}/kys_battle_control.cpp"
+    "${KYS_CPP_DIR}/kys_rules.cpp"
+    "${KYS_CPP_DIR}/mods/mod.cpp"
+    "${KYS_CPP_DIR}/mods/base.cpp"
+    "${KYS_CPP_DIR}/mods/xiaozhu.cpp"
+    "${KYS_CPP_DIR}/mods/dragon.cpp"
+    "${KYS_CPP_DIR}/mods/tianshu_qixia.cpp"
+    "${KYS_CPP_DIR}/mods/boluo_sanguo.cpp"
+    "${KYS_CPP_DIR}/mods/xiaomeng.cpp"
+    "${KYS_CPP_DIR}/mods/zaizhan.cpp"
+    "${KYS_CPP_DIR}/mods/ptt.cpp"
+    "${KYS_CPP_DIR}/mods/weizheng.cpp"
+    "${KYS_CPP_DIR}/mods/tianshu_jie.cpp"
+    "${KYS_CPP_DIR}/mods/shake_world.cpp"
+    "${KYS_CPP_DIR}/mods/zhenlong.cpp"
+    "${KYS_CPP_DIR}/mods/wenqing.cpp"
+    "${KYS_CPP_DIR}/mods/other.cpp"
+    "${KYS_CPP_DIR}/rules/remake.cpp"
+    "${KYS_CPP_DIR}/rules/dragon_dos12.cpp"
+    "${KYS_CPP_DIR}/rules/growth_state.cpp"
 )
 
 set(KYS_MLCC_SOURCES
@@ -110,6 +157,7 @@ function(import_vcpkg_static target libname)
 endfunction()
 
 import_vcpkg_shared(vcpkg_sdl3 SDL3)
+import_vcpkg_shared(vcpkg_sdl3_image SDL3_image)
 import_vcpkg_shared(vcpkg_sdl3_mixer SDL3_mixer)
 import_vcpkg_shared(vcpkg_sdl3_ttf SDL3_ttf)
 import_vcpkg_shared(vcpkg_lua lua)
@@ -121,6 +169,7 @@ find_library(ANDROID_M_LIB m)
 
 target_link_libraries(kys_pascal_c PRIVATE
     vcpkg_sdl3
+    vcpkg_sdl3_image
     vcpkg_sdl3_mixer
     vcpkg_sdl3_ttf
     vcpkg_lua
