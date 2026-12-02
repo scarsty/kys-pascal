@@ -22,6 +22,8 @@
 #include <format>
 #include <map>
 #include <string>
+#include <type_traits>
+#include <variant>
 #include <vector>
 
 // ---- 私有变量 ----
@@ -39,6 +41,87 @@ static bool sccS2T_loaded = false;
 static bool sccT2S_loaded = false;
 
 static uint64_t tic_time = 0;
+
+struct UiRectangleCommand
+{
+    int x, y, w, h;
+    uint32_t fillColor, frameColor;
+    int alpha;
+};
+
+struct UiTextCommand
+{
+    std::string text;
+    int x, y;
+    uint32_t color;
+};
+
+struct UiSurfaceCommand
+{
+    std::shared_ptr<SDL_Surface> surface;
+    int x, y;
+    int alpha;
+};
+
+using UiCommand = std::variant<UiRectangleCommand, UiTextCommand, UiSurfaceCommand>;
+
+static std::vector<UiCommand> uiCommands;
+static std::vector<UiCommand> uiSnapshot;
+static bool drawingUi = false;
+
+void BeginBaseDrawing()
+{
+    drawingUi = false;
+    uiCommands.clear();
+    uiSnapshot.clear();
+}
+
+void BeginUiDrawing()
+{
+    drawingUi = true;
+}
+
+bool IsUiDrawing()
+{
+    return drawingUi;
+}
+
+void RecordUiSnapshot()
+{
+    uiSnapshot = uiCommands;
+}
+
+void RestoreUiSnapshot()
+{
+    uiCommands = uiSnapshot;
+}
+
+void QueueUiSurface(SDL_Surface* surface, int x, int y, int alpha)
+{
+    if (!drawingUi || !surface)
+    {
+        return;
+    }
+    SDL_Surface* copy = SDL_CreateSurface(surface->w, surface->h, surface->format);
+    if (!copy)
+    {
+        return;
+    }
+    if (!SDL_BlitSurface(surface, nullptr, copy, nullptr))
+    {
+        SDL_DestroySurface(copy);
+        return;
+    }
+    uiCommands.emplace_back(UiSurfaceCommand{ std::shared_ptr<SDL_Surface>(copy, SDL_DestroySurface), x, y, alpha });
+}
+
+static SDL_FRect GetViewportRect(int x, int y, int w, int h)
+{
+    const float scale = std::min((float)RESOLUTIONX / (CENTER_X * 2), (float)RESOLUTIONY / (CENTER_Y * 2));
+    const float offsetX = (RESOLUTIONX - CENTER_X * 2 * scale) / 2.0f;
+    const float offsetY = (RESOLUTIONY - CENTER_Y * 2 * scale) / 2.0f;
+    return { offsetX + x * scale, offsetY + y * scale, w * scale, h * scale };
+}
 
 // ---- 内部辅助函数 ----
 
@@ -618,13 +701,25 @@ void DrawRectangle(SDL_Surface* sur, int x, int y, int w, int h,
     }
 
     SDL_Rect dst = { x, y, 0, 0 };
-    SDL_BlitSurface(tempscr, nullptr, sur, &dst);
+    if (drawingUi && sur == screen)
+    {
+        QueueUiSurface(tempscr, x, y);
+    }
+    else
+    {
+        SDL_BlitSurface(tempscr, nullptr, sur, &dst);
+    }
     SDL_DestroySurface(tempscr);
 }
 
 void DrawRectangleWithoutFrame(SDL_Surface* sur, int x, int y, int w, int h,
     uint32_t colorin, int alpha)
 {
+    if (drawingUi && sur == screen)
+    {
+        uiCommands.emplace_back(UiRectangleCommand{ x, y, w, h, colorin, colorin, alpha });
+        return;
+    }
     if (!sur)
     {
         return;
@@ -985,6 +1080,11 @@ int utf8follow(char c1)
 
 void DrawText(const std::string& word, int x_pos, int y_pos, uint32_t color)
 {
+    if (drawingUi && !word.empty())
+    {
+        uiCommands.emplace_back(UiTextCommand{ word, x_pos, y_pos, color });
+        return;
+    }
     SDL_Surface* sur = screen;
     if (!sur || word.empty())
     {
@@ -1179,9 +1279,96 @@ void UpdateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
 
     if (scr1 == screen)
     {
-        void* p = (void*)((uintptr_t)screen->pixels + y * screen->pitch + x * 4);
-        SDL_UpdateTexture(screenTex, &dest, p, screen->pitch);
-        SDL_RenderTexture(render, screenTex, nullptr, nullptr);
+        SDL_UpdateTexture(screenTex, nullptr, screen->pixels, screen->pitch);
+        const SDL_FRect sceneDestination = GetViewportRect(0, 0, CENTER_X * 2, CENTER_Y * 2);
+        SDL_SetRenderDrawColor(render, 0, 0, 0, 255);
+        SDL_RenderClear(render);
+        SDL_RenderTexture(render, screenTex, nullptr, &sceneDestination);
+
+        for (const UiCommand& command : uiCommands)
+        {
+            std::visit([&](const auto& value)
+                {
+                    using Command = std::decay_t<decltype(value)>;
+                    if constexpr (std::is_same_v<Command, UiRectangleCommand>)
+                    {
+                        uint8_t red, green, blue;
+                        SDL_GetRGB(value.fillColor, SDL_GetPixelFormatDetails(screen->format), SDL_GetSurfacePalette(screen), &red, &green, &blue);
+                        SDL_SetRenderDrawBlendMode(render, SDL_BLENDMODE_BLEND);
+                        SDL_SetRenderDrawColor(render, red, green, blue, (uint8_t)(value.alpha * 255 / 100));
+                        const SDL_FRect rectangle = GetViewportRect(value.x, value.y, value.w + 1, value.h + 1);
+                        SDL_RenderFillRect(render, &rectangle);
+                    }
+                    else if constexpr (std::is_same_v<Command, UiTextCommand>)
+                    {
+                        int textX = value.x;
+                        const std::string text = SIMPLE == 1 ? Traditional2Simplified(value.text) : value.text;
+                        uint8_t red, green, blue;
+                        SDL_GetRGB(value.color, SDL_GetPixelFormatDetails(screen->format), SDL_GetSurfacePalette(screen), &red, &green, &blue);
+                        const float scale = std::min((float)RESOLUTIONX / (CENTER_X * 2), (float)RESOLUTIONY / (CENTER_Y * 2));
+                        const float chineseFontSize = std::max(1.0f, std::round(CHINESE_FONT_SIZE * scale));
+                        const float englishFontSize = std::max(1.0f, std::round(ENGLISH_FONT_SIZE * scale));
+                        TTF_Font* chineseFont = TTF_OpenFont(checkFileName(CHINESE_FONT).c_str(), chineseFontSize);
+                        TTF_Font* englishFont = TTF_OpenFont(checkFileName(ENGLISH_FONT).c_str(), englishFontSize);
+                        for (size_t index = 0; index < text.size();)
+                        {
+                            const uint8_t first = (uint8_t)text[index];
+                            const int characterLength = utf8follow((char)first);
+                            if (first <= 32 || index + characterLength > text.size())
+                            {
+                                textX += 10;
+                                index++;
+                                continue;
+                            }
+                            TTF_Font* font = first < 128 ? englishFont : chineseFont;
+                            if (!font)
+                            {
+                                index += characterLength;
+                                continue;
+                            }
+                            SDL_Color textColor = { red, green, blue, 255 };
+                            SDL_Surface* glyph = TTF_RenderText_Blended(font, text.data() + index, characterLength, textColor);
+                            if (glyph)
+                            {
+                                SDL_Texture* texture = SDL_CreateTextureFromSurface(render, glyph);
+                                if (texture)
+                                {
+                                    SDL_FRect destination = GetViewportRect(textX, value.y + (first < 128 ? 2 : 0), 0, 0);
+                                    destination.w = (float)glyph->w;
+                                    destination.h = (float)glyph->h;
+                                    SDL_RenderTexture(render, texture, nullptr, &destination);
+                                    SDL_DestroyTexture(texture);
+                                }
+                                SDL_DestroySurface(glyph);
+                            }
+                            textX += first < 128 ? 10 : 20;
+                            index += characterLength;
+                        }
+                        if (englishFont)
+                        {
+                            TTF_CloseFont(englishFont);
+                        }
+                        if (chineseFont)
+                        {
+                            TTF_CloseFont(chineseFont);
+                        }
+                    }
+                    else
+                    {
+                        SDL_Texture* texture = SDL_CreateTextureFromSurface(render, value.surface.get());
+                        if (!texture)
+                        {
+                            return;
+                        }
+                        SDL_SetTextureScaleMode(texture, SMOOTH >= 2 ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+                        SDL_SetTextureAlphaMod(texture, (uint8_t)(value.alpha * 255 / 100));
+                        const SDL_FRect destination = GetViewportRect(value.x, value.y, value.surface->w, value.surface->h);
+                        SDL_RenderTexture(render, texture, nullptr, &destination);
+                        SDL_DestroyTexture(texture);
+                    }
+                },
+                command);
+        }
         SDL_RenderPresent(render);
     }
 }
@@ -1224,8 +1411,20 @@ void SDL_GetMouseState2(int& x, int& y)
 {
     float fx, fy;
     SDL_GetMouseState(&fx, &fy);
-    x = (int)(fx * screen->w / RESOLUTIONX + 0.5f);
-    y = (int)(fy * screen->h / RESOLUTIONY + 0.5f);
+    WindowToLogicalPosition(fx, fy, x, y);
+}
+
+void WindowToLogicalPosition(float windowX, float windowY, int& x, int& y)
+{
+    const SDL_FRect viewport = GetViewportRect(0, 0, CENTER_X * 2, CENTER_Y * 2);
+    if (viewport.w <= 0.0f || viewport.h <= 0.0f)
+    {
+        x = 0;
+        y = 0;
+        return;
+    }
+    x = (int)((windowX - viewport.x) * screen->w / viewport.w + 0.5f);
+    y = (int)((windowY - viewport.y) * screen->h / viewport.h + 0.5f);
 }
 
 void GetMousePosition(int& x, int& y, int x0, int y0, int yp)
@@ -1277,10 +1476,14 @@ uint32_t inVirtualKey(int x, int y, uint32_t& key)
 
     // Tab区域1: 右下角 200x200（与Pascal版一致）
     if (InRegion(x, y, CENTER_X * 2 - 200, CENTER_Y * 2 - 200, 200, 200))
+    {
         result = SDLK_TAB;
+    }
     // Tab区域2: 十字键左侧+下方大区域
     if (InRegion(x, y, 0, crossY, keySize * 2 + crossX, CENTER_Y * 2 - crossY))
+    {
         result = SDLK_TAB;
+    }
     // Up button
     if (InRegion(x, y, crossX, crossY, keySize, keySize))
     {
@@ -1556,19 +1759,39 @@ int AngleToDirection(double y, double x)
     const double angleregion = M_PI / 4;
     int result = 0;
     if (fabs(angle + M_PI / 8) < angleregion)
+    {
         result = SDLK_RIGHT;
+    }
     if (fabs(angle - M_PI * 3 / 8) < angleregion)
+    {
         result = SDLK_UP;
+    }
     if (fabs(angle - M_PI * 7 / 8) < angleregion || angle < -M_PI * 7 / 8)
+    {
         result = SDLK_LEFT;
+    }
     if (fabs(angle + M_PI * 5 / 8) < angleregion)
+    {
         result = SDLK_DOWN;
+    }
     if (ScreenRotate == 1)
     {
-        if      (result == SDLK_UP)    result = SDLK_LEFT;
-        else if (result == SDLK_DOWN)  result = SDLK_RIGHT;
-        else if (result == SDLK_LEFT)  result = SDLK_DOWN;
-        else if (result == SDLK_RIGHT) result = SDLK_UP;
+        if (result == SDLK_UP)
+        {
+            result = SDLK_LEFT;
+        }
+        else if (result == SDLK_DOWN)
+        {
+            result = SDLK_RIGHT;
+        }
+        else if (result == SDLK_LEFT)
+        {
+            result = SDLK_DOWN;
+        }
+        else if (result == SDLK_RIGHT)
+        {
+            result = SDLK_UP;
+        }
     }
     return result;
 }

@@ -14,6 +14,26 @@
 
 // ---- 贴图绘制包装 ----
 
+static void QueueUiRlePicture(const char* colorPanel, int num, int px, int py,
+    const int* index, const uint8_t* picture, int shadow, int alpha,
+    uint32_t mixColor, int mixAlpha)
+{
+    int width, height, xs, ys;
+    GetPicSize(num, index, picture, width, height, xs, ys);
+    SDL_Surface* image = SDL_CreateSurface(width + 1, height + 1,
+        SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
+    if (!image)
+    {
+        return;
+    }
+    SDL_FillSurfaceRect(image, nullptr, 0);
+    DrawRLE8Pic(colorPanel, num, xs - 1, ys - 1, index, picture,
+        nullptr, image, image->w, image->h, 0, shadow, 0,
+        nullptr, nullptr, 0, 0, 0, 0, mixColor, mixAlpha);
+    QueueUiSurface(image, px - xs + 1, py - ys + 1, alpha == 0 ? 100 : 100 - alpha);
+    SDL_DestroySurface(image);
+}
+
 void DrawTitlePic(int num, int px, int py)
 {
     // 主标题图使用 smp 贴图
@@ -21,8 +41,15 @@ void DrawTitlePic(int num, int px, int py)
     {
         return;
     }
-    DrawRLE8Pic((const char*)ACol, num, px, py, TitleIdx.data(), TitlePic.data(),
-        nullptr, nullptr, 0, 0, 0, 0, 0);
+    if (IsUiDrawing())
+    {
+        QueueUiRlePicture((const char*)ACol, num, px, py, TitleIdx.data(), TitlePic.data(), 0, 0, 0, 0);
+    }
+    else
+    {
+        DrawRLE8Pic((const char*)ACol, num, px, py, TitleIdx.data(), TitlePic.data(),
+            nullptr, nullptr, 0, 0, 0, 0, 0);
+    }
 }
 
 void DrawMPic(int num, int px, int py)
@@ -201,17 +228,31 @@ void DrawHeadPic(int num, int px, int py, int shadow, int alpha, int depth, uint
         }
         if (image)
         {
-            SDL_Rect dest = { px, py - 60, image->w, image->h };
-            SDL_BlitSurface(image, nullptr, screen, &dest);
+            if (IsUiDrawing())
+            {
+                QueueUiSurface(image, px, py - 60);
+            }
+            else
+            {
+                SDL_Rect dest = { px, py - 60, image->w, image->h };
+                SDL_BlitSurface(image, nullptr, screen, &dest);
+            }
         }
     }
     else
     {
         if (num >= 0 && num < HPicAmount && !HPic.empty())
         {
-            DrawRLE8Pic((const char*)ACol1, num, px, py, HIdx.data(), HPic.data(),
-                nullptr, nullptr, 0, 0, 0, shadow, alpha,
-                nullptr, nullptr, 0, 0, 0, depth, mixColor, mixAlpha);
+            if (IsUiDrawing())
+            {
+                QueueUiRlePicture((const char*)ACol1, num, px, py, HIdx.data(), HPic.data(), shadow, alpha, mixColor, mixAlpha);
+            }
+            else
+            {
+                DrawRLE8Pic((const char*)ACol1, num, px, py, HIdx.data(), HPic.data(),
+                    nullptr, nullptr, 0, 0, 0, shadow, alpha,
+                    nullptr, nullptr, 0, 0, 0, depth, mixColor, mixAlpha);
+            }
         }
     }
 }
@@ -241,13 +282,28 @@ void DrawIPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor,
         }
         if (image)
         {
-            SDL_Rect dest = { px, py, image->w, image->h };
-            SDL_BlitSurface(image, nullptr, screen, &dest);
+            if (IsUiDrawing())
+            {
+                QueueUiSurface(image, px, py);
+            }
+            else
+            {
+                SDL_Rect dest = { px, py, image->w, image->h };
+                SDL_BlitSurface(image, nullptr, screen, &dest);
+            }
         }
     }
     else
     {
-        DrawMPic(ITEM_BEGIN_PIC + num, px, py, shadow, alpha, mixColor, mixAlpha);
+        const int picNum = ITEM_BEGIN_PIC + num;
+        if (IsUiDrawing() && picNum >= 0 && picNum < MPicAmount && !MPic.empty())
+        {
+            QueueUiRlePicture((const char*)ACol, picNum, px, py, MIdx.data(), MPic.data(), shadow, alpha, mixColor, mixAlpha);
+        }
+        else
+        {
+            DrawMPic(picNum, px, py, shadow, alpha, mixColor, mixAlpha);
+        }
     }
 }
 
@@ -388,15 +444,19 @@ void GetPicSize(int num, const int* pidx, const uint8_t* ppic, int& w, int& h, i
     ys = *(int16_t*)(p + 6);
 }
 
+static void DrawSubSceneNames();
+static void DrawBattleHealthBars();
+
 // ---- 主绘制调度 ----
 
 void Redraw()
 {
+    BeginBaseDrawing();
     switch (Where)
     {
     case 0: DrawMMap(); break;
     case 1: DrawScene(); break;
-    case 2: DrawBField(); break;
+    case 2: DrawBField(0); break;
     case 3:
         SDL_FillSurfaceRect(screen, nullptr, 0xff000000);
         display_img("resource/open.png", OpenPicPosition.x, OpenPicPosition.y);
@@ -407,10 +467,20 @@ void Redraw()
         display_img("resource/dead.png", OpenPicPosition.x, OpenPicPosition.y);
         break;
     }
+    BeginUiDrawing();
+    if (Where == 2)
+    {
+        DrawBattleHud();
+    }
 }
 
 void RecordFreshScreen(int x, int y, int w, int h)
 {
+    if (IsUiDrawing())
+    {
+        RecordUiSnapshot();
+        return;
+    }
     if (!screen || !freshscreen)
     {
         return;
@@ -429,6 +499,11 @@ void RecordFreshScreen(int x, int y, int w, int h)
 
 void LoadFreshScreen(int x, int y, int w, int h)
 {
+    if (IsUiDrawing())
+    {
+        RestoreUiSnapshot();
+        return;
+    }
     if (!screen || !freshscreen)
     {
         return;
@@ -453,6 +528,7 @@ void DrawMMap()
     {
         return;
     }
+    BeginBaseDrawing();
     SDL_FillSurfaceRect(screen, nullptr, 0);
 
     const int MAX_BUILD = 2001;
@@ -538,38 +614,42 @@ void DrawMMap()
         DrawMPic(BuildArray[i].b, pos.x, pos.y);
     }
 
-    if (SHOW_SUBSCENE_NAME != 0)
-    {
-        for (int snum = 0; snum < SceneAmount; snum++)
-        {
-            int sx = Rscene[snum].MainEntranceX1;
-            int sy = Rscene[snum].MainEntranceY1;
-            if (sx < 0 || sx >= 480 || sy < 0 || sy >= 480)
-            {
-                continue;
-            }
-
-            TPosition pos = GetPositionOnScreen(sx, sy, Mx, My);
-            std::string name = cp950toutf8(Rscene[snum].Name);
-            if (DrawLength(name) <= 0)
-            {
-                continue;
-            }
-            int nameWidth = DrawLength(name) * 10 + 7;
-            int nameX = pos.x - nameWidth / 2 + 18;
-            int nameY = pos.y - 26;
-
-            if (nameX + nameWidth < 0 || nameX >= CENTER_X * 2 || nameY + 28 < 0 || nameY >= CENTER_Y * 2)
-            {
-                continue;
-            }
-
-            DrawTextWithRectNoUpdate(name, nameX, nameY, nameWidth, ColColor(5), ColColor(7));
-        }
-    }
-
     DrawClouds();
     DrawVirtualKey();
+    BeginUiDrawing();
+    DrawSubSceneNames();
+}
+
+static void DrawSubSceneNames()
+{
+    if (SHOW_SUBSCENE_NAME == 0)
+    {
+        return;
+    }
+    for (int snum = 0; snum < SceneAmount; snum++)
+    {
+        int sx = Rscene[snum].MainEntranceX1;
+        int sy = Rscene[snum].MainEntranceY1;
+        if (sx < 0 || sx >= 480 || sy < 0 || sy >= 480)
+        {
+            continue;
+        }
+
+        TPosition pos = GetPositionOnScreen(sx, sy, Mx, My);
+        std::string name = cp950toutf8(Rscene[snum].Name);
+        if (DrawLength(name) <= 0)
+        {
+            continue;
+        }
+        int nameWidth = DrawLength(name) * 10 + 7;
+        int nameX = pos.x - nameWidth / 2 + 18;
+        int nameY = pos.y - 26;
+        if (nameX + nameWidth < 0 || nameX >= CENTER_X * 2 || nameY + 28 < 0 || nameY >= CENTER_Y * 2)
+        {
+            continue;
+        }
+        DrawTextWithRectNoUpdate(name, nameX, nameY, nameWidth, ColColor(5), ColColor(7));
+    }
 }
 
 // ---- 场景绘制 ----
@@ -592,6 +672,7 @@ TPosition CalLTPosOnImageByCenter(int cx, int cy)
 
 void DrawScene()
 {
+    BeginBaseDrawing();
     if (CurEvent < 0)
     {
         DrawSceneWithoutRole(Sx, Sy);
@@ -614,6 +695,7 @@ void DrawScene()
         }
     }
     DrawVirtualKey();
+    BeginUiDrawing();
 }
 
 void DrawSceneWithoutRole()
@@ -982,11 +1064,12 @@ void DrawBField(int needProgress)
             }
         }
     }
+    DrawVirtualKey();
     if (needProgress == 1)
     {
-        DrawProgress();
+        BeginUiDrawing();
+        DrawBattleHud();
     }
-    DrawVirtualKey();
 }
 
 void DrawBfieldWithoutRole()
@@ -995,6 +1078,7 @@ void DrawBfieldWithoutRole()
     {
         return;
     }
+    BeginBaseDrawing();
     LoadBfieldPart(Bx, By);
 }
 
@@ -1028,29 +1112,46 @@ void DrawRoleOnBfield(int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
         }
         DrawFPic(headnum, num, pos.x, pos.y, 0, alpha_, depth, mixColor, mixAlpha);
     }
-    if (SHOW_BATTLE_HP != 0)
+}
+
+static void DrawBattleHealthBars()
+{
+    if (!IsUiDrawing() || SHOW_BATTLE_HP == 0)
     {
-        // HP bar above head
-        int maxHP = Rrole[rnum].MaxHP;
-        int curHP = Rrole[rnum].CurrentHP;
-        if (maxHP > 0)
+        return;
+    }
+    for (int roleIdx = 0; roleIdx < BRoleAmount; roleIdx++)
+    {
+        if (Brole[roleIdx].Dead != 0)
         {
-            int hpAlpha = 100 - mixAlpha;
-            if (hpAlpha > 0)
-            {
-                int bx = pos.x - 10, by = pos.y - 52;
-                DrawRectangleWithoutFrame(screen, bx, by, 20, 4, 0, hpAlpha);
-                int fw = 20 * curHP / maxHP;
-                if (fw < 0) fw = 0;
-                if (fw > 20) fw = 20;
-                if (fw > 0)
-                {
-                    uint32_t bc = (Brole[roleIdx].Team == 0) ? ColColor(0x30) : ColColor(0x14);
-                    DrawRectangleWithoutFrame(screen, bx, by, fw, 4, bc, hpAlpha);
-                }
-            }
+            continue;
+        }
+        int maxHP = Rrole[Brole[roleIdx].rnum].MaxHP;
+        if (maxHP <= 0)
+        {
+            continue;
+        }
+        TPosition pos = GetPositionOnScreen(Brole[roleIdx].X, Brole[roleIdx].Y, Bx, By);
+        int bx = pos.x - 10;
+        int by = pos.y - 52;
+        DrawRectangleWithoutFrame(screen, bx, by, 20, 4, 0, 100);
+        int fillWidth = std::clamp(20 * Rrole[Brole[roleIdx].rnum].CurrentHP / maxHP, 0, 20);
+        if (fillWidth > 0)
+        {
+            uint32_t color = Brole[roleIdx].Team == 0 ? ColColor(0x30) : ColColor(0x14);
+            DrawRectangleWithoutFrame(screen, bx, by, fillWidth, 4, color, 100);
         }
     }
+}
+
+void DrawBattleHud()
+{
+    if (!IsUiDrawing())
+    {
+        return;
+    }
+    DrawBattleHealthBars();
+    DrawProgress();
 }
 
 void InitialBFieldImage()
@@ -1209,29 +1310,11 @@ void DrawBFieldWithCursor(int step)
                     }
                     DrawFPic(headnum, num, pos.x, pos.y, 0, 75, depth, mixcolor, mixalpha);
                 }
-                if (SHOW_BATTLE_HP != 0)
-                {
-                    // HP bar above head
-                    int maxHP = Rrole[rnum].MaxHP;
-                    int curHP = Rrole[rnum].CurrentHP;
-                    if (maxHP > 0)
-                    {
-                        int bx = pos.x - 10, by = pos.y - 52;
-                        DrawRectangleWithoutFrame(screen, bx, by, 20, 4, 0, 100);
-                        int fw = 20 * curHP / maxHP;
-                        if (fw < 0) fw = 0;
-                        if (fw > 20) fw = 20;
-                        if (fw > 0)
-                        {
-                            uint32_t bc = (Brole[bnum2].Team == 0) ? ColColor(0x30) : ColColor(0x14);
-                            DrawRectangleWithoutFrame(screen, bx, by, fw, 4, bc, 100);
-                        }
-                    }
-                }
             }
         }
     }
-    DrawProgress();
+    BeginUiDrawing();
+    DrawBattleHud();
     DrawVirtualKey();
 }
 
@@ -1254,7 +1337,8 @@ void DrawBFieldWithEft(int Epicnum)
             }
         }
     }
-    DrawProgress();
+    BeginUiDrawing();
+    DrawBattleHud();
 }
 
 // Pascal overload 2: 带帧范围 DrawBFieldWithEft(Epicnum, beginpic, endpic, bnum, mixColor)
@@ -1280,7 +1364,8 @@ void DrawBFieldWithEft(int Epicnum, int beginpic, int endpic, int bnum, uint32_t
             }
         }
     }
-    DrawProgress();
+    BeginUiDrawing();
+    DrawBattleHud();
 }
 
 // Pascal overload 3: 完整效果 DrawBFieldWithEft(Epicnum, beginpic, endpic, curlevel, bnum, forteam, flash, mixColor)
@@ -1333,7 +1418,8 @@ void DrawBFieldWithEft(int Epicnum, int beginpic, int endpic, int curlevel, int 
             }
         }
     }
-    DrawProgress();
+    BeginUiDrawing();
+    DrawBattleHud();
 }
 
 // 画带人物动作的战场
@@ -1355,7 +1441,8 @@ void DrawBFieldWithAction(int bnum, int Apicnum)
             }
         }
     }
-    DrawProgress();
+    BeginUiDrawing();
+    DrawBattleHud();
 }
 
 // ---- 云、进度条、虚拟按键 ----
@@ -1378,6 +1465,10 @@ void DrawProgress()
 {
     // 绘制半即时制进度条 - 匹配Pascal版
     if (SEMIREAL != 1)
+    {
+        return;
+    }
+    if (!IsUiDrawing())
     {
         return;
     }
@@ -1408,11 +1499,10 @@ void DrawProgress()
         {
             if (Brole[range[i]].Dead == 0)
             {
-                SDL_Rect dest = { p[i] + x, y, 0, 0 };
                 int bhead = Brole[range[i]].BHead;
                 if (bhead >= 0 && bhead < (int)BHead.size() && BHead[bhead])
                 {
-                    SDL_BlitSurface(BHead[bhead], nullptr, screen, &dest);
+                    QueueUiSurface(BHead[bhead], p[i] + x, y);
                 }
             }
         }

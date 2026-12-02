@@ -72,10 +72,18 @@ void DrawBig5ShadowText(const char* word, int x_pos, int y_pos, uint32_t color1,
 void DrawTextWithRect(const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2);
 void DrawTextWithRectNoUpdate(const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2);
 
+void BeginBaseDrawing();
+void BeginUiDrawing();
+bool IsUiDrawing();
+void RecordUiSnapshot();
+void RestoreUiSnapshot();
+void QueueUiSurface(SDL_Surface* surface, int x, int y, int alpha = 100);
+
 // 系统
 void ChangeCol();
 void UpdateScreen(SDL_Surface* scr1, int x, int y, int w, int h);
 void SDL_GetMouseState2(int& x, int& y);
+void WindowToLogicalPosition(float windowX, float windowY, int& x, int& y);
 void ResizeWindow(int w, int h);
 void SwitchFullscreen();
 void QuitConfirm();
@@ -112,4 +120,3 @@ std::string checkFileName(const std::string& f);
 bool InRegion(int x1, int y1, int x, int y, int w, int h);
 
 bool EventFilter(void* p, SDL_Event* e);
-

@@ -143,28 +143,11 @@ static void MenuSettings()
         }
     };
 
-    SDL_Surface* settingsBackground = nullptr;
-    if (screen)
-    {
-        settingsBackground = SDL_CreateSurface(settingsMenuW + 1, settingsMenuH,
-            SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
-        if (settingsBackground)
-        {
-            SDL_Rect src = { settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH };
-            SDL_Rect dst = { 0, 0, settingsMenuW + 1, settingsMenuH };
-            SDL_BlitSurface(screen, &src, settingsBackground, &dst);
-        }
-    }
+    RecordFreshScreen();
 
-    auto RestoreSettingsBackground = [&]()
+    auto RestoreSettingsBackground = []()
     {
-        if (!screen || !settingsBackground)
-        {
-            return;
-        }
-        SDL_Rect src = { 0, 0, settingsMenuW + 1, settingsMenuH };
-        SDL_Rect dst = { settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH };
-        SDL_BlitSurface(settingsBackground, &src, screen, &dst);
+        LoadFreshScreen();
     };
 
     auto ShowSettingsMenu = [&](int menu)
@@ -275,10 +258,8 @@ static void MenuSettings()
             }
             if (event.button.button == SDL_BUTTON_LEFT)
             {
-                float sx = (float)RESOLUTIONX / screen->w;
-                float sy = (float)RESOLUTIONY / screen->h;
-                int emx = (int)(event.button.x / sx);
-                int emy = (int)(event.button.y / sy);
+                int emx, emy;
+                WindowToLogicalPosition(event.button.x, event.button.y, emx, emy);
                 if (emx > settingsMenuX && emx < settingsMenuX + settingsMenuW && emy > settingsMenuY && emy < settingsMenuY + settingsMenuH)
                 {
                     i = (emy - settingsMenuY - 2) / 22;
@@ -317,10 +298,8 @@ static void MenuSettings()
             continue;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = (float)RESOLUTIONX / screen->w;
-            float sy = (float)RESOLUTIONY / screen->h;
-            int emx = (int)(event.motion.x / sx);
-            int emy = (int)(event.motion.y / sy);
+            int emx, emy;
+            WindowToLogicalPosition(event.motion.x, event.motion.y, emx, emy);
             if (emx >= settingsMenuX && emx < settingsMenuX + settingsMenuW && emy > settingsMenuY && emy < settingsMenuY + settingsMenuH)
             {
                 int next = (emy - settingsMenuY - 2) / 22;
@@ -430,10 +409,6 @@ static void MenuSettings()
     }
 
     RestoreSettingsBackground();
-    if (settingsBackground)
-    {
-        SDL_DestroySurface(settingsBackground);
-    }
     UpdateScreen(screen, settingsMenuX, settingsMenuY, settingsMenuW + 1, settingsMenuH);
 }
 
@@ -835,9 +810,17 @@ void Start()
     int x = TitlePosition.x, y = TitlePosition.y;
     int menu = 0;
     Redraw();
-    DrawTitlePic(0, x, y);
-    DrawTitlePic(menu + 1, x, y + menu * 20);
-    UpdateScreen(screen, 0, 0, screen->w, screen->h);
+    RecordFreshScreen();
+
+    auto ShowTitleMenu = [&]()
+    {
+        LoadFreshScreen();
+        DrawTitlePic(0, x, y);
+        DrawTitlePic(menu + 1, x, y + menu * 20);
+        UpdateScreen(screen, 0, 0, screen->w, screen->h);
+    };
+
+    ShowTitleMenu();
 
     bool selected = false;
     while (SDL_WaitEvent(&event))
@@ -858,9 +841,8 @@ void Start()
                     menu = 2;
                 }
                 Redraw();
-                DrawTitlePic(0, x, y);
-                DrawTitlePic(menu + 1, x, y + menu * 20);
-                UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                RecordFreshScreen();
+                ShowTitleMenu();
             }
             if (event.key.key == SDLK_DOWN)
             {
@@ -870,16 +852,15 @@ void Start()
                     menu = 0;
                 }
                 Redraw();
-                DrawTitlePic(0, x, y);
-                DrawTitlePic(menu + 1, x, y + menu * 20);
-                UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                RecordFreshScreen();
+                ShowTitleMenu();
             }
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
             if (event.button.button == SDL_BUTTON_LEFT)
             {
-                int mx = (int)(event.button.x / ((float)RESOLUTIONX / screen->w));
-                int my = (int)(event.button.y / ((float)RESOLUTIONY / screen->h));
+                int mx, my;
+                WindowToLogicalPosition(event.button.x, event.button.y, mx, my);
                 if (mx > x && mx < x + 80 && my > y && my < y + 60)
                 {
                     selected = true;
@@ -889,17 +870,15 @@ void Start()
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            int mx = (int)(event.motion.x / ((float)RESOLUTIONX / screen->w));
-            int my = (int)(event.motion.y / ((float)RESOLUTIONY / screen->h));
+            int mx, my;
+            WindowToLogicalPosition(event.motion.x, event.motion.y, mx, my);
             if (mx > x && mx < x + 80 && my > y && my < y + 60)
             {
                 int menup = menu;
                 menu = (my - y) / 20;
                 if (menu != menup)
                 {
-                    DrawTitlePic(0, x, y);
-                    DrawTitlePic(menu + 1, x, y + menu * 20);
-                    UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                    ShowTitleMenu();
                 }
             }
             break;
@@ -939,9 +918,8 @@ void Start()
                 break;
             }
             Redraw();
-            DrawTitlePic(0, x, y);
-            DrawTitlePic(menu + 1, x, y + menu * 20);
-            UpdateScreen(screen, 0, 0, screen->w, screen->h);
+            RecordFreshScreen();
+            ShowTitleMenu();
             selected = false;
         }
     }
@@ -993,7 +971,8 @@ bool InitialRole()
 
         Redraw();
         int key = 0;
-        do {
+        do
+        {
             if (MODVersion != 21)
             {
                 Rrole[0].MaxHP = 25 + rand() % 26;
@@ -3112,10 +3091,8 @@ int CommonMenu(int x, int y, int w, int max, int default_, const std::string men
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = (float)RESOLUTIONX / screen->w;
-            float sy = (float)RESOLUTIONY / screen->h;
-            int emx = (int)(event.motion.x / sx);
-            int emy = (int)(event.motion.y / sy);
+            int emx, emy;
+            WindowToLogicalPosition(event.motion.x, event.motion.y, emx, emy);
             if (emx >= x && emx < x + w && emy > y && emy < y + menuH)
             {
                 int menup = menu;
@@ -3203,10 +3180,8 @@ int CommonMenu2(int x, int y, int w, const std::string menuString[])
             }
             if (event.button.button == SDL_BUTTON_LEFT)
             {
-                float sx = (float)RESOLUTIONX / screen->w;
-                float sy = (float)RESOLUTIONY / screen->h;
-                int emx = (int)(event.button.x / sx);
-                int emy = (int)(event.button.y / sy);
+                int emx, emy;
+                WindowToLogicalPosition(event.button.x, event.button.y, emx, emy);
                 if (emx >= x && emx < x + w && emy > y && emy < y + 29)
                 {
                     return FinishCommonMenu2(menu);
@@ -3215,10 +3190,8 @@ int CommonMenu2(int x, int y, int w, const std::string menuString[])
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = (float)RESOLUTIONX / screen->w;
-            float sy = (float)RESOLUTIONY / screen->h;
-            int emx = (int)(event.motion.x / sx);
-            int emy = (int)(event.motion.y / sy);
+            int emx, emy;
+            WindowToLogicalPosition(event.motion.x, event.motion.y, emx, emy);
             if (emx >= x && emx < x + w && emy > y && emy < y + 29)
             {
                 int menup = menu;
@@ -3368,10 +3341,8 @@ int CommonScrollMenu(int x, int y, int w, int max, int maxshow, const std::strin
             }
             if (event.button.button == SDL_BUTTON_LEFT)
             {
-                float sx = (float)RESOLUTIONX / screen->w;
-                float sy = (float)RESOLUTIONY / screen->h;
-                int emx = (int)(event.button.x / sx);
-                int emy = (int)(event.button.y / sy);
+                int emx, emy;
+                WindowToLogicalPosition(event.button.x, event.button.y, emx, emy);
                 if (emx >= x && emx < x + w && emy > y && emy < y + max * 22 + 29)
                 {
                     return FinishCommonScrollMenu(menu);
@@ -3416,10 +3387,8 @@ int CommonScrollMenu(int x, int y, int w, int max, int maxshow, const std::strin
             break;
         case SDL_EVENT_MOUSE_MOTION:
         {
-            float sx = (float)RESOLUTIONX / screen->w;
-            float sy = (float)RESOLUTIONY / screen->h;
-            int emx = (int)(event.motion.x / sx);
-            int emy = (int)(event.motion.y / sy);
+            int emx, emy;
+            WindowToLogicalPosition(event.motion.x, event.motion.y, emx, emy);
             if (emx >= x && emx < x + w && emy > y && emy < y + max * 22 + 29)
             {
                 int menup = menu;
@@ -4159,130 +4128,105 @@ bool MenuItem()
 
             auto RunItemMenu = [&]()
             {
-            while (SDL_WaitEvent(&event))
-            {
-                CheckBasicEvent();
-                switch (event.type)
+                while (SDL_WaitEvent(&event))
                 {
-                case SDL_EVENT_KEY_DOWN:
-                    if (event.key.key == SDLK_DOWN)
+                    CheckBasicEvent();
+                    switch (event.type)
                     {
-                        y++;
-                        if (y < 0)
+                    case SDL_EVENT_KEY_DOWN:
+                        if (event.key.key == SDLK_DOWN)
                         {
-                            y = 0;
-                        }
-                        if (y >= row)
-                        {
-                            if (ItemList[atlu + col * row] >= 0)
-                            {
-                                atlu += col;
-                            }
-                            y = row - 1;
-                        }
-                        ShowMenuItem();
-                        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                    }
-                    if (event.key.key == SDLK_UP)
-                    {
-                        y--;
-                        if (y < 0)
-                        {
-                            y = 0;
-                            if (atlu > 0)
-                            {
-                                atlu -= col;
-                            }
-                        }
-                        ShowMenuItem();
-                        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                    }
-                    if (event.key.key == SDLK_PAGEDOWN)
-                    {
-                        atlu += col * row;
-                        if (y < 0)
-                        {
-                            y = 0;
-                        }
-                        if (ItemList[atlu + col * row] < 0 && iamount > col * row)
-                        {
-                            y = y - (iamount - atlu) / col - 1 + row;
-                            atlu = (iamount / col - row + 1) * col;
-                            if (y >= row)
-                            {
-                                y = row - 1;
-                            }
-                        }
-                        ShowMenuItem();
-                        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                    }
-                    if (event.key.key == SDLK_PAGEUP)
-                    {
-                        atlu -= col * row;
-                        if (atlu < 0)
-                        {
-                            y += atlu / col;
-                            atlu = 0;
+                            y++;
                             if (y < 0)
                             {
                                 y = 0;
                             }
-                        }
-                        ShowMenuItem();
-                        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                    }
-                    if (event.key.key == SDLK_RIGHT)
-                    {
-                        x++;
-                        if (x >= col)
-                        {
-                            x = 0;
-                        }
-                        ShowMenuItem();
-                        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                    }
-                    if (event.key.key == SDLK_LEFT)
-                    {
-                        x--;
-                        if (x < 0)
-                        {
-                            x = col - 1;
-                        }
-                        ShowMenuItem();
-                        UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                    }
-                    break;
-                case SDL_EVENT_KEY_UP:
-                    if (event.key.key == SDLK_ESCAPE)
-                    {
-                        return;
-                    }
-                    if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
-                    {
-                        int sel_idx = y * col + x + atlu;
-                        if (ItemList[sel_idx] >= 0)
-                        {
-                            CurItem = RItemList[ItemList[sel_idx]].Number;
-                            if (Where != 2 && CurItem >= 0)
+                            if (y >= row)
                             {
-                                UseItem(CurItem);
+                                if (ItemList[atlu + col * row] >= 0)
+                                {
+                                    atlu += col;
+                                }
+                                y = row - 1;
                             }
+                            ShowMenuItem();
+                            UpdateScreen(screen, 0, 0, screen->w, screen->h);
                         }
-                        return;
-                    }
-                    break;
-                case SDL_EVENT_MOUSE_BUTTON_UP:
-                    if (event.button.button == SDL_BUTTON_RIGHT)
-                    {
-                        return;
-                    }
-                    if (event.button.button == SDL_BUTTON_LEFT)
-                    {
-                        // 手机触屏防误触: TouchWalk关闭时(防误触模式)鼠标点击无效，仅虚拟按键可操作
-                        if (CellPhone != 0 && !TouchWalk) { break; }
-                        int mx = (int)(event.button.x / ((float)RESOLUTIONX / screen->w));
-                        int my = (int)(event.button.y / ((float)RESOLUTIONY / screen->h));
-                        if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
+                        if (event.key.key == SDLK_UP)
+                        {
+                            y--;
+                            if (y < 0)
+                            {
+                                y = 0;
+                                if (atlu > 0)
+                                {
+                                    atlu -= col;
+                                }
+                            }
+                            ShowMenuItem();
+                            UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                        }
+                        if (event.key.key == SDLK_PAGEDOWN)
+                        {
+                            atlu += col * row;
+                            if (y < 0)
+                            {
+                                y = 0;
+                            }
+                            if (ItemList[atlu + col * row] < 0 && iamount > col * row)
+                            {
+                                y = y - (iamount - atlu) / col - 1 + row;
+                                atlu = (iamount / col - row + 1) * col;
+                                if (y >= row)
+                                {
+                                    y = row - 1;
+                                }
+                            }
+                            ShowMenuItem();
+                            UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                        }
+                        if (event.key.key == SDLK_PAGEUP)
+                        {
+                            atlu -= col * row;
+                            if (atlu < 0)
+                            {
+                                y += atlu / col;
+                                atlu = 0;
+                                if (y < 0)
+                                {
+                                    y = 0;
+                                }
+                            }
+                            ShowMenuItem();
+                            UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                        }
+                        if (event.key.key == SDLK_RIGHT)
+                        {
+                            x++;
+                            if (x >= col)
+                            {
+                                x = 0;
+                            }
+                            ShowMenuItem();
+                            UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                        }
+                        if (event.key.key == SDLK_LEFT)
+                        {
+                            x--;
+                            if (x < 0)
+                            {
+                                x = col - 1;
+                            }
+                            ShowMenuItem();
+                            UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                        }
+                        break;
+                    case SDL_EVENT_KEY_UP:
+                        if (event.key.key == SDLK_ESCAPE)
+                        {
+                            return;
+                        }
+                        if (event.key.key == SDLK_RETURN || event.key.key == SDLK_SPACE)
                         {
                             int sel_idx = y * col + x + atlu;
                             if (ItemList[sel_idx] >= 0)
@@ -4295,8 +4239,33 @@ bool MenuItem()
                             }
                             return;
                         }
-                    }
-                    break;
+                        break;
+                    case SDL_EVENT_MOUSE_BUTTON_UP:
+                        if (event.button.button == SDL_BUTTON_RIGHT)
+                        {
+                            return;
+                        }
+                        if (event.button.button == SDL_BUTTON_LEFT)
+                        {
+                            // 手机触屏防误触: TouchWalk关闭时(防误触模式)鼠标点击无效，仅虚拟按键可操作
+                            if (CellPhone != 0 && !TouchWalk) { break; }
+                            int mx, my;
+                            WindowToLogicalPosition(event.button.x, event.button.y, mx, my);
+                            if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
+                            {
+                                int sel_idx = y * col + x + atlu;
+                                if (ItemList[sel_idx] >= 0)
+                                {
+                                    CurItem = RItemList[ItemList[sel_idx]].Number;
+                                    if (Where != 2 && CurItem >= 0)
+                                    {
+                                        UseItem(CurItem);
+                                    }
+                                }
+                                return;
+                            }
+                        }
+                        break;
                     case SDL_EVENT_MOUSE_WHEEL:
                         // 手机触屏防误触: TouchWalk关闭时(防误触模式)滚轮（手指滑动）无效
                         if (CellPhone != 0 && !TouchWalk) { break; }
@@ -4330,40 +4299,40 @@ bool MenuItem()
                         }
                         break;
                     case SDL_EVENT_MOUSE_MOTION:
+                    {
+                        // 手机触屏防误触: TouchWalk关闭时(防误触模式)鼠标移动无效
+                        if (CellPhone != 0 && !TouchWalk) { break; }
+                        int mx, my;
+                        WindowToLogicalPosition(event.motion.x, event.motion.y, mx, my);
+                        if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
                         {
-                            // 手机触屏防误触: TouchWalk关闭时(防误触模式)鼠标移动无效
-                            if (CellPhone != 0 && !TouchWalk) { break; }
-                            int mx = (int)(event.motion.x / ((float)RESOLUTIONX / screen->w));
-                            int my = (int)(event.motion.y / ((float)RESOLUTIONY / screen->h));
-                            if (mx >= 110 && mx < 110 + w && my > 90 && my < 308)
+                            int xp = x, yp = y;
+                            x = (mx - 115) / 42;
+                            y = (my - 95) / 42;
+                            if (x >= col)
                             {
-                                int xp = x, yp = y;
-                                x = (mx - 115) / 42;
-                                y = (my - 95) / 42;
-                                if (x >= col)
-                                {
-                                    x = col - 1;
-                                }
-                                if (y >= row)
-                                {
-                                    y = row - 1;
-                                }
-                                if (x < 0)
-                                {
-                                    x = 0;
-                                }
-                                if (y < 0)
-                                {
-                                    y = 0;
-                                }
-                                if (x != xp || y != yp)
-                                {
-                                    ShowMenuItem();
-                                    UpdateScreen(screen, 0, 0, screen->w, screen->h);
-                                }
+                                x = col - 1;
                             }
-                            break;
+                            if (y >= row)
+                            {
+                                y = row - 1;
+                            }
+                            if (x < 0)
+                            {
+                                x = 0;
+                            }
+                            if (y < 0)
+                            {
+                                y = 0;
+                            }
+                            if (x != xp || y != yp)
+                            {
+                                ShowMenuItem();
+                                UpdateScreen(screen, 0, 0, screen->w, screen->h);
+                            }
                         }
+                        break;
+                    }
                     }
                 }
             };
@@ -4404,6 +4373,28 @@ int ReadItemList(int ItemType)
 void DrawItemFrame(int x, int y)
 {
     int xp = 110, yp = 60, d = 42;
+    if (IsUiDrawing())
+    {
+        SDL_Surface* image = SDL_CreateSurface(42, 42,
+            SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
+        if (!image)
+        {
+            return;
+        }
+        SDL_FillSurfaceRect(image, nullptr, 0);
+        for (int i = 0; i < 40; i++)
+        {
+            uint8_t t = 250 - i * 3;
+            uint32_t c = SDL_MapSurfaceRGB(image, t, t, t);
+            PutPixel(image, i, 0, c);
+            PutPixel(image, 39 - i, 39, c);
+            PutPixel(image, 0, i, c);
+            PutPixel(image, 39, 39 - i, c);
+        }
+        QueueUiSurface(image, x * d + 6 + xp, y * d + 36 + yp);
+        SDL_DestroySurface(image);
+        return;
+    }
     for (int i = 0; i < 40; i++)
     {
         uint8_t t = 250 - i * 3;
@@ -4704,7 +4695,7 @@ void MenuStatus()
 
     if (Where == 2)
     {
-        CalCanSelect(0,0, 32);
+        CalCanSelect(0, 0, 32);
         for (int i = 0; i < 64; i++)
         {
             for (int j = 0; j < 64; j++)
@@ -4801,11 +4792,6 @@ void ShowStatus(int rnum, int x, int y)
         strs[15] = "土系能力";
         strs[16] = "射擊能力";
         strs[19] = "所會法術";
-    }
-
-    if (Where <= 2)
-    {
-        LoadFreshScreen(0, 0, screen->w, screen->h);
     }
 
     DrawRectangle(screen, x, y, 545, 315, 0, ColColor(255), 50);
@@ -6011,7 +5997,14 @@ bool IsCave(int snum)
 int teleport()
 {
     Redraw();
-    DrawRectangleWithoutFrame(screen, 0, 0, screen->w, screen->h, 0xFF000000, 50);
+    SDL_Surface* teleportMap = SDL_CreateSurface(screen->w, screen->h,
+        SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
+    if (!teleportMap)
+    {
+        return 0;
+    }
+    SDL_FillSurfaceRect(teleportMap, nullptr,
+        SDL_MapSurfaceRGBA(teleportMap, 0, 0, 0, 128));
     // 绘制小地图：每个地块绘制一个像素
     for (int x = 0; x < 480; x++)
     {
@@ -6019,9 +6012,14 @@ int teleport()
         {
             int x1 = CENTER_X - (x - y);
             int y1 = (x + y) / 2;
-            DrawMPic(Earth[x][y] / 2, x1, y1 + 18, 0, 0, 0, 0, 1);
+            DrawRLE8Pic((const char*)ACol, Earth[x][y] / 2, x1, y1 + 18,
+                MIdx.data(), MPic.data(), nullptr, teleportMap,
+                teleportMap->w, teleportMap->h, teleportMap->pitch,
+                0, 0, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 1);
         }
     }
+    QueueUiSurface(teleportMap, 0, 0);
+    SDL_DestroySurface(teleportMap);
     RecordFreshScreen(0, 0, screen->w, screen->h);
 
     int result = 0;

@@ -302,8 +302,8 @@ int SelectTeamMembers()
         }
         if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
         {
-            float mx = event.button.x / (RESOLUTIONX / (float)screen->w);
-            float my = event.button.y / (RESOLUTIONY / (float)screen->h);
+            int mx, my;
+            WindowToLogicalPosition(event.button.x, event.button.y, mx, my);
             if (mx >= CENTER_X - 75 && mx < CENTER_X + 75 && my >= 150 && my < max * 22 + 178)
             {
                 if (event.button.button == SDL_BUTTON_LEFT && menu != max)
@@ -330,8 +330,8 @@ int SelectTeamMembers()
         }
         if (event.type == SDL_EVENT_MOUSE_MOTION)
         {
-            float mx = event.motion.x / (RESOLUTIONX / (float)screen->w);
-            float my = event.motion.y / (RESOLUTIONY / (float)screen->h);
+            int mx, my;
+            WindowToLogicalPosition(event.motion.x, event.motion.y, mx, my);
             if (mx >= CENTER_X - 75 && mx < CENTER_X + 75 && my >= 150 && my < max * 22 + 178)
             {
                 int menup = menu;
@@ -370,8 +370,9 @@ void BattleMainControl()
         if (SEMIREAL == 1)
         {
             DrawBField(0);
+            BeginUiDrawing();
             RecordFreshScreen(0, 0, screen->w, screen->h);
-            DrawProgress();
+            DrawBattleHud();
             int act = 0;
             while (SDL_PollEvent(&event) || true)
             {
@@ -390,7 +391,7 @@ void BattleMainControl()
                     break;
                 }
                 LoadFreshScreen(0, 0, screen->w, screen->h);
-                DrawProgress();
+                DrawBattleHud();
                 UpdateScreen(screen, 0, 0, screen->w, screen->h);
                 SDL_Delay(delaytime);
                 CheckBasicEvent();
@@ -467,8 +468,7 @@ void BattleMainControl()
                             {
                                 BField[2][tempBrole.X][tempBrole.Y] = i;
                             }
-                            if ((Brole[i].X != tempBrole.X || Brole[i].Y != tempBrole.Y) &&
-                                Brole[i].X >= 0 && Brole[i].X <= 63 && Brole[i].Y >= 0 && Brole[i].Y <= 63)
+                            if ((Brole[i].X != tempBrole.X || Brole[i].Y != tempBrole.Y) && Brole[i].X >= 0 && Brole[i].X <= 63 && Brole[i].Y >= 0 && Brole[i].Y <= 63)
                             {
                                 BField[2][Brole[i].X][Brole[i].Y] = -1;
                             }
@@ -699,8 +699,8 @@ int BattleMenu(int bnum)
         }
         if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
         {
-            float mx = event.button.x / (RESOLUTIONX / (float)screen->w);
-            float my = event.button.y / (RESOLUTIONY / (float)screen->h);
+            int mx, my;
+            WindowToLogicalPosition(event.button.x, event.button.y, mx, my);
             if (event.button.button == SDL_BUTTON_LEFT && mx >= 100 && mx < 147 && my >= 50 && my < max * 22 + 78)
             {
                 break;
@@ -713,8 +713,8 @@ int BattleMenu(int bnum)
         }
         if (event.type == SDL_EVENT_MOUSE_MOTION)
         {
-            float mx = event.button.x / (RESOLUTIONX / (float)screen->w);
-            float my = event.button.y / (RESOLUTIONY / (float)screen->h);
+            int mx, my;
+            WindowToLogicalPosition(event.motion.x, event.motion.y, mx, my);
             if (mx >= 100 && mx < 147 && my >= 50 && my < max * 22 + 78)
             {
                 int menup = menu;
@@ -918,8 +918,10 @@ bool SelectAim(int bnum, int step, int AreaType, int AreaRange)
         {
             if (TouchWalk)
             {
-                int axp = (int)(-(event.button.x / (RESOLUTIONX / (float)screen->w)) + CENTER_X + 2 * (event.button.y / (RESOLUTIONY / (float)screen->h)) - 2 * CENTER_Y + 18) / 36 + Bx;
-                int ayp = (int)((event.button.x / (RESOLUTIONX / (float)screen->w)) - CENTER_X + 2 * (event.button.y / (RESOLUTIONY / (float)screen->h)) - 2 * CENTER_Y + 18) / 36 + By;
+                int mx, my;
+                WindowToLogicalPosition(event.motion.x, event.motion.y, mx, my);
+                int axp = (-mx + CENTER_X + 2 * my - 2 * CENTER_Y + 18) / 36 + Bx;
+                int ayp = (mx - CENTER_X + 2 * my - 2 * CENTER_Y + 18) / 36 + By;
                 if (axp >= 0 && axp <= 63 && ayp >= 0 && ayp <= 63 && abs(axp - Bx) + abs(ayp - By) <= step && BField[3][axp][ayp] >= 0)
                 {
                     Ax = axp;
@@ -1020,8 +1022,8 @@ bool SelectDirector(int bnum, int step)
             {
                 Ax = Bx;
                 Ay = By;
-                float mx = event.button.x / ((float)RESOLUTIONX / screen->w);
-                float my = event.button.y / ((float)RESOLUTIONY / screen->h);
+                int mx, my;
+                WindowToLogicalPosition(event.motion.x, event.motion.y, mx, my);
                 if (mx < CENTER_X && my < CENTER_Y)
                 {
                     Ay = By - 1;
@@ -1892,7 +1894,8 @@ void ClearDeadRolePic()
                     }
                 }
             }
-            DrawProgress();
+            BeginUiDrawing();
+            DrawBattleHud();
             UpdateScreen(screen, 0, 0, screen->w, screen->h);
             SDL_Delay(BATTLE_SPEED / 2);
             fade += 5;
@@ -2046,6 +2049,7 @@ void CheckLevelUp()
 
 void LevelUp(int bnum)
 {
+    LoadFreshScreen(0, 0, screen->w, screen->h);
     int rnum = Brole[bnum].rnum;
     // MaxHP: IncLife * 3 + random(6)
     Rrole[rnum].MaxHP = Rrole[rnum].MaxHP + Rrole[rnum].IncLife * 3 + rand() % 6;
@@ -2861,7 +2865,6 @@ void AutoBattle(int bnum)
                 }
             }
         }
-
     }
 
     // 暗器：HidWeapon > Attack 或没有攻击武功时使用暗器
@@ -2872,7 +2875,11 @@ void AutoBattle(int bnum)
         bool hasNoMagic = true;
         for (int i = 0; i < 10; i++)
         {
-            if (Rrole[rnum].Magic[i] > 0) { hasNoMagic = false; break; }
+            if (Rrole[rnum].Magic[i] > 0)
+            {
+                hasNoMagic = false;
+                break;
+            }
         }
         if (Rrole[rnum].HidWeapon > Rrole[rnum].Attack || hasNoMagic)
         {
