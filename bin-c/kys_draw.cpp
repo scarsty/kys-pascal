@@ -230,7 +230,7 @@ void DrawHeadPic(int num, int px, int py, int shadow, int alpha, int depth, uint
         {
             if (IsUiDrawing())
             {
-                QueueUiSurface(image, px, py - 60);
+                QueueUiSurfaceCached(image, "head-" + std::to_string(num), px, py - 60);
             }
             else
             {
@@ -284,7 +284,7 @@ void DrawIPic(int num, int px, int py, int shadow, int alpha, uint32_t mixColor,
         {
             if (IsUiDrawing())
             {
-                QueueUiSurface(image, px, py);
+                QueueUiSurfaceCached(image, "item-" + std::to_string(num), px, py);
             }
             else
             {
@@ -1114,7 +1114,7 @@ void DrawRoleOnBfield(int x, int y, uint32_t mixColor, int mixAlpha, int alpha_)
     }
 }
 
-static void DrawBattleHealthBars()
+static void DrawBattleHealthBars(int deathFade)
 {
     if (!IsUiDrawing() || SHOW_BATTLE_HP == 0)
     {
@@ -1134,23 +1134,28 @@ static void DrawBattleHealthBars()
         TPosition pos = GetPositionOnScreen(Brole[roleIdx].X, Brole[roleIdx].Y, Bx, By);
         int bx = pos.x - 10;
         int by = pos.y - 52;
-        DrawRectangleWithoutFrame(screen, bx, by, 20, 4, 0, 100);
+        int alpha = 100;
+        if (Rrole[Brole[roleIdx].rnum].CurrentHP <= 0)
+        {
+            alpha = std::max(0, 100 - deathFade);
+        }
+        DrawRectangleWithoutFrame(screen, bx, by, 20, 4, 0, alpha);
         int fillWidth = std::clamp(20 * Rrole[Brole[roleIdx].rnum].CurrentHP / maxHP, 0, 20);
         if (fillWidth > 0)
         {
             uint32_t color = Brole[roleIdx].Team == 0 ? ColColor(0x30) : ColColor(0x14);
-            DrawRectangleWithoutFrame(screen, bx, by, fillWidth, 4, color, 100);
+            DrawRectangleWithoutFrame(screen, bx, by, fillWidth, 4, color, alpha);
         }
     }
 }
 
-void DrawBattleHud()
+void DrawBattleHud(int deathFade)
 {
     if (!IsUiDrawing())
     {
         return;
     }
-    DrawBattleHealthBars();
+    DrawBattleHealthBars(deathFade);
     DrawProgress();
 }
 

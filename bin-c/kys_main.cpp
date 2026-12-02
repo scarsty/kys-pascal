@@ -564,6 +564,7 @@ void Run()
 
 void Quit()
 {
+    ClearUiTextureCache();
     for (auto& p : fonts)
     {
         SDL_DestroySurface(p.second);
@@ -3021,11 +3022,11 @@ int CommonMenu(int x, int y, int w, int max, int default_, const std::string men
 
     RecordFreshScreen(x, y, w + 1, menuH);
     ShowCommonMenu();
-    UpdateScreen(screen, x, y, w + 1, menuH);
     if (fn)
     {
         fn(menu);
     }
+    UpdateScreen(screen, x, y, w + 1, menuH);
 
     auto FinishCommonMenu = [&](int result)
     {
@@ -3048,11 +3049,11 @@ int CommonMenu(int x, int y, int w, int max, int default_, const std::string men
                     menu = 0;
                 }
                 ShowCommonMenu();
-                UpdateScreen(screen, x, y, w + 1, menuH);
                 if (fn)
                 {
                     fn(menu);
                 }
+                UpdateScreen(screen, x, y, w + 1, menuH);
             }
             if (event.key.key == SDLK_UP)
             {
@@ -3062,11 +3063,11 @@ int CommonMenu(int x, int y, int w, int max, int default_, const std::string men
                     menu = max;
                 }
                 ShowCommonMenu();
-                UpdateScreen(screen, x, y, w + 1, menuH);
                 if (fn)
                 {
                     fn(menu);
                 }
+                UpdateScreen(screen, x, y, w + 1, menuH);
             }
             break;
         case SDL_EVENT_KEY_UP:
@@ -3108,11 +3109,11 @@ int CommonMenu(int x, int y, int w, int max, int default_, const std::string men
                 if (menup != menu)
                 {
                     ShowCommonMenu();
-                    UpdateScreen(screen, x, y, w + 1, menuH);
                     if (fn)
                     {
                         fn(menu);
                     }
+                    UpdateScreen(screen, x, y, w + 1, menuH);
                 }
             }
             break;
@@ -5997,29 +5998,38 @@ bool IsCave(int snum)
 int teleport()
 {
     Redraw();
-    SDL_Surface* teleportMap = SDL_CreateSurface(screen->w, screen->h,
-        SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
-    if (!teleportMap)
+    constexpr const char* teleportMapCacheKey = "teleport-map";
+    static bool teleportMapCached = false;
+    if (!teleportMapCached)
     {
-        return 0;
-    }
-    SDL_FillSurfaceRect(teleportMap, nullptr,
-        SDL_MapSurfaceRGBA(teleportMap, 0, 0, 0, 128));
-    // 绘制小地图：每个地块绘制一个像素
-    for (int x = 0; x < 480; x++)
-    {
-        for (int y = 0; y < 480; y++)
+        SDL_Surface* teleportMap = SDL_CreateSurface(screen->w, screen->h,
+            SDL_GetPixelFormatForMasks(32, RMask, GMask, BMask, AMask));
+        if (!teleportMap)
         {
-            int x1 = CENTER_X - (x - y);
-            int y1 = (x + y) / 2;
-            DrawRLE8Pic((const char*)ACol, Earth[x][y] / 2, x1, y1 + 18,
-                MIdx.data(), MPic.data(), nullptr, teleportMap,
-                teleportMap->w, teleportMap->h, teleportMap->pitch,
-                0, 0, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 1);
+            return 0;
         }
+        SDL_FillSurfaceRect(teleportMap, nullptr,
+            SDL_MapSurfaceRGBA(teleportMap, 0, 0, 0, 128));
+        for (int x = 0; x < 480; x++)
+        {
+            for (int y = 0; y < 480; y++)
+            {
+                int x1 = CENTER_X - (x - y);
+                int y1 = (x + y) / 2;
+                DrawRLE8Pic((const char*)ACol, Earth[x][y] / 2, x1, y1 + 18,
+                    MIdx.data(), MPic.data(), nullptr, teleportMap,
+                    teleportMap->w, teleportMap->h, teleportMap->pitch,
+                    0, 0, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 1);
+            }
+        }
+        QueueUiSurfaceCached(teleportMap, teleportMapCacheKey, 0, 0);
+        SDL_DestroySurface(teleportMap);
+        teleportMapCached = true;
     }
-    QueueUiSurface(teleportMap, 0, 0);
-    SDL_DestroySurface(teleportMap);
+    else
+    {
+        QueueUiSurfaceCached(nullptr, teleportMapCacheKey, 0, 0);
+    }
     RecordFreshScreen(0, 0, screen->w, screen->h);
 
     int result = 0;

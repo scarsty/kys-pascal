@@ -826,6 +826,8 @@ bool MoveAnimation(int bnum)
             }
             Bx = linebx[j];
             By = lineby[j];
+            Brole[bnum].X = Bx;
+            Brole[bnum].Y = By;
             if (BField[2][Bx][By] == -1)
             {
                 BField[2][Bx][By] = bnum;
@@ -1895,7 +1897,7 @@ void ClearDeadRolePic()
                 }
             }
             BeginUiDrawing();
-            DrawBattleHud();
+            DrawBattleHud(fade);
             UpdateScreen(screen, 0, 0, screen->w, screen->h);
             SDL_Delay(BATTLE_SPEED / 2);
             fade += 5;

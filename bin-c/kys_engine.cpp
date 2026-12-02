@@ -21,8 +21,10 @@
 #include <cstring>
 #include <format>
 #include <map>
+#include <memory>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -54,6 +56,7 @@ struct UiTextCommand
     std::string text;
     int x, y;
     uint32_t color;
+    int screenOffsetX;
 };
 
 struct UiSurfaceCommand
@@ -63,10 +66,27 @@ struct UiSurfaceCommand
     int alpha;
 };
 
-using UiCommand = std::variant<UiRectangleCommand, UiTextCommand, UiSurfaceCommand>;
+struct UiTextureCommand
+{
+    std::shared_ptr<SDL_Texture> texture;
+    int width, height;
+    int x, y;
+    int alpha;
+    uint8_t red, green, blue;
+};
+
+struct CachedUiTexture
+{
+    std::shared_ptr<SDL_Texture> texture;
+    int width, height;
+};
+
+using UiCommand = std::variant<UiRectangleCommand, UiTextCommand, UiSurfaceCommand, UiTextureCommand>;
 
 static std::vector<UiCommand> uiCommands;
 static std::vector<UiCommand> uiSnapshot;
+static std::unordered_map<std::string, CachedUiTexture> uiTextureCache;
+static std::unordered_map<std::string, TTF_Font*> uiFontCache;
 static bool drawingUi = false;
 
 void BeginBaseDrawing()
@@ -113,6 +133,69 @@ void QueueUiSurface(SDL_Surface* surface, int x, int y, int alpha)
         return;
     }
     uiCommands.emplace_back(UiSurfaceCommand{ std::shared_ptr<SDL_Surface>(copy, SDL_DestroySurface), x, y, alpha });
+}
+
+static CachedUiTexture* FindOrCreateUiTexture(SDL_Surface* surface, const std::string& cacheKey)
+{
+    auto found = uiTextureCache.find(cacheKey);
+    if (found != uiTextureCache.end())
+    {
+        return &found->second;
+    }
+    if (!surface || !render)
+    {
+        return nullptr;
+    }
+    SDL_Texture* texture = SDL_CreateTextureFromSurface(render, surface);
+    if (!texture)
+    {
+        return nullptr;
+    }
+    auto [inserted, created] = uiTextureCache.emplace(cacheKey, CachedUiTexture{ std::shared_ptr<SDL_Texture>(texture, SDL_DestroyTexture), surface->w, surface->h });
+    return &inserted->second;
+}
+
+static TTF_Font* FindOrCreateUiFont(const std::string& fontPath, int fontSize)
+{
+    const std::string cacheKey = fontPath + ":" + std::to_string(fontSize);
+    auto found = uiFontCache.find(cacheKey);
+    if (found != uiFontCache.end())
+    {
+        return found->second;
+    }
+    TTF_Font* font = TTF_OpenFont(fontPath.c_str(), (float)fontSize);
+    if (!font)
+    {
+        return nullptr;
+    }
+    uiFontCache.emplace(cacheKey, font);
+    return font;
+}
+
+void QueueUiSurfaceCached(SDL_Surface* surface, const std::string& cacheKey, int x, int y, int alpha)
+{
+    if (!drawingUi)
+    {
+        return;
+    }
+    CachedUiTexture* cached = FindOrCreateUiTexture(surface, cacheKey);
+    if (!cached)
+    {
+        return;
+    }
+    uiCommands.emplace_back(UiTextureCommand{ cached->texture, cached->width, cached->height, x, y, alpha, 255, 255, 255 });
+}
+
+void ClearUiTextureCache()
+{
+    uiCommands.clear();
+    uiSnapshot.clear();
+    uiTextureCache.clear();
+    for (auto& [cacheKey, font] : uiFontCache)
+    {
+        TTF_CloseFont(font);
+    }
+    uiFontCache.clear();
 }
 
 static SDL_FRect GetViewportRect(int x, int y, int w, int h)
@@ -1082,7 +1165,7 @@ void DrawText(const std::string& word, int x_pos, int y_pos, uint32_t color)
 {
     if (drawingUi && !word.empty())
     {
-        uiCommands.emplace_back(UiTextCommand{ word, x_pos, y_pos, color });
+        uiCommands.emplace_back(UiTextCommand{ word, x_pos, y_pos, color, 0 });
         return;
     }
     SDL_Surface* sur = screen;
@@ -1215,6 +1298,12 @@ void DrawEngText(const std::string& word, int x_pos, int y_pos, uint32_t color)
 
 void DrawShadowText(const std::string& word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
 {
+    if (drawingUi && !word.empty())
+    {
+        uiCommands.emplace_back(UiTextCommand{ word, x_pos, y_pos, color2, 1 });
+        DrawText(word, x_pos, y_pos, color1);
+        return;
+    }
     DrawText(word, x_pos + 1, y_pos, color2);
     DrawText(word, x_pos, y_pos, color1);
 }
@@ -1233,8 +1322,7 @@ void DrawBig5Text(const char* str, int x_pos, int y_pos, uint32_t color)
 void DrawBig5ShadowText(const char* word, int x_pos, int y_pos, uint32_t color1, uint32_t color2)
 {
     std::string utf8 = cp950toutf8(word);
-    DrawText(utf8, x_pos + 1, y_pos, color2);
-    DrawText(utf8, x_pos, y_pos, color1);
+    DrawShadowText(utf8, x_pos, y_pos, color1, color2);
 }
 
 void DrawTextWithRect(const std::string& word, int x, int y, int w, uint32_t color1, uint32_t color2)
@@ -1308,8 +1396,12 @@ void UpdateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
                         const float scale = std::min((float)RESOLUTIONX / (CENTER_X * 2), (float)RESOLUTIONY / (CENTER_Y * 2));
                         const float chineseFontSize = std::max(1.0f, std::round(CHINESE_FONT_SIZE * scale));
                         const float englishFontSize = std::max(1.0f, std::round(ENGLISH_FONT_SIZE * scale));
-                        TTF_Font* chineseFont = TTF_OpenFont(checkFileName(CHINESE_FONT).c_str(), chineseFontSize);
-                        TTF_Font* englishFont = TTF_OpenFont(checkFileName(ENGLISH_FONT).c_str(), englishFontSize);
+                        const int chineseFontPixels = (int)chineseFontSize;
+                        const int englishFontPixels = (int)englishFontSize;
+                        const std::string chineseFontPath = checkFileName(CHINESE_FONT);
+                        const std::string englishFontPath = checkFileName(ENGLISH_FONT);
+                        TTF_Font* chineseFont = FindOrCreateUiFont(chineseFontPath, chineseFontPixels);
+                        TTF_Font* englishFont = FindOrCreateUiFont(englishFontPath, englishFontPixels);
                         for (size_t index = 0; index < text.size();)
                         {
                             const uint8_t first = (uint8_t)text[index];
@@ -1326,34 +1418,34 @@ void UpdateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
                                 index += characterLength;
                                 continue;
                             }
-                            SDL_Color textColor = { red, green, blue, 255 };
-                            SDL_Surface* glyph = TTF_RenderText_Blended(font, text.data() + index, characterLength, textColor);
+                            const std::string glyphText = text.substr(index, characterLength);
+                            const std::string glyphCacheKey = std::string(first < 128 ? "glyph-en:" : "glyph-cn:") + std::to_string(first < 128 ? englishFontPixels : chineseFontPixels) + ":" + glyphText;
+                            CachedUiTexture* glyph = FindOrCreateUiTexture(nullptr, glyphCacheKey);
+                            if (!glyph)
+                            {
+                                const SDL_Color white = { 255, 255, 255, 255 };
+                                SDL_Surface* glyphSurface = TTF_RenderText_Blended(font, glyphText.c_str(), glyphText.size(), white);
+                                if (glyphSurface)
+                                {
+                                    glyph = FindOrCreateUiTexture(glyphSurface, glyphCacheKey);
+                                    SDL_DestroySurface(glyphSurface);
+                                }
+                            }
                             if (glyph)
                             {
-                                SDL_Texture* texture = SDL_CreateTextureFromSurface(render, glyph);
-                                if (texture)
-                                {
-                                    SDL_FRect destination = GetViewportRect(textX, value.y + (first < 128 ? 2 : 0), 0, 0);
-                                    destination.w = (float)glyph->w;
-                                    destination.h = (float)glyph->h;
-                                    SDL_RenderTexture(render, texture, nullptr, &destination);
-                                    SDL_DestroyTexture(texture);
-                                }
-                                SDL_DestroySurface(glyph);
+                                SDL_SetTextureColorMod(glyph->texture.get(), red, green, blue);
+                                SDL_SetTextureAlphaMod(glyph->texture.get(), 255);
+                                SDL_FRect destination = GetViewportRect(textX, value.y + (first < 128 ? 2 : 0), 0, 0);
+                                destination.x += value.screenOffsetX;
+                                destination.w = (float)glyph->width;
+                                destination.h = (float)glyph->height;
+                                SDL_RenderTexture(render, glyph->texture.get(), nullptr, &destination);
                             }
                             textX += first < 128 ? 10 : 20;
                             index += characterLength;
                         }
-                        if (englishFont)
-                        {
-                            TTF_CloseFont(englishFont);
-                        }
-                        if (chineseFont)
-                        {
-                            TTF_CloseFont(chineseFont);
-                        }
                     }
-                    else
+                    else if constexpr (std::is_same_v<Command, UiSurfaceCommand>)
                     {
                         SDL_Texture* texture = SDL_CreateTextureFromSurface(render, value.surface.get());
                         if (!texture)
@@ -1365,6 +1457,14 @@ void UpdateScreen(SDL_Surface* scr1, int x, int y, int w, int h)
                         const SDL_FRect destination = GetViewportRect(value.x, value.y, value.surface->w, value.surface->h);
                         SDL_RenderTexture(render, texture, nullptr, &destination);
                         SDL_DestroyTexture(texture);
+                    }
+                    else
+                    {
+                        SDL_SetTextureScaleMode(value.texture.get(), SMOOTH >= 2 ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+                        SDL_SetTextureColorMod(value.texture.get(), value.red, value.green, value.blue);
+                        SDL_SetTextureAlphaMod(value.texture.get(), (uint8_t)(value.alpha * 255 / 100));
+                        const SDL_FRect destination = GetViewportRect(value.x, value.y, value.width, value.height);
+                        SDL_RenderTexture(render, value.texture.get(), nullptr, &destination);
                     }
                 },
                 command);

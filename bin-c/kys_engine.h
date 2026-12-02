@@ -78,6 +78,8 @@ bool IsUiDrawing();
 void RecordUiSnapshot();
 void RestoreUiSnapshot();
 void QueueUiSurface(SDL_Surface* surface, int x, int y, int alpha = 100);
+void QueueUiSurfaceCached(SDL_Surface* surface, const std::string& cacheKey, int x, int y, int alpha = 100);
+void ClearUiTextureCache();
 
 // 系统
 void ChangeCol();

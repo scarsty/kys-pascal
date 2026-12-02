@@ -63,7 +63,7 @@ TPosition CalLTPosOnImageByCenter(int cx, int cy);
 void DrawBField(int needProgress = 1);
 void DrawBfieldWithoutRole();
 void DrawRoleOnBfield(int x, int y, uint32_t mixColor = 0, int mixAlpha = 0, int alpha_ = 75);
-void DrawBattleHud();
+void DrawBattleHud(int deathFade = 0);
 void InitialBFieldImage();
 void InitialBFieldPosition(int x, int y);
 void LoadBfieldPart(int cx, int cy, int noBuild = 0);
