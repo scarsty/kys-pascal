@@ -50,7 +50,6 @@ set(KYS_GAME_SOURCES
     "${KYS_CPP_DIR}/kys_main.cpp"
     "${KYS_CPP_DIR}/kys_event.cpp"
     "${KYS_CPP_DIR}/kys_battle.cpp"
-    "${KYS_CPP_DIR}/kys_script.cpp"
 )
 
 set(KYS_MLCC_SOURCES
@@ -112,7 +111,6 @@ endfunction()
 import_vcpkg_shared(vcpkg_sdl3 SDL3)
 import_vcpkg_shared(vcpkg_sdl3_mixer SDL3_mixer)
 import_vcpkg_shared(vcpkg_sdl3_ttf SDL3_ttf)
-import_vcpkg_shared(vcpkg_lua lua)
 import_vcpkg_static(vcpkg_iconv iconv)
 import_vcpkg_static(vcpkg_charset charset)
 
@@ -123,7 +121,6 @@ target_link_libraries(kys_pascal_c PRIVATE
     vcpkg_sdl3
     vcpkg_sdl3_mixer
     vcpkg_sdl3_ttf
-    vcpkg_lua
     vcpkg_iconv
     vcpkg_charset
     ${ANDROID_M_LIB}
