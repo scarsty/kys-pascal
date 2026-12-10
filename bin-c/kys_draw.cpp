@@ -1243,6 +1243,8 @@ void LoadBFieldPart2(int x, int y, int alpha)
 
 void DrawBFieldWithCursor(int step)
 {
+    BeginBaseDrawing();
+
     // Pascal: LoadBfieldPart(x, y, 1) — ground only, no buildings
     TPosition lt = CalLTPosOnImageByCenter(Bx, By);
     int x = lt.x, y = lt.y;
